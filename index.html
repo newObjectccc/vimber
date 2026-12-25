@@ -1,0 +1,1239 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>vim-canvas 键盘原型</title>
+<style>
+:root{--fg:#c0caf5;--dim:#7a82ad;--blue:#7aa2f7;--green:#9ece6a;--yellow:#e0af68;--red:#f7768e;--magenta:#bb9af7;--cyan:#7dcfff;--ink:#16161e}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;font:13px/1.45 "JetBrains Mono","SF Mono",Menlo,monospace;color:var(--fg)}
+/* stands in for the desktop behind a transparent window */
+body{background:radial-gradient(520px 420px at 16% 24%,#ff6b8b,transparent 70%),radial-gradient(640px 480px at 84% 20%,#4c7dff,transparent 70%),radial-gradient(700px 460px at 60% 90%,#19d3a2,transparent 70%),radial-gradient(360px 360px at 46% 46%,#ffb454,transparent 70%),repeating-linear-gradient(115deg,#34365a 0 90px,#4a4d7a 90px 180px)}
+#win{position:fixed;inset:0;background:rgba(22,22,30,.66);backdrop-filter:blur(8px)}
+#canvas{position:absolute;inset:0 0 52px 250px;overflow:hidden}
+#world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transition:transform .16s ease}
+.card{position:absolute;width:300px;height:176px;padding:8px 10px;border-radius:10px;background:rgba(36,40,59,.82);border:1px solid rgba(122,162,247,.2);border-left:3px solid var(--pc);transition:left .12s,top .12s}
+.card.waiting{border-color:var(--red)}
+.card.hit{outline:2px dashed var(--yellow);outline-offset:3px}
+.card.sel{background:rgba(70,85,150,.92)}
+.card.cur{z-index:5;box-shadow:0 0 0 2px var(--blue),0 10px 34px rgba(122,162,247,.4)}
+.rel,.mk{position:absolute;top:-11px;padding:0 6px;border-radius:5px;background:var(--ink);border:1px solid #3b4261;font-size:11px;font-weight:700;white-space:nowrap}
+.rel{left:-8px;color:var(--yellow)}
+.mk{right:-6px;color:var(--magenta)}
+.flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:0 16px;border-radius:8px;background:var(--yellow);color:var(--ink);font-size:46px;font-weight:800;z-index:9}
+.head{display:flex;justify-content:space-between;gap:8px}
+.title{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{color:var(--dim);font-size:11px}
+.st{font-size:11px;white-space:nowrap}
+.s-working{color:var(--yellow)}.s-waiting{color:var(--red);font-weight:700}.s-done{color:var(--green)}.s-idle{color:var(--dim)}.s-interrupted{color:var(--magenta)}
+.body{margin-top:5px;height:104px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;font-size:11.5px}
+.ln{flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln.user{color:var(--cyan)}.ln.tool{color:var(--dim)}.ln.ask{color:var(--red);font-weight:700}.ln.sys{color:var(--magenta)}
+.draft{color:var(--yellow);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lod-map .body,.lod-map .meta,.lod-map .draft{display:none}
+.lod-map .head{flex-direction:column;gap:14px}
+.lod-map .title{font-size:28px;line-height:1.25}
+.lod-map .st{font-size:24px}
+.lod-map .rel,.lod-map .mk{font-size:20px;top:-18px}
+#block{position:absolute;border:1px dashed var(--magenta);background:rgba(187,154,247,.1);pointer-events:none;display:none}
+#focus{position:absolute;inset:5% 9% 9% 9%;display:none;flex-direction:column;border:2px solid var(--blue);border-radius:12px;background:rgb(26,27,38);box-shadow:0 30px 80px rgba(0,0,0,.55);z-index:20}
+#focus.insert{border-color:var(--green)}
+#fhead{padding:10px 16px;border-bottom:1px solid #2f334d;display:flex;justify-content:space-between}
+#fhist{flex:1;display:flex;flex-direction:column;overflow:auto;padding:10px 16px}
+#fhist .ln{white-space:pre-wrap}
+#fhist .ln:first-child{margin-top:auto}
+#ta{margin:0 12px;flex:none;height:58px;resize:none;padding:8px 10px;border:1px solid #3b4261;border-radius:8px;background:var(--ink);color:var(--fg);font:inherit;outline:0}
+#focus.insert #ta{border-color:var(--green)}
+#fhint{padding:6px 16px 8px;color:var(--dim);font-size:11px}
+#bar{position:absolute;left:0;right:0;bottom:26px;height:26px;display:flex;align-items:center;gap:14px;background:rgba(31,35,53,.96);white-space:nowrap;overflow:hidden}
+#mode{align-self:stretch;padding:0 14px;line-height:26px;font-weight:800;color:var(--ink)}
+#where{flex:1;overflow:hidden;text-overflow:ellipsis}
+#showcmd{min-width:64px;color:var(--yellow)}
+#waitn{padding-right:12px}
+#cmdline{position:absolute;left:0;right:0;bottom:0;height:26px;display:flex;align-items:center;gap:6px;padding:0 10px;background:rgba(22,22,30,.97);white-space:nowrap}
+#cmdi{flex:1;background:transparent;border:0;outline:0;color:var(--fg);font:inherit;display:none}
+#pop{position:absolute;right:16px;bottom:66px;max-width:min(760px,90vw);max-height:76vh;overflow:auto;display:none;padding:12px 16px;border:1px solid var(--blue);border-radius:10px;background:rgba(26,27,38,.97);z-index:30}
+#pop h3{font-size:13px;color:var(--blue);margin-bottom:6px}
+#pop table{border-collapse:collapse}
+#pop td{padding:1px 14px 1px 0;vertical-align:top}
+#pop td:first-child{color:var(--yellow);white-space:nowrap}
+#mini{position:absolute;right:12px;top:12px;width:190px;height:120px;border:1px solid #3b4261;border-radius:8px;background:rgba(22,22,30,.85);z-index:10}
+#side{position:absolute;left:0;top:0;bottom:52px;width:250px;overflow:auto;padding:6px 0 10px;background:rgba(22,22,30,.72);border-right:1px solid #2f334d;white-space:nowrap}
+#side.active{border-right-color:var(--blue)}
+#win.noside #side{display:none}
+#win.noside #canvas{left:0}
+.row{display:flex;align-items:center;gap:7px;padding:2px 10px 2px 26px}
+.row .t{flex:1;overflow:hidden;text-overflow:ellipsis}
+.row .a{color:var(--dim);font-size:11px}
+.row.ws{padding-left:10px;margin-top:8px;font-weight:800}
+.row.on{background:rgba(122,162,247,.14)}
+.row.old .t{color:#565f89}
+#side.active .row.sel{background:var(--blue);color:var(--ink)}
+#side.active .row.sel *{color:var(--ink)}
+#winbar{position:absolute;left:12px;top:10px;padding:3px 10px;border-radius:7px;background:rgba(22,22,30,.85);z-index:9;white-space:nowrap}
+.s-saved{color:var(--dim)}
+.card.saved{border-style:dashed;background:rgba(36,40,59,.5)}
+.card.saved.cur{background:rgba(36,40,59,.82)}
+#canvas.open #world{opacity:.25}
+#canvas.open #mini,#canvas.open #winbar{display:none}
+#tabs{position:absolute;left:10px;right:10px;top:10px;height:32px;display:none;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--blue);border-bottom:0;border-radius:10px 10px 0 0;background:rgb(31,35,53);z-index:22;white-space:nowrap;overflow:hidden}
+.tab{padding:2px 12px;border-radius:6px;color:var(--dim)}
+.tab.on{background:var(--blue);color:var(--ink);font-weight:800}
+#tabs .path{margin-right:10px;font-weight:700}
+#tabs .right{margin-left:auto}
+#focus.full #fhead{display:none}
+#focus.full{inset:42px 10px 10px 10px;border:1px solid var(--blue);border-top:0;border-radius:0 0 10px 10px;box-shadow:none;background:rgb(22,22,30)}
+#app{position:absolute;inset:42px 10px 10px 10px;display:none;flex-direction:column;overflow:hidden;border:1px solid var(--blue);border-top:0;border-radius:0 0 10px 10px;background:rgb(22,22,30);z-index:21}
+.pane{flex:1;min-height:0;overflow:auto;padding:8px 0}
+.vl{display:flex;gap:14px;padding:0 12px;white-space:pre}
+.vl i{width:28px;flex:none;text-align:right;font-style:normal;color:#565f89}
+.vl.at{background:#2a2e42}.vl.at i{color:var(--yellow)}
+.vl.pick{background:#3b4a7a}
+.cols{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.4fr 2fr}
+.col{overflow:auto;padding:8px 0;border-right:1px solid #2f334d;white-space:pre}
+.col div{padding:0 12px}
+.col .dir{color:var(--blue);font-weight:700}
+.col .at{background:var(--blue);color:var(--ink)}
+.col .picked{color:var(--yellow)}
+.sline{padding:2px 12px;background:rgb(31,35,53);white-space:nowrap}
+.hint{padding:4px 12px 8px;color:var(--dim);font-size:11px}
+</style>
+</head>
+<body>
+<div id="win">
+  <div id="side"></div>
+  <div id="canvas">
+    <div id="world"><div id="block"></div></div>
+    <div id="winbar"></div>
+    <svg id="mini"></svg>
+    <div id="focus">
+      <div id="fhead"></div>
+      <div id="fhist"></div>
+      <textarea id="ta" spellcheck="false" tabindex="-1"></textarea>
+      <div id="fhint"></div>
+    </div>
+    <div id="tabs"></div>
+    <div id="app"></div>
+  </div>
+  <div id="bar"><span id="mode"></span><span id="where"></span><span id="showcmd"></span><span id="waitn"></span></div>
+  <div id="cmdline"><span id="cmdp"></span><input id="cmdi" spellcheck="false" autocomplete="off" tabindex="-1"></div>
+  <div id="pop"></div>
+</div>
+<script>
+const W = 300, H = 176, STEP = 40, KEY = 'vim-canvas.v2';
+const PC = { 'shop-api': '#7aa2f7', dotfiles: '#9ece6a', blog: '#bb9af7', infra: '#7dcfff' };
+const OPP = { h: 'l', l: 'h', j: 'k', k: 'j' };
+const OBJ = { c: '当前会话', w: '同一 worktree', p: '当前 workspace', a: '全部 workspace' };
+const ALPHAS = [.66, .45, .9, 1];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+
+function demo() {
+  const mk = (id, project, worktree, agent, title, status, x, y, lines) => ({ id, project, worktree, agent, title, status, x, y, lines, draft: '' });
+  return [
+    mk('c1', 'shop-api', 'auth-fix', 'claude', '修复登录回调', 'waiting', 0, 0, [['user', '登录回调偶发 500，查一下'], ['tool', 'Read src/auth/callback.ts'], ['agent', 'state 过期后没有处理。修好后需要清掉旧产物再构建。'], ['ask', '允许执行 rm -rf dist/ 吗？(y/n)']]),
+    mk('c2', 'shop-api', 'auth-fix', 'codex', '补充回归测试', 'working', 350, -30, [['user', '给登录回调补回归测试'], ['tool', 'Edit test/auth.test.ts'], ['tool', 'Run bun test auth']]),
+    mk('c3', 'shop-api', 'main', 'pi', '整理权限矩阵', 'done', -360, 40, [['user', '把角色和接口权限整理成表'], ['agent', '权限矩阵在 docs/roles.md，有 2 个接口缺校验。']]),
+    mk('c4', 'shop-api', 'cart', 'droid', '购物车超卖', 'idle', 40, 230, [['agent', '等你给复现步骤。']]),
+    mk('c5', 'dotfiles', 'main', 'droid', 'LazyVim 自动刷新', 'working', -420, 330, [['user', 'agent 改了文件后 buffer 要自动刷新'], ['tool', 'Read lua/config/autocmds.lua']]),
+    mk('c6', 'dotfiles', 'zellij', 'claude', 'zellij 键位冲突', 'done', -760, 250, [['agent', 'Ctrl+Q 和 Ctrl+P 与终端内按键冲突，建议改到 Alt。']]),
+    mk('c7', 'blog', 'rss', 'codex', 'RSS 订阅输出', 'waiting', 480, 270, [['user', '加一个 RSS 输出'], ['ask', '需要安装依赖 feed，允许吗？(y/n)']]),
+    mk('c8', 'blog', 'perf', 'claude', '首页加载性能', 'working', 820, 210, [['user', '首页 LCP 太慢'], ['tool', 'Run lighthouse /']]),
+    mk('c9', 'blog', 'main', 'opencode', '迁移旧文章', 'idle', 560, 490, [['agent', '共 132 篇，等你确认分类规则。']]),
+    mk('c10', 'infra', 'backup', 'pi', '备份脚本', 'done', -80, 560, [['agent', '脚本已通过一次完整恢复演练。']]),
+    mk('c11', 'infra', 'alert', 'codex', '告警降噪', 'interrupted', -430, 640, [['user', '告警太吵了'], ['sys', '⎋ 已被你中断']]),
+    mk('c12', 'shop-api', 'cart', 'claude', '订单状态机', 'working', 400, 190, [['user', '把订单状态流转改成状态机'], ['tool', 'Edit src/order/machine.ts']]),
+    mk('c13', 'shop-api', 'main', 'codex', '限流中间件', 'done', -340, 290, [['agent', '限流中间件已加上，默认每分钟 60 次。']]),
+  ];
+}
+
+/* Sessions that are no longer open on a canvas but whose transcript still exists. */
+function demoArchive() {
+  const mk = (id, project, worktree, agent, title, age, lines) => ({ id, project, worktree, agent, title, age, status: 'done', x: 0, y: 0, lines, draft: '' });
+  return [
+    mk('h1', 'shop-api', 'main', 'codex', '支付回调重构', '3 天前', [['user', '把支付回调拆成独立模块'], ['agent', '已拆到 src/pay/callback.ts，测试通过。']]),
+    mk('h2', 'shop-api', 'main', 'claude', '升级依赖', '上周', [['agent', '升级了 12 个依赖，锁文件已更新。']]),
+    mk('h3', 'blog', 'main', 'droid', '深色模式', '5 天前', [['agent', '深色模式已上线。']]),
+    mk('h4', 'dotfiles', 'main', 'pi', 'kitty 主题', '2 周前', [['agent', '换成了 Monokai Pro。']]),
+  ];
+}
+
+const state = {
+  cards: demo(), archive: demoArchive(), cur: 'c2', marks: {}, alpha: 0, mini: true,
+  ws: 'shop-api', pane: 'canvas', sideKey: null, sideHidden: false, folded: {}, curByWs: {}, cams: {}, work: {}, view: null,
+  mode: 'normal', toks: [], msg: '', focus: false, wasFocus: false, pop: '',
+  cam: { x: 150, y: 250, s: 1 }, visual: null, search: '', flash: null, confirm: null, cmd: null,
+  regs: {}, back: [], fwd: [], undo: [], redo: [], last: null, lastChange: null, ctrlBackslash: false,
+};
+const nodes = new Map(), timers = new Map();
+let saveTimer, noSave = false;
+
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved) Object.assign(state, saved);
+} catch (e) { /* a corrupt save falls back to demo data */ }
+
+const byId = id => state.cards.find(c => c.id === id);
+const cur = () => byId(state.cur);
+const inFocus = () => state.focus && !!cur();
+
+function save() {
+  if (noSave) return;
+  trees.forEach((t, key) => { state.work[key] = { file: t.nvim.file, row: t.nvim.row, dir: t.yazi.dir, yrow: t.yazi.row }; });
+  state.cams[state.ws] = state.cam;
+  const keep = ['cards', 'archive', 'cur', 'ws', 'curByWs', 'cams', 'work', 'view', 'marks', 'alpha', 'mini', 'sideHidden', 'folded'];
+  localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(keep.map(k => [k, state[k]]))));
+}
+addEventListener('beforeunload', save);
+
+/* ---------- geometry ---------- */
+const center = c => ({ x: c.x + W / 2, y: c.y + H / 2 });
+
+function nearest(id, dir) {
+  const a = center(byId(id));
+  let best = null, bestScore = Infinity;
+  for (const card of here()) {
+    if (card.id === id) continue;
+    const b = center(card), dx = b.x - a.x, dy = b.y - a.y;
+    const horiz = dir === 'h' || dir === 'l';
+    const main = dir === 'l' ? dx : dir === 'h' ? -dx : dir === 'j' ? dy : -dy;
+    const side = Math.abs(horiz ? dy : dx);
+    if (main <= 1 || side > main * 2) continue;
+    const score = main + side * 2;
+    if (score < bestScore) { best = card.id; bestScore = score; }
+  }
+  return best;
+}
+
+/* Reversing the last step returns to where it started, so l then h is a no-op. */
+function step(id, dir) {
+  const m = state.last;
+  if (m && m.to === id && dir === OPP[m.dir] && byId(m.from)) return m.from;
+  return nearest(id, dir);
+}
+
+function order(list = here()) {
+  const rows = [];
+  for (const c of [...list].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const row = rows[rows.length - 1];
+    if (row && c.y - row[0].y < H * .6) row.push(c); else rows.push([c]);
+  }
+  return rows.flatMap(r => r.sort((a, b) => a.x - b.x));
+}
+
+function relLabels() {
+  const out = {};
+  if (!cur()) return out;
+  const queue = [[state.cur, '']], seen = new Set([state.cur]);
+  while (queue.length) {
+    const [id, path] = queue.shift();
+    if (path.length >= 3) continue;
+    for (const d of 'hjkl') {
+      const next = path ? nearest(id, d) : step(id, d);
+      if (!next || seen.has(next)) continue;
+      seen.add(next);
+      const p = path + d;
+      out[next] = p.replace(/(.)\1+/g, (run, ch) => run.length + ch);
+      queue.push([next, p]);
+    }
+  }
+  return out;
+}
+
+/* ---------- camera ---------- */
+const view = () => $('canvas').getBoundingClientRect();
+
+function follow(centered) {
+  const c = cur(); if (!c) return;
+  const r = view(), cam = state.cam, s = cam.s;
+  if (centered) { cam.x = c.x + W / 2; cam.y = c.y + H / 2; return; }
+  const mx = Math.min(90, r.width * .08), my = Math.min(60, r.height * .08);
+  const left = (c.x - cam.x) * s + r.width / 2, top = (c.y - cam.y) * s + r.height / 2;
+  if (left < mx) cam.x -= (mx - left) / s; else if (left + W * s > r.width - mx) cam.x += (left + W * s - r.width + mx) / s;
+  if (top < my) cam.y -= (my - top) / s; else if (top + H * s > r.height - my) cam.y += (top + H * s - r.height + my) / s;
+}
+
+function bbox(cards) {
+  return {
+    x1: Math.min(...cards.map(c => c.x)), y1: Math.min(...cards.map(c => c.y)),
+    x2: Math.max(...cards.map(c => c.x + W)), y2: Math.max(...cards.map(c => c.y + H)),
+  };
+}
+
+function fitAll() {
+  if (!here().length) return;
+  const b = bbox(here()), r = view();
+  state.cam = { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2, s: Math.min(1, r.width / (b.x2 - b.x1 + 120), r.height / (b.y2 - b.y1 + 140)) };
+}
+
+function setScale(s) {
+  state.cam.s = s;
+  if (!here().length) return;
+  const b = bbox(here()), r = view();
+  if (s < .75 && (b.x2 - b.x1) * s < r.width && (b.y2 - b.y1) * s < r.height) {
+    state.cam.x = (b.x1 + b.x2) / 2; state.cam.y = (b.y1 + b.y2) / 2;
+  } else follow(true);
+}
+
+/* ---------- workspaces ---------- */
+const WS = () => [...new Set([...Object.keys(PC), ...[...state.cards, ...state.archive].map(c => c.project)])];
+const inWs = ws => state.cards.filter(c => c.project === ws);
+const here = () => inWs(state.ws);
+const allOrder = () => WS().flatMap(ws => order(inWs(ws)));
+
+function home() {
+  if (!here().length) return { x: 0, y: 0, s: 1 };
+  const b = bbox(here());
+  return { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2, s: 1 };
+}
+
+function openWorkspace(ws) {
+  if (ws === state.ws) return;
+  state.cams[state.ws] = state.cam; state.curByWs[state.ws] = state.cur;
+  state.ws = ws; state.last = null; state.focus = false; endVisual();
+  const kept = byId(state.curByWs[ws]);
+  state.cur = kept && kept.project === ws ? kept.id : order()[0]?.id ?? null;
+  state.cam = state.cams[ws] || home();
+  follow();
+}
+
+function cycleWs(n) {
+  const list = WS(), i = list.indexOf(state.ws);
+  openWorkspace(list[((i + n) % list.length + list.length) % list.length]);
+  if (state.pane === 'side') state.sideKey = state.cur || 'ws:' + state.ws;
+}
+
+/* ---------- cursor ---------- */
+function goto(c) { openWorkspace(c.project); state.last = null; state.cur = c.id; follow(); }
+
+function move(dir, n) {
+  for (let i = 0; i < n; i++) {
+    const next = step(state.cur, dir);
+    if (!next) { if (!i) state.msg = `${dir} 方向没有卡片（w / b 遍历，s 直达）`; break; }
+    state.last = { from: state.cur, to: next, dir };
+    state.cur = next;
+  }
+  follow();
+}
+
+function jump(id) {
+  const c = byId(id);
+  if (!c || id === state.cur) return;
+  state.back.push(state.cur); state.fwd = [];
+  goto(c);
+}
+
+function hop(from, to) {
+  while (from.length) {
+    const c = byId(from.pop());
+    if (c && c.id !== state.cur) { to.push(state.cur); goto(c); return; }
+  }
+  state.msg = '跳转列表到头了';
+}
+
+function cycle(dir, n, pred, none, list = order()) {
+  let i = list.findIndex(c => c.id === state.cur), found = null;
+  if (i < 0) i = dir > 0 ? -1 : 0;
+  for (let k = 0; k < n; k++) {
+    for (let t = 1; t <= list.length; t++) {
+      const j = ((i + dir * t) % list.length + list.length) % list.length;
+      if (pred(list[j])) { i = j; found = list[j]; break; }
+    }
+  }
+  if (found && found.id !== state.cur) jump(found.id); else state.msg = none;
+}
+
+/* ---------- sidebar: every session record, grouped by workspace ---------- */
+function sideRows() {
+  const rows = [];
+  for (const ws of WS()) {
+    rows.push({ key: 'ws:' + ws, ws, type: 'ws' });
+    if (state.folded[ws]) continue;
+    for (const c of order(inWs(ws))) rows.push({ key: c.id, ws, type: 'open', c });
+    for (const c of state.archive.filter(x => x.project === ws)) rows.push({ key: c.id, ws, type: 'old', c });
+  }
+  return rows;
+}
+const sideIndex = rows => {
+  const i = rows.findIndex(r => r.key === state.sideKey);
+  return i >= 0 ? i : Math.max(0, rows.findIndex(r => r.key === 'ws:' + state.ws));
+};
+
+/* The canvas follows whatever the sidebar cursor is on. */
+function sideTo(i) {
+  const rows = sideRows(), row = rows[Math.max(0, Math.min(rows.length - 1, i))];
+  state.sideKey = row.key;
+  openWorkspace(row.ws);
+  if (row.type === 'open') { state.cur = row.c.id; state.last = null; follow(); }
+}
+
+function focusSide() {
+  endVisual(); state.focus = false; state.sideHidden = false; state.pane = 'side';
+  state.sideKey = state.cur || 'ws:' + state.ws;
+}
+
+function sideKeys(a, b, n) {
+  const rows = sideRows(), i = sideIndex(rows), row = rows[i];
+  if (a === 'j') return sideTo(i + n);
+  if (a === 'k') return sideTo(i - n);
+  if (a === 'G') return sideTo(rows.length - 1);
+  if (a === 'z') {
+    if (!b) return 'wait';
+    if (b !== 'a') return 'bad';
+    state.folded[row.ws] = !state.folded[row.ws]; state.sideKey = 'ws:' + row.ws; return;
+  }
+  if (a === 'h') { if (row.type === 'ws') state.folded[row.ws] = true; else state.sideKey = 'ws:' + row.ws; return; }
+  if (a === 'l' || a === 'Enter') {
+    if (row.type === 'ws' && state.folded[row.ws]) { state.folded[row.ws] = false; return; }
+    if (row.type === 'old') return reopen(row.c.id);
+    state.pane = 'canvas'; return;
+  }
+  if (a === 'o') { openWorkspace(row.ws); state.pane = 'canvas'; addCard({}, H + STEP); return enterInsert(); }
+  if (a === 'q') { state.pane = 'canvas'; return; }
+  return 'bad';
+}
+
+/* ---------- fake agents ---------- */
+function stopTimers(id) { (timers.get(id) || []).forEach(clearTimeout); timers.delete(id); }
+
+function later(card, ms, fn) {
+  const t = setTimeout(() => { if (byId(card.id)) { fn(); render(); } }, ms);
+  timers.set(card.id, [...(timers.get(card.id) || []), t]);
+}
+
+const sid = id => [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 2166136261).toString(16).padStart(8, '0');
+const RESUME = { claude: x => `claude --resume ${x}`, codex: x => `codex resume ${x}`, droid: x => `droid --resume ${x}`, pi: x => `pi --session ${x}`, opencode: x => `opencode --session ${x}` };
+
+/* Only the transcript survives a reboot, so the process starts again on first use. */
+function resume(c) {
+  if (c.status !== 'saved') return false;
+  c.lines.push(['sys', '⟳ ' + (RESUME[c.agent] || (x => `${c.agent} --resume ${x}`))(sid(c.id))]);
+  if (c.was === 'working') c.lines.push(['sys', '上次任务没跑完，回复「继续」接着做']);
+  if (c.was === 'waiting') c.lines.push(['sys', '上次在等授权，那一步没有执行']);
+  c.status = c.was === 'done' || c.was === 'interrupted' ? c.was : 'idle';
+  delete c.was;
+  return true;
+}
+
+/* Stands in for a reboot: every process is gone, records and layout stay. */
+function shutdown() {
+  state.cards.forEach(c => { stopTimers(c.id); if (c.status !== 'saved') { c.was = c.status; c.status = 'saved'; } });
+  save(); noSave = true; location.reload();
+}
+
+function send(c, text) {
+  resume(c);
+  stopTimers(c.id);
+  if (c.title === '新会话') c.title = text.slice(0, 16);
+  const answer = text.trim().toLowerCase(), asked = c.status === 'waiting';
+  c.lines.push(['user', text]);
+  if (asked && answer === 'n') { c.status = 'idle'; c.lines.push(['agent', '好的，已取消。']); return; }
+  c.status = 'working';
+  if (asked && answer === 'y') {
+    later(c, 1500, () => { c.lines.push(['tool', '已执行'], ['agent', '按你的确认执行完成。']); c.status = 'done'; });
+    return;
+  }
+  later(c, 900, () => c.lines.push(['tool', 'Read 相关文件']));
+  later(c, 3200, () => {
+    if (/删|rm /.test(text)) { c.status = 'waiting'; c.lines.push(['ask', '需要删除文件，允许吗？(y/n)']); }
+    else { c.status = 'done'; c.lines.push(['agent', '已处理：' + text]); }
+  });
+}
+
+function interrupt(c) {
+  if (c.status !== 'working' && c.status !== 'waiting') { state.msg = 'Esc 已发给 agent'; return; }
+  stopTimers(c.id); c.status = 'interrupted'; c.lines.push(['sys', '⎋ 已被你中断']);
+}
+
+const TICKS = ['Read 源码', 'Edit 文件', 'Run 测试', 'Grep 调用点', 'Think…'];
+setInterval(() => {
+  let changed = false;
+  for (const c of state.cards) {
+    if (c.status !== 'working' || timers.has(c.id) || Math.random() > .5) continue;
+    c.lines.push(['tool', TICKS[Math.floor(Math.random() * TICKS.length)]]);
+    if (c.lines.length > 60) c.lines.shift();
+    changed = true;
+  }
+  if (changed) render();
+}, 2400);
+
+const lastReply = c => [...c.lines].reverse().find(l => l[0] === 'agent' || l[0] === 'ask')?.[1] || '';
+
+/* ---------- operators ---------- */
+function targetsFor(obj) {
+  const c = cur();
+  if (obj === 'c') return [c];
+  if (obj === 'w') return here().filter(x => x.worktree === c.worktree);
+  if (obj === 'p') return here();
+  return [...state.cards];
+}
+
+function record(entry) { state.undo.push({ ws: state.ws, ...entry }); state.redo = []; }
+
+function yank(cards, reg) {
+  const text = cards.map(c => cards.length > 1 ? `【${c.agent} · ${c.title}】${lastReply(c)}` : lastReply(c)).join('\n');
+  state.regs['"'] = text;
+  if (reg) state.regs[reg] = text;
+  state.msg = `复制了 ${cards.length} 个会话的最后回答到寄存器 "${reg || '"'}`;
+}
+
+function paste(cards, reg) {
+  const text = state.regs[reg || '"'];
+  if (!text) { state.msg = `寄存器 "${reg || '"'} 是空的（先用 yy / yip）`; return; }
+  cards.forEach(c => { c.draft = c.draft ? c.draft + '\n' + text : text; });
+  state.lastChange = { op: 'p', reg };
+  state.msg = `贴到了 ${cards.length} 个会话的草稿，还没发送（i 查看，回车发送）`;
+}
+
+function ask(title, cards, run) {
+  state.mode = 'confirm';
+  state.confirm = { title, cards, run };
+}
+
+function close(cards) {
+  ask(`从画布收起 ${cards.length} 个会话？记录保留在左侧历史`, cards, () => {
+    const removed = cards.map(c => ({ c, i: state.cards.indexOf(c) })).sort((a, b) => a.i - b.i);
+    const anchor = center(cur());
+    const apply = () => {
+      removed.forEach(({ c }) => { stopTimers(c.id); state.cards.splice(state.cards.indexOf(c), 1); state.archive.unshift(c); });
+      if (!cur()) {
+        const d = c => Math.hypot(center(c).x - anchor.x, center(c).y - anchor.y);
+        state.cur = here().sort((a, b) => d(a) - d(b))[0]?.id ?? null;
+        state.focus = false;
+      }
+    };
+    apply();
+    record({
+      undo: () => { removed.forEach(({ c, i }) => { state.archive.splice(state.archive.indexOf(c), 1); state.cards.splice(i, 0, c); }); goto(removed[0].c); },
+      redo: apply,
+    });
+    state.visual = null; state.msg = `收起了 ${removed.length} 个会话（u 撤销，左侧历史里可以再打开）`; follow();
+  });
+}
+
+function deliver(cards, text) {
+  cards.forEach(c => send(c, text));
+  state.msg = `已发送给 ${cards.length} 个会话`;
+}
+
+function batch(cards, text, label) {
+  if (!cards.length) { state.msg = `没有匹配的会话：${label}`; return; }
+  const waiting = cards.filter(c => c.status === 'waiting').length, asleep = cards.filter(c => c.status === 'saved').length;
+  if (cards.length === 1 && !waiting) return deliver(cards, text);
+  ask(`向 ${cards.length} 个会话发送「${text}」？` + (waiting ? `（其中 ${waiting} 个在等授权，这句话会被当作回答）` : '') + (asleep ? `（${asleep} 个休眠会话会先恢复）` : ''), cards, () => deliver(cards, text));
+}
+
+function operate(op, obj, reg) {
+  const cards = targetsFor(obj);
+  if (op === 'y') return yank(cards, reg);
+  if (op === 'd') return close(cards);
+  if (obj === 'c') return enterInsert(true);
+  openCmd('@', { cards, obj });
+}
+
+function freeSpot(x, y, dy) {
+  while (here().some(c => Math.abs(c.x - x) < W + 16 && Math.abs(c.y - y) < H + 16)) y += Math.sign(dy) * STEP;
+  return { x, y };
+}
+
+function addCard(spec, dy) {
+  const base = cur() || { x: state.cam.x - W / 2, y: state.cam.y - H / 2, worktree: 'main', agent: 'claude' };
+  const card = { id: 'n' + Date.now().toString(36), project: state.ws, worktree: base.worktree, agent: spec.agent || base.agent, title: spec.title || '新会话', status: 'idle', ...freeSpot(base.x, base.y + dy, dy), lines: [], draft: '' };
+  const from = state.cur;
+  state.cards.push(card); state.cur = card.id; state.last = null;
+  record({
+    undo: () => { stopTimers(card.id); state.cards.splice(state.cards.indexOf(card), 1); state.cur = byId(from) ? from : order()[0]?.id ?? null; state.focus = false; },
+    redo: () => { state.cards.push(card); state.cur = card.id; },
+  });
+  follow();
+}
+
+/* Put a session from the history back on its canvas without starting it. */
+function reopen(id) {
+  const c = state.archive.find(x => x.id === id);
+  if (!c) return;
+  openWorkspace(c.project);
+  const base = cur() || { x: state.cam.x - W / 2, y: state.cam.y - H / 2 };
+  Object.assign(c, freeSpot(base.x, base.y + H + STEP, 1), { was: c.status === 'saved' ? c.was : c.status, status: 'saved' });
+  state.archive.splice(state.archive.indexOf(c), 1);
+  state.cards.push(c);
+  state.cur = c.id; state.pane = 'canvas'; state.last = null; follow();
+  state.msg = `「${c.title}」放回了画布，进程还没启动；i 进入即恢复对话`;
+}
+
+function shift(cards, dir, n) {
+  const dx = { h: -1, l: 1 }[dir] || 0, dy = { k: -1, j: 1 }[dir] || 0;
+  const apply = f => cards.forEach(c => { c.x += dx * STEP * n * f; c.y += dy * STEP * n * f; });
+  apply(1); record({ undo: () => apply(-1), redo: () => apply(1) }); state.last = null; follow();
+}
+
+function history(from, to, kind) {
+  const entry = from.pop();
+  if (!entry) { state.msg = `没有可${kind}的布局操作（已发送的指令无法撤销）`; return; }
+  openWorkspace(entry.ws);
+  entry[kind === '撤销' ? 'undo' : 'redo']();
+  to.push(entry); state.last = null; follow();
+}
+
+/* ---------- visual ---------- */
+function selection() {
+  const v = state.visual;
+  if (!v) return [];
+  if (v.kind === 'v') return here().filter(c => v.path.includes(c.id));
+  if (v.kind === 'V') {
+    const trees_ = new Set(v.path.map(id => byId(id)?.worktree));
+    return here().filter(c => trees_.has(c.worktree));
+  }
+  const a = byId(v.path[0]), b = cur();
+  if (!a || !b) return [];
+  const box = bbox([a, b]);
+  return here().filter(c => c.x < box.x2 && c.x + W > box.x1 && c.y < box.y2 && c.y + H > box.y1);
+}
+
+function toggleVisual(kind) {
+  if (state.visual?.kind === kind) { state.visual = null; state.mode = 'normal'; return; }
+  state.visual = { kind, path: [state.cur] }; state.mode = 'visual';
+}
+
+function extend(dir, n) {
+  for (let i = 0; i < n; i++) {
+    move(dir, 1);
+    syncVisual();
+  }
+}
+
+function syncVisual() {
+  if (!state.visual) return;
+  const path = state.visual.path;
+  if (path[path.length - 2] === state.cur) path.pop();
+  else if (path[path.length - 1] !== state.cur) path.push(state.cur);
+}
+
+function endVisual() { state.visual = null; if (state.mode === 'visual') state.mode = 'normal'; }
+
+/* ---------- insert ---------- */
+function enterInsert(clear) {
+  const c = cur(); if (!c) return;
+  state.wasFocus = state.focus; state.focus = true; state.mode = 'insert'; state.pane = 'canvas';
+  state.view = { tool: 'agent', id: state.cur };
+  if (resume(c)) state.msg = '已恢复对话';
+  if (clear) c.draft = '';
+  const ta = $('ta');
+  ta.value = c.draft;
+  render();
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+
+function leaveInsert() {
+  const ta = $('ta');
+  if (cur()) cur().draft = ta.value;
+  /* Normal mode keeps no editable element focused, so a CJK IME cannot swallow hjkl. */
+  ta.blur();
+  state.mode = 'normal'; state.focus = state.wasFocus; state.ctrlBackslash = false;
+  render();
+}
+
+$('ta').addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Tab') return e.preventDefault();
+  if ((e.metaKey || e.ctrlKey) && e.key === ';') { e.preventDefault(); return leaveInsert(); }
+  if (e.ctrlKey && e.code === 'Backslash') { e.preventDefault(); state.ctrlBackslash = true; return; }
+  if (state.ctrlBackslash && e.key !== 'Control') {
+    state.ctrlBackslash = false;
+    if (e.ctrlKey && e.code === 'KeyN') { e.preventDefault(); return leaveInsert(); }
+  }
+  if (e.key === 'Escape') { e.preventDefault(); state.msg = ''; interrupt(cur()); render(); return; }
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    const c = cur(), text = $('ta').value.trim();
+    if (!text) return;
+    $('ta').value = ''; c.draft = '';
+    send(c, text); state.lastChange = { op: 'c', obj: 'c', text }; render();
+  }
+});
+$('ta').addEventListener('input', () => { if (cur()) cur().draft = $('ta').value; });
+
+/* ---------- work views: agent / nvim / yazi, as kitty would show them ---------- */
+const TREES = {
+  'shop-api/auth-fix': {
+    'src/auth/callback.ts': ['import { verifyState } from "./state";', '', 'export async function callback(req: Request) {', '  const url = new URL(req.url);', '  const state = url.searchParams.get("state");', '  if (!state) return fail(400, "missing state");', '', '  const saved = await verifyState(state);', '  // 过期的 state 在这里是 undefined', '  return redirect(saved.returnTo);', '}'],
+    'src/auth/state.ts': ['const TTL = 10 * 60 * 1000;', '', 'export async function verifyState(id: string) {', '  const row = await db.state.find(id);', '  if (Date.now() - row?.createdAt > TTL) return;', '  return row;', '}'],
+    'test/auth.test.ts': ['import { test, expect } from "bun:test";', '', 'test("expired state returns 400", async () => {', '  const res = await callback(expiredRequest());', '  expect(res.status).toBe(400);', '});'],
+    'README.md': ['# shop-api', '', '登录回调修复分支。'],
+  },
+};
+function filesOf(c) {
+  return TREES[`${c.project}/${c.worktree}`] || {
+    'README.md': [`# ${c.project}`, '', `worktree: ${c.worktree}`],
+    'src/main.ts': ['export function main() {', `  // ${c.title}`, '}'],
+    'docs/notes.md': c.lines.map(l => l[1]),
+  };
+}
+
+const trees = new Map();
+function tree() {
+  const c = cur(), key = `${c.project}/${c.worktree}`;
+  if (!trees.has(key)) {
+    const files = filesOf(c);
+    const m = state.work[key] || {};
+    trees.set(key, { key, files, nvim: { file: files[m.file] ? m.file : Object.keys(files)[0], row: files[m.file] ? m.row : 0, anchor: null, count: '', g: false }, yazi: { dir: m.dir || '', row: m.yrow || 0, picked: new Set(), g: false } });
+  }
+  return trees.get(key);
+}
+
+function entries(files, dir) {
+  const prefix = dir ? dir + '/' : '', names = new Set();
+  for (const path of Object.keys(files)) {
+    if (!path.startsWith(prefix)) continue;
+    const rest = path.slice(prefix.length), cut = rest.indexOf('/');
+    names.add(cut < 0 ? rest : rest.slice(0, cut + 1));
+  }
+  return [...names].sort((a, b) => b.endsWith('/') - a.endsWith('/') || a.localeCompare(b));
+}
+const join = (dir, name) => (dir ? dir + '/' : '') + name.replace(/\/$/, '');
+const parentOf = dir => dir.split('/').slice(0, -1).join('/');
+
+const workTool = () => state.mode === 'insert' ? 'agent' : state.mode === 'app' ? state.view.tool : null;
+
+function openView(tool) {
+  if (!cur()) return;
+  const from = workTool();
+  if (from === tool) return;
+  if (from === 'agent') leaveInsert();
+  state.from = from; state.toks = []; state.pop = ''; state.msg = ''; state.toast = '';
+  endVisual();
+  if (tool === 'agent') return enterInsert();
+  state.mode = 'app'; state.view = { tool, id: state.cur }; state.pane = 'canvas';
+  render();
+}
+
+function toCanvas() {
+  if (state.mode === 'insert') return leaveInsert();
+  state.mode = 'normal'; state.msg = ''; render();
+}
+
+/* Like <C-^>: from the canvas, return to the exact card and tool you just left. */
+function lastView() {
+  const v = state.view;
+  if (!v) { state.msg = '还没有打开过任何视图'; return render(); }
+  if (!byId(v.id)) { state.msg = '那个会话已经收起了，到左侧历史里打开'; return render(); }
+  jump(v.id);
+  openView(v.tool);
+}
+
+function addToDraft() {
+  const t = tree(), c = cur();
+  let text;
+  if (state.view.tool === 'nvim') {
+    const n = t.nvim, [a, b] = [n.anchor ?? n.row, n.row].sort((x, y) => x - y);
+    text = `@${n.file}:${a + 1}${b > a ? '-' + (b + 1) : ''}\n` + t.files[n.file].slice(a, b + 1).join('\n');
+    n.anchor = null;
+  } else {
+    const y = t.yazi, name = entries(t.files, y.dir)[y.row];
+    text = (y.picked.size ? [...y.picked] : [join(y.dir, name)]).map(x => '@' + x).join(' ');
+    y.picked.clear();
+  }
+  c.draft = c.draft ? c.draft + '\n' + text : text;
+  state.toast = `已放进 ${c.agent}「${c.title}」的草稿，还没发送（⌘i 查看）`;
+  render();
+}
+
+function nvimKey(t, k) {
+  const n = t.nvim, last = Math.max(0, t.files[n.file].length - 1);
+  if (/^\d$/.test(k) && (n.count || k !== '0')) { n.count += k; return; }
+  const count = +n.count || 1, g = n.g;
+  n.count = ''; n.g = false;
+  if (k === 'j') n.row = Math.min(last, n.row + count);
+  else if (k === 'k') n.row = Math.max(0, n.row - count);
+  else if (k === 'G') n.row = last;
+  else if (k === 'g') { if (g) n.row = 0; else n.g = true; }
+  else if (k === 'V') n.anchor = n.anchor === null ? n.row : null;
+  else if (k === 'Escape') n.anchor = null;
+}
+
+function yaziKey(t, k) {
+  const y = t.yazi, list = entries(t.files, y.dir), name = list[y.row], g = y.g;
+  y.g = false;
+  if (k === 'j') y.row = Math.min(list.length - 1, y.row + 1);
+  else if (k === 'k') y.row = Math.max(0, y.row - 1);
+  else if (k === 'G') y.row = list.length - 1;
+  else if (k === 'g') { if (g) y.row = 0; else y.g = true; }
+  else if (k === 'h' && y.dir) {
+    const was = y.dir.split('/').pop() + '/';
+    y.dir = parentOf(y.dir); y.row = entries(t.files, y.dir).indexOf(was);
+  }
+  else if ((k === 'l' || k === 'Enter') && name.endsWith('/')) { y.dir = join(y.dir, name); y.row = 0; }
+  else if (k === 'l' || k === 'Enter') {
+    Object.assign(t.nvim, { file: join(y.dir, name), row: 0, anchor: null });
+    openView('nvim');
+  }
+  else if (k === ' ') {
+    const path = join(y.dir, name);
+    if (!y.picked.delete(path)) y.picked.add(path);
+    y.row = Math.min(list.length - 1, y.row + 1);
+  }
+  else if (k === 'Escape') y.picked.clear();
+  else if (k === 'q') { if (state.from) openView(state.from); else toCanvas(); }
+}
+
+function appKey(k) {
+  if (k === 'C-;') return toCanvas();
+  state.toast = '';
+  (state.view.tool === 'nvim' ? nvimKey : yaziKey)(tree(), k);
+  render();
+}
+
+function renderApp() {
+  const t = tree(), tool = state.view.tool, note = state.toast ? `<span class="s-done">　${esc(state.toast)}</span>` : '';
+  if (tool === 'nvim') {
+    const n = t.nvim, a = n.anchor ?? n.row, lo = Math.min(a, n.row), hi = Math.max(a, n.row);
+    const lines = t.files[n.file].map((l, i) => `<div class="vl${i === n.row ? ' at' : ''}${n.anchor !== null && i >= lo && i <= hi ? ' pick' : ''}"><i>${i === n.row ? i + 1 : Math.abs(i - n.row)}</i><span>${esc(l)}</span></div>`).join('');
+    return `<div class="pane">${lines}</div><div class="sline"><b>${n.anchor === null ? 'NORMAL' : 'V-LINE'}</b>　${esc(n.file)}　${n.row + 1}:1${note}</div>`
+      + '<div class="hint">j k gg G 移动 · V 选行 · ⌘a 放进草稿 · ⌘i agent · ⌘y yazi · ⌘; 画布</div>';
+  }
+  const y = t.yazi, list = entries(t.files, y.dir), name = list[y.row];
+  const item = (dir, entry, at) => `<div class="${entry.endsWith('/') ? 'dir' : ''}${at ? ' at' : ''}${y.picked.has(join(dir, entry)) ? ' picked' : ''}">${y.picked.has(join(dir, entry)) ? '● ' : '  '}${esc(entry)}</div>`;
+  const parent = y.dir ? entries(t.files, parentOf(y.dir)).map(e => item(parentOf(y.dir), e, e === y.dir.split('/').pop() + '/')).join('') : '';
+  const preview = name.endsWith('/') ? entries(t.files, join(y.dir, name)).map(e => item(join(y.dir, name), e)).join('') : t.files[join(y.dir, name)].map(l => `<div>${esc(l) || ' '}</div>`).join('');
+  return `<div class="sline">~/work/${esc(t.key)}/${esc(y.dir)}</div>`
+    + `<div class="cols"><div class="col">${parent}</div><div class="col">${list.map((e, i) => item(y.dir, e, i === y.row)).join('')}</div><div class="col">${preview}</div></div>`
+    + `<div class="sline">${y.row + 1}/${list.length}　已选 ${y.picked.size}${note}</div>`
+    + '<div class="hint">j k 移动 · h l 进出目录 · 回车在 nvim 打开 · 空格多选 · ⌘a 放进草稿 · q 返回 · ⌘; 画布</div>';
+}
+
+/* ⌘ chords never reach a terminal program, so they are safe to claim for switching. */
+addEventListener('keydown', e => {
+  if (!e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const k = e.key.toLowerCase(), inWork = !!workTool(), tool = { i: 'agent', e: 'nvim', y: 'yazi' }[k];
+  if (inWork && k === ';') toCanvas();
+  else if (inWork && tool) openView(tool);
+  else if (state.mode === 'app' && k === 'a') addToDraft();
+  else if ((state.mode === 'normal' || state.mode === 'visual') && k === ';') lastView();
+  else return;
+  e.preventDefault(); e.stopPropagation();
+}, true);
+
+/* ---------- command line ---------- */
+function openCmd(kind, ctx) {
+  state.mode = 'cmd'; state.cmd = { kind, ...ctx };
+  render();
+  const input = $('cmdi');
+  input.value = ''; input.style.display = 'block'; input.focus();
+}
+
+function closeCmd() {
+  const input = $('cmdi');
+  input.blur(); input.style.display = 'none';
+  state.cmd = null; state.mode = state.visual ? 'visual' : 'normal';
+}
+
+const matches = (c, pat, deep) => [c.title, c.project, c.worktree, c.agent, c.status, ...(deep ? c.lines.map(l => l[1]) : [])].join(' ').toLowerCase().includes(pat.toLowerCase());
+
+function runCommand(v) {
+  let m;
+  if (v === 'ls') state.pop = 'ls';
+  else if (v === 'help') state.pop = 'help';
+  else if (v === 'q') state.focus = false;
+  else if (v === 'w') { save(); state.msg = '布局和标记已保存'; }
+  else if (v === 'noh') state.search = '';
+  else if (v === 'reset') { noSave = true; localStorage.removeItem(KEY); location.reload(); }
+  else if ((m = v.match(/^b\s+(.+)$/))) {
+    const target = /^\d+$/.test(m[1]) ? allOrder()[m[1] - 1] : allOrder().find(c => matches(c, m[1]));
+    if (target) { state.pane = 'canvas'; jump(target.id); } else state.msg = `找不到会话：${m[1]}`;
+  }
+  else if ((m = v.match(/^(wsdo\s+)?g\/([^/]+)\/send\s+(.+)$/))) batch((m[1] ? state.cards : here()).filter(c => matches(c, m[2])), m[3], `/${m[2]}/`);
+  else if (v === 'shutdown') shutdown();
+  else if (v === 'resume') { if (cur() && !resume(cur())) state.msg = '这个会话已经在运行'; }
+  else if (v === 'resume all') {
+    const asleep = here().filter(c => c.status === 'saved');
+    if (asleep.length) ask(`恢复 ${state.ws} 里的 ${asleep.length} 个会话？`, asleep, () => asleep.forEach(resume));
+    else state.msg = '没有休眠的会话';
+  }
+  else if ((m = v.match(/^send\s+(.+)$/))) { if (cur()) deliver([cur()], m[1]); }
+  else if ((m = v.match(/^new(?:\s+(\S+))?(?:\s+(.+))?$/))) addCard({ agent: m[1], title: m[2] }, H + STEP);
+  else if (v) state.msg = `E492: 不是命令: ${v}`;
+}
+
+$('cmdi').addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.isComposing || e.keyCode === 229) return;
+  const v = $('cmdi').value;
+  if (e.key === 'Tab') return e.preventDefault();
+  if (e.key === 'Escape' || (e.key === 'Backspace' && !v)) {
+    e.preventDefault();
+    if (state.cmd.kind === '/') state.search = '';
+    closeCmd(); render(); return;
+  }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const { kind, cards, obj } = state.cmd;
+  closeCmd(); state.msg = '';
+  if (kind === ':') runCommand(v.trim());
+  else if (kind === '/') {
+    state.search = v;
+    if (v) cycle(1, 1, c => matches(c, v, true), `没有匹配 /${v}`);
+  } else if (v.trim()) {
+    state.lastChange = { op: 'c', obj, text: v.trim() };
+    endVisual(); batch(cards, v.trim(), OBJ[obj] || '选区');
+  }
+  render();
+});
+$('cmdi').addEventListener('input', () => { if (state.cmd?.kind === '/') { state.search = $('cmdi').value; render(); } });
+
+/* ---------- normal / visual keys ---------- */
+function repeat(n) {
+  const l = state.lastChange;
+  if (!l) { state.msg = '还没有可重复的操作'; return; }
+  if (l.op === 'p') return paste([cur()], l.reg);
+  batch(targetsFor(OBJ[l.obj] ? l.obj : 'c'), l.text, OBJ[l.obj]);
+}
+
+function leader(k) {
+  state.pop = '';
+  const c = cur();
+  if (k === 'f') openCmd('/');
+  else if (k === 'b') state.pop = 'ls';
+  else if (k === 'n') { addCard({}, H + STEP); enterInsert(); }
+  else if (k === 't') { state.alpha = (state.alpha + 1) % ALPHAS.length; state.msg = `背景不透明度 ${Math.round(ALPHAS[state.alpha] * 100)}%`; }
+  else if (k === 'm') state.mini = !state.mini;
+  else if (k === 'x' && c) close([c]);
+  else if (k === 'e') { if (state.sideHidden) focusSide(); else { state.sideHidden = true; state.pane = 'canvas'; } }
+  else if (k === '?' || k === 'h') state.pop = 'help';
+  else return 'bad';
+}
+
+function parse(toks) {
+  let t = [...toks], reg = null, count = '';
+  if (t[0] === '"') {
+    if (t.length < 2) return 'wait';
+    if (!/^[a-z"]$/.test(t[1])) return 'bad';
+    reg = t[1] === '"' ? null : t[1]; t = t.slice(2);
+  }
+  while (t.length && /^\d$/.test(t[0]) && (count || t[0] !== '0')) count += t.shift();
+  if (!t.length) return 'wait';
+  const n = Math.min(+count || 1, 99), [a, b, c] = t, visual = state.mode === 'visual';
+
+  if (a === ' ') { if (b === undefined) { state.pop = 'leader'; return 'wait'; } return leader(b); }
+  if (a === ':') return openCmd(':');
+  if (a === '?') { state.pop = 'help'; return; }
+  if (a === 'g') {
+    if (!b) return 'wait';
+    if (b === 't' || b === 'T') return cycleWs(b === 't' ? n : -n);
+    if (b !== 'g') return 'bad';
+    if (state.pane === 'side') return sideTo(0);
+    return cur() ? jump(order()[0].id) : 'bad';
+  }
+  if (a === '[' || a === ']') {
+    if (!b) return 'wait';
+    const status = { a: 'waiting', d: 'done' }[b];
+    if (!status) return 'bad';
+    state.pane = 'canvas';
+    return cycle(a === ']' ? 1 : -1, n, x => x.status === status || x.was === status, `没有其他 ${status} 的会话`, allOrder());
+  }
+  if (a === "'") {
+    if (!b) return 'wait';
+    const id = state.marks[/[A-Z]/.test(b) ? b : state.ws + ':' + b];
+    if (!byId(id)) { state.msg = `E20: 标记 ${b} 未设置`; return; }
+    state.pane = 'canvas';
+    return jump(id);
+  }
+  if (a === '{' || a === '}') return cycleWs(a === '}' ? n : -n);
+  if (state.pane === 'side') return sideKeys(a, b, n);
+  if (!cur()) {
+    if (a === 'u') return history(state.undo, state.redo, '撤销');
+    if (a === 'o') { addCard({}, H + STEP); return enterInsert(); }
+    return 'bad';
+  }
+  if (a === '/') return openCmd('/');
+  if (a === 'z') {
+    if (!b) return 'wait';
+    if (b === 'i') { if (state.cam.s < .75) setScale(1); else state.focus = true; }
+    else if (b === 'o') { if (state.focus) state.focus = false; else setScale(.5); }
+    else if (b === 'z') follow(true);
+    else if (b === 'a') { state.focus = false; fitAll(); }
+    else return 'bad';
+    return;
+  }
+
+  if (visual) {
+    if ('hjkl'.includes(a)) return extend(a, n);
+    if ('HJKL'.includes(a)) return shift(selection(), a.toLowerCase(), n);
+    if (a === 'v' || a === 'V') return toggleVisual(a);
+    const cards = selection();
+    if (a === 'y') { yank(cards, reg); return endVisual(); }
+    if (a === 'p') { paste(cards, reg); return endVisual(); }
+    if (a === 'd') return close(cards);
+    if (a === 'c') return openCmd('@', { cards, obj: 'selection' });
+    if (!"wb0$\{}Gg[]'snN".includes(a)) return 'bad';
+  }
+
+  if (a === 'c' || a === 'y' || a === 'd') {
+    if (!b) return 'wait';
+    if (b === a) return operate(a, 'c', reg);
+    if (b !== 'i') return 'bad';
+    if (!c) return 'wait';
+    return OBJ[c] ? operate(a, c, reg) : 'bad';
+  }
+  if (a === 'm') {
+    if (!b) return 'wait';
+    if (!/^[a-zA-Z]$/.test(b)) return 'bad';
+    state.marks[/[A-Z]/.test(b) ? b : state.ws + ':' + b] = state.cur; state.msg = `标记 ${b} → ${cur().title}`; return;
+  }
+
+  if ('hjkl'.includes(a)) return move(a, n);
+  if ('HJKL'.includes(a)) return shift([cur()], a.toLowerCase(), n);
+  if (a === 'w' || a === 'b') return cycle(a === 'w' ? 1 : -1, n, () => true, '只有一个会话');
+  if (a === '0' || a === '$') {
+    const row = here().filter(x => Math.abs(x.y - cur().y) < H * .75).sort((x, y) => x.x - y.x);
+    return jump(row[a === '0' ? 0 : row.length - 1].id);
+  }
+  if (a === 'G') { const list = order(); return jump(list[count ? Math.min(n, list.length) - 1 : list.length - 1].id); }
+  if (a === 'n' || a === 'N') {
+    if (!state.search) { state.msg = '先用 / 搜索'; return; }
+    return cycle(a === 'n' ? 1 : -1, n, x => matches(x, state.search, true), `没有其他匹配 /${state.search}`);
+  }
+  if (a === 'i' || a === 'a') return enterInsert();
+  if (a === 'e') return openView('nvim');
+  if (a === '-') return openView('yazi');
+  if (a === 'o' || a === 'O') { addCard({}, (a === 'o' ? 1 : -1) * (H + STEP)); return enterInsert(); }
+  if (a === 's') {
+    const r = view(), { x, y, s } = state.cam, letters = 'asdfghjklqwertyuiopzxcvbnm';
+    const seen = order().filter(k => Math.abs(k.x + W / 2 - x) * s < r.width / 2 + W * s / 2 && Math.abs(k.y + H / 2 - y) * s < r.height / 2 + H * s / 2);
+    state.flash = Object.fromEntries(seen.slice(0, letters.length).map((k, i) => [letters[i], k.id]));
+    state.focus = false; state.mode = 'flash'; return;
+  }
+  if (a === 'v' || a === 'V') return toggleVisual(a);
+  if (a === 'p') return paste([cur()], reg);
+  if (a === '.') return repeat(n);
+  if (a === 'u') return history(state.undo, state.redo, '撤销');
+  if (a === 'Enter') { state.focus = !state.focus; return; }
+  if (a === 'q' && state.focus) { state.focus = false; return; }
+  return 'bad';
+}
+
+function handle(k) {
+  if (state.mode === 'app') return appKey(k);
+  if (state.mode === 'confirm') {
+    const { run } = state.confirm;
+    state.confirm = null; state.mode = state.visual ? 'visual' : 'normal';
+    if (k === 'y') { run(); endVisual(); } else state.msg = '已取消';
+    return render();
+  }
+  if (state.mode === 'flash') {
+    const id = state.flash[k];
+    state.flash = null; state.mode = state.visual ? 'visual' : 'normal';
+    if (id) { jump(id); syncVisual(); }
+    return render();
+  }
+  if (state.pop === 'help') { state.pop = ''; return render(); }
+  if (state.pop === 'ls') { state.pop = ''; if (k === 'Escape' || k === 'q') return render(); }
+  state.msg = '';
+  if (k === 'Escape') {
+    if (state.toks.length) { state.toks = []; state.pop = ''; }
+    else if (state.visual) endVisual();
+    else if (state.pane === 'side') state.pane = 'canvas';
+    else if (state.focus) state.focus = false;
+    else state.search = '';
+    return render();
+  }
+  if (k.startsWith('C-')) {
+    state.toks = []; state.pop = '';
+    const half = view().height / 2 / state.cam.s;
+    if (k === 'C-h') focusSide();
+    else if (k === 'C-l') state.pane = 'canvas';
+    else if (k === 'C-o') { state.pane = 'canvas'; hop(state.back, state.fwd); }
+    else if (k === 'C-i') hop(state.fwd, state.back);
+    else if (k === 'C-v' && cur() && state.pane === 'canvas') toggleVisual('block');
+    else if (k === 'C-r') history(state.redo, state.undo, '重做');
+    else if (k === 'C-d' || k === 'C-u') {
+      const sign = k === 'C-d' ? 1 : -1;
+      if (state.focus) $('fhist').scrollBy(0, sign * $('fhist').clientHeight / 2);
+      else state.cam.y += sign * half;
+    }
+    return render();
+  }
+  state.toks.push(k);
+  const result = parse(state.toks);
+  if (result !== 'wait') {
+    if (state.mode !== 'flash') syncVisual();
+    if (result === 'bad') state.msg = `未绑定的按键：${state.toks.join('').replace(' ', '<leader>')}（? 查看帮助）`;
+    state.toks = [];
+    if (state.pop === 'leader') state.pop = '';
+  }
+  render();
+}
+
+addEventListener('keydown', e => {
+  if (state.mode === 'insert' || state.mode === 'cmd' || e.metaKey) return;
+  let k = e.key;
+  if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(k) || /^F\d+$/.test(k)) return;
+  if ((k === 'Process' || e.keyCode === 229) && /^Key[A-Z]$/.test(e.code)) k = e.shiftKey ? e.code.slice(3) : e.code.slice(3).toLowerCase();
+  if (e.ctrlKey) k = k === '[' ? 'Escape' : 'C-' + k.toLowerCase();
+  e.preventDefault();
+  handle(k);
+});
+
+/* ---------- rendering ---------- */
+const HELP = [
+  ['<C-h> <C-l>', '左侧 workspace 栏 / 画布'], ['侧栏里 j k gg G', '移动，右侧画布跟着换'], ['侧栏里 l h za o q', '打开（历史记录会放回画布）· 折叠 · 新会话 · 回画布'], ['<Space>e', '收起 / 展开侧栏'],
+  ['{ }  gT gt', '上一个 / 下一个 workspace'], ['h j k l', '画布里切换卡片（可加次数：2l）'], ['w b / 0 $ / gg G', '按阅读顺序 / 行首行尾 / 首尾'],
+  [']a [a / ]d [d', '下一个等你回应的 / 已完成的会话（跨 workspace）'], ['s', '每张卡片出现字母，按一下直达'], ['/ n N', '搜索会话内容'], ["m{a} '{a}", '标记 / 跳回（大写标记跨 workspace）'], ['<C-o> <C-i>', '跳转列表后退 / 前进'],
+  ['i a', '进当前会话（休眠的会先恢复）'], ['e  -', '进当前会话目录的 nvim / yazi'], ['⌘i ⌘e ⌘y', '会话窗口内 agent / nvim / yazi 互切'], ['⌘;', '回画布；在画布再按，回到刚才的视图'], ['⌘a（nvim / yazi 里）', '选中内容放进当前会话草稿'], ['<C-\\><C-n>', 'agent 里回到画布'], ['Esc（Insert 里）', '发给 agent：中断当前任务'], ['Enter', '只看记录，不启动进程'],
+  ['zi zo zz za', '放大 / 缩小 / 居中 / 看全部'], ['H J K L', '移动卡片（可加次数）'], ['o O', '在下方 / 上方新开会话'], ['u <C-r>', '撤销 / 重做布局与收起'],
+  ['c y d + ic iw ip ia', '下指令 / 复制回答 / 收起 + 当前、worktree、workspace、全部'], ['cc yy dd p', '当前会话；dd 只收起卡片，记录留在侧栏'], ['"a', '指定寄存器："ayy "ap'], ['.', '在当前位置重复上一次指令'],
+  ['v V <C-v>', '单选 / 按 worktree 选 / 框选'], [':g/waiting/send y', '本 workspace 批量发送（:wsdo g/… 跨全部）'], [':ls :b 3 :new codex 标题', '列表 / 跳转 / 新建'], [':shutdown', '模拟关机重开'], [':resume  :resume all', '恢复休眠会话'], [':reset', '恢复演示数据'], ['<Space>', '命令提示'],
+];
+const table = rows => '<table>' + rows.map(r => '<tr>' + r.map(x => `<td>${esc(x)}</td>`).join('') + '</tr>').join('') + '</table>';
+
+const DOT = { working: '●', waiting: '●', done: '●', idle: '●', interrupted: '●', saved: '◌' };
+const label = c => c.status === 'saved' ? '◌ 休眠' : '● ' + c.status;
+const lines = list => list.map(l => `<div class="ln ${l[0]}">${l[0] === 'user' ? '› ' : ''}${esc(l[1])}</div>`).join('');
+
+function renderSide() {
+  const side = $('side'), rows = sideRows(), at = rows[sideIndex(rows)], active = state.pane === 'side';
+  side.className = active ? 'active' : '';
+  side.innerHTML = rows.map(r => {
+    const on = r.ws === state.ws, sel = active && r === at ? ' sel' : '';
+    if (r.type === 'ws') {
+      const w = inWs(r.ws).filter(c => c.status === 'waiting').length, o = inWs(r.ws).filter(c => c.was === 'waiting').length;
+      return `<div class="row ws${sel || (on ? ' on' : '')}">${state.folded[r.ws] ? '▸' : '▾'}<span class="t" style="color:${PC[r.ws] || '#7aa2f7'}">${esc(r.ws)}</span>`
+        + (w ? `<span class="s-waiting">● ${w}</span>` : '') + (o ? `<span class="s-waiting">◌ ${o}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span></div>`;
+    }
+    const c = r.c, old = r.type === 'old';
+    return `<div class="row${old ? ' old' : ''}${sel || (!old && on && c.id === state.cur ? ' on' : '')}"><span class="${old ? '' : 's-' + c.status}">${old ? '○' : DOT[c.status]}</span>`
+      + `<span class="t">${esc(c.title)}</span><span class="a">${esc(old ? c.age : c.agent)}</span></div>`;
+  }).join('');
+  side.querySelector(active ? '.row.sel' : '.row.on:not(.ws)')?.scrollIntoView({ block: 'nearest' });
+}
+
+function renderWinbar() {
+  const list = here(), by = status => list.filter(c => c.status === status).length;
+  const asleep = by('saved'), owed = list.filter(c => c.was === 'waiting').length;
+  $('winbar').innerHTML = `<b style="color:${PC[state.ws] || '#7aa2f7'}">${esc(state.ws)}</b>　${list.length} 个会话`
+    + ['waiting', 'working', 'done', 'interrupted', 'idle'].filter(by).map(x => `　<span class="s-${x}">● ${by(x)} ${x}</span>`).join('')
+    + (asleep ? `　<span class="s-saved">◌ ${asleep} 休眠${owed ? `（${owed} 个关机前在等授权）` : ''} · :resume all</span>` : '');
+}
+
+function render() {
+  $('win').classList.toggle('work', !!workTool());
+  $('win').classList.toggle('noside', state.sideHidden);
+  const c = cur(), cam = state.cam, r = view();
+  $('win').style.background = `rgba(22,22,30,${ALPHAS[state.alpha]})`;
+  $('win').style.backdropFilter = state.alpha === 3 ? 'none' : 'blur(8px)';
+  $('canvas').classList.toggle('open', inFocus() || !!workTool());
+  renderSide();
+  renderWinbar();
+  const world = $('world');
+  world.className = cam.s < .75 ? 'lod-map' : 'lod-read';
+  world.style.transform = `translate(${r.width / 2 - cam.x * cam.s}px,${r.height / 2 - cam.y * cam.s}px) scale(${cam.s})`;
+
+  const list = here();
+  const alive = new Set(list.map(x => x.id));
+  for (const [id, el] of nodes) if (!alive.has(id)) { el.remove(); nodes.delete(id); }
+  const rel = relLabels(), sel = new Set((state.mode === 'confirm' ? state.confirm.cards : selection()).map(x => x.id));
+  const flashOf = Object.fromEntries(Object.entries(state.flash || {}).map(([k, id]) => [id, k]));
+  for (const card of list) {
+    let el = nodes.get(card.id);
+    if (!el) { el = document.createElement('div'); el.dataset.id = card.id; nodes.set(card.id, el); world.appendChild(el); }
+    el.className = `card ${card.status}` + (card.id === state.cur ? ' cur' : '') + (sel.has(card.id) ? ' sel' : '') + (state.search && matches(card, state.search, true) ? ' hit' : '');
+    el.style.left = card.x + 'px'; el.style.top = card.y + 'px';
+    el.style.setProperty('--pc', PC[card.project] || '#7aa2f7');
+    const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
+    el.innerHTML = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
+      + (marks.length ? `<span class="mk">'${marks.join(" '")}</span>` : '')
+      + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
+      + `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${card.status}">${label(card)}</span></div>`
+      + `<div class="meta">${esc(card.agent)} · ${esc(card.worktree)}${card.was ? ` · 关机前 ${esc(card.was)}` : ''}</div>`
+      + `<div class="body">${lines(card.lines.slice(-6))}</div>`
+      + (card.draft ? `<div class="draft">草稿: ${esc(card.draft)}</div>` : '');
+  }
+
+  const block = $('block');
+  if (state.visual?.kind === 'block' && byId(state.visual.path[0]) && c) {
+    const b = bbox([byId(state.visual.path[0]), c]);
+    Object.assign(block.style, { display: 'block', left: b.x1 - 10 + 'px', top: b.y1 - 10 + 'px', width: b.x2 - b.x1 + 20 + 'px', height: b.y2 - b.y1 + 20 + 'px' });
+  } else block.style.display = 'none';
+
+  const focus = $('focus'), insert = state.mode === 'insert', tool = workTool();
+  focus.style.display = inFocus() && state.mode !== 'app' ? 'flex' : 'none';
+  focus.className = insert ? 'insert full' : '';
+  const tabs = $('tabs'), app = $('app');
+  tabs.style.display = tool ? 'flex' : 'none';
+  app.style.display = state.mode === 'app' ? 'flex' : 'none';
+  if (tool) {
+    const n = state.cards.filter(x => x.status === 'waiting').length;
+    tabs.innerHTML = `<span class="path" style="color:${PC[c.project] || '#7aa2f7'}">${esc(c.title)}　${esc(c.project)}/${esc(c.worktree)}</span>`
+      + [['agent', '⌘i ' + c.agent], ['nvim', '⌘e nvim'], ['yazi', '⌘y yazi']].map(([id, label]) => `<span class="tab${id === tool ? ' on' : ''}">${esc(label)}</span>`).join('')
+      + `<span class="right">${n ? `<span class="s-waiting">${n} waiting</span>　` : ''}<span class="tab">⌘; 画布</span></span>`;
+  }
+  if (state.mode === 'app') {
+    app.innerHTML = renderApp();
+    app.querySelector('.vl.at, .col .at')?.scrollIntoView({ block: 'nearest' });
+  }
+  if (!inFocus()) delete $('fhist').dataset.sig;
+  else {
+    const hist = $('fhist'), sig = c.id + ':' + c.lines.length;
+    $('fhead').innerHTML = `<span><b>${esc(c.title)}</b> <span class="meta">${esc(c.agent)} · ${esc(c.project)}/${esc(c.worktree)}</span></span><span class="st s-${c.status}">${label(c)}</span>`;
+    hist.innerHTML = lines(c.lines);
+    if (hist.dataset.sig !== sig) { hist.scrollTop = hist.scrollHeight; hist.dataset.sig = sig; }
+    if (!insert) $('ta').value = c.draft;
+    $('ta').style.height = Math.min(260, Math.max(58, $('ta').value.split('\n').length * 19 + 20)) + 'px';
+    $('fhint').textContent = insert ? '回车发送 · Esc 发给 agent（中断）· ⌘e nvim · ⌘y yazi · ⌘; 回画布（或 <C-\\><C-n>）' : '只读 · i 输入 · <C-d>/<C-u> 翻历史 · q 关闭 · hjkl 换会话';
+  }
+
+  const inSide = state.mode === 'normal' && state.pane === 'side';
+  const mode = inSide ? 'SIDEBAR' : state.mode === 'visual' ? { v: 'VISUAL', V: 'V-TREE', block: 'V-BLOCK' }[state.visual.kind] : { normal: 'NORMAL', insert: 'INSERT', app: 'APP', cmd: 'COMMAND', confirm: 'CONFIRM', flash: 'FLASH' }[state.mode];
+  $('mode').textContent = mode;
+  $('mode').style.background = `var(--${{ normal: 'blue', app: 'blue', insert: 'green', visual: 'magenta', cmd: 'yellow', confirm: 'red', flash: 'yellow' }[state.mode]})`;
+  $('where').textContent = c ? `${c.project}/${c.worktree}  ${c.agent} · ${c.title} [${c.status}]` + (sel.size ? `  已选 ${sel.size}` : '') : '没有会话（o 新建，u 撤销）';
+  $('showcmd').textContent = state.toks.join('').replace(' ', '<Space>');
+  const waiting = state.cards.filter(x => x.status === 'waiting').length;
+  const owed = state.cards.filter(x => x.was === 'waiting').length;
+  const todo = [waiting && `${waiting} waiting`, owed && `${owed} 个关机前在等你`].filter(Boolean).join(' · ');
+  $('waitn').innerHTML = todo ? `<span class="s-waiting">${todo}</span> ]a` : '<span class="s-done">无人等待</span>';
+
+  $('cmdp').textContent = state.mode === 'cmd' ? (state.cmd.kind === '@' ? `指令 → ${OBJ[state.cmd.obj] || '选区'}（${state.cmd.cards.length} 个）:` : state.cmd.kind)
+    : state.mode === 'confirm' ? `${state.confirm.title} [y/N]`
+    : state.mode === 'flash' ? '按卡片上的字母跳转'
+    : state.msg || (inSide ? 'j k 选择 · l 打开 · h 折叠 · o 新会话 · <C-l> 回画布'
+      : tool ? '⌘; 回画布 · ⌘i agent · ⌘e nvim · ⌘y yazi' : '? 帮助 · <C-h> workspace 栏 · i 会话 · e nvim · - yazi · ⌘; 回到刚才的视图');
+
+  const pop = $('pop');
+  let html = '';
+  if (state.mode === 'confirm') html = '<h3>目标会话</h3>' + table(state.confirm.cards.map(x => [x.agent, x.title, x.status]));
+  else if (state.pop === 'leader') html = '<h3>&lt;Space&gt;</h3>' + table([['e', 'workspace 栏'], ['f', '查找'], ['b', '会话列表'], ['n', '新会话'], ['t', '透明度'], ['m', '小地图'], ['x', '收起当前'], ['?', '帮助']]);
+  else if (state.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), x.project, x.agent, x.title, x.status]));
+  else if (state.pop === 'help') html = '<h3>按键（任意键关闭）</h3>' + table(HELP);
+  pop.style.display = html ? 'block' : 'none';
+  pop.innerHTML = html;
+
+  const mini = $('mini');
+  mini.style.display = state.mini && list.length ? 'block' : 'none';
+  if (list.length) {
+    const b = bbox(list), vw = r.width / cam.s, vh = r.height / cam.s;
+    mini.setAttribute('viewBox', `${b.x1 - 200} ${b.y1 - 200} ${b.x2 - b.x1 + 400} ${b.y2 - b.y1 + 400}`);
+    const color = { working: '#e0af68', waiting: '#f7768e', done: '#9ece6a', idle: '#565f89', interrupted: '#bb9af7', saved: '#3b4261' };
+    mini.innerHTML = list.map(x => `<rect x="${x.x}" y="${x.y}" width="${W}" height="${H}" rx="30" fill="${color[x.status]}" opacity="${x.id === state.cur ? 1 : .5}" ${x.id === state.cur ? 'stroke="#fff" stroke-width="30"' : ''}/>`).join('')
+      + `<rect x="${cam.x - vw / 2}" y="${cam.y - vh / 2}" width="${vw}" height="${vh}" fill="none" stroke="#7aa2f7" stroke-width="14"/>`;
+  }
+
+  clearTimeout(saveTimer); saveTimer = setTimeout(save, 200);
+}
+
+/* Keyboard-only: clicks must not steal focus from the active input. */
+addEventListener('mousedown', e => e.preventDefault());
+addEventListener('resize', () => { follow(); render(); });
+
+if (cur()) state.ws = cur().project;
+else state.cur = order()[0]?.id ?? null;
+$('win').classList.toggle('noside', state.sideHidden);
+state.cam = state.cams[state.ws] || home();
+const asleep = state.cards.filter(c => c.status === 'saved').length;
+if (asleep) state.msg = `已恢复上次的布局和记录，${asleep} 个会话还没启动进程：i 进入即继续，:resume all 恢复本 workspace`;
+follow();
+render();
+</script>
+</body>
+</html>
