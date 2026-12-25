@@ -1,0 +1,876 @@
+import { invoke } from '@tauri-apps/api/core';
+import { W, H, STEP, OPP, center, nearest, order, bbox, freeSpot, deriveStatus, previewLines, titleFrom } from './model.js';
+import { ansiToHtml, plain, esc } from './ansi.js';
+import { TerminalView } from './term.js';
+import './style.css';
+
+const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
+const ALPHAS = [.5, .3, .75, 1];
+const TOOLS = { i: 'agent', e: 'nvim', y: 'yazi' };
+const COLOR = { working: '#ffd866', waiting: '#ff6188', done: '#a9dc76', idle: '#727072', interrupted: '#ab9df2', exited: '#fc9867', saved: '#403e41', starting: '#78dce8' };
+const LABEL = { working: '● working', waiting: '● waiting', done: '● done', idle: '● idle', interrupted: '● interrupted', exited: '✕ 已退出', saved: '◌ 休眠', starting: '… 启动中' };
+
+const $ = id => document.getElementById(id);
+
+/* Everything here is saved to disk. */
+const state = { workspaces: [], cards: [], archive: [], ws: null, cur: null, curByWs: {}, cams: {}, marks: {}, alpha: 0, mini: true, sideHidden: false, folded: {}, lastView: null, lastAgent: 'claude' };
+/* Everything here is forgotten on quit. */
+const rt = {
+  mode: 'normal', pane: 'canvas', sideKey: null, toks: [], msg: '', pop: '', search: '', flash: null,
+  confirm: null, cmd: null, picker: null, view: null, completion: null, ctrlBackslash: false,
+  cam: { x: 0, y: 0, s: 1 }, back: [], fwd: [], undo: [], redo: [], last: null, starting: new Set(),
+};
+const snaps = new Map(), statuses = new Map(), nodes = new Map();
+let agents = [], userHome = '', now = Date.now(), lastSaved = '', saveChain = Promise.resolve(), saveTimer, polling = null;
+
+const term = new TerminalView($('term'), { key: sessionKey, typed, exit: onExit });
+
+/* ---------- lookup ---------- */
+const byId = id => state.cards.find(c => c.id === id);
+const cur = () => { const c = byId(state.cur); return c && c.ws === state.ws ? c : null; };
+const inWs = ws => state.cards.filter(c => c.ws === ws);
+const here = () => inWs(state.ws);
+const allOrder = () => state.workspaces.flatMap(w => order(inWs(w.path)));
+const wsOf = path => state.workspaces.find(w => w.path === path) || { path, name: path.split('/').pop(), color: WS_COLORS[0] };
+const statusOf = c => rt.starting.has(c.id) ? 'starting' : statuses.get(c.id) || 'saved';
+const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
+
+/* ---------- camera ---------- */
+const view = () => $('canvas').getBoundingClientRect();
+
+function follow(centered) {
+  const c = cur(); if (!c) return;
+  const r = view(), cam = rt.cam, s = cam.s;
+  if (centered) { cam.x = c.x + W / 2; cam.y = c.y + H / 2; return; }
+  const mx = Math.min(90, r.width * .08), my = Math.min(60, r.height * .08);
+  const left = (c.x - cam.x) * s + r.width / 2, top = (c.y - cam.y) * s + r.height / 2;
+  if (left < mx) cam.x -= (mx - left) / s; else if (left + W * s > r.width - mx) cam.x += (left + W * s - r.width + mx) / s;
+  if (top < my) cam.y -= (my - top) / s; else if (top + H * s > r.height - my) cam.y += (top + H * s - r.height + my) / s;
+}
+
+function homeCam() {
+  if (!here().length) return { x: 0, y: 0, s: 1 };
+  const b = bbox(here());
+  return { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2, s: 1 };
+}
+
+function fitAll() {
+  if (!here().length) return;
+  const b = bbox(here()), r = view();
+  rt.cam = { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2, s: Math.min(1, r.width / (b.x2 - b.x1 + 120), r.height / (b.y2 - b.y1 + 140)) };
+}
+
+function setScale(s) {
+  rt.cam.s = s;
+  if (!here().length) return;
+  const b = bbox(here()), r = view();
+  if (s < .75 && (b.x2 - b.x1) * s < r.width && (b.y2 - b.y1) * s < r.height) { rt.cam.x = (b.x1 + b.x2) / 2; rt.cam.y = (b.y1 + b.y2) / 2; } else follow(true);
+}
+
+/* ---------- workspaces and cursor ---------- */
+function openWorkspace(ws) {
+  if (ws === state.ws) return;
+  if (state.ws) { state.cams[state.ws] = rt.cam; state.curByWs[state.ws] = state.cur; }
+  state.ws = ws; rt.last = null;
+  const kept = byId(state.curByWs[ws]);
+  state.cur = kept && kept.ws === ws ? kept.id : order(here())[0]?.id ?? null;
+  rt.cam = state.cams[ws] ? { ...state.cams[ws] } : homeCam();
+  follow();
+}
+
+function cycleWs(n) {
+  const list = state.workspaces;
+  if (!list.length) return;
+  const i = list.findIndex(w => w.path === state.ws);
+  openWorkspace(list[((i + n) % list.length + list.length) % list.length].path);
+  if (rt.pane === 'side') rt.sideKey = state.cur || 'ws:' + state.ws;
+}
+
+function goto(c) { openWorkspace(c.ws); rt.last = null; state.cur = c.id; follow(); }
+
+/* Reversing the last step returns to where it started, so l then h is a no-op. */
+function stepFrom(id, dir) {
+  const m = rt.last;
+  if (m && m.to === id && dir === OPP[m.dir] && byId(m.from)) return m.from;
+  return nearest(here(), id, dir);
+}
+
+function move(dir, n) {
+  for (let i = 0; i < n; i++) {
+    const next = stepFrom(state.cur, dir);
+    if (!next) { if (!i) rt.msg = `${dir} 方向没有卡片（w / b 遍历，s 直达）`; break; }
+    rt.last = { from: state.cur, to: next, dir };
+    state.cur = next;
+  }
+  follow();
+}
+
+function jump(id) {
+  const c = byId(id);
+  if (!c || id === state.cur) return;
+  rt.back.push(state.cur); rt.fwd = [];
+  goto(c);
+}
+
+function hop(from, to) {
+  while (from.length) {
+    const c = byId(from.pop());
+    if (c && c.id !== state.cur) { to.push(state.cur); goto(c); return; }
+  }
+  rt.msg = '跳转列表到头了';
+}
+
+function cycle(dir, n, pred, none, list = order(here())) {
+  let i = list.findIndex(c => c.id === state.cur), found = null;
+  if (i < 0) i = dir > 0 ? -1 : 0;
+  for (let k = 0; k < n; k++) {
+    for (let t = 1; t <= list.length; t++) {
+      const j = ((i + dir * t) % list.length + list.length) % list.length;
+      if (pred(list[j])) { i = j; found = list[j]; break; }
+    }
+  }
+  if (found && found.id !== state.cur) jump(found.id); else rt.msg = none;
+}
+
+const matches = (c, pat) => [c.title, wsOf(c.ws).name, c.agent, c.branch || '', statusOf(c), ...(c.preview || []).map(plain)]
+  .join(' ').toLowerCase().includes(pat.toLowerCase());
+
+function relLabels() {
+  const out = {};
+  if (!cur()) return out;
+  const queue = [[state.cur, '']], seen = new Set([state.cur]), list = here();
+  while (queue.length) {
+    const [id, path] = queue.shift();
+    if (path.length >= 3) continue;
+    for (const d of 'hjkl') {
+      const next = path ? nearest(list, id, d) : stepFrom(id, d);
+      if (!next || seen.has(next)) continue;
+      seen.add(next);
+      const p = path + d;
+      out[next] = p.replace(/(.)\1+/g, (run, ch) => run.length + ch);
+      queue.push([next, p]);
+    }
+  }
+  return out;
+}
+
+/* ---------- processes ---------- */
+function refresh() {
+  polling ||= (async () => {
+    const items = state.cards.map(c => ({ id: c.id, agent: c.agent, cwd: c.ws, sid: c.sid || null, startedAt: c.startedAt || 0 }));
+    const result = await invoke('poll_sessions', { items });
+    now = result.now;
+    result.items.forEach((s, i) => apply(s, items[i]));
+  })().catch(err => { rt.msg = String(err); }).finally(() => { polling = null; });
+  return polling;
+}
+
+function apply(s, asked) {
+  const c = byId(s.id);
+  // Drop answers about a process that has since been restarted.
+  if (!c || (c.startedAt || 0) !== asked.startedAt) return;
+  snaps.set(c.id, s);
+  const status = deriveStatus(c, s, now, plain(s.screen), c);
+  statuses.set(c.id, status);
+  c.branch = s.branch || null;
+  if (!s.exists) return;
+  if (s.sid) c.sid = s.sid;
+  const lines = previewLines(s.screen, 12, plain);
+  if (lines.length) c.preview = lines;
+  c.lastStatus = status;
+  if (s.prompt) {
+    c.prompted = true;
+    if (!c.named) { c.title = titleFrom(s.prompt) || c.title; c.named = true; }
+  }
+}
+
+/* Never touches a live process unless `restart` is set. */
+async function startAgent(c, restart = false) {
+  if (rt.starting.has(c.id)) return;
+  rt.starting.add(c.id); render();
+  try {
+    const res = await invoke('spawn_agent', { id: c.id, agent: c.agent, cwd: c.ws, sid: c.sid || null, restart });
+    if (!res.running) {
+      Object.assign(c, { sid: res.sid, startedAt: Date.now(), answeredAt: 0, interruptedAt: 0, lastStatus: 'idle' });
+      statuses.set(c.id, 'idle');
+    }
+  } finally {
+    rt.starting.delete(c.id);
+  }
+}
+
+async function stopCard(id) {
+  await invoke('kill_card', { id });
+  snaps.delete(id); statuses.set(id, 'saved');
+}
+
+/* ---------- session view ---------- */
+async function openSession(id, tool = 'agent', from = null) {
+  const c = byId(id);
+  if (!c) return;
+  goto(c);
+  Object.assign(rt, { mode: 'session', pane: 'canvas', toks: [], pop: '', msg: '', view: { id, tool, from }, ctrlBackslash: false });
+  state.lastView = { id, tool };
+  const opened = rt.view;
+  term.close();
+  render();
+  try {
+    let target = `vc-${id}`;
+    if (tool === 'agent') await startAgent(c);
+    else target = await invoke('spawn_tool', { id, tool, cwd: c.ws });
+    if (rt.view !== opened) return;
+    render();
+    await term.open(target);
+  } catch (err) {
+    if (rt.view === opened) closeSession();
+    rt.msg = String(err);
+  }
+  render();
+}
+
+function closeSession() {
+  term.close();
+  rt.mode = 'normal'; rt.view = null; rt.ctrlBackslash = false;
+  document.activeElement?.blur();
+  follow();
+  render();
+}
+
+function reopenLast() {
+  const v = state.lastView;
+  if (!v) rt.msg = '还没有打开过任何会话';
+  else if (!byId(v.id)) rt.msg = '那个会话已经收起了，到左侧历史里打开';
+  else { jump(v.id); return openSession(v.id, v.tool); }
+  render();
+}
+
+/* The tmux session behind the view ended (nvim :q, yazi q, or a kill). */
+function onExit(target) {
+  const v = rt.view;
+  if (!v || !target.startsWith(`vc-${v.id}`)) return;
+  if (v.tool !== 'agent' && v.from) openSession(v.id, v.from);
+  else closeSession();
+}
+
+function sessionKey(e) {
+  const v = rt.view;
+  if (v?.tool !== 'agent') return false;
+  if (e.ctrlKey && e.code === 'Backslash') { rt.ctrlBackslash = true; return true; }
+  if (rt.ctrlBackslash && e.key !== 'Control') {
+    rt.ctrlBackslash = false;
+    if (e.ctrlKey && e.code === 'KeyN') { closeSession(); return true; }
+    term.send('\x1c');
+  }
+  return false;
+}
+
+function typed(key) {
+  const c = rt.view?.tool === 'agent' && byId(rt.view.id);
+  if (!c) return;
+  const status = statusOf(c);
+  if (key === 'Escape' && status === 'working') c.interruptedAt = Date.now();
+  else if (status === 'waiting' && /^(Enter|Escape|[0-9yn])$/.test(key)) c.answeredAt = Date.now();
+  else if (key === 'Enter') c.prompted = true;
+}
+
+async function restart(id) {
+  const c = byId(id);
+  if (!c) return;
+  term.close();
+  try { await startAgent(c, true); await openSession(id, 'agent'); } catch (err) { rt.msg = String(err); render(); }
+}
+
+/* ---------- cards ---------- */
+function record(entry) { rt.undo.push({ ws: state.ws, ...entry }); rt.redo = []; }
+
+function history(from, to, kind) {
+  const entry = from.pop();
+  if (!entry) { rt.msg = `没有可${kind}的操作（发给 agent 的内容无法撤销）`; return; }
+  openWorkspace(entry.ws);
+  entry[kind === '撤销' ? 'undo' : 'redo']();
+  to.push(entry); rt.last = null; follow();
+}
+
+function createCard(agent, title, dy) {
+  const base = cur();
+  const spot = base ? freeSpot(here(), base.x, base.y + dy, dy) : freeSpot(here(), rt.cam.x - W / 2, rt.cam.y - H / 2, 1);
+  const card = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ws: state.ws, agent, title: title || `新会话 · ${agent}`, named: !!title, ...spot, preview: [], sid: null, startedAt: 0 };
+  state.cards.push(card);
+  state.cur = card.id; state.lastAgent = agent; rt.last = null;
+  follow();
+  return card;
+}
+
+function archive(c) {
+  const index = state.cards.indexOf(c), anchor = center(c);
+  const apply = () => {
+    state.cards.splice(state.cards.indexOf(c), 1);
+    state.archive.unshift(Object.assign(c, { archivedAt: Date.now() }));
+    stopCard(c.id).catch(err => { rt.msg = String(err); });
+    if (state.cur === c.id) {
+      const d = x => Math.hypot(center(x).x - anchor.x, center(x).y - anchor.y);
+      state.cur = here().sort((a, b) => d(a) - d(b))[0]?.id ?? null;
+    }
+  };
+  apply();
+  record({
+    undo: () => { state.archive.splice(state.archive.indexOf(c), 1); state.cards.splice(index, 0, c); goto(c); },
+    redo: apply,
+  });
+  rt.msg = `收起了「${c.title}」（u 放回，左侧历史里也能再打开）`;
+  follow();
+}
+
+/* Back onto the canvas without starting anything. */
+function reopen(id) {
+  const c = state.archive.find(x => x.id === id);
+  if (!c) return;
+  openWorkspace(c.ws);
+  const base = cur() || { x: rt.cam.x - W / 2, y: rt.cam.y - H / 2 };
+  Object.assign(c, freeSpot(here(), base.x, base.y + H + STEP, 1));
+  state.archive.splice(state.archive.indexOf(c), 1);
+  state.cards.push(c);
+  statuses.set(c.id, 'saved');
+  state.cur = c.id; rt.pane = 'canvas'; rt.last = null; follow();
+  rt.msg = `「${c.title}」放回了画布，按 i 接回对话`;
+}
+
+function shift(dir, n) {
+  const c = cur();
+  const dx = { h: -1, l: 1 }[dir] || 0, dy = { k: -1, j: 1 }[dir] || 0;
+  const apply = f => { c.x += dx * STEP * n * f; c.y += dy * STEP * n * f; };
+  apply(1); record({ undo: () => apply(-1), redo: () => apply(1) }); rt.last = null; follow();
+}
+
+function confirm(title, run) { rt.mode = 'confirm'; rt.confirm = { title, run }; }
+
+/* ---------- agent picker ---------- */
+function pick(dy) {
+  if (!state.ws) { rt.msg = '先用 :add 添加一个项目目录'; return; }
+  rt.mode = 'picker'; rt.picker = { dy };
+}
+
+function pickerKey(k) {
+  if (k === 'Escape' || k === 'q') { rt.mode = 'normal'; rt.picker = null; return render(); }
+  const agent = k === 'Enter' ? agents.find(a => a.id === state.lastAgent) : agents.find(a => a.key === k);
+  if (!agent) return;
+  const { dy } = rt.picker;
+  rt.mode = 'normal'; rt.picker = null;
+  if (!agent.available) { rt.msg = `PATH 里找不到 ${agent.id}`; return render(); }
+  openSession(createCard(agent.id, null, dy).id);
+}
+
+/* ---------- workspaces ---------- */
+async function addWorkspace(input) {
+  try {
+    const path = await invoke('resolve_dir', { input });
+    if (!state.workspaces.some(w => w.path === path)) {
+      const name = path === userHome ? '~' : path.split('/').pop();
+      state.workspaces.push({ path, name, color: WS_COLORS[state.workspaces.length % WS_COLORS.length] });
+    }
+    rt.pane = 'canvas'; openWorkspace(path);
+    rt.msg = `workspace ${tilde(path)}（o 新建会话）`;
+  } catch (err) { rt.msg = String(err); }
+  render();
+}
+
+function removeWorkspace() {
+  if (!state.ws) return;
+  if (here().length) { rt.msg = '先把这个 workspace 里的会话收起（dd）再移除'; return; }
+  const gone = state.ws;
+  state.workspaces = state.workspaces.filter(w => w.path !== gone);
+  state.ws = null; state.cur = null;
+  if (state.workspaces[0]) openWorkspace(state.workspaces[0].path);
+  rt.msg = `已从侧栏移除 ${tilde(gone)}（目录没有改动，历史记录在重新 :add 后出现）`;
+}
+
+/* ---------- sidebar ---------- */
+function sideRows() {
+  const rows = [];
+  for (const w of state.workspaces) {
+    rows.push({ key: 'ws:' + w.path, ws: w.path, type: 'ws' });
+    if (state.folded[w.path]) continue;
+    for (const c of order(inWs(w.path))) rows.push({ key: c.id, ws: w.path, type: 'open', c });
+    for (const c of state.archive.filter(x => x.ws === w.path)) rows.push({ key: c.id, ws: w.path, type: 'old', c });
+  }
+  return rows;
+}
+
+const sideIndex = rows => {
+  const i = rows.findIndex(r => r.key === rt.sideKey);
+  return i >= 0 ? i : Math.max(0, rows.findIndex(r => r.key === 'ws:' + state.ws));
+};
+
+/* The canvas follows whatever the sidebar cursor is on. */
+function sideTo(i) {
+  const rows = sideRows(), row = rows[Math.max(0, Math.min(rows.length - 1, i))];
+  if (!row) return;
+  rt.sideKey = row.key;
+  openWorkspace(row.ws);
+  if (row.type === 'open') { state.cur = row.c.id; rt.last = null; follow(); }
+}
+
+function focusSide() { state.sideHidden = false; rt.pane = 'side'; rt.sideKey = state.cur || 'ws:' + state.ws; }
+
+function sideKeys(a, b, n) {
+  const rows = sideRows(), i = sideIndex(rows), row = rows[i];
+  if (!row) return 'bad';
+  if (a === 'j') return sideTo(i + n);
+  if (a === 'k') return sideTo(i - n);
+  if (a === 'G') return sideTo(rows.length - 1);
+  if (a === 'z') {
+    if (!b) return 'wait';
+    if (b !== 'a') return 'bad';
+    state.folded[row.ws] = !state.folded[row.ws]; rt.sideKey = 'ws:' + row.ws; return;
+  }
+  if (a === 'h') { if (row.type === 'ws') state.folded[row.ws] = true; else rt.sideKey = 'ws:' + row.ws; return; }
+  if (a === 'l' || a === 'Enter') {
+    if (row.type === 'ws' && state.folded[row.ws]) { state.folded[row.ws] = false; return; }
+    if (row.type === 'old') return reopen(row.c.id);
+    rt.pane = 'canvas';
+    if (a === 'Enter' && row.type === 'open') openSession(row.c.id);
+    return;
+  }
+  if (a === 'o') { openWorkspace(row.ws); rt.pane = 'canvas'; return pick(H + STEP); }
+  if (a === 'q') { rt.pane = 'canvas'; return; }
+  return 'bad';
+}
+
+/* ---------- command line ---------- */
+function openCmd(kind) {
+  rt.mode = 'cmd'; rt.cmd = kind; rt.completion = null;
+  render();
+  const input = $('cmdi');
+  input.value = ''; input.style.display = 'block'; input.focus();
+}
+
+function closeCmd() {
+  const input = $('cmdi');
+  input.blur(); input.style.display = 'none';
+  rt.mode = 'normal'; rt.cmd = null; rt.completion = null;
+}
+
+async function completeAdd(step) {
+  const input = $('cmdi'), m = /^add\s+(.*)$/.exec(input.value);
+  if (!m) return;
+  if (!rt.completion) {
+    const items = await invoke('complete_dir', { input: m[1] });
+    if (!items.length) return;
+    rt.completion = { items, i: step > 0 ? 0 : items.length - 1 };
+  } else {
+    const c = rt.completion;
+    c.i = (c.i + step + c.items.length) % c.items.length;
+  }
+  input.value = 'add ' + rt.completion.items[rt.completion.i];
+  if (rt.completion.items.length === 1) rt.completion = null;
+  render();
+}
+
+function runCommand(v) {
+  let m;
+  const c = cur();
+  if (v === 'ls') rt.pop = 'ls';
+  else if (v === 'help') rt.pop = 'help';
+  else if (v === 'q') rt.pop = '';
+  else if (v === 'w') { persist(); rt.msg = '已保存'; }
+  else if (v === 'noh') rt.search = '';
+  else if ((m = v.match(/^add\s+(.+)$/))) addWorkspace(m[1]);
+  else if (v === 'rm') removeWorkspace();
+  else if ((m = v.match(/^new(?:\s+(\S+))?(?:\s+(.+))?$/))) {
+    if (!state.ws) rt.msg = '先用 :add 添加一个项目目录';
+    else if (!m[1]) pick(H + STEP);
+    else if (!agents.some(a => a.id === m[1])) rt.msg = `未知的 agent：${m[1]}（${agents.map(a => a.id).join(' ')}）`;
+    else openSession(createCard(m[1], m[2], H + STEP).id);
+  }
+  else if ((m = v.match(/^b\s+(.+)$/))) {
+    const list = allOrder();
+    const target = /^\d+$/.test(m[1]) ? list[m[1] - 1] : list.find(x => matches(x, m[1]));
+    if (target) { rt.pane = 'canvas'; jump(target.id); } else rt.msg = `找不到会话：${m[1]}`;
+  }
+  else if (v === 'shutdown') confirm('停掉所有托管进程（等同关机）？对话记录保留，之后可以接回', async () => {
+    await invoke('kill_server');
+    state.cards.forEach(x => { snaps.delete(x.id); statuses.set(x.id, 'saved'); });
+    rt.msg = '已停掉所有进程：i 进入即接回对话，:resume all 恢复本 workspace';
+    render();
+  });
+  else if (v === 'resume all') {
+    const asleep = here().filter(x => ['saved', 'exited'].includes(statusOf(x)));
+    if (!asleep.length) rt.msg = '没有需要恢复的会话';
+    else confirm(`恢复 ${wsOf(state.ws).name} 里的 ${asleep.length} 个会话？`, async () => {
+      for (const x of asleep) await startAgent(x, statusOf(x) === 'exited').catch(err => { rt.msg = String(err); });
+      render();
+    });
+  }
+  else if (!c && /^(rename|resume|restart|kill)\b/.test(v)) rt.msg = '先选中一个会话';
+  else if ((m = v.match(/^rename\s+(.+)$/))) { c.title = m[1]; c.named = true; }
+  else if (v === 'resume') {
+    if (!['saved', 'exited'].includes(statusOf(c))) rt.msg = '这个会话已经在运行';
+    else startAgent(c, statusOf(c) === 'exited').then(render, err => { rt.msg = String(err); render(); });
+  }
+  else if (v === 'restart') confirm(`重启「${c.title}」的进程（接回同一段对话）？`, () => restart(c.id));
+  else if (v === 'kill') confirm(`停掉「${c.title}」的进程？卡片和记录保留`, () => stopCard(c.id).then(render));
+  else if (v) rt.msg = `E492: 不是命令: ${v}`;
+}
+
+$('cmdi').addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.isComposing || e.keyCode === 229) return;
+  const v = $('cmdi').value;
+  if (e.key === 'Tab') { e.preventDefault(); if (rt.cmd === ':') completeAdd(e.shiftKey ? -1 : 1); return; }
+  if (e.key === 'Escape' || (e.key === 'Backspace' && !v) || (e.ctrlKey && e.key === '[')) {
+    e.preventDefault();
+    if (rt.cmd === '/') rt.search = '';
+    closeCmd(); render(); return;
+  }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const kind = rt.cmd;
+  closeCmd(); rt.msg = '';
+  if (kind === ':') runCommand(v.trim());
+  else {
+    rt.search = v;
+    if (v) cycle(1, 1, c => matches(c, v), `没有匹配 /${v}`);
+  }
+  render();
+});
+$('cmdi').addEventListener('input', () => {
+  rt.completion = null;
+  if (rt.cmd === '/') rt.search = $('cmdi').value;
+  render();
+});
+
+/* ---------- normal mode keys ---------- */
+function leader(k) {
+  rt.pop = '';
+  const c = cur();
+  if (k === 'f') openCmd('/');
+  else if (k === 'b') rt.pop = 'ls';
+  else if (k === 'n') pick(H + STEP);
+  else if (k === 't') { state.alpha = (state.alpha + 1) % ALPHAS.length; rt.msg = `背景不透明度 ${Math.round(ALPHAS[state.alpha] * 100)}%`; }
+  else if (k === 'm') state.mini = !state.mini;
+  else if (k === 'x' && c) askArchive(c);
+  else if (k === 'e') { if (state.sideHidden) focusSide(); else { state.sideHidden = true; rt.pane = 'canvas'; } }
+  else if (k === '?' || k === 'h') rt.pop = 'help';
+  else return 'bad';
+}
+
+function askArchive(c) {
+  const status = statusOf(c);
+  const warn = status === 'working' || status === 'waiting' ? `（它正在 ${status}，进程会停止）` : '';
+  confirm(`收起「${c.title}」？${warn}记录保留在左侧历史`, () => archive(c));
+}
+
+function parse(toks) {
+  const t = [...toks];
+  let count = '';
+  while (t.length && /^\d$/.test(t[0]) && (count || t[0] !== '0')) count += t.shift();
+  if (!t.length) return 'wait';
+  const n = Math.min(+count || 1, 99), [a, b] = t;
+
+  if (a === ' ') { if (b === undefined) { rt.pop = 'leader'; return 'wait'; } return leader(b); }
+  if (a === ':') return openCmd(':');
+  if (a === '?') { rt.pop = 'help'; return; }
+  if (a === 'g') {
+    if (!b) return 'wait';
+    if (b === 't' || b === 'T') return cycleWs(b === 't' ? n : -n);
+    if (b !== 'g') return 'bad';
+    if (rt.pane === 'side') return sideTo(0);
+    return cur() ? jump(order(here())[0].id) : 'bad';
+  }
+  if (a === '[' || a === ']') {
+    if (!b) return 'wait';
+    const want = { a: ['waiting'], d: ['done'] }[b];
+    if (!want) return 'bad';
+    rt.pane = 'canvas';
+    const owed = c => want.includes(statusOf(c)) || (statusOf(c) === 'saved' && want.includes(c.lastStatus));
+    return cycle(a === ']' ? 1 : -1, n, owed, `没有其他 ${want[0]} 的会话`, allOrder());
+  }
+  if (a === "'") {
+    if (!b) return 'wait';
+    const id = state.marks[/[A-Z]/.test(b) ? b : state.ws + ':' + b];
+    if (!byId(id)) { rt.msg = `E20: 标记 ${b} 未设置`; return; }
+    rt.pane = 'canvas';
+    return jump(id);
+  }
+  if (a === '{' || a === '}') return cycleWs(a === '}' ? n : -n);
+  if (rt.pane === 'side') return sideKeys(a, b, n);
+  if (a === 'u') return history(rt.undo, rt.redo, '撤销');
+  if (a === 'o' || a === 'O') return pick((a === 'o' ? 1 : -1) * (H + STEP));
+  if (!cur()) return 'bad';
+
+  if (a === '/') return openCmd('/');
+  if (a === 'z') {
+    if (!b) return 'wait';
+    if (b === 'i') { if (rt.cam.s < 1) setScale(1); else openSession(state.cur); }
+    else if (b === 'o') setScale(.5);
+    else if (b === 'z') follow(true);
+    else if (b === 'a') fitAll();
+    else return 'bad';
+    return;
+  }
+  if (a === 'd') {
+    if (!b) return 'wait';
+    return b === 'd' ? askArchive(cur()) : 'bad';
+  }
+  if (a === 'm') {
+    if (!b) return 'wait';
+    if (!/^[a-zA-Z]$/.test(b)) return 'bad';
+    state.marks[/[A-Z]/.test(b) ? b : state.ws + ':' + b] = state.cur; rt.msg = `标记 ${b} → ${cur().title}`; return;
+  }
+
+  if ('hjkl'.includes(a)) return move(a, n);
+  if ('HJKL'.includes(a)) return shift(a.toLowerCase(), n);
+  if (a === 'w' || a === 'b') return cycle(a === 'w' ? 1 : -1, n, () => true, '只有一个会话');
+  if (a === '0' || a === '$') {
+    const row = here().filter(x => Math.abs(x.y - cur().y) < H * .75).sort((x, y) => x.x - y.x);
+    return jump(row[a === '0' ? 0 : row.length - 1].id);
+  }
+  if (a === 'G') { const list = order(here()); return jump(list[count ? Math.min(n, list.length) - 1 : list.length - 1].id); }
+  if (a === 'n' || a === 'N') {
+    if (!rt.search) { rt.msg = '先用 / 搜索'; return; }
+    return cycle(a === 'n' ? 1 : -1, n, x => matches(x, rt.search), `没有其他匹配 /${rt.search}`);
+  }
+  if (a === 'i' || a === 'a' || a === 'Enter') { openSession(state.cur); return; }
+  if (a === 'e') { openSession(state.cur, 'nvim'); return; }
+  if (a === '-') { openSession(state.cur, 'yazi'); return; }
+  if (a === 's') {
+    const r = view(), { x, y, s } = rt.cam, letters = 'asdfghjklqwertyuiopzxcvbnm';
+    const seen = order(here()).filter(k => Math.abs(k.x + W / 2 - x) * s < r.width / 2 + W * s / 2 && Math.abs(k.y + H / 2 - y) * s < r.height / 2 + H * s / 2);
+    rt.flash = Object.fromEntries(seen.slice(0, letters.length).map((k, i) => [letters[i], k.id]));
+    rt.mode = 'flash'; return;
+  }
+  return 'bad';
+}
+
+function handle(k) {
+  if (rt.mode === 'picker') return pickerKey(k);
+  if (rt.mode === 'confirm') {
+    const { run } = rt.confirm;
+    rt.confirm = null; rt.mode = 'normal';
+    if (k === 'y') run(); else rt.msg = '已取消';
+    return render();
+  }
+  if (rt.mode === 'flash') {
+    const id = rt.flash[k];
+    rt.flash = null; rt.mode = 'normal';
+    if (id) jump(id);
+    return render();
+  }
+  if (rt.pop === 'help') { rt.pop = ''; return render(); }
+  if (rt.pop === 'ls') { rt.pop = ''; if (k === 'Escape' || k === 'q') return render(); }
+  rt.msg = '';
+  if (k === 'Escape') {
+    if (rt.toks.length) { rt.toks = []; rt.pop = ''; }
+    else if (rt.pane === 'side') rt.pane = 'canvas';
+    else rt.search = '';
+    return render();
+  }
+  if (k.startsWith('C-')) {
+    rt.toks = []; rt.pop = '';
+    const half = view().height / 2 / rt.cam.s;
+    if (k === 'C-h') focusSide();
+    else if (k === 'C-l') rt.pane = 'canvas';
+    else if (k === 'C-o') { rt.pane = 'canvas'; hop(rt.back, rt.fwd); }
+    else if (k === 'C-i') hop(rt.fwd, rt.back);
+    else if (k === 'C-r') history(rt.redo, rt.undo, '重做');
+    else if (k === 'C-d' || k === 'C-u') rt.cam.y += (k === 'C-d' ? 1 : -1) * half;
+    return render();
+  }
+  rt.toks.push(k);
+  const result = parse(rt.toks);
+  if (result !== 'wait') {
+    if (result === 'bad') rt.msg = `未绑定的按键：${rt.toks.join('').replace(' ', '<leader>')}（? 查看帮助）`;
+    rt.toks = [];
+    if (rt.pop === 'leader') rt.pop = '';
+  }
+  render();
+}
+
+addEventListener('keydown', e => {
+  if (rt.mode === 'session' || rt.mode === 'cmd' || e.metaKey) return;
+  let k = e.key;
+  if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(k) || /^F\d+$/.test(k)) return;
+  if ((k === 'Process' || e.keyCode === 229) && /^Key[A-Z]$/.test(e.code)) k = e.shiftKey ? e.code.slice(3) : e.code.slice(3).toLowerCase();
+  if (e.ctrlKey) k = k === '[' ? 'Escape' : 'C-' + k.toLowerCase();
+  e.preventDefault();
+  handle(k);
+});
+
+/* ⌘ chords never reach a terminal program, so they are safe to claim for switching. */
+addEventListener('keydown', e => {
+  if (!e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const k = e.code === 'Semicolon' ? ';' : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key;
+  if (rt.mode === 'session') {
+    const { id, tool } = rt.view;
+    if (k === ';') closeSession();
+    else if (TOOLS[k]) { if (TOOLS[k] !== tool) openSession(id, TOOLS[k], tool); else term.focus(); }
+    else if (k === 'u' && term.target) invoke('scroll_up', { target: term.target }).catch(() => {});
+    else if (k === 'r' && tool === 'agent') restart(id);
+    else return;
+  } else if (rt.mode === 'normal' && k === ';') reopenLast();
+  else return;
+  e.preventDefault(); e.stopPropagation();
+}, true);
+
+/* Keyboard first: a click outside the terminal must not steal focus from it. */
+addEventListener('mousedown', e => { if (!$('term').contains(e.target)) e.preventDefault(); });
+addEventListener('resize', () => { follow(); render(); });
+
+/* ---------- rendering ---------- */
+const HELP = [
+  ['<C-h> <C-l>', '左侧 workspace 栏 / 画布'], ['侧栏 j k gg G', '移动，右侧画布跟着换'], ['侧栏 l Enter h za o q', '打开 · 进会话 · 折叠 · 新会话 · 回画布'], ['<Space>e', '收起 / 展开侧栏'],
+  [':add ~/path（Tab 补全）  :rm', '添加 / 移除 workspace'], ['{ }  gT gt', '上一个 / 下一个 workspace'], ['h j k l', '切换卡片（可加次数：2l）'], ['w b / 0 $ / gg G', '阅读顺序 / 行首行尾 / 首尾'],
+  [']a [a / ]d [d', '下一个等你回应 / 已完成的会话（跨 workspace）'], ['s', '每张卡片出现字母，按一下直达'], ['/ n N', '搜索标题和屏幕内容'], ["m{a} '{a}", '标记 / 跳回（大写跨 workspace）'], ['<C-o> <C-i>', '跳转列表后退 / 前进'],
+  ['o O  <Space>n', '在下方 / 上方新建会话'], ['i a Enter', '进会话（休眠的自动接回）'], ['e  -', '进会话目录的 nvim / yazi'], ['⌘i ⌘e ⌘y', '会话内 agent / nvim / yazi 互切'], ['⌘;', '回画布；画布上再按回到刚才的视图'], ['<C-\\><C-n>', 'agent 里回画布'],
+  ['⌘u', '会话内向上翻历史（vi 按键，q 退出）'], ['⌘r', '重启 agent 进程（接回同一对话）'], ['⇧Enter', 'agent 里换行'],
+  ['zi zo zz za', '放大 / 缩小 / 居中 / 看全部'], ['H J K L', '移动卡片（可加次数）'], ['dd', '收起（停进程，记录留在侧栏）'], ['u <C-r>', '撤销 / 重做移动和收起'],
+  [':new codex 标题  :rename', '新建 / 改名'], [':resume [all]  :restart  :kill', '接回 / 重启 / 停掉进程'], [':ls  :b 3', '列表 / 跳转'], [':shutdown', '停掉所有托管进程（等同关机）'], ['<Space>t <Space>m', '透明度 / 小地图'],
+];
+const table = rows => '<table>' + rows.map(r => '<tr>' + r.map(x => `<td>${esc(x)}</td>`).join('') + '</tr>').join('') + '</table>';
+
+function renderSide() {
+  const side = $('side'), rows = sideRows(), at = rows[sideIndex(rows)], active = rt.pane === 'side' && rt.mode !== 'session';
+  side.className = active ? 'active' : '';
+  side.innerHTML = rows.map(r => {
+    const w = wsOf(r.ws), on = r.ws === state.ws, sel = active && r === at ? ' sel' : '';
+    if (r.type === 'ws') {
+      const waiting = inWs(r.ws).filter(c => statusOf(c) === 'waiting').length;
+      return `<div class="row ws${sel || (on ? ' on' : '')}">${state.folded[r.ws] ? '▸' : '▾'}<span class="t" style="color:${w.color}">${esc(w.name)}</span>`
+        + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span></div>`;
+    }
+    const c = r.c, old = r.type === 'old', status = statusOf(c);
+    return `<div class="row${old ? ' old' : ''}${sel || (!old && on && c.id === state.cur ? ' on' : '')}"><span class="${old ? '' : 's-' + status}">${old ? '○' : status === 'saved' ? '◌' : '●'}</span>`
+      + `<span class="t">${esc(c.title)}</span><span class="a">${esc(old ? age(c.archivedAt) : c.agent)}</span></div>`;
+  }).join('') || '<div class="row hint">:add ~/项目目录</div>';
+  side.querySelector(active ? '.row.sel' : '.row.on:not(.ws)')?.scrollIntoView({ block: 'nearest' });
+}
+
+function age(at) {
+  const min = Math.floor((Date.now() - (at || Date.now())) / 60000);
+  return min < 1 ? '刚刚' : min < 60 ? `${min} 分钟前` : min < 1440 ? `${Math.floor(min / 60)} 小时前` : `${Math.floor(min / 1440)} 天前`;
+}
+
+function renderCards() {
+  const world = $('world'), cam = rt.cam, r = view(), list = here();
+  world.className = cam.s < .75 ? 'lod-map' : 'lod-read';
+  world.style.transform = `translate(${r.width / 2 - cam.x * cam.s}px,${r.height / 2 - cam.y * cam.s}px) scale(${cam.s})`;
+  const alive = new Set(list.map(c => c.id));
+  for (const [id, el] of nodes) if (!alive.has(id)) { el.remove(); nodes.delete(id); }
+  const rel = relLabels();
+  const flashOf = Object.fromEntries(Object.entries(rt.flash || {}).map(([k, id]) => [id, k]));
+  for (const card of list) {
+    let el = nodes.get(card.id);
+    if (!el) { el = document.createElement('div'); el.dataset.id = card.id; nodes.set(card.id, el); world.appendChild(el); }
+    const status = statusOf(card);
+    el.className = `card ${status}` + (card.id === state.cur ? ' cur' : '') + (rt.search && matches(card, rt.search) ? ' hit' : '');
+    el.style.left = card.x + 'px'; el.style.top = card.y + 'px';
+    el.style.setProperty('--pc', wsOf(card.ws).color);
+    const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
+    const before = status === 'saved' && ['working', 'waiting'].includes(card.lastStatus) ? ` · 停止前 ${card.lastStatus}` : '';
+    const html = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
+      + (marks.length ? `<span class="mk">'${esc(marks.join(" '"))}</span>` : '')
+      + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
+      + `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${status}">${LABEL[status]}</span></div>`
+      + `<div class="meta">${esc(card.agent)}${card.branch ? ' · ' + esc(card.branch) : ''}${before}</div>`
+      + `<div class="body">${(card.preview || []).map(l => `<div class="ln">${ansiToHtml(l) || ' '}</div>`).join('')}</div>`;
+    if (el.html !== html) { el.innerHTML = html; el.html = html; }
+  }
+}
+
+function renderMini() {
+  const mini = $('mini'), list = here(), cam = rt.cam, r = view();
+  const shown = state.mini && list.length && rt.mode !== 'session';
+  mini.style.display = shown ? 'block' : 'none';
+  if (!shown) return;
+  const b = bbox(list), vw = r.width / cam.s, vh = r.height / cam.s;
+  mini.setAttribute('viewBox', `${b.x1 - 200} ${b.y1 - 200} ${b.x2 - b.x1 + 400} ${b.y2 - b.y1 + 400}`);
+  mini.innerHTML = list.map(c => `<rect x="${c.x}" y="${c.y}" width="${W}" height="${H}" rx="30" fill="${COLOR[statusOf(c)]}" opacity="${c.id === state.cur ? 1 : .55}" ${c.id === state.cur ? 'stroke="#fff" stroke-width="30"' : ''}/>`).join('')
+    + `<rect x="${cam.x - vw / 2}" y="${cam.y - vh / 2}" width="${vw}" height="${vh}" fill="none" stroke="#78dce8" stroke-width="14"/>`;
+}
+
+function renderWinbar() {
+  const list = here(), by = s => list.filter(c => statusOf(c) === s).length;
+  const w = state.ws && wsOf(state.ws);
+  $('winbar').innerHTML = w ? `<b style="color:${w.color}">${esc(w.name)}</b> <span class="dim">${esc(tilde(w.path))}</span>　${list.length} 个会话`
+    + ['waiting', 'working', 'done', 'interrupted', 'idle', 'exited'].filter(by).map(s => `　<span class="s-${s}">● ${by(s)} ${s}</span>`).join('')
+    + (by('saved') ? `　<span class="s-saved">◌ ${by('saved')} 休眠 · :resume all</span>` : '') : '';
+}
+
+function renderTabs() {
+  const c = byId(rt.view.id), w = wsOf(c.ws);
+  const waiting = state.cards.filter(x => x.id !== c.id && statusOf(x) === 'waiting').length;
+  const status = statusOf(c);
+  $('tabs').innerHTML = `<span class="path" style="color:${w.color}">${esc(c.title)}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${LABEL[status]}</span><span class="spacer"></span>`
+    + [['agent', '⌘i ' + c.agent], ['nvim', '⌘e nvim'], ['yazi', '⌘y yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(label)}</span>`).join('')
+    + (waiting ? `<span class="s-waiting">${waiting} waiting</span>` : '') + '<span class="tab">⌘; 画布</span>';
+}
+
+function render() {
+  const session = rt.mode === 'session';
+  $('win').classList.toggle('noside', state.sideHidden);
+  $('win').classList.toggle('session', session);
+  $('win').style.background = `rgba(0,0,0,${ALPHAS[state.alpha]})`;
+  renderSide();
+  if (session) renderTabs();
+  else { renderWinbar(); renderCards(); }
+  renderMini();
+
+  const empty = $('empty');
+  empty.style.display = !session && !here().length ? 'block' : 'none';
+  empty.textContent = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（Tab 补全）' : '这个 workspace 还没有会话，按 o 新建';
+
+  const c = cur();
+  const inSide = rt.mode === 'normal' && rt.pane === 'side';
+  const mode = session ? rt.view.tool.toUpperCase() : inSide ? 'SIDEBAR' : { normal: 'NORMAL', cmd: 'COMMAND', confirm: 'CONFIRM', flash: 'FLASH', picker: 'NEW' }[rt.mode];
+  $('mode').textContent = mode;
+  $('mode').style.background = { session: '#a9dc76', cmd: '#ffd866', confirm: '#ff6188', flash: '#ffd866', picker: '#ab9df2' }[rt.mode] || '#78dce8';
+  $('where').textContent = c ? `${wsOf(c.ws).name}  ${c.agent} · ${c.title} [${statusOf(c)}]` : '';
+  $('showcmd').textContent = rt.toks.join('').replace(' ', '<Space>');
+  const waiting = state.cards.filter(x => statusOf(x) === 'waiting').length;
+  $('waitn').innerHTML = waiting ? `<span class="s-waiting">${waiting} waiting</span> ]a` : '<span class="s-done">无人等待</span>';
+
+  $('cmdp').textContent = rt.mode === 'cmd' ? rt.cmd
+    : rt.mode === 'confirm' ? `${rt.confirm.title} [y/N]`
+    : rt.mode === 'flash' ? '按卡片上的字母跳转'
+    : rt.mode === 'picker' ? '按字母选择 agent，Enter 默认，Esc 取消'
+    : rt.msg || (session ? '⌘; 回画布 · ⌘i agent · ⌘e nvim · ⌘y yazi · ⌘u 翻历史' : inSide ? 'j k 选择 · l 打开 · Enter 进会话 · h 折叠 · o 新会话 · <C-l> 回画布' : '? 帮助 · <C-h> workspace 栏 · i 会话 · e nvim · - yazi · o 新建');
+
+  const pop = $('pop');
+  let html = '';
+  if (rt.mode === 'picker') html = '<h3>新会话</h3>' + table(agents.map(a => [a.key, a.id + (a.id === state.lastAgent ? '  ⏎' : ''), a.available ? '' : '未安装']));
+  else if (rt.completion) html = table(rt.completion.items.slice(Math.max(0, rt.completion.i - 10), rt.completion.i + 10).map(x => [x === rt.completion.items[rt.completion.i] ? '›' : '', x]));
+  else if (rt.pop === 'leader') html = '<h3>&lt;Space&gt;</h3>' + table([['e', 'workspace 栏'], ['f', '搜索'], ['b', '会话列表'], ['n', '新会话'], ['t', '透明度'], ['m', '小地图'], ['x', '收起当前'], ['?', '帮助']]);
+  else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, x.agent, x.title, statusOf(x)]));
+  else if (rt.pop === 'help') html = '<h3>按键（任意键关闭）</h3>' + table(HELP);
+  pop.style.display = html ? 'block' : 'none';
+  pop.innerHTML = html;
+
+  clearTimeout(saveTimer); saveTimer = setTimeout(persist, 150);
+}
+
+function persist() {
+  if (state.ws) state.cams[state.ws] = { ...rt.cam };
+  const data = JSON.stringify(state);
+  if (data === lastSaved) return;
+  lastSaved = data;
+  // Saves run one at a time so an older snapshot can never overwrite a newer one.
+  saveChain = saveChain.then(() => invoke('save_state', { state: JSON.parse(data) })).catch(err => { rt.msg = `保存失败：${err}`; });
+}
+
+/* ---------- start ---------- */
+async function start() {
+  const info = await invoke('init');
+  agents = info.agents; userHome = info.userHome;
+  if (info.state) Object.assign(state, info.state);
+  if (state.ws) rt.cam = state.cams[state.ws] ? { ...state.cams[state.ws] } : homeCam();
+  await refresh();
+  follow();
+  const asleep = state.cards.filter(c => statusOf(c) === 'saved').length;
+  if (info.problem) rt.msg = info.problem;
+  else if (asleep) rt.msg = `已恢复布局和记录；${asleep} 个会话没有进程：i 进入即接回对话，:resume all 恢复本 workspace`;
+  render();
+  setInterval(() => refresh().then(render), 1000);
+  if (info.e2e) window.__vc = { state, rt, snaps, statuses, term, invoke, statusOf, byId, ready: true };
+}
+
+start().catch(err => { $('cmdp').textContent = String(err); });

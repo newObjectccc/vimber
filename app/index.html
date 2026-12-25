@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>vim-canvas</title>
+</head>
+<body>
+<div id="win">
+  <div id="drag" data-tauri-drag-region></div>
+  <div id="side"></div>
+  <div id="canvas">
+    <div id="world"></div>
+    <div id="winbar"></div>
+    <svg id="mini"></svg>
+    <div id="empty"></div>
+    <div id="session"><div id="tabs"></div><div id="term"></div></div>
+  </div>
+  <div id="bar"><span id="mode"></span><span id="where"></span><span id="showcmd"></span><span id="waitn"></span></div>
+  <div id="cmdline"><span id="cmdp"></span><input id="cmdi" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" tabindex="-1"></div>
+  <div id="pop"></div>
+</div>
+<script type="module" src="/src/app.js"></script>
+</body>
+</html>

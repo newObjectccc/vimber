@@ -1,0 +1,131 @@
+// The one real terminal: an xterm.js view of an attached tmux client.
+
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { PALETTE } from './ansi.js';
+import '@xterm/xterm/css/xterm.css';
+
+export const FONT = '"Sarasa Term SC Nerd", "Sarasa Term SC", Menlo, monospace';
+
+const NAMES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
+const theme = {
+  background: 'rgba(0,0,0,0)', foreground: '#dddddd', cursor: '#fcfcfa', cursorAccent: '#403e41',
+  selectionBackground: 'rgba(252,252,250,.28)',
+  ...Object.fromEntries(NAMES.map((n, i) => [n, PALETTE[i]])),
+  ...Object.fromEntries(NAMES.map((n, i) => ['bright' + n[0].toUpperCase() + n.slice(1), PALETTE[i + 8]])),
+};
+
+/*
+ * WebKit's OffscreenCanvas and detached canvases cannot see user-installed
+ * fonts, so xterm must measure through the DOM and use its DOM renderer (the
+ * WebGL one rasterizes glyphs on a detached canvas).
+ */
+function openWithPageFonts(term, host) {
+  const offscreen = window.OffscreenCanvas;
+  window.OffscreenCanvas = undefined;
+  try { term.open(host); } finally { window.OffscreenCanvas = offscreen; }
+}
+
+export class TerminalView {
+  /** `hooks.key(event)` returns true when it consumed a key. */
+  constructor(host, hooks) {
+    this.host = host;
+    this.hooks = hooks;
+    this.generation = 0;
+    this.term = null;
+    this.client = null;
+    new ResizeObserver(() => this.fit()).observe(host);
+  }
+
+  async open(target) {
+    const generation = ++this.generation;
+    this.dispose();
+    const term = new Terminal({
+      theme, fontFamily: FONT, fontSize: 13, allowTransparency: true, allowProposedApi: true,
+      cursorBlink: true, macOptionIsMeta: true, macOptionClickForcesSelection: true, scrollback: 0,
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.loadAddon(new Unicode11Addon());
+    term.unicode.activeVersion = '11';
+    openWithPageFonts(term, this.host);
+    fit.fit();
+    this.term = term;
+    this.fitter = fit;
+    this.target = target;
+
+    term.attachCustomKeyEventHandler(e => {
+      if (e.metaKey) return false;
+      if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey) {
+        // xterm would send a plain Enter. Ctrl+J is "new line" in every built-in
+        // agent; Esc+Enter submits in droid and pi.
+        if (e.type === 'keydown') this.send('\n');
+        e.preventDefault();
+        return false;
+      }
+      if (e.type === 'keydown' && this.hooks.key(e)) {
+        e.preventDefault();
+        return false;
+      }
+      return true;
+    });
+
+    // Registered before attaching so replies to tmux's startup queries are not lost.
+    this.pending = [];
+    term.onData(data => this.send(data));
+    term.onKey(({ domEvent }) => this.hooks.typed(domEvent.key));
+    term.onBinary(data => this.client !== null && invoke('pty_write_binary', { client: this.client, data: [...data].map(c => c.charCodeAt(0) & 255) }));
+    term.onResize(({ cols, rows }) => this.client !== null && invoke('pty_resize', { client: this.client, cols, rows }));
+
+    const channel = new Channel();
+    channel.onmessage = message => {
+      if (generation !== this.generation) return;
+      if (message === 'exit') this.hooks.exit(target);
+      else term.write(new Uint8Array(message));
+    };
+    term.focus();
+    const client = await invoke('attach', { target, cols: term.cols, rows: term.rows, onData: channel });
+    if (generation !== this.generation) {
+      invoke('detach', { client });
+      return;
+    }
+    this.client = client;
+    this.fit();
+    invoke('pty_resize', { client, cols: term.cols, rows: term.rows });
+    this.pending.splice(0).forEach(data => this.send(data));
+  }
+
+  send(data) {
+    if (this.client === null) { this.pending?.push(data); return; }
+    invoke('pty_write', { client: this.client, data });
+  }
+
+  fit() {
+    if (this.term && this.host.offsetWidth) this.fitter.fit();
+  }
+
+  focus() { this.term?.focus(); }
+
+  close() {
+    this.generation++;
+    this.dispose();
+  }
+
+  dispose() {
+    if (this.client !== null) invoke('detach', { client: this.client });
+    this.client = null;
+    this.term?.dispose();
+    this.term = null;
+    this.target = null;
+    this.host.replaceChildren();
+  }
+
+  /** The visible buffer as text, for tests. */
+  text() {
+    if (!this.term) return '';
+    const buffer = this.term.buffer.active;
+    return Array.from({ length: this.term.rows }, (_, i) => buffer.getLine(buffer.viewportY + i)?.translateToString(true) ?? '').join('\n');
+  }
+}
