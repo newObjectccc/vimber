@@ -13,7 +13,7 @@ function makeCard(state, run, review, parent) {
   const pos = parent ? planned(cards, parent) : freeSpot(cards, 0, 0, 1);
   const title = (review ? '复审 · ' : '') + brief(run.inputs[0]);
   state.cards.push({ id, ws: run.workspace, agent: run.agent, title, named: true,
-    ...pos, preview: [], sid: null, startedAt: 0, stationRun: run.id });
+    ...(run.worktree ? { cwd: run.worktree } : {}), ...pos, preview: [], sid: null, startedAt: 0, stationRun: run.id });
   if (state.ws === run.workspace && !state.cur) state.cur = id;
 }
 
@@ -41,6 +41,7 @@ export function policy(binding, card) {
   if (!binding) return {};
   const { run, review } = binding;
   const sid = review ? run.reviewSid : run.sid;
+  if ((card.cwd || card.ws) !== (run.worktree || run.workspace)) return { blocked: '会话目录已变化，请在工作台核对流程' };
   if (sid && card.sid !== sid) return { blocked: '会话 ID 已改变，请在工作台核对原记录' };
   if (run.auto && worker(run)) return { blocked: '自动流程正在运行，请从流程图查看进度或停止' };
   if (run.auto && !sid) return { blocked: '尚未收到确切会话 ID，已保留原记录' };

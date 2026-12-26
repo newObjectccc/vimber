@@ -103,7 +103,7 @@ function targets(h) {
   return `<div class="vc-grid">${step('工作区' + (f.mapped ? ' · 已匹配' : ''), workspace)}${step('目标', switcher)}</div>
     ${!current && !h.demo ? `<div class="vc-note warning">${esc(f.warning || '先添加或选择一个项目目录。')} ${button('new-workspace', '添加目录', 'plus', 'tight')}</div>` : ''}
     ${fresh ? agent : choose}
-    ${current ? `<div class="vc-sub vc-path">${icon('folder', 13)}${esc(h.demo ? current.name : h.host.tilde(f.workspace))}</div>` : ''}
+    ${current ? `<div class="vc-sub vc-path">${icon('folder', 13)}${esc(h.demo ? current.name : h.host.tilde(card?.cwd || f.workspace))}</div>` : ''}
     ${!fresh ? `<div class="vc-sub ${busy ? 'alert' : ''}">${!cards.length ? '该工作区没有空闲的会话卡，试试新会话。' : busy ? '会话忙碌或等待授权。先保留草稿，空闲后再发送。' : '保留原会话上下文。接续失败会保留草稿，不会自动新建。'}</div>` : ''}`;
 }
 
@@ -133,7 +133,9 @@ function editor(h, row) {
         <label class="vc-check"><input type="checkbox" data-field="review"${check(f.review)}>交付后新开独立会话复审</label>
         <p>${f.review ? '重读原任务，核对本次改动与验证结果。需求变化时暂停。' : '开发交付后由你直接验收。'}</p>
         ${!h.demo && automatic ? `<label class="vc-check"><input type="checkbox" data-field="auto"${check(f.auto)}>使用 Codex 自动执行</label>
-        <p>${f.auto ? '使用本机 CLI。开发可写，复审只读。需要干净且独占的 Git 目录。' : '先保存草稿，由你确认粘贴和发送。'}</p>` : ''}
+        <p>${f.auto ? '调用本机 CLI。开发可写，复审只读。' : '先保存草稿，由你确认粘贴和发送。'}</p>
+        ${f.auto ? `<label class="vc-check"><input type="checkbox" data-field="isolated"${check(f.isolated)}>在独立 Git 工作树中执行</label>
+          <p>${f.isolated ? '从当前提交新建本地分支，不带入未提交修改。验收后保留工作树。' : '直接在所选目录执行，需要干净、独占的 Git 工作区。'}</p>` : ''}` : ''}
       </div>
     </div>
     <footer class="vc-footer"><span>${h.demo ? '示例 · 不会调用 Agent' : f.auto ? '确认前不会启动' : '不回写来源'}</span>
@@ -217,6 +219,10 @@ export function pipeline(h, r) {
         ${draft && !h.demo ? '<p>复制后先看终端是否处于输入状态，再按 ⌘V 并发送。按 ⌘; 回画布，点卡片的流程标签，确认「我已发送」。</p>' : ''}
         ${r.auto && worker(r) && !h.demo ? '<p>运行时请保持应用打开。异常退出后不会自动重复派发。</p>' : ''}
       </div>
+      ${r.worktree ? `<div class="vc-report"><div class="vc-row">
+        ${icon('folder', 15)} <strong>独立工作树</strong> ${esc(r.evidence.branch)}
+        <span class="vc-spacer"></span>${button('reveal', '在访达中打开', 'external', 'quiet tight')}</div>
+        <div class="vc-path">${esc(r.worktree)}</div></div>` : ''}
       ${r.changed.length ? `<div class="vc-compare"><div><h3>派发时</h3>${(r.reviewInputs.length ? r.reviewInputs : r.inputs).map(original).join('')}</div>
         <div><h3>刚刚重读</h3>${r.changed.map(original).join('')}</div></div>` : ''}
       ${stepInfo ? `<div class="vc-report"><h3>${r.verdict ? '复审结论' : '交付记录'}</h3><div class="vc-copyable">${esc(stepInfo)}</div>

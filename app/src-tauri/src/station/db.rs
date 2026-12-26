@@ -245,6 +245,19 @@ pub fn get(conn: &Connection, id: &str, seq: u64) -> Result<Run, String> {
 }
 
 pub fn insert(conn: &Connection, run: &Run) -> Result<(), String> {
+    if conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM writers WHERE workspace=?1)",
+            [run.cwd()],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(sql)?
+    {
+        return Err("此目录正由自动流程使用，请选择独立工作树或等待原流程结束".into());
+    }
+    if run.auto && runs(conn)?.iter().any(|r| !r.phase.closed() && r.cwd() == run.cwd()) {
+        return Err("此目录还有未结束流程，请选择独立工作树".into());
+    }
     conn.execute(
         "INSERT INTO runs VALUES(?1,?2,?3,?4)",
         params![run.id, run.seq as i64, encode(run)?, crate::poll::now_ms() as i64],
@@ -257,7 +270,7 @@ pub fn insert(conn: &Connection, run: &Run) -> Result<(), String> {
     conn.execute("INSERT INTO cards VALUES(?1,?2)", params![run.card, run.id])
         .map_err(sql)?;
     if run.auto {
-        conn.execute("INSERT INTO writers VALUES(?1,?2)", params![run.workspace, run.id])
+        conn.execute("INSERT INTO writers VALUES(?1,?2)", params![run.cwd(), run.id])
             .map_err(|_| "这个工作区已有自动流程，请选独立目录或先完成原流程")?;
     }
     Ok(())

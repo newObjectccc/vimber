@@ -84,6 +84,11 @@ enum Operation {
     },
     Preflight {
         workspace: String,
+        id: String,
+        isolated: bool,
+    },
+    RevealWorktree {
+        id: String,
     },
 }
 
@@ -196,7 +201,28 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
                 return Err(err.into());
             }
         }
-        Preflight { workspace } => return Ok(json!(git::baseline(&workspace)?)),
+        Preflight {
+            workspace,
+            id,
+            isolated,
+        } => {
+            let mut result = json!(git::prepare(&workspace, isolated)?);
+            if isolated {
+                let (path, branch) = git::destination(home, &workspace, &id)?;
+                result["worktree"] = json!(path);
+                result["targetBranch"] = json!(branch);
+            }
+            return Ok(result);
+        }
+        RevealWorktree { id } => {
+            let path = db::find(&conn, &id)?
+                .and_then(|r| r.worktree)
+                .ok_or("没有关联的工作树")?;
+            if crate::store::resolve_dir(&path).as_deref() != Ok(path.as_str()) {
+                return Err("工作树已移除，请核对原目录".into());
+            }
+            open(&path)?;
+        }
     }
     Ok(Value::Null)
 }

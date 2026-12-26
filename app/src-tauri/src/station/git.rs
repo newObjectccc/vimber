@@ -24,6 +24,8 @@ fn git(cwd: &str, args: &[&str]) -> Result<String, String> {
             "color.ui=false",
             "-c",
             "core.quotePath=false",
+            "-c",
+            "core.hooksPath=/dev/null",
         ])
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("LC_ALL", "C")
@@ -57,11 +59,15 @@ fn revision(cwd: &str) -> Result<(String, String), String> {
 }
 
 pub fn baseline(cwd: &str) -> Result<Evidence, String> {
+    prepare(cwd, false)
+}
+
+pub fn prepare(cwd: &str, isolated: bool) -> Result<Evidence, String> {
     let root = git(cwd, &["rev-parse", "--show-toplevel"])?;
     if fs::canonicalize(root.trim_end()).ok() != fs::canonicalize(cwd).ok() {
         return Err(GIT.into());
     }
-    if !git(cwd, &["status", "--porcelain=v1", "-z", "--untracked-files=normal"])?.is_empty() {
+    if !isolated && !git(cwd, &["status", "--porcelain=v1", "-z", "--untracked-files=normal"])?.is_empty() {
         return Err(DIRTY.into());
     }
     let (base, branch) = revision(cwd)?;
@@ -70,6 +76,39 @@ pub fn baseline(cwd: &str) -> Result<Evidence, String> {
         branch,
         ..Default::default()
     })
+}
+
+/// Preview is side-effect free. Branch and directory are derived solely from
+/// the host's data directory and the canonical dispatch UUID.
+pub fn destination(home: &Path, project: &str, id: &str) -> Result<(String, String), String> {
+    let uuid = uuid::Uuid::parse_str(id).map_err(|_| "无效派发 ID")?;
+    let short = &uuid.simple().to_string()[..12];
+    let parent = fs::canonicalize(home)
+        .map_err(|_| "无法确认本地目录")?
+        .join("worktrees");
+    if parent.starts_with(project) || parent.is_symlink() {
+        return Err("独立工作树必须位于项目之外的本地普通目录".into());
+    }
+    let path = parent.join(short);
+    if path.try_exists().unwrap_or(true) || path.is_symlink() {
+        return Err("目标工作树已经存在，请重新选择任务，不会覆盖现有目录".into());
+    }
+    Ok((path.display().to_string(), format!("vim-canvas/{short}")))
+}
+
+pub fn create(home: &Path, project: &str, id: &str, target: &str, evidence: &Evidence) -> Result<(), String> {
+    let (path, branch) = destination(home, project, id)?;
+    if path != target
+        || branch != evidence.branch
+        || !matches!(evidence.base.len(), 40 | 64)
+        || !evidence.base.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("工作树目标或基线无效，未执行".into());
+    }
+    super::files::dir(home, "worktrees")?;
+    git(project, &["worktree", "add", "-b", &branch, &path, &evidence.base])
+        .map_err(|_| "创建独立工作树失败，请检查 Git 分支、磁盘空间和项目权限。未自动清理已有文件")?;
+    Ok(())
 }
 
 fn safe(path: &str) -> bool {

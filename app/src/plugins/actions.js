@@ -24,12 +24,13 @@ async function dispatch(h) {
     return;
   }
   const { prompt } = await h.rpc('preview', { plan: p });
-  const base = p.auto ? await h.rpc('preflight', { workspace: p.workspace }) : null;
-  if (p.auto && hasOtherWriter(h, p.workspace)) {
-    throw new Error('同一目录还有活跃会话或流程。请先完成当前任务，或者使用独立 worktree。');
+  const base = p.auto ? await h.rpc('preflight', { workspace: p.workspace, id: p.id, isolated: p.isolated }) : null;
+  if (base) Object.assign(p, { expectedBase: base.base, expectedBranch: base.branch });
+  if (p.auto && !p.isolated && hasOtherWriter(h, p.workspace)) {
+    throw new Error('同一目录还有活跃会话或流程。请先完成当前任务，或者勾选独立 Git 工作树。');
   }
   h.ask('确认派发内容', previewFields(h, p, prompt, base), p.auto ? '授权并开始执行' : '保存草稿并关联', async () => {
-    if (p.auto && hasOtherWriter(h, p.workspace)) throw new Error('目录当前有其他活动，请先核对工作区');
+    if (p.auto && !p.isolated && hasOtherWriter(h, p.workspace)) throw new Error('目录当前有其他活动，请先核对工作区');
     await h.host.flush();
     const r = await h.rpc('dispatch', { plan: p });
     h.forms.delete([p.plugin, false, p.items[0].id].join('/'));
@@ -40,8 +41,8 @@ async function dispatch(h) {
 }
 
 function hasOtherWriter(h, path) {
-  return h.state.cards.some(c => c.ws === path && ['working', 'waiting', 'starting'].includes(h.status(c))) ||
-    h.real.runs.some(r => r.workspace === path && !['accepted', 'cancelled'].includes(r.phase));
+  return h.state.cards.some(c => (c.cwd || c.ws) === path && ['working', 'waiting', 'starting'].includes(h.status(c))) ||
+    h.real.runs.some(r => (r.worktree || r.workspace) === path && !['accepted', 'cancelled'].includes(r.phase));
 }
 
 function related(h, f) {
@@ -85,13 +86,14 @@ async function flow(h, op) {
       });
       return;
     }
+    case 'reveal': await h.rpc('revealWorktree', { id: r.id }); return;
     case 'patch': {
       const patch = await h.rpc('patch', { id: r.id });
       h.ask('交付时冻结的差异', `<pre class="vc-code">${esc(patch)}</pre>`); return;
     }
     case 'handoff': case 'open-session': {
       const target = h.host.byId(card);
-      if (!target || target.ws !== r.workspace || target.agent !== r.agent) throw new Error('目标已收起或改变，草稿已保留。请从侧栏恢复原会话。');
+      if (!target || target.ws !== r.workspace || target.agent !== r.agent || (target.cwd || target.ws) !== (r.worktree || r.workspace)) throw new Error('目标已收起或改变，草稿已保留。请从侧栏恢复原会话。');
       const rule = h.session(target);
       if (rule.blocked) throw new Error(rule.blocked);
       if (op === 'handoff') {
@@ -164,7 +166,7 @@ export async function operate(h, op, { id, tab, source, folder, example }) {
       h.ask('添加工作区', `<label>本机项目目录<input name="path" placeholder="~/Projects/my-app" required></label>` +
         explain('选择已有目录。此操作只把它添加到画布，不改动目录里的文件。'), '添加并选择', async v => {
         const workspace = await h.host.addWorkspace(v.get('path').trim());
-        Object.assign(f, { workspace, warning: '', mapped: false, card: '', auto: false }); h.paint();
+        Object.assign(f, { workspace, warning: '', mapped: false, card: '', auto: false, isolated: false }); h.paint();
       }); return;
     case 'all': case 'clear-search': h.resetFilter(); break;
     case 'tab': h.tab = tab; h.selected = ''; break;
@@ -185,7 +187,7 @@ export async function operate(h, op, { id, tab, source, folder, example }) {
       h.ask('补充验收条件', `<label>只用于这次派发<textarea rows="7" name="notes" maxlength="4000" placeholder="例如，回归并发退款并附上测试结果。">${esc(f.notes)}</textarea></label>`,
         '保存', v => { f.notes = v.get('notes').trim(); h.paint(); }); return;
     case 'new': case 'existing':
-      Object.assign(f, { target: op, card: '', auto: false }); h.paint(); return;
+      Object.assign(f, { target: op, card: '', auto: false, isolated: false }); h.paint(); return;
     case 'dispatch': await dispatch(h); return;
     default: await flow(h, op); return;
   }

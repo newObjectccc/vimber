@@ -119,3 +119,19 @@ test('task, agent, project, revision and source strings are treated as text, nev
     assert.ok(html.includes('&lt;img'));
   }
 });
+test('isolated dispatch is opt-in and both projected cards use the same physical checkout', () => {
+  const s = state(), d = emptyData();
+  const f = defaults(spec, {item}, s);
+  f.isolated = true;
+  assert.equal(plan(spec, f, s, d).isolated, false);
+  f.auto = true;
+  assert.equal(plan(spec, f, s, d).isolated, true);
+  const r = { ...run, worktree:'/worktrees/unit', phase:'accepted', auto:true, reviewCard:'rev', reviewSid:'s2', sid:'s1' };
+  const binding = projectRuns(s,[r]).get('rev');
+  assert.equal(s.cards.length, 2);
+  assert.ok(s.cards.every(c => c.cwd === r.worktree && c.ws === s.ws));
+  assert.equal(policy(binding,s.cards[1]).strict,true);
+  assert.ok(policy(binding,{...s.cards[1],cwd:'/elsewhere'}).blocked);
+  Object.assign(f,{target:'existing',auto:false,card:'dev'});
+  assert.equal(plan(spec,f,s,d).expectedCwd,r.worktree);
+});

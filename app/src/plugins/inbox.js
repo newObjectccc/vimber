@@ -52,7 +52,7 @@ export function choices(state, data, path) {
 export function defaults(spec, row, state) {
   const target = targetFor(spec, row.item.project, state.workspaces, state.ws);
   return { id: newId(), item: ref(row.item), workspace: target.path, warning: target.warning, mapped: target.mapped,
-    target: 'new', card: '', agent: spec.opts.agent, notes: '', related: [], auto: false,
+    target: 'new', card: '', agent: spec.opts.agent, notes: '', related: [], auto: false, isolated: false,
     review: spec.opts.workflow === 'implement-then-review' };
 }
 
@@ -63,7 +63,7 @@ export function plan(spec, form, state, data) {
   if (form.auto && (card || form.agent !== 'codex')) throw new Error('自动模式需要新的 Codex 会话');
   return { id: form.id, plugin: spec.id, items: [form.item, ...form.related], workspace: form.workspace,
     agent: card?.agent || form.agent, card: card?.id || null, sid: card?.sid || null, notes: form.notes,
-    review: form.review, auto: form.auto };
+    expectedCwd: card?.cwd || null, review: form.review, auto: form.auto, isolated: form.auto && !!form.isolated };
 }
 
 export function stages(r) {
