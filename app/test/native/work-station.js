@@ -113,7 +113,7 @@
     assert(!$('.flow-ghost') && $('.edge-tag') && document.querySelectorAll('#world .card').length === 2, 'wrong canvas edges');
     await click('#world .card .flow-badge');
     await doIt('sent'); await form(); await phase('reviewLive');
-    await doIt('reviewed'); await form({ summary:'复审已对照原始任务和测试结果。' }); await phase('verdict');
+    await doIt('reviewed'); await form({ reviewStatus:'pass', summary:'复审已对照原始任务和测试结果。' }); await phase('verdict');
     await doIt('accept'); await form(); await phase('accepted');
     await log('manual new -> PTY -> delivery -> independent review -> accepted');
     key('Escape'); command('work');

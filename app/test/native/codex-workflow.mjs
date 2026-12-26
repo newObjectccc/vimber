@@ -12,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const binary = resolve(app, 'src-tauri/target/debug/vim-canvas');
 const isolated = process.env.VC_TEST_ISOLATED === '1';
+const changes = process.env.VC_TEST_CHANGES === '1';
 const out = resolve(process.argv[2] || process.env.TMPDIR || '/tmp');
 mkdirSync(out, { recursive:true });
 const home = realpathSync(mkdtempSync(out + '/vc-codex-'));
@@ -66,7 +67,7 @@ const server = createServer(async (req,res) => {
       assert.ok(toolOutput.output.includes('code 0'), 'tool did not complete');
       if (review) assert.ok(toolOutput.output.includes('handled once'));
       const receipt = review
-        ? {status:'pass',summary:'核对修改与验收条件一致',verification:'已检查 result.txt'}
+        ? {status:changes ? 'changes' : 'pass',summary:changes ? '缺少并发回调的回归用例' : '核对修改与验收条件一致',verification:'已检查 result.txt'}
         : {status:'delivered',summary:'private developer statement',verification:'verification-248'};
       item = {type:'message',id:'msg_'+n,role:'assistant',status:'completed',
         content:[{type:'output_text',text:JSON.stringify(receipt),annotations:[]}]};
@@ -109,7 +110,7 @@ const shell = home + '/fixture-shell';
 const quote = s => "'" + s.replaceAll("'", "'\\''") + "'";
 writeFileSync(shell, '#!/bin/sh\nexport PATH='+quote(path)+'\nexport CODEX_HOME="$HOME/.codex"\nexport NO_PROXY="127.0.0.1,localhost"\nexport SHELL=/bin/zsh\nexec /bin/sh -c "$2"\n', {mode:0o700});
 
-const driver = async isolated => {
+const driver = async (isolated,changes) => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const until = async f => { for (let i=0;i<400;i++) { if (f()) return; await wait(100); } throw new Error('timeout'); };
   const log = line => window.__TAURI_INTERNALS__.invoke('e2e_log',{line:String(line)});
@@ -142,7 +143,7 @@ const driver = async isolated => {
     const r = h.run;
     await log(JSON.stringify({phase:r.phase, steps:r.history.map(e => e.phase), files:r.evidence.files, message:r.message,
       separate:!!r.sid && !!r.reviewSid && r.sid !== r.reviewSid, cards:state.cards.length}));
-    if (r.phase !== 'verdict' || !r.verdict.includes('核对修改') || !r.sid || !r.reviewSid || r.sid === r.reviewSid || state.cards.length!==2) {
+    if (r.phase !== 'verdict' || r.reviewStatus !== (changes ? 'changes' : 'pass') || !r.sid || !r.reviewSid || r.sid === r.reviewSid || state.cards.length!==2) {
       throw new Error('missing independent review');
     }
     if (isolated !== !!r.worktree || state.cards.some(c => c.ws !== r.workspace || (c.cwd || null) !== r.worktree)) {
@@ -153,19 +154,38 @@ const driver = async isolated => {
     await invoke('e2e_snapshot',{path:h.host.home+'/codex-verdict.png'});
     await h.act('canvas'); await wait(450);
     await invoke('e2e_snapshot',{path:h.host.home+'/codex-canvas.png'});
+    if (changes) {
+      if (!$('.edge-tag.alert')?.innerText.includes('需修改')) throw new Error('review looked successful');
+      $('.edge-tag.alert').click();
+      await until(() => h.panel === 'flow');
+      await h.act('accept');
+      if (!$('dialog[open] [name=summary]')?.required) throw new Error('missing review override reason');
+      $('dialog[open] [data-op=dismiss]').click();
+      await h.act('sendBack');
+      $('dialog form').requestSubmit();
+      await until(() => h.run?.phase === 'draft' || $('.vc-dialog-error')?.innerText);
+      const next = h.run;
+      if (next?.origin !== r.id || next.card !== r.card || next.sid !== r.sid || next.worktree !== r.worktree ||
+          next.auto || next.reviewCard || state.cards.length!==2 || !next.feedback.includes('并发回调')) {
+        throw new Error('send back failed '+$('.vc-dialog-error')?.innerText);
+      }
+      await wait(300);
+      await invoke('e2e_snapshot',{path:h.host.home+'/returned-draft.png'});
+      await log('PASS review concerns and guarded override, one unsent draft on the original card');
+    }
     await log('PASS codex');
   } catch (err) {
     await log('FAIL '+err+' '+document.body.innerText.slice(-500));
   }
 };
 const script = home + '/codex.js';
-writeFileSync(script,'('+driver.toString()+')('+isolated+')');
+writeFileSync(script,'('+driver.toString()+')('+isolated+','+changes+')');
 const child = spawn(binary,[],{cwd,env:{...env, SHELL:shell, VIM_CANVAS_E2E:script, VIM_CANVAS_HOME:station, VIM_CANVAS_SOCKET:'station-'+home.split('/').at(-1)},stdio:'ignore'});
 let result = '';
 try {
   for (let i=0;i<300;i++) {
     if (existsSync(station+'/e2e.log')) result = readFileSync(station+'/e2e.log','utf8');
-    if (/^(FAIL|PASS)/m.test(result) || child.exitCode !== null) break;
+    if (/^(FAIL|PASS codex)/m.test(result) || child.exitCode !== null) break;
     await delay(200);
   }
   console.log(result.trim());

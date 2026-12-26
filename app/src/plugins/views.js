@@ -1,6 +1,6 @@
 import { esc } from '../ansi.js';
 import { targetFor, SERVICES } from './registry.js';
-import { inbox, matching, closed, worker, halted, reviewing, phaseName, statusLabel, choices, stages, badge, itemCode, sourceName } from './inbox.js';
+import { inbox, matching, closed, worker, halted, progress, reviewConcern, statusLabel, choices, stages, badge, itemCode, sourceName } from './inbox.js';
 import { icon, button, small, provider, check, on, opt, disable, time, key, titleLink, block, errorBox } from './ui.js';
 
 const priority = ['', '紧急', '高', '中', '低'];
@@ -34,7 +34,7 @@ function listRow(h, row) {
   const project = h.state.workspaces.find(w => w.path === (run?.workspace || selected?.workspace || suggestion.path))?.name;
   return `<button type="button" data-op="select" data-id="${esc(row.id)}" class="vc-item${on(h.selected === row.id)}" aria-current="${h.selected === row.id}">
     <span class="vc-item-top">${provider(item.source, false)}<span class="vc-trunc">${esc(itemCode(item))}</span><span class="vc-spacer"></span>
-      ${run ? `<span class="vc-status ${badge(run)}">${phaseName[run.phase]}</span>` :
+      ${run ? `<span class="vc-status ${badge(run)}">${progress(run)}</span>` :
         item.priority ? `<span class="priority-${item.priority}">${priority[item.priority]}</span>` : ''}
     </span>
     <strong>${esc(item.title)}</strong>
@@ -125,7 +125,7 @@ function editor(h, row) {
   const fresh = f.target === 'new', automatic = f.agent === 'codex' && fresh;
   const allowed = !!f.workspace && (fresh ? h.agents.some(a => a.available && a.id === f.agent) : !!f.card);
   const other = inbox(h.data, h.spec).pending.filter(t => t.id !== i.id);
-  const label = h.demo ? '模拟派发' : f.auto ? '预览并执行' : '预览派发';
+  const label = h.demo ? '模拟派发' : f.auto ? '预览自动派发' : '预览派发';
   return `<div class="vc-editor">
     <div class="vc-detail-body" data-scroll="detail">
       ${caption(i, h.demo)}
@@ -163,7 +163,7 @@ export function detail(h) {
     const r = row.run;
     return `<div class="vc-detail-body" data-scroll="detail">${caption(row.item, h.demo)}<h2>${esc(row.item.title)}</h2>
       <p class="vc-copyable">${esc(row.item.body)}</p>
-      <div class="vc-run-summary"><span class="vc-status ${badge(r)}">${phaseName[r.phase]}</span>
+      <div class="vc-run-summary"><span class="vc-status ${badge(r)}">${progress(r)}</span>
         <p>${esc(r.message)}</p>${button('pipeline', '查看流程', 'flow', 'primary')}</div></div>`;
   }
   if (row.kind === 'hidden') {
@@ -186,7 +186,8 @@ export function actions(h, r) {
     return confirm('back', '回到任务列表', 'back');
   }
   const view = action('canvas', '定位画布', 'flow');
-  if (closed(r)) return view;
+  if (closed(r)) return view + (r.phase === 'accepted' && h.data.hidden.some(i => i.id === r.inputs[0].id)
+    ? action('reopen', '主任务移回待派发', 'back') : '');
   const cancel = button('cancel', '停止流程', '', 'quiet danger');
   const manual = r.phase === 'draft' || r.phase === 'reviewDraft';
   if (manual) return view + action('draft', '查看草稿', 'doc') + action('sent', '我已发送', 'check') + confirm('handoff', '复制并打开会话', 'terminal');
@@ -194,7 +195,10 @@ export function actions(h, r) {
     (r.phase === 'doing' ? confirm('deliver', '确认交付', 'check') : confirm('reviewed', '记录复审结论', 'check'));
   if (halted(r)) return view + action('takeOver', '转人工处理') +
     (r.phase === 'paused' && r.delivery && !r.reviewCard ? (r.changed.length ? confirm('useNew', '按新版复审', 'right') : confirm('recheck', '重新核对', 'sync')) : '');
-  if (r.phase === 'verdict') return view + confirm('accept', '确认验收', 'check');
+  if (r.phase === 'verdict') {
+    if (reviewConcern(r)) return view + action('accept', '人工验收', 'check') + confirm('sendBack', '退回修改', 'back');
+    return view + (r.verdict ? action('sendBack', '退回修改', 'back') : '') + confirm('accept', '确认验收', 'check');
+  }
   return view + (worker(r) && r.phase !== 'cancelling' ? cancel : '');
 }
 
@@ -225,13 +229,15 @@ export function pipeline(h, r) {
       <span class="vc-spacer"></span>${button('back', h.fromManager ? '插件管理' : h.fromCanvas ? '回画布' : '工作台', 'back', 'outline')}</div>
     <div class="vc-run-main" data-scroll="pipeline">${graph(r)}
       <div class="vc-run-note ${status}">
-        <div class="vc-row">${icon(halted(r) ? 'alert' : r.phase === 'accepted' ? 'check' : 'clock', 18)}
-          <strong>${phaseName[r.phase]}</strong><span class="vc-spacer"></span>
+        <div class="vc-row">${icon(halted(r) || reviewConcern(r) ? 'alert' : r.phase === 'accepted' ? 'check' : 'clock', 18)}
+          <strong>${progress(r)}</strong><span class="vc-spacer"></span>
+          ${r.origin ? button('previous', '查看上一轮', 'back', 'quiet tight') : ''}
           ${showCancel ? button('cancel', '停止流程', '', 'quiet danger tight') : ''}</div>
         <p>${esc(r.message)}</p>
         ${draft && !h.demo ? '<p>复制后先看终端是否处于输入状态，再按 ⌘V 并发送。按 ⌘; 回画布，点卡片的流程标签，确认「我已发送」。</p>' : ''}
         ${r.auto && worker(r) && !h.demo ? '<p>运行时请保持应用打开。异常退出后不会自动重复派发。</p>' : ''}
       </div>
+      ${r.feedback ? block('上一轮复审意见', `<div class="vc-copyable">${esc(r.feedback)}</div>`, draft) : ''}
       ${r.worktree ? `<div class="vc-report"><div class="vc-row">
         ${icon('folder', 15)} <strong>独立工作树</strong> ${esc(r.evidence.branch)}
         <span class="vc-spacer"></span>${button('reveal', '在访达中打开', 'external', 'quiet tight')}</div>
@@ -239,9 +245,10 @@ export function pipeline(h, r) {
       ${r.changed.length ? `<div class="vc-compare"><div><h3>派发时</h3>${(r.reviewInputs.length ? r.reviewInputs : r.inputs).map(original).join('')}</div>
         <div><h3>刚刚重读</h3>${r.changed.map(original).join('')}</div></div>` : ''}
       ${stepInfo ? `<div class="vc-report"><h3>${r.verdict ? '复审结论' : '交付记录'}</h3><div class="vc-copyable">${esc(stepInfo)}</div>
-        ${r.verification ? `<p class="vc-copyable">${esc(r.verification)}</p>` : ''}
+        ${r.verification ? `<p class="vc-copyable">开发验证 · ${esc(r.verification)}</p>` : ''}
         ${r.evidence.digest ? `<div class="vc-row">${icon('doc', 14)} ${r.evidence.files.length} 个文件 · ${esc(r.evidence.digest.slice(0, 10))}
           ${h.demo ? '' : button('patch', '查看冻结差异', 'external', 'quiet tight')}</div>` : ''}</div>` : ''}
+      ${r.verdict && r.delivery ? block('开发交付说明', `<div class="vc-copyable">${esc(r.delivery)}</div>`) : ''}
       ${block('任务原文与验收条件 · ' + r.inputs.length, r.inputs.map(original).join('') + (r.notes ? `<p class="vc-copyable">${esc(r.notes)}</p>` : '') +
         (r.reviewInputs.length && r.reviewInputs.some((i,n) => i.version !== r.inputs[n].version) ? `<h3>复审采用的版本</h3>${r.reviewInputs.map(original).join('')}` : ''))}
       ${block('流程记录 · ' + r.history.length, history(r) + `<p class="vc-mono">${esc(r.id)}<br>${esc(r.workspace)}</p>`)}

@@ -112,6 +112,7 @@ impl Lab {
                 kind,
                 summary: "用户手动交付".into(),
                 verification: "集成测试通过".into(),
+                review_status: "pass".into(),
             },
         )
     }
@@ -169,6 +170,7 @@ fn guided_drafts_attach_by_id_and_require_confirmation_and_evidence() {
             seq: doing.seq,
             kind: Kind::Deliver,
             summary: "测试".into(),
+            review_status: "pass".into(),
             verification: "".into()
         }
     )
@@ -380,4 +382,68 @@ fn attached_checkout_is_verified_against_the_saved_card() {
     assert!(dispatch(&lab.home, plan.clone()).is_err());
     plan.expected_cwd = Some(path.clone());
     assert_eq!(dispatch(&lab.home, plan).unwrap().cwd(), path);
+}
+#[test]
+fn review_changes_require_a_reason_or_an_explicit_unsent_revision() {
+    let lab = Lab::new();
+    let mut p = lab.plan();
+    p.card = Some("c1".into());
+    p.sid = Some("bound".into());
+    let r = dispatch(&lab.home, p.clone()).unwrap();
+    p.notes.push('!');
+    assert!(dispatch(&lab.home, p).is_err());
+    let doing = lab.act(&r, Kind::Sent).unwrap();
+    lab.act(&doing, Kind::Deliver).unwrap();
+    let draft = lab.wait(&r.id);
+    let reviewing = lab.act(&draft, Kind::Sent).unwrap();
+    let act = |r: &Run, kind, summary: &str| {
+        action(
+            &lab.home,
+            Action {
+                id: r.id.clone(),
+                seq: r.seq,
+                kind,
+                review_status: "changes".into(),
+                summary: summary.into(),
+                verification: String::new(),
+            },
+        )
+    };
+    let verdict = act(&reviewing, Kind::Reviewed, "missing case #17").unwrap();
+    assert!(act(&verdict, Kind::Accept, "  ").is_err());
+    let edit = lab.act(&verdict, Kind::SendBack).unwrap();
+    assert!(lab.act(&verdict, Kind::SendBack).is_err());
+    assert_eq!(lab.get(&r.id).phase, Returned);
+    assert_eq!(edit.phase, Draft);
+    assert!(edit.attached && !edit.auto && edit.review && edit.review_card.is_none());
+    assert_eq!(edit.sid, r.sid);
+    assert_eq!(edit.card, r.card);
+    assert_ne!(edit.id, r.id);
+    assert_eq!(edit.origin.as_deref(), Some(r.id.as_str()));
+    assert!(prompt(&lab.c, &edit.id, false).unwrap().contains("missing case #17"));
+    assert!(dispatch(&lab.home, lab.plan()).is_err());
+    let doing = lab.act(&edit, Kind::Sent).unwrap();
+    lab.act(&doing, Kind::Deliver).unwrap();
+    let review2 = lab.wait(&edit.id);
+    assert_ne!(review2.review_card, verdict.review_card);
+    assert!(!prompt(&lab.c, &edit.id, true).unwrap().contains("missing case #17"));
+    let live = lab.act(&review2, Kind::Sent).unwrap();
+    let v2 = act(&live, Kind::Reviewed, "please check").unwrap();
+    let accepted = act(&v2, Kind::Accept, "covered manually").unwrap();
+    assert!(accepted.message.contains("covered manually"));
+    assert_eq!(accepted.phase, Accepted);
+}
+
+#[test]
+fn a_missing_original_card_does_not_consume_the_pending_verdict() {
+    let lab = Lab::new();
+    let r = dispatch(&lab.home, lab.plan()).unwrap();
+    let doing = lab.act(&r, Kind::Sent).unwrap();
+    lab.act(&doing, Kind::Deliver).unwrap();
+    let live = lab.act(&lab.wait(&r.id), Kind::Sent).unwrap();
+    let verdict = lab.act(&live, Kind::Reviewed).unwrap();
+    assert!(lab.act(&verdict, Kind::SendBack).is_err());
+    assert_eq!(lab.get(&r.id).phase, Verdict);
+    assert!(dispatch(&lab.home, lab.plan()).is_err());
+    assert_eq!(lab.act(&verdict, Kind::Accept).unwrap().phase, Accepted);
 }

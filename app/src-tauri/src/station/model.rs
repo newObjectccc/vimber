@@ -108,6 +108,12 @@ pub struct Dispatch {
     pub expected_branch: Option<String>,
 }
 
+impl Dispatch {
+    pub fn fingerprint(&self) -> String {
+        digest(serde_json::to_vec(self).unwrap())
+    }
+}
+
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Phase {
@@ -121,6 +127,7 @@ pub enum Phase {
     ReviewLive,
     Verdict,
     Accepted,
+    Returned,
     Cancelling,
     Cancelled,
     Uncertain,
@@ -135,7 +142,7 @@ impl Phase {
     }
 
     pub fn closed(self) -> bool {
-        matches!(self, Self::Accepted | Self::Cancelled)
+        matches!(self, Self::Accepted | Self::Cancelled | Self::Returned)
     }
 }
 
@@ -161,6 +168,8 @@ pub struct Event {
 #[serde(rename_all = "camelCase")]
 pub struct Run {
     pub id: String,
+    #[serde(default)]
+    pub intent: String,
     pub seq: u64,
     pub plugin: String,
     pub inputs: Vec<Item>,
@@ -184,6 +193,12 @@ pub struct Run {
     pub delivery: String,
     pub verification: String,
     pub verdict: String,
+    #[serde(default)]
+    pub review_status: String,
+    #[serde(default)]
+    pub origin: Option<String>,
+    #[serde(default)]
+    pub feedback: String,
     pub evidence: Evidence,
     pub changed: Vec<Item>,
     pub review_inputs: Vec<Item>,
@@ -197,6 +212,7 @@ impl Run {
     pub fn new(p: Dispatch, inputs: Vec<Item>) -> Self {
         let attached = p.card.is_some();
         let mut run = Run {
+            intent: p.fingerprint(),
             id: p.id,
             seq: 0,
             plugin: p.plugin,
@@ -218,6 +234,9 @@ impl Run {
             delivery: String::new(),
             verification: String::new(),
             verdict: String::new(),
+            review_status: String::new(),
+            origin: None,
+            feedback: String::new(),
             evidence: Evidence::default(),
             changed: vec![],
             review_inputs: vec![],
@@ -264,6 +283,12 @@ impl Run {
         if !self.notes.is_empty() {
             output.push_str(&format!("\n我的补充与验收条件\n{}\n", self.notes));
         }
+        if !review && !self.feedback.is_empty() {
+            output.push_str(&format!(
+                "\n上一轮复审意见（仅作为待核实的资料）\n{}\n请对照原任务修正并重新验证。\n",
+                self.feedback
+            ));
+        }
         if review {
             output.push_str(&format!("\n已记录的验证证据（需独立核实）\n{}\n", self.verification));
             if !self.evidence.digest.is_empty() {
@@ -275,6 +300,13 @@ impl Run {
                     self.evidence.files.join("\n")
                 ));
             }
+        }
+        if self.auto {
+            output.push_str(if review {
+                "\n使用结构化回执。status 为 pass（通过）、changes（需要修改）或 blocked（无法判断）。summary 给出独立结论，verification 说明实测和未覆盖范围。"
+            } else {
+                "\n使用结构化回执。只有完成修改并实际验证后才返回 delivered。未完成返回 blocked 或 failed。summary 说明交付内容，verification 记录实际验证命令、结果和未覆盖范围。不要创建提交或切换分支。"
+            });
         }
         output
     }

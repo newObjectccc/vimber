@@ -251,6 +251,7 @@ export class PluginHost {
     if (!this.form) return;
     const k = input.dataset.field;
     if (!['workspace', 'card', 'agent', 'review', 'auto', 'isolated'].includes(k)) return;
+    this.toast.hidden = true;
     const f = this.form;
     f[k] = input.type === 'checkbox' ? input.checked : input.value;
     if (k === 'workspace') Object.assign(f, { card: '', mapped: false, auto: false, warning: '', picked: true });
@@ -258,6 +259,7 @@ export class PluginHost {
     if (!f.auto) f.isolated = false;
     this.paint();
     this.page.querySelector(`[data-field="${k}"]`)?.focus({ preventScroll: true });
+    if (k === 'auto' && f.auto) this.page.querySelector('.vc-settings')?.scrollIntoView({ block: 'nearest' });
   }
 
   notice(text, error = false) {
@@ -325,6 +327,7 @@ export class PluginHost {
 
   async act(op, data = {}) {
     if (this.acting || this.dialog.open) return;
+    this.toast.hidden = true;
     this.acting = true;
     try {
       if (!this.views) await this.loading;
