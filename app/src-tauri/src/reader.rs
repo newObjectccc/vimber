@@ -96,6 +96,7 @@ pub(crate) fn message(agent: &str, v: &Value) -> Option<(bool, String)> {
     let texts: Vec<_> = parts.into_iter().filter(|s| {
         let s = s.trim_start();
         !s.is_empty() && !(user && ["<system-reminder", "<environment_context", "<permissions instructions",
+            "以下是用户为本会话连接的 Markdown 共识", "本轮没有生效的画布共识",
             "<INSTRUCTIONS>", "# AGENTS.md instructions", "<user_instructions", "<turn_aborted",
             "<local-command-", "<command-", "Conversation history has been compacted", "Background Execute command finished."]
             .iter().any(|prefix| s.starts_with(prefix)))
@@ -224,6 +225,10 @@ mod tests {
         assert_eq!(message("droid", &parts), Some((false, "visible".into())));
         let meta = json!({"type":"user","isMeta":true,"message":{"role":"user","content":"hidden"}});
         assert!(message("claude", &meta).is_none());
+        for text in ["以下是用户为本会话连接的 Markdown 共识\\nprivate", "本轮没有生效的画布共识。"] {
+            let context = json!({"type":"user","message":{"role":"user","content":text}});
+            assert!(message("claude", &context).is_none());
+        }
         let system = json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>abc"},{"type":"input_text","text":"查询"}]}});
         assert_eq!(message("codex", &system), Some((true, "查询".into())));
         assert!(message("codex", &json!({"type":"response_item","payload":{"type":"reasoning","role":"assistant","content":"hidden"}})).is_none());

@@ -1,0 +1,29 @@
+[package]
+name = "canvas-pocket"
+version = "0.1.0"
+edition = "2021"
+description = "Continue Vim Canvas sessions from a paired phone or tablet"
+
+[lib]
+name = "canvas_pocket_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.13", features = [] }
+
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+tauri-plugin-barcode-scanner = "2.5"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+security-framework = "3.7"
+
+[profile.release]
+codegen-units = 8
+panic = "abort"
+opt-level = "s"
+strip = true

@@ -1,4 +1,4 @@
-#mobile-panel{margin:auto;padding:0;width:min(620px,96vw);max-height:90vh;border:1px solid #47464c;border-radius:18px;background:#211f23;color:#eeeaf0;box-shadow:0 25px 100px #0009;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;overflow:auto}
+#mobile-panel{outline:0;margin:auto;padding:0;width:min(620px,96vw);max-height:90vh;border:1px solid #47464c;border-radius:18px;background:#211f23;color:#eeeaf0;box-shadow:0 25px 100px #0009;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;overflow:auto}
 #mobile-panel::backdrop{background:rgba(8,7,10,.58);backdrop-filter:blur(5px)}
 #mobile-panel .panel-content{padding:20px 25px}
 #mobile-panel header,#mobile-panel footer,#mobile-panel .connection,#mobile-panel .device,#mobile-panel .check,#mobile-panel .safety{display:flex;align-items:center;gap:10px}

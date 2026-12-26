@@ -114,7 +114,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        if kind == "messages" and self.server.question:
+        if kind == "messages" and getattr(self.server, "next_response", None) is not None:
+            stream, self.server.next_response = self.server.next_response, None
+        elif kind == "messages" and self.server.question:
             question, self.server.question = self.server.question, 0
             stream = anthropic(question)
         else:

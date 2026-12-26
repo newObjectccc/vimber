@@ -2,7 +2,7 @@
 // instead of reading an internal pairing token from either endpoint.
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ const hostKey = newId();
 const relay = createRelay({ hostKey });
 relay.server.listen(0, '127.0.0.1');
 await once(relay.server,'listening');
-const [directory, mode, ...agents] = process.argv.slice(2);
+const [directory, project, mode, ...agents] = process.argv.slice(2);
 const out = obj => console.log(JSON.stringify(obj));
 out({ key: hostKey, url: 'ws://127.0.0.1:' + relay.server.address().port + '/v1' });
 const lines = createInterface({input:process.stdin});
@@ -50,7 +50,15 @@ async function run(rect) {
   assert(store && !store.includes(hostKey));
   console.error('PASS QR, Mac approval, pairing record, scoped session list');
   const act = async text => {
-    await until(() => current().revision && !current().cards.find(c=>c.id === current().id).reason, 'ready to send');
+    const ready = () => current().revision && !current().cards.find(c => c.id === current().id).reason;
+    await until(ready, 'ready to send');
+    if (mode !== 'fixture') {
+      // Real CLIs can append transcript metadata after the answer. Exercise the
+      // user-facing refresh before composing, never retry a possibly sent turn.
+      await wait(1000);
+      client.refresh();
+      await until(ready, 'read the current revision');
+    }
     client.draft(text);
     assert(client.send());
     assert(!client.send());
@@ -70,18 +78,28 @@ async function run(rect) {
   client.retry();
   await until(() => current().network === 'online' && current().revision && last()?.includes('LOCAL_REPLY_OK'), 'reconnect');
   console.error('PASS reconnect to selected conversation');
-  if (mode === 'fixture') {
+  if (mode === 'fixture' || mode === 'approval') {
     for (const decision of ['allow', 'deny']) {
+      if (mode === 'approval') {
+        const ready = once(lines, 'line');
+        out({ review: decision });
+        assert.equal((await ready)[0], 'ready');
+      }
       await act('review ' + decision);
       await until(() => current().request, 'Claude PermissionRequest');
-      assert.equal(current().request.command, 'npm test');
+      const expected = mode === 'approval' ? 'printf checked > vc-test-' + decision + '.txt' : 'npm test';
+      assert.equal(current().request.command, expected);
       const token = current().request.token;
       assert(client.decide(token, decision === 'allow'));
       assert(!client.decide(token, decision === 'allow'));
-      await until(() => last() === 'Decision ' + decision, 'hook returns ' + decision);
+      if (mode === 'approval') {
+        await until(() => !current().pending && !current().request && last()?.includes('LOCAL_REPLY_OK') &&
+          current().messages.some(m => m.user && m.text.includes('review ' + decision)), 'Claude received ' + decision);
+      } else await until(() => last() === 'Decision ' + decision, 'hook returns ' + decision);
       console.error('PASS one-time Claude hook ' + decision);
     }
   }
+  writeFileSync(join(project, '.phone-verified'), 'ok', { flag: 'wx' });
   await until(() => current().stage === 'start' && !store, 'device revoked');
   console.error('PASS revocation and credential removal');
 }

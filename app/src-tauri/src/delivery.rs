@@ -302,7 +302,10 @@ fn classic_claude_input(pane: &Pane, lines: &[&str], expected: Option<&str>) -> 
         return false;
     }
     if expected.is_none() {
-        return body[first] == ">";
+        // 2.0.76 alternates between the naked prompt and the single
+        // non-breaking separator used before the first pasted character.
+        // Don't trim arbitrary whitespace or match a prefix of a draft.
+        return matches!(body[first], ">" | ">\u{a0}");
     }
     rows.enumerate().all(|(i, row)| {
         let prefix = if i == 0 { ">\u{a0}" } else { "  " };
@@ -575,13 +578,14 @@ mod tests {
         let footer = "  ? for shortcuts\n";
         let mut p = framed(">", footer);
         assert!(empty_input("claude", &p));
+        assert!(empty_input("claude", &framed(">\u{a0}", footer)));
         assert!(!empty_input("droid", &p));
         p.hidden_cursor = false;
         assert!(!empty_input("claude", &p));
         p.hidden_cursor = true;
         p.screen.push_str("continued input\n");
         assert!(!empty_input("claude", &p));
-        for input in [">\u{a0}draft", ">\n  second line", "> Try \"hint\"", "1. Yes"] {
+        for input in [">\u{a0}draft", ">\u{a0}\u{a0}", "> ", ">\n  second line", "> Try \"hint\"", "1. Yes"] {
             assert!(!empty_input("claude", &framed(input, footer)));
         }
         for menu in ["", "  enter to confirm\n", "  ? for shortcuts\nother\n"] {

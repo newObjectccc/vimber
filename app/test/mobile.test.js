@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { host, sharedCards } from '../src/mobile/host.js';
+import { readSettings } from '../src/mobile/settings.js';
 import { newId } from '../src/mobile/wire.js';
 
 function setup() {
@@ -90,4 +91,28 @@ test('a late history response cannot be sent after revocation or removal', async
   resolve({ messages: [{text: 'private'}] });
   await pending;
   assert.doesNotMatch(JSON.stringify(s.messages), /private/);
+});
+
+test('offline selection is scoped to the same conversation even after a card is reused', async () => {
+  const s = setup();
+  await s.controller.tick();
+  const first = s.messages.find(m => m.type === 'list').cards[0];
+  assert.ok(first.tag && !first.tag.includes(s.card.sid));
+  s.card.sid = 'a-different-session';
+  await s.send({ type: 'select', tag: first.tag });
+  assert.equal(s.messages.at(-1).type, 'removed');
+  assert(!s.calls.some(c => c.name === 'pocket_history'));
+});
+
+test('invalid stored devices never give a partial or implicit grant', () => {
+  const d = { name: 'iPad', scope: '/工程', room: newId(), secret: newId(), reply: true, approve: false, at: Date.now() };
+  const config = { v: 1, name: 'Mac', relay: 'wss://relay.example.com/v1', hostKey: newId(), devices: [d] };
+  assert.deepEqual(readSettings(JSON.stringify(config)), config);
+  assert.equal(readSettings(null).devices.length, 0);
+  for (const devices of [[d, d], [{...d, approve: 'false'}], [{...d, scope: ''}], [{...d, secret: 'broken'}]]) {
+    assert.throws(() => readSettings(JSON.stringify({ ...config, devices })));
+  }
+  const local = JSON.stringify({ ...config, relay: 'ws://127.0.0.1:18888/v1' });
+  assert.throws(() => readSettings(local));
+  assert.equal(readSettings(local, true).name, 'Mac');
 });

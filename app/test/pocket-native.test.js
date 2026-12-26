@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const pocket = fileURLToPath(new URL('../pocket/', import.meta.url));
+
+// Exercise the same scripts as native initialization without requiring an SDK
+// or changing the developer's generated Xcode / Android Studio projects.
+function template(t, platform) {
+  const dir = mkdtempSync(join(tmpdir(), 'canvas pocket '));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const generated = join(dir, 'src-tauri/gen', platform === 'ios' ? 'apple' : 'android/app');
+  const run = join(dir, 'scripts', platform + '.mjs');
+  cpSync(join(pocket, 'scripts'), join(dir, 'scripts'), { recursive: true });
+  cpSync(join(pocket, 'native'), join(dir, 'native'), { recursive: true });
+  const write = (file, text) => {
+    mkdirSync(dirname(join(generated, file)), { recursive: true });
+    writeFileSync(join(generated, file), text);
+  };
+  const read = file => readFileSync(join(generated, file), 'utf8');
+  function twice(files) {
+    execFileSync(process.execPath, [run]);
+    const first = files.map(read);
+    execFileSync(process.execPath, [run]);
+    assert.deepEqual(files.map(read), first, 'local native initialization must be repeatable');
+    return first;
+  }
+  return { write, twice };
+}
+
+test('Android initialization keeps the offline camera, vault, safe insets and ML Kit constructors in release', t => {
+  const { write, twice } = template(t, 'android');
+  const files = ['build.gradle.kts', 'src/main/AndroidManifest.xml', 'proguard-rules.pro'];
+  const pkg = 'src/main/java/dev/peterpeng/vimcanvas/pocket/';
+  write(files[0], 'dependencies {\n}\n');
+  write(files[1], `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:configChanges="orientation|screenSize|uiMode" android:launchMode="singleTask"/>
+    </application>
+</manifest>`);
+  write(files[2], '');
+  write(pkg + 'MainActivity.kt', 'class MainActivity');
+  const [build, manifest, rules, activity, vault] = twice([...files, pkg + 'MainActivity.kt', pkg + 'PocketVaultPlugin.kt']);
+  assert.match(build, /com\.google\.mlkit:barcode-scanning:/);
+  assert.match(rules, /ComponentRegistrar \{ public <init>\(\); \}/);
+  assert.match(rules, /PocketVaultPlugin/);
+  assert.match(manifest, /android:allowBackup="false"/);
+  assert.match(manifest, /camera.any" android:required="false"/);
+  assert.match(manifest, /android:windowSoftInputMode="adjustResize"/);
+  assert.match(manifest, /orientation\|screenSize\|uiMode\|density"/);
+  assert.doesNotMatch(manifest, /networkSecurityConfig|usesCleartextTraffic="true"/);
+  assert.match(activity, /FLAG_SECURE/);
+  assert.match(activity, /WindowInsetsCompat\.Type\.ime\(\)/);
+  assert.match(vault, /AndroidKeyStore/);
+});
+
+test('the iOS generator preserves iPhone and iPad families across both configurations', {
+  skip: process.platform !== 'darwin' && 'uses the Xcode host plutil',
+}, t => {
+  const { write, twice } = template(t, 'ios');
+  const files = ['canvas-pocket.xcodeproj/project.pbxproj', 'project.yml', 'canvas-pocket_iOS/Info.plist'];
+  write(files[0], 'LaunchScreen.storyboard\n' + ['Debug', 'Release'].map(name =>
+    `${name} = {\n  INFOPLIST_FILE = "canvas-pocket_iOS/Info.plist";\n};\n`).join(''));
+  write(files[1], '        ENABLE_BITCODE: false\n        UILaunchStoryboardName: LaunchScreen\n');
+  write(files[2], '<?xml version="1.0"?><plist version="1.0"><dict><key>UILaunchStoryboardName</key><string>LaunchScreen</string></dict></plist>');
+  const [pbx, spec, plist] = twice(files);
+  assert.equal(pbx.match(/TARGETED_DEVICE_FAMILY = "1,2"/g)?.length, 2);
+  assert.equal(pbx.match(/ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon/g)?.length, 2);
+  assert.match(spec, /TARGETED_DEVICE_FAMILY: "1,2"/);
+  assert.match(plist, /<key>UILaunchScreen<\/key>/);
+  assert.doesNotMatch(pbx + spec + plist, /LaunchScreen\.storyboard|UILaunchStoryboardName/);
+});
