@@ -1,0 +1,98 @@
+import { channel, endpoint } from './wire.js';
+
+// No outbound queue: losing the connection must never replay a reply or decision.
+export function link({ relay, room, hostKey, secret, local = false, onState, onMessage, onError, socket = url => new WebSocket(url) }) {
+  const role = hostKey ? 'host' : 'phone', url = endpoint(relay, local);
+  let ws, retry, timeout, active, stopped = false, failures = 0, status, alive, lastSeen;
+  const state = name => { if (status !== name) { status = name; onState?.(name); } };
+  const send = frame => {
+    if (ws?.readyState !== 1 || ws.bufferedAmount > 768 * 1024) throw Error('连接已断开或繁忙');
+    ws.send(frame);
+  };
+  const post = payload => {
+    if (status !== 'online' || stopped) throw Error('连接已断开');
+    if (active) active.post(payload);
+    else send(payload);
+  };
+  const reset = () => {
+    active = undefined;
+    clearTimeout(timeout);
+    clearInterval(alive);
+  };
+  const leave = () => {
+    clearTimeout(retry);
+    reset();
+    const old = ws;
+    ws = undefined;
+    old?.close();
+  };
+  const stop = () => { stopped = true; leave(); state('closed'); };
+  const reconnect = () => {
+    if (stopped) return;
+    leave();
+    state('offline');
+    retry = setTimeout(open, Math.min(20000, 500 * 2 ** Math.min(failures++, 6)) + Math.random() * 400);
+  };
+  const arm = () => { clearTimeout(timeout); timeout = setTimeout(reconnect, 12000); };
+  const connected = () => {
+    clearTimeout(timeout);
+    failures = 0;
+    lastSeen = Date.now();
+    if (secret) alive = setInterval(() => {
+      if (Date.now() - lastSeen > 35000) return reconnect();
+      if (role === 'phone') {
+        try { post({ type: 'ping' }); } catch { reconnect(); }
+      }
+    }, 12000);
+    state('online');
+  };
+  function message(value) {
+    lastSeen = Date.now();
+    if (value?.type === 'ping') post({ type: 'pong' });
+    else if (value?.type !== 'pong') onMessage?.(value);
+  }
+  function open() {
+    if (stopped) return;
+    leave();
+    state('connecting');
+    let conn;
+    try { conn = ws = socket(url); } catch { reconnect(); return; }
+    arm();
+    conn.binaryType = 'arraybuffer';
+    conn.onopen = () => {
+      if (conn === ws) send(JSON.stringify({ role, room, key: hostKey }));
+    };
+    conn.onmessage = e => {
+      if (conn !== ws) return;
+      try {
+        if (e.data === 'joined') { clearTimeout(timeout); state('waiting'); }
+        else if (e.data === 'left') { reset(); state('waiting'); }
+        else if (e.data === 'peer') {
+          if (status !== 'waiting') throw Error('连接已变更');
+          if (!secret) return connected();
+          arm();
+          active = channel({ room, secret }, role, send, connected, message);
+          active.start();
+        } else if (e.data instanceof ArrayBuffer) {
+          if (active) active.receive(new Uint8Array(e.data));
+          else if (!secret && status === 'online') onMessage?.(new Uint8Array(e.data));
+          else throw Error('连接未验证');
+        } else throw Error('中继返回格式错误');
+      } catch (err) {
+        reconnect();
+        onError?.(err);
+      }
+    };
+    conn.onerror = () => { /* the close event carries a recoverable code */ };
+    conn.onclose = e => {
+      if (conn !== ws) return;
+      if (e.code === 4003 || e.code === 4000) {
+        leave();
+        state('unauthorized');
+        onError?.(Error('请在 Mac 上核对中继地址和接入密钥'));
+      } else reconnect();
+    };
+  }
+  queueMicrotask(open);
+  return { post, stop, reconnect: open, get status() { return status; } };
+}

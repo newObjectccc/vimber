@@ -464,6 +464,23 @@ pub fn deliver_draft(app: State<'_, App>, target: Recipient, token: String) -> R
     submit(core, &target, &token)
 }
 
+/// A mobile send is a text-only reply to the exact turn displayed on the device.
+/// In particular, it cannot launch, resume, select a pane or send control keys.
+#[tauri::command(async)]
+pub fn pocket_reply(app: State<'_, App>, item: poll::Item, revision: String, text: String) -> Result<Receipt, DeliveryError> {
+    let core = app.core()?;
+    let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
+    if text.len() > 8192 || text.contains(['\r', '\t']) {
+        return Err("仅支持 8 KiB 以内的普通文本，请移除制表符".into());
+    }
+    if crate::pocket::source(core, &item)?.1 != revision {
+        return Err("有新消息，请核对最新对话后再发送".into());
+    }
+    let target = Recipient { id: item.id, agent: item.agent, cwd: item.cwd, sid: item.sid, fresh: false, text };
+    let (token, _) = prepare(core, &target)?;
+    submit(core, &target, &token)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

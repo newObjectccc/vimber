@@ -68,7 +68,7 @@ fn hidden(v: &Value) -> bool {
 
 // Allow only ordinary user and assistant message text. Never render tool payloads,
 // hidden/system context, thinking blocks or sidechains as conversation.
-fn message(agent: &str, v: &Value) -> Option<(bool, String)> {
+pub(crate) fn message(agent: &str, v: &Value) -> Option<(bool, String)> {
     let kind = v["type"].as_str()?;
     let m = match (agent, kind) {
         ("codex", "response_item") if v["payload"]["type"] == "message" => &v["payload"],
@@ -103,7 +103,7 @@ fn message(agent: &str, v: &Value) -> Option<(bool, String)> {
     (!texts.is_empty()).then(|| (user, texts.join("\n")))
 }
 
-fn read_tail(mut file: File) -> Option<(Vec<u8>, bool)> {
+pub(crate) fn read_tail(mut file: File) -> Option<(Vec<u8>, bool)> {
     let size = file.metadata().ok()?.len();
     let start = size.saturating_sub(LOG_BYTES);
     // Check the preceding byte so a complete line at the boundary is kept.

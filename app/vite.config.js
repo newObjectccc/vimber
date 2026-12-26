@@ -1,4 +1,5 @@
 export default {
+  oxc: { jsx: { importSource: 'preact' } },
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   build: {

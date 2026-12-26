@@ -47,6 +47,9 @@ let agents = [], userHome = '', configPath = '', themed = [], blur = null, loadi
 const term = new TerminalView($('term'), { key: sessionKey, typed, exit: onExit });
 const reader = new ReadView($('reader'), invoke);
 const showFps = fpsMeter($('fps'));
+let mobile;
+const mobilePanel = $('mobile-panel');
+const mobileOpen = () => mobilePanel.open;
 
 /* ---------- lookup ---------- */
 const byId = id => state.cards.find(c => c.id === id);
@@ -980,6 +983,7 @@ function runCommand(v) {
   if (v === 'md' || v.startsWith('md ')) return newNote(v.slice(2).trim());
   if (v === 'link' || v === 'unlink') return showLinks(cur(), v === 'unlink');
   if (v === 'mdpath') return showPath(cur());
+  if (v === 'mobile') { mobile?.then(m => m.open()); return; }
   if (kb.command(v)) return;
   let m;
   const c = cur();
@@ -1328,6 +1332,7 @@ function keyName(e) {
 }
 
 addEventListener('keydown', e => {
+  if (mobileOpen()) return;
   if (plugins.visible) {
     if (e.key === '?' && !plugins.dialog.open && !e.target.closest?.('input,textarea,select')) {
       e.preventDefault(); toggleHelp(); return;
@@ -1343,6 +1348,7 @@ addEventListener('keydown', e => {
 
 /* ⌘ chords never reach a terminal program, so they are safe to claim for switching. */
 addEventListener('keydown', e => {
+  if (mobileOpen()) return;
   if (!initialized) return;
   const helpChord = e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Slash' || e.key === '/');
   if (plugins.dialog.open || rt.savingLinks || rt.creatingNote || dragLink) return;
@@ -1764,9 +1770,15 @@ async function start() {
   if (info.problem) rt.msg = info.problem;
   else if (state.external) rt.msg = '有未接回的 Neovim 草稿 · ⌘; 接回';
   else if (asleep) rt.msg = `已恢复布局 · ${asleep} 个会话休眠 · Enter 只读，i 接回对话`;
+  mobile = import('./mobile/desktop.jsx').then(({ attachMobile }) => attachMobile({
+    state, snaps, statusOf, rt, invoke, refresh, isNote, tilde, local: info.e2e,
+  }));
   initialized = true;
   render();
-  setInterval(() => Promise.all([refresh(), loadConfig(), plugins.tick()]).then(render), 1000);
+  setInterval(() => Promise.all([refresh(), loadConfig(), plugins.tick()]).then(() => {
+    render();
+    mobile.then(m => m.tick()).catch(() => {});
+  }), 1000);
   if (info.e2e) window.__vc = { plugins, loadConfig, state, graph, rt, snaps, statuses, term, reader, invoke, statusOf, byId, persist, refresh, ready: true };
 }
 

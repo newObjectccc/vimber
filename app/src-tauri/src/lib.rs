@@ -7,6 +7,7 @@ mod editing;
 mod env;
 mod history;
 mod poll;
+mod pocket;
 mod pty;
 mod reader;
 mod run;
@@ -41,6 +42,7 @@ impl Core {
 struct App {
     core: OnceLock<Result<Core, String>>,
     clients: pty::Clients,
+    approvals: Mutex<Option<pocket::permission::Broker>>,
 }
 
 impl App {
@@ -475,6 +477,8 @@ pub fn run() {
             editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
             editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
             delivery::review_delivery, delivery::deliver_draft,
+            pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, delivery::pocket_reply,
+            pocket::permission::pocket_requests, pocket::permission::pocket_decide,
             pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
         .on_page_load(|webview, payload| {
@@ -491,6 +495,8 @@ pub fn run() {
         editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
         editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
         delivery::review_delivery, delivery::deliver_draft,
+        pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, delivery::pocket_reply,
+        pocket::permission::pocket_requests, pocket::permission::pocket_decide,
         pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur
     ]);
 

@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { host, sharedCards } from '../src/mobile/host.js';
+import { newId } from '../src/mobile/wire.js';
+
+function setup() {
+  const device = { room: newId(), scope: '/project', reply: true, approve: true };
+  const card = { id: 'aa', ws: '/project', agent: 'claude', sid: 'session', startedAt: 8, title: '任务' };
+  const calls = [], messages = [];
+  const context = {
+    state: { cards: [card], workspaces: [{ path: '/project', name: 'test' }] },
+    snaps: new Map([['aa', { exists: true, sid: 'session', screen: 'private', eventAt: 10 }]]),
+    statusOf: () => 'done', isNote: c => !!c.note, rt: {}, refresh: async () => {},
+    invoke: async (name, args) => {
+      calls.push({ name, args });
+      if (name === 'pocket_history') return { messages: [{ text: 'reply' }], revision: 'rev' };
+      if (name === 'pocket_requests') return [{ id: 'aa', token: 'only-once', command: 'npm test', remaining: 18 }];
+    },
+  };
+  let handlers;
+  const controller = host(context, { devices: [device] }, () => {}, options => {
+    handlers = options;
+    return { post: msg => messages.push(msg), status: 'online', stop() {}, reconnect() {} };
+  });
+  const send = msg => handlers.onMessage({ id: 'aa', op: newId(), ...msg });
+  const select = () => send({ type: 'select' });
+  return { context, card, device, send, select, controller, messages, calls };
+}
+
+test('only the authorized project and its ordinary session cards appear', async () => {
+  const { context, card, device, controller, messages } = setup();
+  for (const other of [{ ws: '/other' }, { cwd: '/elsewhere' }, { note: true }, { stationRun: 'workflow' },
+    { planned: true }, { archivedAt: 3 }, { sid: null }, { agent: 'custom' }]) {
+    context.state.cards.push({ ...card, id: newId(), title: 'private', ...other });
+  }
+  assert.deepEqual(sharedCards(context, device), [card]);
+  await controller.tick();
+  assert.doesNotMatch(JSON.stringify(messages), /private|\/project|session|only-once/);
+  context.state.workspaces.length = 0;
+  assert.equal(sharedCards(context, device).length, 0);
+});
+
+test('send resolves trusted Mac context, does not trust remote paths, and submits once', async () => {
+  const { send, select, calls, messages, device } = setup();
+  await select();
+  const action = { op: newId(), type: 'reply', revision: 'rev', text: 'hello', cwd: '/elsewhere', fresh: true };
+  await Promise.all([send(action), send(action)]);
+  await send({ ...action, op: newId() });
+  const deliveries = calls.filter(c => c.name === 'pocket_reply');
+  assert.equal(deliveries.length, 1);
+  assert.equal(deliveries[0].args.item.cwd, device.scope);
+  assert.equal(deliveries[0].args.item.sid, 'session');
+  assert.equal(messages.filter(m => m.ok).length, 1);
+});
+
+test('read only, attached, superseded and out-of-scope operations fail closed', async () => {
+  for (const mutate of [
+    s => { s.device.reply = false; }, s => { s.card.sid = 'new'; }, s => { s.card.startedAt++; },
+    s => { s.card.ws = '/moved'; }, s => { s.context.rt.view = { id: 'aa' }; },
+    s => { s.context.statusOf = () => 'working'; }, s => s.controller.remove(s.device),
+  ]) {
+    const s = setup();
+    await s.select();
+    mutate(s);
+    await s.send({ type: 'reply', revision: 'rev', text: 'hello' });
+    assert.ok(!s.calls.some(c => c.name === 'pocket_reply'));
+  }
+});
+
+test('permission is bound to an open card and an explicit current single-use request', async () => {
+  const s = setup();
+  await s.controller.tick();
+  await s.select();
+  const ask = token => s.send({ type: 'decide', token, allow: true });
+  await ask('old');
+  s.device.approve = false;
+  await ask('only-once');
+  s.device.approve = true;
+  assert.equal(s.calls.filter(c => c.name === 'pocket_decide').length, 0);
+  await Promise.all([ask('only-once'), ask('only-once')]);
+  assert.equal(s.calls.filter(c => c.name === 'pocket_decide').length, 1);
+});
+
+test('a late history response cannot be sent after revocation or removal', async () => {
+  const s = setup();
+  let resolve;
+  s.context.invoke = () => new Promise(r => { resolve = r; });
+  const pending = s.select();
+  s.context.state.cards = [];
+  resolve({ messages: [{text: 'private'}] });
+  await pending;
+  assert.doesNotMatch(JSON.stringify(s.messages), /private/);
+});
