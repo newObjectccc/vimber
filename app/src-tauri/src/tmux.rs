@@ -1,8 +1,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::env;
+
+/// How long an editor's processes get to exit by themselves.
+const GRACE: Duration = Duration::from_secs(3);
 
 const CONFIG: &str = r#"# Private tmux server for vim-canvas. The user's own tmux and ~/.tmux.conf are untouched.
 set -g status off
@@ -108,8 +113,36 @@ impl Tmux {
     }
 
     pub fn kill(&self, name: &str) -> Result<(), String> {
-        self.if_running(&["kill-session", "-t", &format!("={name}")])
-            .map(|_| ())
+        let started = self.editor_processes(Some(name))?;
+        self.if_running(&["kill-session", "-t", &format!("={name}")])?;
+        reap(started);
+        Ok(())
+    }
+
+    pub fn kill_server(&self) -> Result<(), String> {
+        let started = self.editor_processes(None)?;
+        self.if_running(&["kill-server"])?;
+        reap(started);
+        Ok(())
+    }
+
+    /// Everything running under live nvim sessions (`-nvim`). Hanging up the pane
+    /// does not reach the workers that language servers fork: Tailwind's keep
+    /// running at up to 1.5 GB each, and once nvim is gone nothing links them to it.
+    /// Agent sessions are left alone, since servers they started may be wanted.
+    fn editor_processes(&self, only: Option<&str>) -> Result<Vec<Process>, String> {
+        let panes = self.if_running(&["list-panes", "-a", "-F", "#{pane_dead} #{pane_pid} #{session_name}"])?;
+        let roots: Vec<i32> = panes
+            .lines()
+            .filter_map(|line| {
+                let mut fields = line.splitn(3, ' ');
+                let (dead, pid, session) = (fields.next()?, fields.next()?, fields.next()?);
+                // A dead pane's pid may belong to an unrelated process by now.
+                let wanted = dead == "0" && session.ends_with("-nvim") && only.is_none_or(|name| name == session);
+                if wanted { pid.parse().ok() } else { None }
+            })
+            .collect();
+        Ok(if roots.is_empty() { Vec::new() } else { descendants(&roots) })
     }
 
     pub fn spawn(
@@ -150,5 +183,119 @@ impl Tmux {
         } else {
             Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
         }
+    }
+}
+
+/// The start time tells a process apart from a later one that reuses its pid.
+#[derive(Clone)]
+struct Process {
+    pid: i32,
+    parent: i32,
+    started: String,
+}
+
+fn processes() -> Vec<Process> {
+    let Ok(out) = Command::new("/bin/ps").args(["-A", "-o", "pid=,ppid=,lstart="]).env("LC_ALL", "C").output() else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            Some(Process {
+                pid: fields.next()?.parse().ok()?,
+                parent: fields.next()?.parse().ok()?,
+                started: fields.collect::<Vec<_>>().join(" "),
+            })
+        })
+        .collect()
+}
+
+/// The roots and everything they started.
+fn descendants(roots: &[i32]) -> Vec<Process> {
+    let all = processes();
+    let mut found: Vec<Process> = all.iter().filter(|p| roots.contains(&p.pid)).cloned().collect();
+    let mut next = 0;
+    while next < found.len() {
+        let parent = found[next].pid;
+        found.extend(all.iter().filter(|p| p.parent == parent).cloned());
+        next += 1;
+    }
+    found
+}
+
+fn still_running(wanted: &[Process]) -> Vec<i32> {
+    let mut alive = processes();
+    alive.retain(|p| wanted.iter().any(|w| w.pid == p.pid && w.started == p.started));
+    alive.into_iter().map(|p| p.pid).collect()
+}
+
+/// Waits in the background, then kills whatever has not exited.
+fn reap(started: Vec<Process>) {
+    if started.is_empty() {
+        return;
+    }
+    thread::spawn(move || {
+        let deadline = Instant::now() + GRACE;
+        while Instant::now() < deadline {
+            if still_running(&started).is_empty() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        for pid in still_running(&started) {
+            // SAFETY: kill(2) only takes integers and reports failure by return value.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closing_nvim_sessions_takes_the_workers_that_ignore_the_hangup() {
+        let id = std::process::id();
+        let home = std::env::temp_dir().join(format!("vc-tmux-test-{id}"));
+        fs::create_dir_all(&home).unwrap();
+        let tmux = Tmux { socket: format!("vc-test-{id}"), conf: home.join("tmux.conf") };
+        fs::write(&tmux.conf, CONFIG).unwrap();
+
+        // Stands in for an editor whose language server forked a worker.
+        let worker = |name: &str| {
+            let script = "/bin/sh -c 'trap \"\" HUP; exec sleep 60' & wait";
+            let argv = ["/bin/sh", "-c", script].map(String::from);
+            tmux.spawn(name, "/", &[], &argv, false).unwrap();
+            thread::sleep(Duration::from_millis(500));
+            let pane = tmux.run(&["list-panes", "-t", &format!("={name}:"), "-F", "#{pane_pid}"]).unwrap();
+            let pane: i32 = pane.trim().parse().unwrap();
+            let mut tree = descendants(&[pane]);
+            tree.retain(|p| p.pid != pane);
+            assert_eq!(tree.len(), 1, "{name}");
+            tree
+        };
+        let (card, agent, other) = (worker("vc-a-nvim"), worker("vc-a"), worker("vc-b-nvim"));
+        let settle = || thread::sleep(GRACE + Duration::from_secs(1));
+
+        tmux.kill("vc-a-nvim").unwrap();
+        tmux.kill("vc-a").unwrap();
+        settle();
+        assert!(still_running(&card).is_empty(), "nvim worker survived");
+        assert_eq!(still_running(&agent).len(), 1, "agent processes are not ours to kill");
+        assert_eq!(still_running(&other).len(), 1, "another card was touched");
+
+        tmux.kill_server().unwrap();
+        settle();
+        assert!(still_running(&other).is_empty(), "nvim worker survived shutdown");
+
+        // Nothing left to stop is not an error.
+        tmux.kill("vc-a-nvim").unwrap();
+        tmux.kill_server().unwrap();
+        for pid in still_running(&agent) {
+            // SAFETY: as above.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+        fs::remove_dir_all(home).unwrap();
     }
 }
