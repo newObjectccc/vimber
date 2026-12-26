@@ -38,6 +38,17 @@
         y: -224 + 244 * Math.floor(i / 2),
         preview: [],
       }));
+      const demoTurns = [
+        ['导出服务只能读数据，不可以修改客户记录。', '保留只读流程，先检查权限和现有契约。'],
+        ['第一版同时提供 CSV 和 JSON。', '两种格式共用同一份字段定义。'],
+        ['修正一下，这次只开放 CSV。', '已收窄到 CSV，旧接口暂时保留。'],
+        ['异常要返回什么？', '建议用 409 表示任务冲突，补上重试测试。'],
+        ['确认用 409，先把边界测试跑完。', '已验证空文件、中文列名和重复请求，24 项测试通过。'],
+        ['下个迭代再加 PDF。', '后续迭代单独跟踪 PDF。'],
+      ].map(([question, answer], i) => ({
+        id: 'demo-' + i, seal: 'preview-' + i, complete: true,
+        messages: [{ role: 'user', text: question }, { role: 'assistant', text: answer }]
+      }));
       const agents = cards.map((c, i) => ({ id: c.agent, key: 'cxdp'[[1, 0, 2, 3][i]], available: true }));
       const test = (window.fixture = { deliveries: [], stopped: [], saved: null, clipboard: '剪贴板内容', errors: [] });
       window.addEventListener('error', (e) => test.errors.push(e.message));
@@ -105,10 +116,29 @@
                 };
               }),
             };
+          case 'fork_history':
+            if (test.forkError) throw Error('会话记录与目录不符');
+            return { turns: test.turns || demoTurns, native: args.item.agent === 'codex', base: '127f4eea0', dirty: true };
+          case 'create_forks': {
+            if (test.rejectFork) throw Error('分叉点或前文已变化，请重新打开并核对');
+            const { item, choice } = args;
+            test.choice = choice;
+            const number = demoTurns.findIndex(t => t.id === choice.through) + 1;
+            return { errors: [], cards: choice.targets.map(({ agent, method }) => ({
+              id: 'fork-' + crypto.randomUUID(), agent, cwd: choice.base ? '/worktrees/' + agent : item.cwd,
+              fork: { parent: item.id, parentAgent: item.agent, parentSid: item.sid, through: choice.through, number,
+                method, scope: choice.scope, bytes: 380, messages: number * 2, base: choice.base, branch: choice.base ? 'work/' + agent : null }
+            })) };
+          }
+          case 'fork_snapshot':
+            return '── 你 ──\n' + demoTurns[0].messages[0].text;
+          case 'forget_fork':
+            return;
           case 'read_scrollback':
             return { text: cards.find((x) => x.id === args.id)?.screen || '', partial: false };
           case 'read_conversation':
-            return null;
+            return { text: demoTurns.flatMap(t => t.messages.map(m =>
+              '── ' + (m.role === 'user' ? '你' : 'codex') + ' ──\n' + m.text)).join('\n\n'), partial: false };
           case 'latest_reply':
             return '回复正文 · ' + args.sid;
           case 'clipboard_write':

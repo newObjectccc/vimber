@@ -36,13 +36,15 @@ function validate(spec) {
   required(text(id, 40) && name.test(id) && !reserved(id), 'id 应为小写字母开头的短名称');
   required(text(version, 24) && /^\d+\.\d+(\.\d+)?$/.test(version), 'version 需要精确版本号');
   fields(view, ['slot', 'kind', 'title', 'icon'], 'view');
-  required(view.slot === 'sidebar.top' && view.kind === 'taskList', '仅支持 sidebar.top / taskList');
+  required(view.slot === 'sidebar.top' && ['taskList', 'dailyBrief'].includes(view.kind), '仅支持 sidebar.top 下的 dailyBrief 或 taskList');
   required(text(view.title, 36), '缺少或过长的视图标题');
-  required(['inbox', 'layers', 'bookmark'].includes(view.icon), '未知的图标');
+  required(['inbox', 'layers', 'bookmark', 'sunrise'].includes(view.icon), '未知的图标');
   required(text(command, 40) && name.test(command) && !hostCommands.has(command), '命令无效或与应用冲突');
   fields(keys, ['open'], 'keys');
   required(keys.open == null || (typeof keys.open === 'string' && /^<Space>[a-z]$/.test(keys.open) && !hostKeys.has(keys.open.at(-1))), '快捷键无效或与应用冲突');
-  fields(opts, ['sources', 'workspaceByProject', 'agent', 'workflow'], 'opts');
+  fields(opts, ['sources', 'workspaceByProject', 'agent', 'workflow', 'briefPrompt', 'sessions'], 'opts');
+  if (Object.hasOwn(opts,'briefPrompt')) required(text(opts.briefPrompt,400), '整理偏好须为 1 至 400 字的单行文字');
+  if (Object.hasOwn(opts,'sessions')) required(['all','workspace'].includes(opts.sessions), '会话范围须为 all 或 workspace');
   required(Array.isArray(opts.sources) && opts.sources.length <= 16 && new Set(opts.sources).size === opts.sources.length, '请检查来源列表或移除重复来源');
   for (const s of opts.sources) required(typeof s === 'string' && (Object.hasOwn(SERVICES, s) || feed.test(s)), '未知来源 ' + String(s).slice(0, 50));
   required(record(opts.workspaceByProject), 'workspaceByProject 必须是对象');

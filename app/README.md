@@ -15,6 +15,12 @@ PATH="/opt/homebrew/opt/rustup/bin:$PATH" npx tauri build
 open src-tauri/target/release/bundle/macos/vim-canvas.app
 ```
 
+## 认出卡片
+
+项目色显示在顶部和项目栏。会话卡片与项目栏用相同的名称和颜色标识 Agent，缩小画布后仍能看到名称和状态。细虚线表示待启动或休眠，青色外框跟随当前卡片，红色和橙色边框分别提示等待处理和异常。
+
+同一项目里，同一 Agent 的同名会话会显示 `#1`、`#2` 等编号。同名便签和同名共识也各自编号。移动卡片不会交换编号，重名消失后编号自动隐藏。可以用 `:b #2 下单接口` 或 `/#2 下单接口` 定位，保存的标题和模板中的 `{{标题}}` 仍使用原名。
+
 ## 常用按键
 
 窗口底部始终列出当前模式的常用键。画布和只读视图用 `?` 查看帮助，任何模式都可以用 `⌘/`，终端里的 `?` 仍交给当前程序。帮助页用 `j k`、`⌃u ⌃d` 翻阅，`q` 或 `Esc` 关闭。
@@ -24,7 +30,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 | `:add ~/项目`（或直接 `:~/项目`） | 添加项目目录。边输边列出子文件夹，`⌃n` `⌃p` 选择，`Tab` 进入，`⌃w` 上一级，`Enter` 添加 |
 | `o` | 新建会话并选择 agent |
 | `h j k l` / `Enter` / `i` | 切换卡片 / 只读浏览 / 进入交互 |
-| `Space w` / `:work` | 打开 Work Station，集中查看任务、派发和复审 |
+| `Space w` / `:work` | 打开 Work Station，看今天要处理的事、风险和等你回应的会话 |
 | `Space P` / `:plugins` | 管理插件、创建派生视图、生成个人配置、重新加载 |
 | `Space d` / `:md [标题]` | 新建会话共识 Markdown，自动用 nvim 打开 |
 | `Space l` / `gl` / `:link` | 从共识或会话两端管理连线，`:unlink` 只列出已连接项 |
@@ -38,6 +44,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 | `:restart` / 终端里的 `⌘r` | 确认后重启所选进程，接回已保存的对话 |
 | `:kill` / `:shutdown` | 确认后停止这张卡片的进程 / 所有 tmux 进程。Work Station 自动流程需在流程页单独停止 |
 | `:fps` / 状态栏 FPS 按钮 | 帧率和最慢帧显示开关 |
+| `:set motion=off` / `:set motion=auto` | 关闭过渡 / 跟随 macOS 的“减弱动态效果”设置 |
 | `<Space>,` / `:set` | 编辑外观配置 / 临时改外观 |
 
 ## 只读浏览
@@ -56,6 +63,33 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 项目栏里的历史卡片按 `Enter` 只查看，`q` 返回时保持收起。按 `l` 仅放回画布，在只读视图按 `i` 会放回并进入交互。
 
 运行中的会话优先读取 tmux 滚动记录。便签和待启动卡片也支持只读查看。休眠时，按原会话 ID 尝试读取 Claude、Codex、Droid、Pi 的本地用户和助手消息，缺失时显示卡片快照。日志只解析末尾 16 MiB，单次显示的终端或对话文本最多 2 MiB，截断时标注「仅最近内容」。阅读内容和搜索词不写入布局，卡片沿用已有的短预览。
+
+## 从会话分叉
+
+例如，想让 Pi 和 Claude Code 各自接着一个 Codex 方案做。选中原卡输入 `:fork pi,claude`，用 `j k` 选到确定方案的那一轮，按 `v` 核对原文。回到分叉窗口后按 `⌘Enter` 生成两张待启动卡。选中一张按 `Enter` 只读历史，按 `i` 进入新会话。两边各有自己的会话 ID，原卡可以照常继续。
+
+| 操作 | 效果 |
+| --- | --- |
+| `Space F` 或 `:fork` | 默认选中当前 Agent，截止到最近已完成的一轮。 |
+| 只读模式 `F` | 从搜索命中或当前阅读位置开始选。终端换行、重复内容等原因导致定位不准时，手动选定截止点。 |
+| `j k`、`g G`、`/` | 移动截止点、首尾、搜索历史或跳到轮次。包括截止回合，排除之后的对话。 |
+| `x p c d` | 分别切换 Codex、Pi、Claude Code、Droid，可同时选择多个目标。 |
+| `1 2 3` | 全部对话、自选回合、可编辑的本地摘录。自选时先固定截止点，再用空格切换某一轮。摘要按截止点分别保留编辑，保存时只传当前摘要。 |
+| `n`、`t`、`v` | 切换 Codex 原生分叉、改用交接草稿、预览选中的文字。 |
+| `w` | 共享当前目录或每个目标独立建一个 Git 工作树。 |
+| `i`、`r` | 输入后续指令，或在空白草稿中插入核对问题。核对问题会请接手方引用原话说明最初目标、后续修订与仍有效的限制。 |
+| `⌘Enter`、`⇧⌘Enter` | 只保存分叉，或保存并预览发送。发送预览中再按 `⌘Enter` 才会提交。 |
+| `[f`、`]f`、`:origin` | 回到原卡、选择子卡、查看分叉时保存的文字与位置。点击卡片上的分叉标记也能看快照。 |
+
+**对话与代码分开处理。** 分叉位置只控制历史范围。共享目录时，所有 Agent 看到同一份现有文件。独立工作树需要 Git 仓库根目录和已有提交，从确认的 HEAD 建新分支，不包含未提交修改，也不还原到该轮对话时的代码。保存时就会创建工作树。撤销分叉会收起子卡，`:delete` 经确认删除子卡及其本地快照，保留 CLI 历史、Git 分支和工作树。
+
+**历史如何交接**
+
+- 原始 Codex 会话的全部历史默认使用 `thread/fork`，启动时需要还能找到源会话及截止回合。保存和启动均会校验历史，不会在失败时自动重开空会话。需要独立文字副本时按 `n` 关闭原生分叉。
+- 跨 CLI 按顺序迁移可见的用户和助手文字，保存角色和换行。Pi 使用新会话树，Claude Code 使用本机非查询式历史导入，转回 Codex 用 `thread/inject_items`。目标 CLI 接管前会核对落盘内容。Claude Code 需 2.1.311 或兼容的 2.x 新版，末尾是助手消息时还会增加一次历史边界提示。已实测 Codex CLI 0.180.0、Pi 1.6.0、Claude Code 2.1.311。
+- Droid 作为目标只接收交接草稿。按 `t` 也能主动把整段文字作为一条新指令的参考材料。此时 `i` 先进入发送预览。换用其他方式时也可从待启动卡再次 `:fork`，无需改动原卡。
+- 逐轮文字不带附件、工具调用与原始输出、隐藏推理、系统配置、审批或登录状态。可见的答案中仍可能有敏感内容，请先核对。源会话已压缩、目标模型窗口较小、CLI 再次压缩等都会影响实际理解。原话传到目标后，模型仍可能遗漏或误解要求。重要约束可以先按 `r` 核对，再确认下一步。
+- 本机快照在 `~/.vim-canvas/forks/`，文件权限 `0600`，明文存储。选择交接草稿时正文也会随草稿保存在布局中，首次发送可能出现在进程参数里。选定分叉后，原卡追加的消息不会进入已保存的快照。每次预览最多核对 20,000 个回合和 8 MiB 文字，超限或记录残缺时提示，不静默截断。摘要与交接草稿各自上限 64 KiB。
 
 ## 用键盘编辑画布
 
@@ -106,11 +140,12 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 
 ## 第一次用 Work Station
 
-1. 在画布按 `Space w`，空白账号默认打开示例。选中第一条，点「模拟派发」和「仅结束一轮」，检查复审仍在等待。点「模拟需求变化」可对照新旧要求，按新版继续，再模拟复审和验收。示例不调用 CLI，不写项目或真实任务库。
-2. 切到「我的任务」，按 `a` 手动添加。也可以点「数据源」连接 Linear 指派给我的未关闭 Issue、Outlook 某个邮件文件夹的旗标邮件或飞书任务中心「我负责的」。每个来源独立授权，只读同步，不回写状态。
-3. 用 `j` / `k` 选任务，`/` 搜索，`Enter` 定位工作区，`⌘Enter` 预览。可附加最多 5 条相关任务。选好目录后，带项目代号的任务可点「记住此项目的目录」，同一插件下次预选这个目录。也可忘记匹配。选「接续」时会核实原卡片、Agent、工作区和可用的会话 ID。
-4. 默认「保存草稿并关联」。点「复制并打开会话」前先确认允许替换剪贴板。确认终端适合输入再粘贴，自己发送。点终端顶部的流程标签回到工作台，选「我已发送」。完成后填写实际交付与验证结果。复审同样由你发送、记录结论。忙碌或等待授权的会话不会被自动输入。
-5. 要自动跑两段，选新建 Codex 会话，启用「使用 Codex 自动执行」，保留独立复审。先核对发送内容、Git 版本、目录与费用提示，再授权。建议勾选独立工作树，尤其当原目录已有改动时。复审完成后由你验收或退回修改。
+1. 按 `Space w`。首次空白时进入示例，有自己的会话会优先显示实际状态。点「看示例」可以随时体验。展开「看依据」核对 PAY-248 和来信，点「体验 AI 整理」选择「我现在只有 15 分钟」，看第一步如何变为准备回复。这里的建议是示例，不调用模型。
+2. 切到我的工作。可以直接查看画布里等待回应的会话，按 `q` 从只读页返回。点「连接来源」接入 Linear 指派给我的未关闭 Issue、Outlook 某个文件夹的标旗邮件或飞书任务中心「我负责的」。各来源独立授权，只读同步。按 `a` 也可以直接粘贴要跟进的内容。
+3. `j` / `k` 选事项，`l` 看依据，`Enter` 进入下一步，`s` 稍后看，`/` 搜索全部资料。按 `g` 核对要交给 Codex 的摘要，可以取消勾选、说明偏好再同意整理。使用默认登录，跳过 CLI 用户配置，可能消耗模型额度。随时可以停下或恢复本地排序。
+4. 选「交给 Agent」或「接续」。在确认页核对原文、目标工作区和会话。最多可附加 5 条资料，AI 建议要先核对采用才会加入说明。带项目代号的事项可点「记住此项目的目录」。接续会检查原卡片、Agent、工作区和可用的会话 ID。按 `⌘Enter` 预览。
+5. 默认「保存草稿并关联」。点「复制并打开会话」前先确认允许替换剪贴板。确认终端适合输入再粘贴，自己发送。点终端顶部的流程标签回到工作台，选「我已发送」。完成后填写实际交付与验证结果。复审同样由你发送、记录结论。忙碌或等待授权的会话不会被自动输入。
+6. 要自动跑两段，选新建 Codex 会话，启用「使用 Codex 自动执行」，保留独立复审。先核对发送内容、Git 版本、目录与费用提示，再授权。建议勾选独立工作树，尤其当原目录已有改动时。复审完成后由你验收或退回修改。
 
 使用 `Space P` 可直接创建一个独立的派生插件，或试用从本地文件取任务的 Team Triage。详见 [插件与数据源开发指南](plugins/README.md)。
 
@@ -167,6 +202,8 @@ include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 - `include` 的主题文件里，本应用没有的设置直接忽略；自己写错的行会提示文件和行号，并沿用原值。
 - `:set opacity=0.8`（别名 `opacity` `blur` `font` `size` `padding`，或用全名）只在本次运行有效；`:set` 查看当前值，`:set opacity&` 回到配置值。
 - `<Space>t` 照旧在几档透明度间切换并记住；配置文件里写了 `background_opacity` 时，重启后以配置为准。
+- `motion auto` 默认跟随系统。按下移动键时，标题、侧栏和快捷键提示立即更新，焦点框随按键节奏移动。连续按键可随时改变方向，跨项目直接定位。写入 `motion off` 可持续关闭过渡，`:set motion&` 恢复配置值。
+- 也可以单击会话卡选中，双击只读查看，再按 `q` 回画布。双击共识卡仍然用 Neovim 编辑。
 - nvim、yazi 和各 agent 有自己的配色，不受这里影响。
 - `background_blur` 调用 macOS 私有接口（kitty 用的是同一个）；系统以后如果移除它，只有这一项失效。
 
@@ -229,9 +266,30 @@ npm run test:agents -- --installed  # 额外调用 PATH 中的 claude、codex、
 npm run tauri build -- --debug --features e2e --no-bundle
 node test/reader.e2e.mjs src-tauri/target/debug/vim-canvas ../.e2e/runs/reader
 bash test/native/work-station.sh ../.e2e/runs
+node test/native/today.mjs ../.e2e/runs
 node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 VC_TEST_CHANGES=1 node test/native/codex-workflow.mjs ../.e2e/runs
+```
+
+### 分叉与阅读理解回归
+
+先在 macOS 构建带 `e2e` 的 release 测试程序，确认登录 shell 可找到 Codex、Pi、Claude Code、tmux 和 zstd。在 `app/` 下执行以下命令，证据只写入主工作区忽略的目录。
+
+```sh
+runs="$(git rev-parse --path-format=absolute --git-common-dir)/../.e2e/runs"
+mkdir -p "$runs"
+test -e "$runs/.gitignore" || printf '*\n' > "$runs/.gitignore"
+out="$(mktemp -d "$runs/fork.XXXXXXXX")"
+python3 -B test/fork/run.py --artifacts "$out"
+```
+
+第一步使用临时 HOME、独立 tmux 和回环模拟响应。它生成包含随机暗号、助手独有信息、中途更正和截止点后冲突信息的合成会话，逐条比较目标请求的角色、文字和顺序，并测试不发送、重启、确认一次发送、工作树、再分叉和摘要。`--count 51` 可增加到三页历史。这里检验输入，不评价模型。
+
+第二步可选，需要同一台 Mac 上已启动的本地模型服务，同时兼容 `/v1/chat/completions` 和 `/v1/messages`。将端口与模型名替换成实际值，使用上一步的合成记录执行。Pi 和 Claude Code 仅能访问回环地址，工具关闭，临时 HOME 与真实项目隔离。默认比较分叉副本和空白会话，保留原始回答及分项得分。
+
+```sh
+python3 -B test/fork/comprehension.py --artifacts "$out" --port 35871 --model qwen3.5-2b --suite recall apply capacity
 ```
 
 ### 键盘回归
@@ -244,6 +302,9 @@ npm run build
 (cd src-tauri && cargo build --release --locked --features tauri/custom-protocol,e2e)
 python3 test/native/keyboard.py
 node test/reader.e2e.mjs
+node test/native/motion.mjs src-tauri/target/release/vim-canvas 96
 ```
+
+性能回归使用临时目录里的合成终端预览。最后一个参数可以改为 `240`。保持测试窗口可见，脚本逐帧发出 72 次方向键，核对每一步落点、连按后进入的只读会话、首尾跳转和最后保存的位置。`keyLayoutMs` 统计按键分发到同步布局完成的耗时，`frameMs` 统计相邻帧回调的间隔。两项均以毫秒表示。窗口被遮挡、帧回调暂停时应重新测量。
 
 重新执行 `npm run tauri -- build` 生成不含测试入口的发布包。

@@ -155,6 +155,7 @@ test('preview and link menu treat Markdown and user titles as plain text', () =>
   assert.match(html, /a &amp; b/);
   assert.match(html, /仅共享已保存内容/);
   assert.doesNotMatch(html, /<img|<n>/);
+  assert.match(noteBody(n, null, 0, '#2 <同名>'), /#2 &lt;同名&gt;/);
   const menu = linkMenu(state, a, 0, new Map(), new Map(), false);
   assert.match(menu, /&lt;n&gt;/);
   assert.match(menu, /&lt;a&gt;/);

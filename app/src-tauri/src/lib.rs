@@ -5,6 +5,7 @@ mod consensus;
 mod delivery;
 mod editing;
 mod env;
+mod fork;
 mod history;
 mod poll;
 mod pocket;
@@ -149,6 +150,9 @@ fn read_conversation(agent: String, sid: String) -> Option<reader::Reading> {
 #[tauri::command(async)]
 fn spawn_agent(app: State<'_, App>, item: poll::Item, restart: bool, strict: Option<bool>) -> Result<run::Spawned, String> {
     let core = app.core()?;
+    if item.sid.is_none() && !restart {
+        fork::prepare(core, &item.id, &item.agent, &item.cwd)?;
+    }
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
     run::spawn(core, &item, restart, strict.unwrap_or(false), None)
 }
@@ -195,7 +199,7 @@ fn kill_card(app: State<'_, App>, id: String) -> Result<(), String> {
 fn kill_server(app: State<'_, App>) -> Result<(), String> {
     let core = app.core()?;
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
-    core.tmux.if_running(&["kill-server"])?;
+    core.tmux.kill_server()?;
     Ok(())
 }
 
@@ -476,6 +480,7 @@ pub fn run() {
             init, plugin_host, save_state, poll_sessions, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
             editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
             editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
+            fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
             delivery::review_delivery, delivery::deliver_draft,
             pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, delivery::pocket_reply,
             pocket::permission::pocket_requests, pocket::permission::pocket_decide,
@@ -494,6 +499,7 @@ pub fn run() {
         init, plugin_host, save_state, poll_sessions, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
         editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
         editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
+        fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
         delivery::review_delivery, delivery::deliver_draft,
         pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, delivery::pocket_reply,
         pocket::permission::pocket_requests, pocket::permission::pocket_decide,

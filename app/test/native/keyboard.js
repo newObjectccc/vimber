@@ -149,6 +149,19 @@
       ['done', 'waiting', 'done', 'done', 'working', 'note'].every((s, i) => statusOf(state.cards[i]) === s),
       '五个隔离 TUI 和一张 Markdown 便签'
     );
+    const tiles = [...document.querySelectorAll('#world .card')];
+    await check(tiles.length === 6 && tiles.every((el) => {
+      const style = getComputedStyle(el);
+      return style.borderLeft === style.borderRight && style.borderLeftWidth === '1px';
+    }), '画布卡片左右使用相同的细边框');
+    const identities = tiles.filter(el => !el.classList.contains('note')).map(el => el.querySelector('.agent-name'));
+    const identified = () => identities.length === 5 && identities.every(el =>
+      el?.isConnected && el.offsetWidth > 0 && el.textContent === card(el.closest('.card').dataset.id).agent);
+    await hit('z', 'a');
+    await check(identified(), '每张会话卡显示对应 Agent 名称');
+    await hit('z', 'o', 'z', 'o');
+    await check($('#world').classList.contains('lod-map') && identified(), '缩小总览仍可辨认 Agent');
+    await hit('z', 'a');
     for (const c of state.cards.slice(0, 4)) {
       const answer = await invoke('latest_reply', { agent: c.agent, sid: c.sid });
       await check(answer === c.agent + ' 最新回答', c.agent + ' 按精确 ID 读取本地样例回答');

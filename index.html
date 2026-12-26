@@ -13,7 +13,7 @@ body{background:radial-gradient(520px 420px at 16% 24%,#ff6b8b,transparent 70%),
 #win{position:fixed;inset:0;background:rgba(22,22,30,.66);backdrop-filter:blur(8px)}
 #canvas{position:absolute;inset:0 0 52px 250px;overflow:hidden}
 #world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transition:transform .16s ease}
-.card{position:absolute;width:300px;height:176px;padding:8px 10px;border-radius:10px;background:rgba(36,40,59,.82);border:1px solid rgba(122,162,247,.2);border-left:3px solid var(--pc);transition:left .12s,top .12s}
+.card{position:absolute;width:300px;height:176px;padding:8px 10px;border-radius:10px;background:rgba(36,40,59,.82);border:1px solid rgba(122,162,247,.2);transition:left .12s,top .12s}
 .card.waiting{border-color:var(--red)}
 .card.hit{outline:2px dashed var(--yellow);outline-offset:3px}
 .card.sel{background:rgba(70,85,150,.92)}
@@ -25,13 +25,21 @@ body{background:radial-gradient(520px 420px at 16% 24%,#ff6b8b,transparent 70%),
 .head{display:flex;justify-content:space-between;gap:8px}
 .title{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meta{color:var(--dim);font-size:11px}
+.agent-name{font-weight:bold;color:var(--fg)}
+.agent-name[data-agent="codex"]{color:#8fbcf2}
+.agent-name[data-agent="claude"]{color:#eaa78a}
+.agent-name[data-agent="droid"]{color:#c5aef2}
+.agent-name[data-agent="pi"]{color:#7fd8b7}
+.card .agent-name{padding:1px 4px;border-radius:4px;background:color-mix(in srgb,currentColor 10%,transparent)}
 .st{font-size:11px;white-space:nowrap}
 .s-working{color:var(--yellow)}.s-waiting{color:var(--red);font-weight:700}.s-done{color:var(--green)}.s-idle{color:var(--dim)}.s-interrupted{color:var(--magenta)}
 .body{margin-top:5px;height:104px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;font-size:11.5px}
 .ln{flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ln.user{color:var(--cyan)}.ln.tool{color:var(--dim)}.ln.ask{color:var(--red);font-weight:700}.ln.sys{color:var(--magenta)}
 .draft{color:var(--yellow);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lod-map .body,.lod-map .meta,.lod-map .draft{display:none}
+.lod-map .body,.lod-map .draft{display:none}
+.lod-map .meta{font-size:0;margin-top:10px}
+.lod-map .agent-name{font-size:20px}
 .lod-map .head{flex-direction:column;gap:14px}
 .lod-map .title{font-size:28px;line-height:1.25}
 .lod-map .st{font-size:24px}
@@ -1103,7 +1111,7 @@ function renderSide() {
     }
     const c = r.c, old = r.type === 'old';
     return `<div class="row${old ? ' old' : ''}${sel || (!old && on && c.id === state.cur ? ' on' : '')}"><span class="${old ? '' : 's-' + c.status}">${old ? '○' : DOT[c.status]}</span>`
-      + `<span class="t">${esc(c.title)}</span><span class="a">${esc(old ? c.age : c.agent)}</span></div>`;
+      + `<span class="t">${esc(c.title)}</span><span class="a">${old ? esc(c.age) : agentName(c)}</span></div>`;
   }).join('');
   side.querySelector(active ? '.row.sel' : '.row.on:not(.ws)')?.scrollIntoView({ block: 'nearest' });
 }
@@ -1114,6 +1122,11 @@ function renderWinbar() {
   $('winbar').innerHTML = `<b style="color:${PC[state.ws] || '#7aa2f7'}">${esc(state.ws)}</b>　${list.length} 个会话`
     + ['waiting', 'working', 'done', 'interrupted', 'idle'].filter(by).map(x => `　<span class="s-${x}">● ${by(x)} ${x}</span>`).join('')
     + (asleep ? `　<span class="s-saved">◌ ${asleep} 休眠${owed ? `（${owed} 个关机前在等授权）` : ''} · :resume all</span>` : '');
+}
+
+function agentName(card) {
+  const name = esc(card.agent);
+  return `<span class="agent-name" data-agent="${name}">${name}</span>`;
 }
 
 function render() {
@@ -1139,13 +1152,12 @@ function render() {
     if (!el) { el = document.createElement('div'); el.dataset.id = card.id; nodes.set(card.id, el); world.appendChild(el); }
     el.className = `card ${card.status}` + (card.id === state.cur ? ' cur' : '') + (sel.has(card.id) ? ' sel' : '') + (state.search && matches(card, state.search, true) ? ' hit' : '');
     el.style.left = card.x + 'px'; el.style.top = card.y + 'px';
-    el.style.setProperty('--pc', PC[card.project] || '#7aa2f7');
     const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
     el.innerHTML = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
       + (marks.length ? `<span class="mk">'${marks.join(" '")}</span>` : '')
       + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
       + `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${card.status}">${label(card)}</span></div>`
-      + `<div class="meta">${esc(card.agent)} · ${esc(card.worktree)}${card.was ? ` · 关机前 ${esc(card.was)}` : ''}</div>`
+      + `<div class="meta">${agentName(card)} · ${esc(card.worktree)}${card.was ? ` · 关机前 ${esc(card.was)}` : ''}</div>`
       + `<div class="body">${lines(card.lines.slice(-6))}</div>`
       + (card.draft ? `<div class="draft">草稿: ${esc(card.draft)}</div>` : '');
   }

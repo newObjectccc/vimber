@@ -8,6 +8,7 @@ export const phaseName = {
 export const statusLabel = {
   starting: '启动中', working: '忙碌', waiting: '等你回应', done: '本轮结束', idle: '空闲',
   interrupted: '中断', exited: '已退出', saved: '休眠',
+  error: '请求失败', blocked: '无法启动', verify: '核对上次发送', planned: '待启动',
 };
 export const closed = r => ['accepted', 'cancelled', 'returned'].includes(r.phase);
 export const worker = r => ['working', 'checking', 'reviewing', 'cancelling'].includes(r.phase);
@@ -83,9 +84,13 @@ export function matching(rows, query) {
     .some(text => text?.toLowerCase().includes(q)));
 }
 
+// Only ordinary session cards can represent an existing conversation in
+// either a daily brief or the handoff picker.
+export const isSessionCard = c => !c.kind && !c.planned && !c.deliveryPending;
+
 export function choices(state, data, path) {
   const inUse = new Set(data.runs.filter(r => !closed(r)).flatMap(r => [r.card, r.reviewCard]));
-  return state.cards.filter(c => c.ws === path && !c.kind && !c.planned && !c.deliveryPending && !inUse.has(c.id));
+  return state.cards.filter(c => c.ws === path && isSessionCard(c) && !inUse.has(c.id));
 }
 
 export function defaults(spec, row, state) {

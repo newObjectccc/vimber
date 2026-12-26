@@ -1,22 +1,26 @@
 import { invoke } from '@tauri-apps/api/core';
 import { W, H, STEP, OPP, freeSpot, nearest, order, bbox, previewLines, titleFrom } from './model.js';
-import { ansiToHtml, plain, esc, setColors } from './ansi.js';
+import { plain, esc, setColors } from './ansi.js';
+import { text as setText, html as setHtml, classes, previewCache, cardBody, directions, sideSelection, revealSide, minimap } from './canvas-dom.js';
 import { agentState, asItem, singleFlight, needsAttention, resumeCandidate } from './agent-status.js';
 import { TerminalView } from './term.js';
 import { ReadView, canReadLog, wrap } from './reader.js';
 import { guide, prefixGuide, READ_HELP, TOOL_HELP, KEY_HELP, VISUAL_HELP } from './keys.js';
 import { fpsMeter } from './fps.js';
+import { createMotion } from './motion.js';
 import { KEYS, TEMPLATE, keyOf, parseValue, parseConfig, themeVars, windowColor, fontChain } from './config.js';
 import './style.css';
 import { PluginHost } from './plugins/host.js';
 import { closed } from './plugins/inbox.js';
 import { drawEdges, flowBadge, flowPreview, flowSummary } from './plugins/canvas.js';
-import { allCards, fixFocus, groupOf, isCover, isNote, members, reveal, visible } from './canvas.js';
+import { allCards, cardTitles, fixFocus, groupOf, isCover, isNote, members, reveal, visible } from './canvas.js';
 import { createSaver } from './saver.js';
 import { noteHtml } from './composer.js';
+import { createForks } from './fork.js';
+import { forkLabel } from './fork-model.js';
 import { createKeyboard } from './keyboard.js';
 import { isConsensus, consensusGraph, toLayout, fromLayout, pair, targets, connected, supported, setLinked,
-  delivery, connections, noteBody, port, linkMenu } from './consensus.js';
+  delivery, connections, linkPath, noteBody, port, linkMenu } from './consensus.js';
 import './consensus.css';
 
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
@@ -39,6 +43,8 @@ const rt = {
 };
 const files = new Map(); // saved Markdown previews, deliberately not in state.json
 const graph = consensusGraph(state);
+// Rebuild with the sidebar. Cursor-only navigation reuses the same names.
+let titleOf = cardTitles(state.cards);
 const snaps = new Map(), statuses = new Map(), nodes = new Map();
 const details = new Map(), launchErrors = new Map(), stopping = new Map();
 let resumeBatch = null, shuttingDown = false;
@@ -47,6 +53,8 @@ let agents = [], userHome = '', configPath = '', themed = [], blur = null, loadi
 const term = new TerminalView($('term'), { key: sessionKey, typed, exit: onExit });
 const reader = new ReadView($('reader'), invoke);
 const showFps = fpsMeter($('fps'));
+const motion = createMotion(document);
+const previews = previewCache();
 let mobile;
 const mobilePanel = $('mobile-panel');
 const mobileOpen = () => mobilePanel.open;
@@ -77,10 +85,15 @@ const kb = createKeyboard({ state, rt, cur, openWorkspace, statusOf, follow, fit
   sessionRule: c => plugins.session(c) });
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
 
+const forks = createForks({ state, rt, reader, keyboard: kb, agents: () => agents, render, persist, go: goto, tilde });
+const forkSource = () => rt.pane === 'side' ? findCard(rt.sideKey) : cur();
+
 const plugins = new PluginHost($('station'), {
   state, invoke, render, tilde, byId, agents: () => agents, status: statusOf, home: '',
+  detail(c) { return details.get(c.id) || ''; },
   notice(text) { rt.msg = text; render(); },
   enter() {
+    rt.briefReader = false;
     if (rt.mode === 'session') { term.close(); rt.view = null; }
     if (rt.mode === 'read') reader.close();
     Object.assign(rt, { mode: 'plugin', pane: 'canvas', toks: [], pop: '', msg: '', dirs: null });
@@ -92,6 +105,7 @@ const plugins = new PluginHost($('station'), {
     render();
   },
   side() { focusSide(); render(); },
+  read(c) { openReader(c); rt.briefReader = true; },
   command() { openCmd(':'); },
   async flush() {
     if (!await persist()) throw new Error('画布保存失败，请检查磁盘后重试');
@@ -102,14 +116,11 @@ const plugins = new PluginHost($('station'), {
     if (!c) return;
     // The canvas has just been unhidden. Do not animate from a stale camera
     // while the web view is occluded or throttling animation frames.
-    const world = $('world');
-    world.style.transition = 'none';
+    motion.snap();
     goto(c);
     const link = plugins.links(here()).find(x => x.run.id === r.id);
     if (link) fitCards([c, link.to]); else follow(true);
     render();
-    world.getBoundingClientRect();
-    world.style.removeProperty('transition');
   },
   async terminal(id, copied) {
     await openSession(id);
@@ -127,11 +138,13 @@ const opacity = () => look().background_opacity ?? ALPHAS[0];
 
 async function applyAppearance() {
   const v = look(), root = document.documentElement.style;
+  motion.configure(v.motion);
   const vars = themeVars(v);
   themed.forEach(name => root.removeProperty(name));
   themed = Object.keys(vars);
   themed.forEach(name => root.setProperty(name, vars[name]));
   setColors(v);
+  previews.reset();
   root.setProperty('--read-size', (v.font_size || 14) + 'px');
   if (v.window_padding_width === undefined) root.removeProperty('--term-margin');
   else root.setProperty('--term-margin', `${v.window_padding_width}px`);
@@ -260,16 +273,17 @@ function cycleWs(n) {
 function goto(c) { openWorkspace(c.ws); reveal(state, c); rt.last = null; state.cur = c.id; follow(); }
 
 /* Reversing the last step returns to where it started, so l then h is a no-op. */
-function stepFrom(id, dir) {
+function stepFrom(id, dir, list) {
   const m = rt.last;
-  if (m && m.to === id && dir === OPP[m.dir] && here().some(c => c.id === m.from)) return m.from;
-  return nearest(here(), id, dir);
+  if (m && m.to === id && dir === OPP[m.dir] && list.some(c => c.id === m.from)) return m.from;
+  return nearest(list, id, dir);
 }
 
 function move(dir, n) {
+  const list = here();
   let i=0;
   for (; i < n; i++) {
-    const next = stepFrom(state.cur, dir);
+    const next = stepFrom(state.cur, dir, list);
     if (!next) { if (!i) rt.msg = `${dir} 方向没有卡片（w / b 遍历，s 直达）`; break; }
     rt.last = { from: state.cur, to: next, dir };
     state.cur = next;
@@ -307,22 +321,23 @@ function cycle(dir, n, pred, none, list = order(here()), expand = false) {
   if (found && (found.id !== state.cur || (expand && isCover(state,found)))) jump(found.id, expand); else rt.msg = none;
 }
 
-const matches = (c, pat) => [c.title, c.body || '', c.draft || '', groupOf(state, c)?.name || '', wsOf(c.ws).name, kindOf(c), c.branch || '', statusOf(c), ...(files.get(c.id)?.lines || []), ...(c.preview || []).map(plain)]
+const matches = (c, pat) => [titleOf(c), c.body || '', c.draft || '', groupOf(state, c)?.name || '', wsOf(c.ws).name, kindOf(c), c.branch || '', statusOf(c), ...(files.get(c.id)?.lines || []), ...(c.preview || []).map(plain)]
   .join(' ').toLowerCase().includes(pat.toLowerCase());
 
-function relLabels() {
-  const out = {};
+function relLabels(list, visibleCards) {
+  const out = new Map();
   if (!cur()) return out;
-  const queue = [[state.cur, '']], seen = new Set([state.cur]), list = here();
+  const queue = [[state.cur, '']], seen = new Set([state.cur]);
   while (queue.length) {
     const [id, path] = queue.shift();
     if (path.length >= 3) continue;
     for (const d of 'hjkl') {
-      const next = path ? nearest(list, id, d) : stepFrom(id, d);
+      const next = path ? nearest(list, id, d) : stepFrom(id, d, list);
       if (!next || seen.has(next)) continue;
       seen.add(next);
       const p = path + d;
-      out[next] = p.replace(/(.)\1+/g, (run, ch) => run.length + ch);
+      const card = visibleCards.get(next);
+      if (motion.nearby(card)) out.set(p.replace(/(.)\1+/g, (run, ch) => run.length + ch), card);
       queue.push([next, p]);
     }
   }
@@ -354,6 +369,7 @@ function apply(s, asked) {
   const c = findCard(s.id);
   // Drop answers about a process that has since been restarted.
   if (!c || asItem(c).startedAt !== asked.startedAt || rt.starting.has(s.id) || stopping.has(s.id) || shuttingDown) return;
+  const previous = snaps.get(c.id);
   snaps.set(c.id, s);
   const { status, detail } = agentState(c, s, now, plain(s.screen), c);
   statuses.set(c.id, status);
@@ -364,8 +380,10 @@ function apply(s, asked) {
   if (!s.exists) return;
   if (!s.dead) launchErrors.delete(c.id);
   if (c.planned && c.deliveryPending) { delete c.planned; c.startedAt ||= Date.now(); }
-  const lines = previewLines(s.screen, 12, plain);
-  if (lines.length) c.preview = lines;
+  if (previous?.screen !== s.screen || !c.preview) {
+    const lines = previewLines(s.screen, 12, plain);
+    if (lines.length) c.preview = lines;
+  }
   c.lastStatus = status;
   if (s.prompt) {
     c.prompted = true;
@@ -460,8 +478,12 @@ function openReader(c, archived = false, log) {
   if (reader.follow) reader.bottom();
 }
 
-function leaveReader() {
+function leaveReader(back = false) {
   reader.close();
+  if (rt.briefReader && back && plugins.spec?.enabled) {
+    plugins.panel = 'today'; plugins.enter(); return;
+  }
+  rt.briefReader = false;
   Object.assign(rt, { mode: 'normal', toks: [], msg: '', pop: '' });
   follow();
   render();
@@ -469,12 +491,15 @@ function leaveReader() {
 
 function readKey(k) {
   const c = reader.card;
+  const scrolling = ['j', 'k', 'C-d', 'C-u'].includes(k);
+  if (!scrolling) motion.stopScroll();
   rt.msg = '';
-  if (k === 'q') return leaveReader();
+  if (k === 'q') return leaveReader(true);
+  if (k === 'F') return forks.open(c, [], reader.forkPoint());
   if (k === 'Escape') {
     if (rt.toks.length) rt.toks = [];
     else if (reader.query) reader.clearSearch();
-    else return leaveReader();
+    else return leaveReader(true);
     return renderGuide();
   }
   if (/^\d$/.test(k) && (k !== '0' || rt.toks.length) && rt.toks.at(-1) !== 'g') {
@@ -486,6 +511,7 @@ function readKey(k) {
   const n = Number(rt.toks.join('')) || 1;
   rt.toks = [];
   if (k === 'i' || (k === 'e' && isConsensus(c))) {
+    rt.briefReader = false;
     const archived = reader.archived;
     reader.close();
     if (archived) kb.reopen(c.id);
@@ -495,12 +521,19 @@ function readKey(k) {
     const list = readList();
     if (list.length > 1) {
       const index = wrap(list.indexOf(c) + (k === 'h' ? -n : n), list.length);
-      return openReader(list[index], reader.archived);
+      openReader(list[index], reader.archived);
+      if (list[index] !== c) motion.changePage(k === 'h' ? -1 : 1);
+      return;
     }
     rt.msg = '当前列表只有一个会话';
-  } else if (k === 'Tab' && canReadLog(c)) return openReader(c, reader.archived, !reader.log);
-  else if (['j', 'k', 'C-d', 'C-u', 'gg', 'G'].includes(k)) reader.scroll(k, n);
-  else if (k === '/') {
+  } else if (k === 'Tab' && canReadLog(c)) {
+    openReader(c, reader.archived, !reader.log);
+    return motion.changePage(0);
+  } else if (scrolling || k === 'gg' || k === 'G') {
+    const from = reader.body.scrollTop;
+    reader.scroll(k, n);
+    if (scrolling) motion.scroll(from);
+  } else if (k === '/') {
     reader.beginFind();
     return openCmd('/');
   } else if (k === 'n' || k === 'N') {
@@ -512,11 +545,11 @@ function readKey(k) {
 
 function renderReader() {
   const c = reader.card, list = readList(), status = statusOf(c);
-  $('readTitle').textContent = c.title;
-  $('readAgent').textContent = kindOf(c);
-  $('readStatus').innerHTML = reader.archived ? '已收起' : badge(c, status);
-  $('readStatus').className = 's-' + (reader.archived ? 'saved' : status);
-  $('readIndex').textContent = `${reader.archived ? '历史' : '卡片'} ${list.indexOf(c) + 1} / ${list.length}`;
+  setText($('readTitle'), titleOf(c));
+  setText($('readAgent'), kindOf(c));
+  setHtml($('readStatus'), reader.archived ? '已收起' : badge(c, status));
+  classes($('readStatus'), 's-' + (reader.archived ? 'saved' : status));
+  setText($('readIndex'), `${reader.archived ? '历史' : '卡片'} ${list.indexOf(c) + 1} / ${list.length}`);
 }
 
 /* ---------- session view ---------- */
@@ -536,6 +569,7 @@ async function openSession(id, tool = 'agent', from = null) {
   if (isNote(c)) return kb.edit([c]);
   if (isConsensus(c)) { tool = 'markdown'; from = null; }
   if (tool === 'agent' && explainBlockedSession(c)) return;
+  if (tool === 'agent' && c.planned && c.fork?.method === 'draft') return kb.send([c]);
   goto(c);
   Object.assign(rt, { mode: 'session', pane: 'canvas', toks: [], pop: '', msg: '', view: { id, tool, from }, ctrlBackslash: false });
   state.lastView = { id, tool };
@@ -803,18 +837,18 @@ function finishDrag() {
 $('world').addEventListener('pointerdown', e => {
   if (rt.help || rt.mode !== 'normal' || e.button !== 0 || dragLink || rt.creatingNote || rt.savingLinks) return;
   const source = byId(e.target.closest('.card')?.dataset.id);
-  if (!source || e.target.closest('[data-flow]')) return;
-  rt.pop = ''; rt.toks = [];
+  if (!source || e.target.closest('[data-flow],[data-origin]')) return;
+  clearTimeout(guideTimer);
+  rt.pop = ''; rt.toks = []; rt.guide = null; rt.msg = '';
   if (e.target.closest('.md-port')) {
+    motion.snap();
     const r = e.target.closest('.md-port').getBoundingClientRect();
     dragLink = { source, x: r.left + r.width / 2, y: r.top + r.height / 2, clientX: e.clientX, clientY: e.clientY, pid: e.pointerId };
     $('world').setPointerCapture(e.pointerId);
     e.preventDefault();
   } else if (e.target.closest('.md-edit')) openSession(source.id);
   else if (e.target.closest('.md-location')) { goto(source); showPath(source); }
-  else if (isConsensus(source) || graph.notes.some(n => n.ws === source.ws)) {
-    rt.pane = 'canvas'; jump(source.id); render();
-  }
+  else { rt.pane = 'canvas'; jump(source.id); render(); }
 });
 $('world').addEventListener('pointermove', e => {
   const d = dragLink;
@@ -845,8 +879,10 @@ $('world').addEventListener('pointerup', e => {
 $('world').addEventListener('lostpointercapture', () => { if (dragLink) { finishDrag(); render(); } });
 $('world').addEventListener('dblclick', e => {
   if (rt.help || rt.mode !== 'normal' || rt.savingLinks || rt.creatingNote || e.target.closest('button')) return;
-  const note = byId(e.target.closest('.card')?.dataset.id);
-  if (isConsensus(note) && !isCover(state, note)) openSession(note.id);
+  const card = byId(e.target.closest('.card')?.dataset.id);
+  if (!card || card.id !== state.cur) return;
+  if (isConsensus(card) && !isCover(state, card)) openSession(card.id);
+  else handle('Enter');
 });
 
 /* ---------- sidebar ---------- */
@@ -988,6 +1024,8 @@ function runCommand(v) {
   let m;
   const c = cur();
   if (plugins.command(v)) return;
+  if ((m = v.match(/^fork(?:\s+(.+))?$/))) return forks.open(forkSource(), m[1]?.split(/[,\s]+/).filter(Boolean));
+  if (v === 'origin') return forks.origin(forkSource());
   if (v === 'ls') rt.pop = 'ls';
   else if (v === 'help') rt.help = true;
   else if (v === 'q') rt.pop = '';
@@ -1006,7 +1044,10 @@ function runCommand(v) {
   }
   else if ((m = v.match(/^b\s+(.+)$/))) {
     const list = allOrder();
-    const target = /^\d+$/.test(m[1]) ? list[m[1] - 1] : list.find(x => matches(x, m[1]));
+    // A nearby child can contain its parent's whole title. Prefer the
+    // exact name over a partial match in a sibling's title or draft.
+    const target = /^\d+$/.test(m[1]) ? list[m[1] - 1]
+      : list.find(x => x.title === m[1]) || list.find(x => titleOf(x) === m[1]) || list.find(x => matches(x, m[1]));
     if (target) { rt.pane = 'canvas'; jump(target.id, true); } else rt.msg = `找不到会话：${m[1]}`;
   }
   else if (v === 'shutdown') confirm('停止所有 tmux 终端？未保存的内容会丢失。工作台自动流程会继续，请在流程页单独停止', shutdown);
@@ -1034,6 +1075,7 @@ function runCommand(v) {
   else if (!c && /^(rename|resume|restart|kill)\b/.test(v)) rt.msg = '先选中一个会话';
   else if (c && ['resume','restart','kill'].includes(v) && explainBlockedSession(c)) return;
   else if (v === 'resume') {
+    if (c.planned && c.fork?.method === 'draft') return kb.send([c]);
     if (statusOf(c) !== 'planned' && !resumeCandidate(statusOf(c))) rt.msg = '这个会话已经在运行';
     else startAgent(c).then(render, err => { rt.msg = String(err); render(); });
   }
@@ -1103,6 +1145,7 @@ $('fps').addEventListener('click', () => { state.fps = !state.fps; render(); });
 /* ---------- normal mode keys ---------- */
 function leader(k) {
   rt.pop = '';
+  if (k === 'F') return forks.open(forkSource());
   if (plugins.key(k)) return;
   const c = cur();
   if (k === 'f') openCmd('/');
@@ -1151,10 +1194,13 @@ function parse(toks) {
     if (b === 't' || b === 'T') return cycleWs(b === 't' ? n : -n);
     if (b !== 'g') return 'bad';
     if (rt.pane === 'side') return sideTo(0);
-    return cur() ? jump(order(here())[0].id) : 'bad';
+    if (!cur()) return 'bad';
+    jump(order(here())[0].id);
+    return 'navigate';
   }
   if (a === '[' || a === ']') {
     if (!b) return 'wait';
+    if (b === 'f') return forks.family(forkSource(), a === '[');
     if (b !== 'a' && b !== 'd') return 'bad';
     rt.pane = 'canvas';
     const owed = b === 'a' ? attention : c => statusOf(c) === 'done' || (statusOf(c) === 'saved' && c.lastStatus === 'done');
@@ -1189,12 +1235,20 @@ function parse(toks) {
     state.marks[/[A-Z]/.test(b) ? b : state.ws + ':' + b] = state.cur; rt.msg = `标记 ${b} → ${cur().title}`; return;
   }
 
-  if (a === 'w' || a === 'b') return cycle(a === 'w' ? 1 : -1, n, () => true, '只有一个会话');
+  if (a === 'w' || a === 'b') {
+    cycle(a === 'w' ? 1 : -1, n, () => true, '只有一个会话');
+    return 'navigate';
+  }
   if (a === '0' || a === '$') {
     const row = here().filter(x => Math.abs(x.y - cur().y) < H * .75).sort((x, y) => x.x - y.x);
-    return jump(row[a === '0' ? 0 : row.length - 1].id);
+    jump(row[a === '0' ? 0 : row.length - 1].id);
+    return 'navigate';
   }
-  if (a === 'G') { const list = order(here()); return jump(list[count ? Math.min(n, list.length) - 1 : list.length - 1].id); }
+  if (a === 'G') {
+    const list = order(here());
+    jump(list[count ? Math.min(n, list.length) - 1 : list.length - 1].id);
+    return 'navigate';
+  }
   if (a === 'n' || a === 'N') {
     if (!rt.search) { rt.msg = '先用 / 搜索'; return; }
     return cycle(a === 'n' ? 1 : -1, n, x => matches(x, rt.search), `没有其他匹配 /${rt.search}`, order(inWs(state.ws)), true);
@@ -1314,12 +1368,13 @@ function handle(k) {
     return render();
   }
   rt.toks.push(k);
+  if (k === 'r' && rt.toks.length === 1 && rt.pane === 'canvas') motion.snap();
   const result = parse(rt.toks);
   if (result !== 'wait') {
     if (result === 'bad') rt.msg = `未绑定的按键：${rt.toks.join('').replace(' ', '<leader>')}（? 查看帮助）`;
     rt.toks = [];
   } else suggestKeys();
-  render();
+  render(result);
 }
 
 function keyName(e) {
@@ -1412,6 +1467,12 @@ $('side').addEventListener('click', e => {
   render();
 });
 $('canvas').addEventListener('click', e => {
+  const source = e.target.closest('[data-origin]');
+  if (source && rt.mode === 'normal' && !rt.help && !rt.savingLinks && !rt.creatingNote) {
+    const c = byId(source.dataset.origin);
+    if (c) { goto(c); forks.origin(c); }
+    return;
+  }
   const link = e.target.closest('[data-flow]');
   if (!rt.help && !rt.savingLinks && !rt.creatingNote && link && (rt.mode === 'normal' || rt.mode === 'session')) plugins.showRun(link.dataset.flow, true);
 });
@@ -1434,10 +1495,12 @@ const CANVAS_HELP = [
   ["m{a}   '{a}   ⌃o ⌃i", '标记 · 跳回（大写跨项目）· 跳转历史'],
   ['o O   Space n', '在下方 / 上方新建会话'],
   ['Enter   i a   e   -', '只读查看 · 进交互 · nvim · yazi'],
+  ['单击 / 双击会话卡', '选中 / 只读查看'],
   ['zi zo zz za', '放大 / 缩小 / 居中 / 看全部'],
   ['H J K L   dd   u ⌃r', '移动 · 收起且保留进程 · 撤销 / 重做本地编辑'],
 ];
 const COMMAND_HELP = [
+  [':fork [pi,claude]   :origin', '预选分叉目标 / 查看原始分叉快照'],
   [':new codex 标题   :rename', '新建 / 改名'],
   [':resume [all]   :restart   :kill', '接回 / 重启 / 停止进程'],
   [':ls   :b 3   :w   :noh', '列表 / 跳转 / 保存布局 / 清除搜索'],
@@ -1445,6 +1508,7 @@ const COMMAND_HELP = [
   ['Space t   Space m   :fps', '透明度 / 小地图 / 帧率显示'],
   ['Space ,', '用 nvim 编辑配置，保存生效'],
   [':set opacity=0.7   :set   :set blur&', '临时改外观 / 查看设置 / 恢复配置值'],
+  [':set motion=off   :set motion=auto', '关闭过渡 / 跟随系统减弱动态效果设置'],
 ];
 const table = rows => '<table>' + rows.map(r => '<tr>' + r.map(x => `<td>${esc(x)}</td>`).join('') + '</tr>').join('') + '</table>';
 
@@ -1456,33 +1520,41 @@ function helpHtml() {
   else groups.splice(1, 0, ['编辑与分发', KEY_HELP]);
   if (rt.mode === 'visual') groups.unshift(['选区操作', VISUAL_HELP]);
   const extensionKeys = [...plugins.registry.active.map(p => [':' + p.command + '  ' + (p.keys.open || ''), p.view.title]),
-    [':plugins  Space P', '插件管理 · 创建派生插件或重新加载'], ['工作台 j k / Enter ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
+    [':plugins  Space P', '插件管理 · 创建派生插件或重新加载'],
+    ['今天  j k  Enter  l', '选择 · 进入下一步 · 展开依据或查看会话'],
+    ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
+    ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
   groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', extensionKeys]);
   const { name, keys } = currentGuide(false);
   if (name !== 'NORMAL' && name !== 'READ') groups.unshift(['当前模式 · ' + name, keys]);
   return groups.map(([title, rows]) => '<h3>' + title + '</h3>' + table(rows)).join('');
 }
 
-function renderSide() {
-  const side = $('side'), rows = sideRows(), at = rows[sideIndex(rows)], active = rt.pane === 'side' && rt.mode !== 'session';
-  side.className = active ? 'active' : '';
+function renderSide(navigating) {
+  const side = $('side');
+  const current = reader.card?.id || state.cur;
+  if (navigating) return sideSelection(side, side.html, -1, side.cardRows.get(current));
+  const rows = sideRows(), active = rt.pane === 'side' && rt.mode !== 'session';
+  classes(side, active ? 'active' : '');
   let html = plugins.manageEntry() + rows.map(r => {
-    if (r.type === 'plugin') return plugins.sidebar(r, active && r === at);
-    const w = wsOf(r.ws), on = r.ws === state.ws, sel = active && r === at ? ' sel' : '';
+    if (r.type === 'plugin') return plugins.sidebar(r, false);
+    const w = wsOf(r.ws), on = r.ws === state.ws;
     if (r.type === 'ws') {
       const waiting = all().filter(c => c.ws === r.ws && attention(c)).length;
-      return `<div class="row ws${sel || (on ? ' on' : '')}">${state.folded[r.ws] ? '▸' : '▾'}<span class="t" style="color:${w.color}">${esc(w.name)}</span>`
+      return `<div class="row ws${on ? ' on' : ''}">${state.folded[r.ws] ? '▸' : '▾'}<span class="t" style="color:${w.color}">${esc(w.name)}</span>`
         + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span></div>`;
     }
     const c = r.c, old = r.type === 'old', status = statusOf(c);
-    if (isConsensus(c)) return `<div class="row${old ? ' old' : ''}${sel || (on && c.id === (reader.card?.id || state.cur) ? ' on' : '')}"><span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(c.title)}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span></div>`;
-    return `<div class="row${old ? ' old' : ''}${sel || (on && c.id === (reader.card?.id || state.cur) ? ' on' : '')}"><span class="s-${status}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
-      + `<span class="t">${esc(c.title)}</span>${c.deliveryPending ? '<em>核对</em>' : c.draft ? '<em>稿</em>' : ''}`
-      + `<span class="a">${esc(old ? '收起 · ' + (['note','planned','saved'].includes(status) ? age(c.archivedAt) : status) : isNote(c) ? '便签' : c.agent)}</span></div>`;
+    if (isConsensus(c)) return `<div class="row${old ? ' old' : ''}"><span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(titleOf(c))}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span></div>`;
+    return `<div class="row${old ? ' old' : ''}"><span class="s-${status}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
+      + `<span class="t">${esc(titleOf(c))}</span>${c.deliveryPending ? '<em>核对</em>' : c.draft ? '<em>稿</em>' : ''}`
+      + (old ? `<span class="a">收起 · ${esc(['note','planned','saved'].includes(status) ? age(c.archivedAt) : status)}</span>`
+        : isNote(c) ? '<span class="a">便签</span>' : agentName(c)) + '</div>';
   }).join('');
   if (!state.workspaces.length) html += '<div class="row hint">:add ~/项目目录</div>';
-  if (side.html !== html) { side.innerHTML = html; side.html = html; }
-  side.querySelector(active ? '.row.sel' : plugins.visible ? '.vc-entry.on' : '.row.on:not(.ws)')?.scrollIntoView({ block: 'nearest' });
+  side.cardRows = new Map();
+  rows.forEach((r, i) => { if (r.c && r.ws === state.ws) side.cardRows.set(r.c.id, i); });
+  sideSelection(side, html, active ? sideIndex(rows) : -1, side.cardRows.get(current));
 }
 
 function age(at) {
@@ -1490,11 +1562,16 @@ function age(at) {
   return min < 1 ? '刚刚' : min < 60 ? `${min} 分钟前` : min < 1440 ? `${Math.floor(min / 60)} 小时前` : `${Math.floor(min / 1440)} 天前`;
 }
 
+function agentName(card) {
+  const name = esc(card.agent);
+  return `<span class="agent-name" data-agent="${name}" title="${name}">${name}</span>`;
+}
+
 function cardContent(card, status, folded) {
   if (folded) {
     const group = members(state, card);
     return '<div class="body stack">' + group.slice(0, 5).map(c =>
-      `<div><span class="s-${statusOf(c)}">●</span> ${esc(c.title)}${c.draft ? ' · 草稿' : ''}</div>`).join('')
+      `<div><span class="s-${statusOf(c)}">●</span> ${esc(titleOf(c))}${c.draft ? ' · 草稿' : ''}</div>`).join('')
       + (group.length > 5 ? `<div class="dim">还有 ${group.length-5} 张</div>` : '') + '</div>';
   }
   if (isNote(card)) {
@@ -1504,10 +1581,13 @@ function cardContent(card, status, folded) {
     return `<div class="body markdown">${noteHtml(body) || '<span class="dim">cc 写便签</span>'}</div>`;
   }
   const draft = card.draft?.trim();
-  const preview = (card.preview || []).map(l => `<div class="ln">${ansiToHtml(l) || ' '}</div>`).join('');
+  const preview = previews.get(card);
   const text = card.deliveryPending ? '请按 i 核对原终端 · :checked 解除' : draft;
   const badge = text ? `<div class="draft-preview"><b>${card.deliveryPending ? '待核对' : '草稿'}</b> ${esc(text.slice(0, 500))}</div>` : '';
-  const fallback = !preview && flowPreview(plugins.bindings.get(card.id));
+  const origin = card.fork && !preview
+    ? `<div class="fork-empty"><b>${esc(card.fork.messages)} 条历史 · ${card.fork.branch ? '独立工作树' : '共享目录'}</b>
+      <span>Enter 看历史 · [f 回原卡 · :origin 快照</span><span>${draft ? 'Space s 预览发送' : 'i 接手 · cc 写草稿'}</span></div>` : '';
+  const fallback = origin || (!preview && flowPreview(plugins.bindings.get(card.id)));
   const empty = fallback || (status === 'planned' && !badge ? '<span class="dim">cc 写草稿 · i 启动会话</span>' : '');
   return `<div class="body${!preview ? ' no-output' : ''}">${preview}${empty}${badge}</div>`;
 }
@@ -1529,82 +1609,105 @@ function renderGroups(world, list) {
       frame.appendChild(document.createElement('span'));
       frames.set(group.id,frame); world.prepend(frame);
     }
-    frame.firstChild.textContent = group.name + ' · ' + items.length;
+    setText(frame.firstChild, group.name + ' · ' + items.length);
     Object.assign(frame.style, { left: (x1 - 12) + 'px', top: (y1 - 12) + 'px',
       width: (x2 - x1 + 24) + 'px', height: (y2 - y1 + 24) + 'px' });
   }
   for (const [id,frame] of frames) if (!live.has(id)) { frame.remove(); frames.delete(id); }
 }
 
-function renderCards() {
-  const world = $('world'), cam = rt.cam, r = view(), list = here();
+function renderCards(list, r, navigating) {
+  const world = $('world'), cam = rt.cam;
   if (dragLink?.moved) return;
-  world.className = cam.s < .75 ? 'lod-map' : 'lod-read';
-  const { paths, counts, hasNotes } = connections(inWs(state.ws), state.cur, list);
-  world.classList.toggle('with-notes', hasNotes);
-  if ($('edges').html !== paths) { $('edges').innerHTML = paths; $('edges').html = paths; }
+  const focus = cur();
+  motion.canvas(state.ws, cam, r, focus);
+  const { paths: notes, counts, hasNotes } = connections(inWs(state.ws), state.cur, list);
+  const visibleCards = new Map(list.map(c => [c.id, c]));
+  directions($('directions'), relLabels(list, visibleCards), focus);
+  const children = new Map();
+  let paths = notes;
+  for (const c of list) {
+    const from = c.fork && visibleCards.get(c.fork.parent);
+    if (!from || isCover(state, from) || isCover(state, c)) continue;
+    const lit = state.cur === from.id || state.cur === c.id;
+    paths += `<path class="fork-edge${lit ? ' lit' : ''}" d="${esc(linkPath(from, c))}"/>`;
+    children.set(from.id, (children.get(from.id) || 0) + 1);
+  }
+  classes(world, (cam.s < .75 ? 'lod-map' : 'lod-read') + (hasNotes ? ' with-notes' : ''));
+  setHtml($('edges'), paths);
   let hot;
   if (rt.links) {
     const m = rt.links, list = targets(graph, m.source, m.detachOnly);
     m.index = Math.max(0, Math.min(m.index, list.length - 1));
     hot = list[m.index]?.id;
   }
-  world.style.transform = `translate(${r.width / 2 - cam.x * cam.s}px,${r.height / 2 - cam.y * cam.s}px) scale(${cam.s})`;
-  drawEdges(world, plugins.links(list));
-  renderGroups(world,list);
-  const alive = new Set(list.map(c => c.id));
-  for (const [id, el] of nodes) if (!alive.has(id)) { el.remove(); nodes.delete(id); }
-  const rel = relLabels();
+  if (navigating) {
+    world.current?.classList.remove('cur');
+    nodes.get(state.cur)?.classList.add('cur');
+  } else {
+    drawEdges(world, plugins.links(list));
+    renderGroups(world, list);
+    for (const [id, el] of nodes) if (!visibleCards.has(id)) { el.remove(); nodes.delete(id); }
+  }
   const selected = new Set(rt.visual ? kb.selected() : []);
   const flashOf = Object.fromEntries(Object.entries(rt.flash || {}).map(([k, id]) => [id, k]));
   for (const card of list) {
     let el = nodes.get(card.id);
     if (!el) { el = document.createElement('div'); el.dataset.id = card.id; nodes.set(card.id, el); world.appendChild(el); }
+    const hide = card.id !== state.cur && !motion.nearby(card);
+    if (el.hidden !== hide) el.hidden = hide;
+    // Navigation changes link highlights and labels, never the card body.
+    if (navigating) continue;
     const binding = plugins.bindings.get(card.id);
     const group = groupOf(state, card), folded = isCover(state, card);
     const stack = folded ? members(state, card) : [];
     const waiting = stack.filter(attention).length;
     const status = waiting ? 'waiting' : statusOf(card);
-    el.className = `card ${status}` + (card.id === state.cur ? ' cur' : '') + (rt.search && matches(card, rt.search) ? ' hit' : '')
-      + (selected.has(card) ? ' picked' : '') + (folded ? ' folded' : '') + (card.deliveryPending ? ' needs-check' : '');
-    el.setAttribute('aria-label', (folded ? group.name : card.title) + ' · ' + LABEL[status]);
-    el.classList.toggle('linked', !!binding && !folded);
-    el.classList.toggle('link-target', card.id === hot);
-    el.style.left = card.x + 'px'; el.style.top = card.y + 'px';
-    el.style.setProperty('--pc', wsOf(card.ws).color);
+    classes(el, `card ${status}` + (card.id === state.cur ? ' cur' : '') + (rt.search && matches(card, rt.search) ? ' hit' : '')
+      + (selected.has(card) ? ' picked' : '') + (folded ? ' folded' : '') + (card.deliveryPending ? ' needs-check' : '')
+      + (binding && !folded ? ' linked' : '') + (card.id === hot ? ' link-target' : ''));
+    const title = folded ? group.name : titleOf(card);
+    const session = !folded && !isNote(card) && !isConsensus(card);
+    const label = title + (session ? ' · ' + card.agent : '') + ' · ' + LABEL[status];
+    if (el.label !== label) { el.label = label; el.setAttribute('aria-label', label); }
+    motion.position(el, card);
     const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
     const before = status === 'saved' && ['working', 'waiting'].includes(card.lastStatus) ? ` · 停止前 ${card.lastStatus}` : '';
     const issue = warningOf(card);
-    const badges = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
-      + (marks.length ? `<span class="mk">'${esc(marks.join(" '"))}</span>` : '')
+    const family = card.fork && !folded
+      ? `<button tabindex="-1" class="fork-lineage" data-origin="${esc(card.id)}" title="查看分叉快照 · :origin">${esc(forkLabel(card.fork))}</button>`
+      : '';
+    const offspring = children.get(card.id);
+    const lineage = (family ? ' · ' + family : '') + (offspring ? ` · ${offspring} 个分叉  ]f` : '');
+    const badges = (marks.length ? `<span class="mk">'${esc(marks.join(" '"))}</span>` : '')
       + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
       + (selected.has(card) ? '<span class="checkmark">✓</span>' : '');
     const count = counts.get(card.id) || 0;
-    const html = badges + (!folded && isConsensus(card) ? noteBody(card, files.get(card.id), count)
-      : `<div class="head"><span class="title">${folded ? '▸ ' + esc(group.name) : esc(card.title)}</span>`
-      + `<span class="st s-${status}">${folded ? stack.length + ' 张' + (waiting ? ' · ' + waiting + ' 待处理' : '') : badge(card, status)}</span></div>`
+    const html = (!folded && isConsensus(card) ? noteBody(card, files.get(card.id), count, title)
+      : `<div class="head card-head${session ? ' session-head' : ''}"><span class="title">${folded ? '▸ ' : ''}${esc(title)}</span>`
+      + `<span class="st s-${status}">${folded ? stack.length + ' 张' + (waiting ? ' · ' + waiting + ' 待处理' : '') : badge(card, status)}</span>`
       + (folded ? '<div class="meta">Enter 展开 · V 选中整组</div>'
-        : `<div class="meta">${group ? '<span class="group-tag">' + esc(group.name) + '</span> · ' : ''}${isNote(card) ? 'Markdown' : esc(card.agent)}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${hasNotes && supported(card) ? port(count) : ''}</div>`)
+        : `<div class="meta">${isNote(card) ? 'Markdown' : agentName(card)}${lineage}${group ? ' · <span class="group-tag">' + esc(group.name) + '</span>' : ''}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${hasNotes && supported(card) ? port(count) : ''}</div>`)
+      + '</div>'
+      + (family ? `<div class="fork-map">${family}</div>` : '')
       + (issue ? `<div class="agent-warning">${esc(issue)}</div>` : '')
       + cardContent(card, status, folded)
       + (folded ? '' : flowBadge(binding)));
-    if (el.html !== html) { el.innerHTML = html; el.html = html; }
+    cardBody(el, html, badges);
   }
+  world.current = nodes.get(state.cur);
 }
 
-function renderMini() {
-  const mini = $('mini'), list = here(), cam = rt.cam, r = view();
-  const shown = state.mini && list.length && rt.mode !== 'session' && rt.mode !== 'read';
+function renderMini(list, r, navigating) {
+  const mini = $('mini'), cam = rt.cam;
+  const shown = !!(state.mini && list.length);
   $('canvas').classList.toggle('no-map', !shown);
-  mini.style.display = shown ? 'block' : 'none';
+  mini.style.display = shown ? '' : 'none';
   if (!shown) return;
   const compact = list.some(c => (c.x + W - cam.x) * cam.s + r.width / 2 > r.width - 216
     && (c.y - cam.y) * cam.s + r.height / 2 < 174);
   $('canvas').classList.toggle('compact-map', compact);
-  const b = bbox(list), vw = r.width / cam.s, vh = r.height / cam.s;
-  mini.setAttribute('viewBox', `${b.x1 - 200} ${b.y1 - 200} ${b.x2 - b.x1 + 400} ${b.y2 - b.y1 + 400}`);
-  mini.innerHTML = list.map(c => `<rect x="${c.x}" y="${c.y}" width="${W}" height="${H}" rx="30" style="fill:${COLOR[statusOf(c)]}" opacity="${c.id === state.cur ? 1 : .55}" ${c.id === state.cur ? 'stroke="#fff" stroke-width="30"' : ''}/>`).join('')
-    + `<rect x="${cam.x - vw / 2}" y="${cam.y - vh / 2}" width="${vw}" height="${vh}" fill="none" style="stroke:var(--blue)" stroke-width="14"/>`;
+  minimap(mini, list, state.cur, cam, r, c => COLOR[statusOf(c)], navigating);
 }
 
 function renderWinbar() {
@@ -1618,33 +1721,30 @@ function renderWinbar() {
     + ['planned', 'waiting', 'error', 'blocked', 'working', 'done', 'interrupted', 'idle', 'exited'].filter(by).map(s => `　<span class="s-${s}">● ${by(s)} ${s}</span>`).join('')
     + (sleeping ? `　<span class="s-saved">◌ ${sleeping} 休眠 · :resume all</span>` : '')
     + (drafts ? `　<span class="s-saved">◌ ${drafts} 未启动 · Enter 查看</span>` : '') : '';
-  if ($('winbar').html !== html) { $('winbar').innerHTML = html; $('winbar').html = html; }
+  setHtml($('winbar'), html);
 }
 
-function renderTabs() {
+function tabsHtml() {
   if (rt.view.tool === 'draft') {
-    $('tabs').innerHTML = '<span class="path">Neovim · 草稿</span><span class="dim">:wq 写回草稿 · :q! 放弃未保存修改</span><span class="spacer"></span><span class="tab">⌘; 暂离</span>';
-    return;
+    return '<span class="path">Neovim · 草稿</span><span class="dim">:wq 写回草稿 · :q! 放弃未保存修改</span><span class="spacer"></span><span class="tab">⌘; 暂离</span>';
   }
   if (rt.view.tool === 'config') {
-    $('tabs').innerHTML = `<span class="path">${esc(tilde(configPath))}</span><span class="dim">保存即生效</span><span class="spacer"></span><span class="tab">⌘; 画布</span>`;
-    return;
+    return `<span class="path">${esc(tilde(configPath))}</span><span class="dim">保存即生效</span><span class="spacer"></span><span class="tab">⌘; 画布</span>`;
   }
   const c = byId(rt.view.id), w = wsOf(c.ws);
   if (isConsensus(c)) {
     const file = files.get(c.id);
-    $('tabs').innerHTML = '<span class="md-tag">MD</span><span class="path">' + esc(c.title) +
+    return '<span class="md-tag">MD</span><span class="path">' + esc(titleOf(c)) +
       '</span><span class="dim">' + esc(w.name) + ' · 共识 · 已连 ' + connected(graph, c).length +
       ' 个会话</span><span class="spacer"></span><span class="tab">' + (file?.error ? '文件不可读' : ':w 保存') +
       '</span><span class="tab">:wq 返回</span><span class="tab">⌘; 画布</span>';
-    return;
   }
   const waiting = all().filter(x => x.id !== c.id && attention(x)).length;
   const status = statusOf(c);
   const linked = connected(graph, c);
   const states = linked.map(n => delivery(c, n, files.get(n.id), snaps.get(c.id)));
   const receipt = states.find(label => !label.startsWith('已提供')) || states.find(label => label.includes('节选')) || states[0];
-  $('tabs').innerHTML = `<span class="path" style="color:${w.color}">${esc(c.title)}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
+  return `<span class="path" style="color:${w.color}">${esc(titleOf(c))}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
     + (linked.length ? `<span class="session-notes">共识 ${linked.length} · ${receipt}</span>` : '')
     + flowBadge(plugins.bindings.get(c.id))
     + [['agent', '⌘i ' + c.agent], ['nvim', '⌘e nvim'], ['yazi', '⌘y yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(label)}</span>`).join('')
@@ -1656,7 +1756,7 @@ function guideContext() {
   const card = reader.card || (rows.length ? rows[sideIndex(rows)]?.c : cur());
   return {
     cover: isCover(state, card), note: isNote(card), markdown: isConsensus(card), plan: !!card?.planned, macros: state.macros, external: state.external,
-    dialog: $('kb-layer').querySelector('.kb-review')?.dataset.phase || ($('kb-editor') ? 'composer' : ''),
+    dialog: $('kb-layer').querySelector('[data-phase]')?.dataset.phase || ($('kb-editor') ? 'composer' : ''),
     row: rows[sideIndex(rows)]?.type, hasCards: !!cur(), hasWorkspace: !!state.ws,
     log: reader.log, canLog: canReadLog(reader.card), hasPane: reader.snap?.exists, archived: reader.archived,
     finding: reader.finding, query: reader.query, copying: rt.copying.includes(term.target),
@@ -1665,7 +1765,9 @@ function guideContext() {
 
 function currentGuide(help = rt.help) {
   if (plugins.visible && !help) {
-    const keys = plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
+    const keys = plugins.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '依据'], ['/', '搜索'], ['g','AI 整理']] :
+      plugins.panel === 'handoff' ? [['⌘↵','预览']] :
+      plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
     return { name: plugins.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Esc', '返回'], ['?', '帮助']] };
   }
   return guide({ ...rt, help }, guideContext());
@@ -1674,45 +1776,58 @@ function currentGuide(help = rt.help) {
 function renderGuide() {
   const c = reader.card || cur();
   const { name, color, keys } = currentGuide();
-  $('mode').textContent = name;
+  setText($('mode'), name);
   $('mode').style.background = `var(--${color})`;
   const reviewing = rt.view?.tool === 'agent' && c?.agent === 'codex' &&
     /Hooks need review|UserPromptSubmit hooks/.test(plain(snaps.get(c.id)?.screen || ''));
   const where = reviewing ? '共识需要信任 vc-consensus.sh · 请核对 Review hooks，或稍后用 /hooks 设置'
-    : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${c.title} [${reader.archived && reader.card ? '历史' : statusOf(c)}]` : '';
-  $('where').textContent = rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
+    : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${titleOf(c)} [${reader.archived && reader.card ? '历史' : statusOf(c)}]` : '';
+  setText($('where'), rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
     : plugins.visible ? (plugins.panel === 'manager' ? '插件管理' : plugins.spec?.view.title || '工作台') + ' · ' + plugins.help()
-    : rt.msg || (rt.mode === 'busy' ? '正在处理…' : rt.view?.tool === 'config' ? tilde(configPath) : where);
+    : rt.msg || (rt.mode === 'busy' ? '正在处理…' : rt.view?.tool === 'config' ? tilde(configPath) : where));
   $('where').classList.toggle('message', !!rt.msg && !rt.help);
-  $('where').title = $('where').textContent;
-  $('showcmd').textContent = (rt.recording ? '● REC @' + rt.recording.name + '  ' : '')
-    + (rt.visual ? '已选 ' + kb.selected().length + ' 张　' : '') + rt.toks.join('').replace(' ', '<Space>');
+  if ($('where').title !== $('where').textContent) $('where').title = $('where').textContent;
+  setText($('showcmd'), (rt.recording ? '● REC @' + rt.recording.name + '  ' : '')
+    + (rt.visual ? '已选 ' + kb.selected().length + ' 张　' : '') + rt.toks.join('').replace(' ', '<Space>'));
   const waiting = all().filter(attention).length;
-  $('waitn').innerHTML = waiting ? `<span class="s-waiting">${waiting} 待处理</span>${rt.mode === 'normal' && !rt.help && !rt.pop ? ' ]a' : ''}` : '<span class="s-done">暂无待处理</span>';
-  if (!dragLink?.moved) $('cmdp').textContent = rt.help ? '' : rt.cmd || '';
+  // The daily brief counts decisions and workflow signals, while this
+  // indicator only reflects live terminals on the real canvas.
+  setHtml($('waitn'), plugins.visible
+    ? (waiting ? `<span class="s-waiting">画布 · ${waiting} 个会话待处理</span>` : '')
+    : waiting ? `<span class="s-waiting">${waiting} 待处理</span>${rt.mode === 'normal' && !rt.help && !rt.pop ? ' ]a' : ''}` : '<span class="s-done">暂无待处理</span>');
+  if (!dragLink?.moved) setText($('cmdp'), rt.help ? '' : rt.cmd || '');
   $('cmdi').style.display = rt.cmd && !rt.help ? 'block' : 'none';
   const hints = $('hints');
   const html = keys.map(([key, label]) => `<span><kbd>${esc(key)}</kbd>${esc(label)}</span>`).join('');
-  if (hints.html !== html) { hints.innerHTML = html; hints.html = html; }
+  setHtml(hints, html);
 }
 
-function render() {
+function render(reason) {
   const session = rt.mode === 'session', reading = rt.mode === 'read';
+  const list = session || reading || plugins.visible ? [] : here();
+  const navigating = reason === 'navigate' && list.length === nodes.size && list.length > 0 &&
+    list.every(c => nodes.has(c.id));
   $('win').classList.toggle('noside', state.sideHidden);
   $('win').classList.toggle('session', session);
   $('win').classList.toggle('station', plugins.visible);
   $('win').classList.toggle('reading', reading);
+  motion.panel(session ? 'session:' + rt.view.tool : reading ? 'read' : plugins.visible ? 'station' : 'canvas', cur());
   $('win').style.background = windowColor(look(), opacity());
-  renderSide();
-  if (session) renderTabs();
+  if (!navigating) titleOf = cardTitles(state.cards);
+  renderSide(navigating);
+  if (session) setHtml($('tabs'), tabsHtml());
   else if (reading) renderReader();
-  else if (!plugins.visible) { renderWinbar(); renderCards(); }
-  renderMini();
+  else if (!plugins.visible) {
+    const size = view();
+    if (!navigating) renderWinbar();
+    renderCards(list, size, navigating);
+    renderMini(list, size, navigating);
+  }
   if (rt.mode === 'dialog') kb.dialogs.updateStatus();
 
   const empty = $('empty');
-  empty.style.display = !session && !reading && !plugins.visible && !here().length ? 'block' : 'none';
-  empty.textContent = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（边输边列出文件夹）' : 'o 新建会话　Space p 先写草稿　Space o 新建便签　Space d 新建共识　? 查看按键';
+  empty.style.display = !session && !reading && !plugins.visible && !list.length ? 'block' : 'none';
+  setText(empty, !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（边输边列出文件夹）' : 'o 新建会话　Space p 先写草稿　Space o 新建便签　Space d 新建共识　? 查看按键');
   renderGuide();
 
   const pop = $('pop');
@@ -1725,21 +1840,33 @@ function render() {
   else if (rt.mode === 'confirm') html = '<h3>确认操作</h3><p>' + esc(rt.confirm.title) + '</p><div class="hint">y 确认　n 或 Esc 取消</div>';
   else if (rt.dirs) html = dirsHtml();
   else if (rt.guide) html = `<h3>${esc(rt.guide.title)}　<span class="dim">下一键 · Esc 取消</span></h3>` + table(rt.guide.rows);
-  else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), x.title, statusOf(x)]));
+  else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), titleOf(x), statusOf(x)]));
   else if (rt.pop === 'set') html = '<h3>:set</h3>' + settingsTable();
   pop.style.display = html ? 'block' : 'none';
-  pop.className = rt.help ? 'help' : rt.links ? 'md-links' : rt.dirs ? 'dirs' : rt.guide ? 'guide' : rt.mode === 'confirm' ? 'confirm' : rt.pop;
+  classes(pop, rt.help ? 'help' : rt.links ? 'md-links' : rt.dirs ? 'dirs' : rt.guide ? 'guide' : rt.mode === 'confirm' ? 'confirm' : rt.pop);
   /* Rebuilding unchanged rows would swallow a click in progress. */
   if (pop.html !== html) {
     pop.innerHTML = html; pop.html = html; pop.scrollTop = 0;
     pop.querySelector('.link-row.sel')?.scrollIntoView({ block: 'nearest' });
   }
   showFps(!!state.fps);
+  revealSide($('side'), !state.sideHidden, plugins.visible);
 
-  if (!rt.savingLinks) persist();
+  if (rt.savingLinks) return;
+  if (navigating) {
+    // Don't serialize and send every preview over IPC on every key repeat.
+    // A full render (including the regular poll) always saves immediately.
+    clearTimeout(navigationSave);
+    navigationSave = setTimeout(persist, 100);
+  } else persist();
 }
 
-let initialized = false;
+let initialized = false, navigationSave;
+function flushNavigation() {
+  if (navigationSave) persist();
+}
+addEventListener('blur', flushNavigation);
+addEventListener('pagehide', flushNavigation);
 const save = createSaver(state => invoke('save_state', { state }), err => {
   rt.msg = `保存失败：${err} · :w 重试`;
   if (rt.mode === 'normal') renderGuide();
@@ -1747,6 +1874,8 @@ const save = createSaver(state => invoke('save_state', { state }), err => {
 function persist(linkChange = false) {
   // Resize and configuration events can render before init finishes reading disk.
   if (!initialized || (rt.savingLinks && !linkChange)) return Promise.resolve(false);
+  clearTimeout(navigationSave);
+  navigationSave = null;
   if (state.ws) state.cams[state.ws] = { ...rt.cam };
   return save(toLayout(state));
 }
@@ -1774,9 +1903,10 @@ async function start() {
     state, snaps, statusOf, rt, invoke, refresh, tilde, local: info.e2e,
   }));
   initialized = true;
+  motion.snap();
   render();
   setInterval(() => Promise.all([refresh(), loadConfig(), plugins.tick()]).then(() => {
-    render();
+    plugins.updateDay(); render();
     mobile.then(m => m.tick()).catch(() => {});
   }), 1000);
   if (info.e2e) window.__vc = { plugins, loadConfig, state, graph, rt, snaps, statuses, term, reader, invoke, statusOf, byId, persist, refresh, ready: true };

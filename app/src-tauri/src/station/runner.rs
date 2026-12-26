@@ -4,7 +4,10 @@ use std::{
     collections::HashMap,
     fs::{self, OpenOptions},
     io::{BufRead, BufReader, Read, Write},
-    os::unix::{fs::OpenOptionsExt, process::CommandExt},
+    os::unix::{
+        fs::{DirBuilderExt, OpenOptionsExt},
+        process::CommandExt,
+    },
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::mpsc,
@@ -107,7 +110,11 @@ fn schema(home: &Path, review: bool) -> Result<Schema, String> {
         },
         "required":["status","summary","verification"]
     });
-    let path = files::dir(home, "station-jobs")?.join(format!("{}.json", uid()));
+    write_schema(&files::dir(home, "station-jobs")?, shape)
+}
+
+fn write_schema(dir: &Path, shape: Value) -> Result<Schema, String> {
+    let path = dir.join(format!("{}.json", uid()));
     let mut f = OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -148,13 +155,12 @@ impl Runtime {
         cwd: &str,
         review: bool,
         prompt: String,
-        mut tick: impl FnMut(Option<&str>) -> Result<(), String>,
+        tick: impl FnMut(Option<&str>) -> Result<(), String>,
     ) -> Result<Receipt, String> {
         let schema = schema(home, review)?;
         let sandbox = if review { "read-only" } else { "workspace-write" };
-        tick(None)?;
-        let mut child = Command::new(&self.program)
-            .env_clear()
+        let mut cmd = Command::new(&self.program);
+        cmd.env_clear()
             .envs(&self.env)
             .current_dir(cwd)
             .args([
@@ -169,7 +175,100 @@ impl Runtime {
                 "--output-schema",
             ])
             .arg(&schema.0)
-            .arg("-")
+            .arg("-");
+        Self::execute(cmd, prompt, Duration::from_secs(3600), tick)?.receipt(review)
+    }
+
+    /// A briefing is never run in a project or attached to an agent. Only a
+    /// bounded, user-previewed document is written to this child's stdin.
+    pub fn brief(
+        &self,
+        shape: Value,
+        prompt: String,
+        tick: impl FnMut(Option<&str>) -> Result<(), String>,
+    ) -> Result<String, String> {
+        struct Scratch(PathBuf);
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir(&self.0);
+            }
+        }
+        let path = std::env::temp_dir().join(format!("vc-brief-{}", uid()));
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&path)
+            .map_err(|_| "无法创建临时目录")?;
+        let dir = Scratch(path);
+        let schema = write_schema(&dir.0, shape)?;
+        let mut cmd = Command::new(&self.program);
+        cmd.env_clear().current_dir(&dir.0);
+        for key in [
+            "PATH",
+            "HOME",
+            "CODEX_HOME",
+            "LANG",
+            "TERM",
+            "TMPDIR",
+            "USER",
+            "SHELL",
+            "HTTPS_PROXY",
+            "HTTP_PROXY",
+            "ALL_PROXY",
+            "NO_PROXY",
+            "https_proxy",
+            "http_proxy",
+            "all_proxy",
+            "no_proxy",
+        ] {
+            if let Some(value) = self.env.get(key) {
+                cmd.env(key, value);
+            }
+        }
+        cmd.args([
+            "exec",
+            "--json",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "--ignore-user-config",
+            "--no-read-memories",
+            "--no-subagents",
+            "--web-search",
+            "disabled",
+            "--sandbox",
+            "read-only",
+            "-c",
+            "project_doc_max_bytes=0",
+            "-c",
+            "analytics.enabled=false",
+        ]);
+        for name in [
+            "shell_tool",
+            "unified_exec",
+            "apps",
+            "plugins",
+            "hooks",
+            "view_image",
+            "image_generation",
+            "goals",
+        ] {
+            cmd.args(["--disable", name]);
+        }
+        cmd.arg("--output-schema").arg(&schema.0).arg("-");
+        let out = Self::execute(cmd, prompt, Duration::from_secs(100), tick)?;
+        if !out.complete || out.sid.is_none() || out.message.len() > 128 * 1024 {
+            return Err("没有收到完整的整理结果".into());
+        }
+        Ok(out.message)
+    }
+
+    fn execute(
+        mut cmd: Command,
+        prompt: String,
+        timeout: Duration,
+        mut tick: impl FnMut(Option<&str>) -> Result<(), String>,
+    ) -> Result<Stream, String> {
+        tick(None)?;
+        let mut child = cmd
             .process_group(0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -210,8 +309,8 @@ impl Runtime {
         let outcome = (|| -> Result<(), String> {
             loop {
                 if checked.elapsed() > Duration::from_millis(350) {
-                    if start.elapsed() > Duration::from_secs(60 * 60) {
-                        return Err("执行超过一小时，已中止，请人工核对会话".into());
+                    if start.elapsed() > timeout {
+                        return Err("Codex 执行超时，已停止，请核对运行结果".into());
                     }
                     tick(None)?;
                     checked = Instant::now();
@@ -254,7 +353,7 @@ impl Runtime {
         outcome?;
         reader.join().map_err(|_| BAD)?;
         writer.join().map_err(|_| BAD)?.map_err(|_| BAD)?;
-        stream.receipt(review)
+        Ok(stream)
     }
 }
 

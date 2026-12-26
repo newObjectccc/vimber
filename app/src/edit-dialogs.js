@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
 import { createDialog } from './composer.js';
 import { titleFrom } from './model.js';
-import { allCards, compositionId, distribute, interpolate, isNote } from './canvas.js';
+import { allCards, cardTitles, compositionId, distribute, interpolate, isNote } from './canvas.js';
 
 function codeSpan(path) {
   const longest = Math.max(0, ...[...path.matchAll(/`+/g)].map((m) => m[0].length));
@@ -286,11 +286,12 @@ export function createEditors({
       close();
       return at;
     };
+    const titleOf = cardTitles(state.cards);
     const subtitle = multi
-      ? cards.map((c) => c.agent + ' · ' + c.title).join(' / ') + '　⌘S 追加到各自草稿，Esc 保留共同草稿'
+      ? cards.map((c) => c.agent + ' · ' + titleOf(c)).join(' / ') + '　⌘S 追加到各自草稿，Esc 保留共同草稿'
       : (note ? 'Markdown 便签 · ⌘Enter 切换待办' : one.agent + ' · 只写草稿') + '　' + one.ws;
     active = modal.edit({
-      title: multi ? '共同草稿 · ' + cards.length + ' 个会话' : one.title,
+      title: multi ? '共同草稿 · ' + cards.length + ' 个会话' : titleOf(one),
       subtitle: (skipped ? `已略过 ${skipped} 张便签或共识　` : '') + subtitle,
       value,
       note,

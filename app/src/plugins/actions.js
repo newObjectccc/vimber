@@ -9,11 +9,24 @@ const textField = (title, name, rows, max, hint, value = '') => `<label>${esc(ti
 const explain = text => `<p class="vc-text">${esc(text)}</p>`;
 
 function manual(h, old) {
-  h.ask(old ? '编辑本地任务' : '添加任务', manualFields(old), old ? '保存修改' : '保存到我的任务', async values => {
-    const item = await h.rpc('manual', { ...Object.fromEntries(values), previous: old ? ref(old) : null });
+  const quick = h.panel === 'today' && !old;
+  const fields = quick ? `<label>有什么事要跟进？
+      <textarea required name="body" rows="5" maxlength="16000" placeholder="直接贴一段邮件、对话或需求。第一行会作为标题。"></textarea></label>
+      <details class="vc-block"><summary>补充标题、项目或原文链接</summary>
+        <label>自定标题<input name="title" maxlength="300"></label>
+        <label>项目代号<input name="project" maxlength="100" placeholder="如 PAY"></label>
+        <label>原文链接<input name="url" type="url" maxlength="4096" placeholder="https://"></label>
+      </details><p class="vc-sub">${h.demo ? '将切换到你的工作。' : ''}只保存到本机，不会调用 Agent。</p>` : manualFields(old);
+  h.ask(old ? '编辑本地任务' : quick ? '加入今天' : '添加任务', fields, old ? '保存修改' : quick ? '加入今天' : '保存到我的任务', async values => {
+    const data = Object.fromEntries(values);
+    if (quick && !data.title.trim()) data.title = [...data.body.trim().split('\n')[0]].slice(0,80).join('');
+    if (!data.title.trim()) throw new Error('请粘贴要跟进的内容。');
+    const item = await h.rpc('manual', { ...data, previous: old ? ref(old) : null });
     await h.refresh();
     if (h.demo) h.setEnvironment(false);
-    h.resetFilter(); h.selected = item.id; h.paint({ scroll: true, top: true });
+    h.resetFilter(); h.selected = item.id;
+    if (h.panel === 'today') return h.views.pinManual(h,item.id);
+    h.paint({ scroll: true, top: true });
   });
 }
 
@@ -57,6 +70,7 @@ async function dispatch(h) {
     await h.host.flush();
     const r = await h.rpc('dispatch', { plan: p });
     h.forms.delete([p.plugin, false, p.items[0].id].join('/'));
+    if (h.panel === 'handoff') h.panel = 'today';
     await h.refresh();
     h.showRun(r.id);
     await h.host.flush();
@@ -188,7 +202,7 @@ async function flow(h, op) {
 }
 
 export async function operate(h, op, { id, tab, source, folder, example }) {
-  const row = h.panel === 'inbox' && h.selectedRow(), f = h.form;
+  const row = ['inbox','handoff'].includes(h.panel) && h.selectedRow(), f = h.form;
   switch (op) {
     case 'close': case 'back': h.back(); return;
     case 'manager': h.manage(); return;
@@ -197,13 +211,14 @@ export async function operate(h, op, { id, tab, source, folder, example }) {
     case 'remember-route': case 'forget-route': return saveRoute(h, row, f, op === 'forget-route');
     case 'sources':
       if (h.demo) h.setEnvironment(false);
+      h.sourcesBack = h.panel === 'inbox' ? 'inbox' : h.home;
       h.panel = 'sources'; h.paint(); h.host.render(); return;
     case 'live': case 'sandbox': h.setEnvironment(op === 'sandbox'); return;
     case 'reset-demo':
       h.sample = sandbox(h.spec); h.samples.set(h.spec.id, h.sample);
       for (const k of h.forms.keys()) if (k.startsWith(h.spec.id + '/true/')) h.forms.delete(k);
       h.setEnvironment(true); return;
-    case 'sync': await h.syncAll(); return;
+    case 'sync': void h.syncAll().catch(e => h.notice(e,true)); return;
     case 'sync-full': case 'sync-one': return h.syncSource(source, { full: op === 'sync-full' });
     case 'connect':
       h.ask('连接 ' + sourceName(source), connectionFields(source, h.feeds.find(x => x.source === source)), '连接并同步',
@@ -234,7 +249,9 @@ export async function operate(h, op, { id, tab, source, folder, example }) {
       }); return;
     case 'all': case 'clear-search': h.resetFilter(); break;
     case 'tab': h.tab = tab; h.selected = ''; break;
-    case 'search': h.searching = !h.searching; h.search = ''; h.paint({ search: h.searching }); return;
+    case 'search':
+      if (h.panel === 'today') { h.resetFilter(); h.panel = 'inbox'; }
+      h.searching = !h.searching; h.search = ''; h.paint({ search: h.searching }); h.host.render(); return;
     case 'select':
       h.selected = id;
       if (h.selectedRow()?.run) { h.showRun(id); return; }
@@ -250,13 +267,16 @@ export async function operate(h, op, { id, tab, source, folder, example }) {
       await h.refresh(); h.notice(op === 'hide' ? '已归档，可从归档恢复。' : '已移回待派发'); return;
     case 'original': await h.rpc('original', { id }); return;
     case 'related': related(h, f); return;
-    case 'notes':
-      h.ask('补充验收条件', `<label>只用于这次派发<textarea rows="7" name="notes" maxlength="4000" placeholder="例如，回归并发退款并附上测试结果。">${esc(f.notes)}</textarea></label>`,
-        '保存', v => { f.notes = v.get('notes').trim(); h.paint(); }); return;
+    case 'adopt': case 'notes':
+      h.ask(op === 'adopt' ? '核对 AI 建议' : '补充验收条件', `<label>只用于这次派发<textarea rows="7" name="notes" maxlength="4000" placeholder="例如，回归并发退款并附上测试结果。">${esc(op === 'adopt' ? f.suggestion : f.notes)}</textarea></label>`,
+        op === 'adopt' ? '加入派发说明' : '保存', v => { f.notes = v.get('notes').trim(); h.paint(); }); return;
     case 'new': case 'existing':
       Object.assign(f, { target: op, card: '', auto: false, isolated: false }); h.paint(); return;
     case 'dispatch': await dispatch(h); return;
-    default: await flow(h, op); return;
+    default:
+      if (h.panel === 'today') await h.views.dayAction(h,op,id);
+      else if (h.panel === 'flow') await flow(h, op);
+      return;
   }
   h.paint({ scroll: true, top: true });
 }

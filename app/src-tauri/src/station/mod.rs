@@ -1,8 +1,9 @@
-//! Host-owned API v1 for all taskList contributions. No raw file, URL, SQL,
+//! Host-owned API v1 for taskList and dailyBrief. No raw file, URL, SQL,
 //! terminal input or process execution command is exposed to plugin manifests.
+mod briefing;
 mod db;
 mod files;
-mod git;
+pub(crate) mod git;
 mod model;
 mod runner;
 mod sources;
@@ -46,6 +47,18 @@ enum Operation {
     Snapshot {
         since: Option<u64>,
     },
+    BriefPreview {
+        topics: Vec<briefing::Topic>,
+    },
+    Brief {
+        job: String,
+        day: String,
+        goal: String,
+        topics: Vec<briefing::Topic>,
+    },
+    CancelBrief {
+        job: String,
+    },
     Sync {
         config: sources::Sync,
     },
@@ -63,6 +76,9 @@ enum Operation {
         id: String,
         version: String,
         hidden: bool,
+    },
+    ArchiveBrief {
+        items: Vec<Ref>,
     },
     Original {
         id: String,
@@ -138,6 +154,9 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
             }
             return Ok(result);
         }
+        BriefPreview { topics } => return Ok(json!(briefing::preview(&mut conn, &topics)?)),
+        Brief { job, day, goal, topics } => return briefing::plan(&mut conn, job, day, goal, topics),
+        CancelBrief { job } => briefing::cancel(&job)?,
         Sync { config } => return sources::sync(home, config),
         Disconnect { source } => sources::disconnect(home, &source)?,
         Manual {
@@ -180,6 +199,7 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
             })
         }
         Hide { id, version, hidden } => db::write(&mut conn, |c| db::hide(c, &id, &version, hidden))?,
+        ArchiveBrief { items } => db::archive_brief(&mut conn, &items)?,
         Original { id } => {
             let item = db::item(&conn, &id)?;
             if !item.url.starts_with("https://") {

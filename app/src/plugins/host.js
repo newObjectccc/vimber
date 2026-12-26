@@ -2,9 +2,12 @@ import { esc } from '../ansi.js';
 import { resolvePlugins, SERVICES, localRouting } from './registry.js';
 import { inbox, pendingCounter, defaults, emptyData, matching, worker, closed, phaseName, sourceName } from './inbox.js';
 import { sandbox } from './demo.js';
+import { briefing, showInBrief } from './brief.js';
+import { dayKey } from './deadlines.js';
 import { projectRuns, policy, effectiveStatus, pairs } from './canvas.js';
 import { icon, button, small, errorBox } from './ui.js';
 import './station.css';
+import './today.css';
 
 // All contributions share the same host adapter. Plugin manifests have no
 // reference to the bridge, native APIs, terminal, or the user's token store.
@@ -18,6 +21,9 @@ export class PluginHost {
     this.pendingCount = pendingCounter(this.real);
     this.bindings = new Map();
     this.samples = new Map();
+    this.dayCache = new Map();
+    this.insights = new Map();
+    this.jobs = new Map(); this.briefErrors = new Map();
     this.forms = new Map();
     this.syncErrors = new Map();
     this.syncingSources = new Set();
@@ -39,6 +45,15 @@ export class PluginHost {
     this.page.addEventListener('compositionend', filter);
     this.dialog.addEventListener('click', e => {
       if (e.target.closest('[data-op="dismiss"]') && !this.submitting) this.dialog.close();
+      const original = e.target.closest('[data-op="original"]');
+      if (original && !this.demo && !this.submitting) {
+        this.rpc('original',{id:original.dataset.id}).catch(err => {
+          if (this.dialog.open) this.dialog.querySelector('.vc-dialog-error').innerHTML = errorBox(err);
+        });
+      }
+      const suggestion = e.target.closest('[data-fill]');
+      const goal = this.dialog.querySelector('[name=goal]');
+      if (suggestion && goal) { goal.value = suggestion.dataset.fill; goal.focus(); }
     });
     this.dialog.addEventListener('cancel', e => { if (this.submitting) e.preventDefault(); });
     this.dialog.addEventListener('submit', e => this.submit(e));
@@ -49,6 +64,11 @@ export class PluginHost {
   }
 
   get visible() { return !!this.panel; }
+  get daily() { return this.spec?.view.kind === 'dailyBrief'; }
+  get home() { return this.daily ? 'today' : 'inbox'; }
+  get arranging() { return this.jobs.get(this.spec?.id); }
+  get organizing() { return !!this.arranging; }
+  get briefError() { return this.briefErrors.get(this.spec?.id); }
   get run() { return this.data.runs.find(r => r.id === this.runId); }
   get canDemo() { return this.spec?.opts.sources.some(s => Object.hasOwn(SERVICES, s)); }
   get feeds() { return this.real.feeds.filter(f => this.spec?.opts.sources.includes(f.source)); }
@@ -71,6 +91,7 @@ export class PluginHost {
   async reload() {
     const { files, switches } = await this.rpc('catalog');
     this.switches = switches; this.registry = resolvePlugins(files, switches);
+    this.dayCache.clear();
     this.error = '';
     if (this.spec) this.spec = this.registry.active.find(p => p.id === this.spec.id);
     if (!this.spec) this.demo = false;
@@ -89,8 +110,42 @@ export class PluginHost {
   }
 
   tick() {
+    if (this.panel === 'today' && !this.demo && !this.syncing && !this.dialog.open && !document.hidden &&
+        Date.now() - this.lastDaySync > 5 * 60 * 1000) {
+      void this.syncAll(true);
+    }
     if (this.polling || !this.real.runs.some(worker)) return;
     this.polling = this.refresh(true).catch(e => this.notice(e, true)).finally(() => { this.polling = null; });
+  }
+
+  // The sidebar renders on every keystroke. Recompute an inbox only when its
+  // snapshot, clock, session signals or per-view preferences actually change.
+  dayFor(spec, demo = false) {
+    const state = demo ? this.sample.state : this.host.state, now = demo ? this.sample.now : Date.now();
+    const status = demo ? c => c.status : this.host.status;
+    const result = this.insights.get(spec.id);
+    if (result && result.day !== dayKey(now)) this.insights.delete(spec.id);
+    const insights = demo ? this.sample.insights : this.insights.get(spec.id)?.entries;
+    const build = () => briefing({ data: demo ? this.sample.data : this.real,
+      state, spec: demo ? this.routing : localRouting(spec, state), status, detail:demo ? undefined : this.host.detail, now, insights });
+    if (demo) return build();
+    const stamp = JSON.stringify([Math.floor(now / 60000), new Date(now).getTimezoneOffset(), state.ws,
+      state.workspaces.map(w => [w.name,w.path]),state.cards.filter(showInBrief).map(c => {
+        const s = status(c);
+        return [c.id,c.title,c.ws,c.agent,c.kind,c.planned,!!c.deliveryPending,!!c.draft,c.stationRun,
+          s,this.host.detail?.(c),s === 'waiting' ? c.preview : null];
+      })]);
+    const old = this.dayCache.get(spec.id);
+    if (old && old.stamp === stamp && old.data === this.real && spec === old.spec &&
+        old.insights === insights && old.memory === state.pluginDay && old.routes === state.pluginRoutes) return old.value;
+    const value = build();
+    this.dayCache.set(spec.id, { stamp, spec, insights, data: this.real, memory: state.pluginDay, routes: state.pluginRoutes, value });
+    return value;
+  }
+
+  updateDay() {
+    if (this.panel !== 'today' || this.demo || !this.views || this.dialog.open || this.acting) return;
+    if (this.day !== this.dayFor(this.spec)) this.paint();
   }
 
   session(card) { return policy(this.bindings.get(card.id), card); }
@@ -105,8 +160,11 @@ export class PluginHost {
   sidebar(row, selected) {
     const p = row.plugin;
     const active = this.visible && this.panel !== 'manager' && this.spec?.id === p.id;
-    const count = active && this.demo ? inbox(this.data, p).pending.length : this.pendingCount(p);
-    return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}" title=":${p.command}">
+    const daily = p.view.kind === 'dailyBrief';
+    const count = daily ? this.dayFor(p, active && this.demo).count :
+      active && this.demo ? inbox(this.data, p).pending.length : this.pendingCount(p);
+    const caption = daily && count ? ' · ' + count + ' 件待办和待回应会话' : '';
+    return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}" title=":${p.command}${caption}">
       ${icon(p.view.icon, 17)}<span class="t">${esc(p.view.title)}</span>
       ${count ? `<span class="vc-count">${count}</span>` : `<span class="a">${p.keys.open ? '␣ ' + p.keys.open.at(-1) : ':' + p.command}</span>`}
     </button>`;
@@ -138,8 +196,10 @@ export class PluginHost {
     if (!this.samples.has(spec.id)) this.samples.set(spec.id, sandbox(spec));
     this.sample = this.samples.get(spec.id);
     const first = !inbox(this.real, spec).all.length && !this.feeds.length && !this.real.runs.length && !this.real.hidden.length;
-    this.demo = !live && this.canDemo && first && !this.host.state.pluginLive?.[spec.id];
-    this.panel = 'inbox'; this.runId = ''; this.pendingKey = false;
+    this.demo = !live && this.canDemo && first && !this.host.state.pluginLive?.[spec.id] &&
+      (!this.daily || !this.host.state.cards.some(showInBrief));
+    this.panel = this.home; this.runId = ''; this.pendingKey = false;
+    this.resetDay();
     if (changed || !this.selected) this.resetFilter();
     this.enter();
     if (!this.demo) this.syncAll(true);
@@ -157,6 +217,7 @@ export class PluginHost {
         { id: run.plugin, enabled: false, view: { title: '流程记录' }, opts: { sources: [] } };
       this.demo = false;
     }
+    if (this.panel !== 'flow') this.flowBack = this.panel === 'inbox' ? 'inbox' : this.home;
     this.runId = id; this.panel = 'flow'; this.fromCanvas = fromCanvas; this.fromManager = fromManager;
     this.enter();
   }
@@ -175,18 +236,33 @@ export class PluginHost {
       } else this.exit();
       return;
     }
+    if (this.panel === 'today') {
+      if (this.expanded || this.onlyRisk) {
+        if (this.expanded) this.expanded = ''; else this.onlyRisk = false;
+        this.paint(); return;
+      }
+      this.exit(); return;
+    }
+    let next = this.home;
     if (this.panel === 'flow') {
       if (this.fromManager) { this.panel = 'manager'; this.returnPanel = ''; this.enter(); return; }
       if (this.fromCanvas || !this.spec.enabled) { this.exit(); return; }
       this.tab = 'all'; this.selected = closed(this.run) ? '' : this.runId;
       this.search = ''; this.searching = false;
+      next = this.flowBack || this.home;
+    } else if (this.panel === 'sources') {
+      next = this.sourcesBack || this.home;
     } else if (this.panel === 'inbox') {
       if (this.searching) { this.resetFilter(); this.paint(); return; }
-      this.exit(); return;
+      if (!this.daily) { this.exit(); return; }
     }
-    this.panel = 'inbox'; this.paint(); this.host.render();
+    this.panel = next; this.paint(); this.host.render();
   }
 
+  resetDay() {
+    this.expanded = ''; this.cursor = ''; this.onlyRisk = false; this.showMore = false;
+    this.showRest = null; this.restLimit = 8; this.dayScroll = 0; this.keyboardDay = false;
+  }
   resetFilter() { this.tab = 'all'; this.selected = ''; this.searching = false; this.search = ''; }
   setEnvironment(demo) {
     this.demo = demo;
@@ -194,7 +270,7 @@ export class PluginHost {
       this.host.state.pluginLive ||= {};
       this.host.state.pluginLive[this.spec.id] = true;
     }
-    this.panel = 'inbox'; this.resetFilter(); this.paint(); this.host.render();
+    this.panel = this.home; this.resetFilter(); this.resetDay(); this.paint(); this.host.render();
     if (!demo) this.syncAll(true);
   }
   visibleRows() { return matching(inbox(this.data, this.spec)[this.tab], this.search); }
@@ -217,9 +293,9 @@ export class PluginHost {
     if (!this.visible) return;
     if (!this.views) {
       this.page.innerHTML = '<div class="vc-blank" role="status">正在打开…</div>';
-      this.loading ||= Promise.all([import('./views.js'), import('./panels.js'), import('./actions.js')])
-        .then(([views, panels, actions]) => {
-          this.views = { ...views, ...panels, ...actions };
+      this.loading ||= Promise.all([import('./views.js'), import('./panels.js'), import('./actions.js'), import('./day-actions.js')])
+        .then(([views, panels, actions, daily]) => {
+          this.views = { ...views, ...panels, ...actions, ...daily };
           this.paint();
         }).catch(() => {
           this.loading = null;
@@ -229,9 +305,25 @@ export class PluginHost {
     }
     const { manager, sources, pipeline, header, list, detail, collection } = this.views;
     const positions = new Map([...this.page.querySelectorAll('[data-scroll]')].map(el => [el.dataset.scroll, el.scrollTop]));
+    const focused = this.panel === 'today' && this.page.contains(document.activeElement) && document.activeElement.dataset;
+    if (positions.has('day') && this.panel !== 'today') this.dayScroll = positions.get('day');
     if (this.panel === 'manager') this.page.innerHTML = manager(this);
     else if (this.panel === 'sources') this.page.innerHTML = sources(this);
     else if (this.panel === 'flow' && this.run) this.page.innerHTML = pipeline(this, this.run);
+    else if (this.panel === 'today') {
+      this.day = this.dayFor(this.spec, this.demo);
+      if (!this.day.risks.length) this.onlyRisk = false;
+      this.page.innerHTML = this.views.daily(this,this.day);
+      this.views.setCursor(this);
+      if (focused?.op) [...this.page.querySelectorAll('[data-op]')].find(b =>
+        b.dataset.op === focused.op && b.dataset.id === focused.id)?.focus({ preventScroll:true });
+    } else if (this.panel === 'handoff') {
+      const row = this.selectedRow();
+      if (row?.kind !== 'pending' || row.item.version !== this.form?.item.version) {
+        this.panel = this.home; this.paint(); this.notice('资料已经变化，请核对最新内容后重新派发。',true); return;
+      }
+      this.page.innerHTML = this.views.handoff(this,detail);
+    }
     else {
       this.panel = 'inbox';
       const rows = this.visibleRows();
@@ -252,7 +344,7 @@ export class PluginHost {
     }
     for (const el of this.page.querySelectorAll('[data-scroll]')) {
       if (top && el.dataset.scroll === 'detail') continue;
-      el.scrollTop = positions.get(el.dataset.scroll) || 0;
+      el.scrollTop = positions.get(el.dataset.scroll) ?? (el.dataset.scroll === 'day' ? this.dayScroll : 0);
     }
     if (scroll) this.page.querySelector('.vc-item.on')?.scrollIntoView({ block: 'nearest' });
     if (search) {
@@ -316,7 +408,7 @@ export class PluginHost {
   async syncSource(source, config = {}, silent = false) {
     if (this.syncingSources.has(source)) return;
     this.syncingSources.add(source); this.syncErrors.delete(source);
-    if (this.panel === 'sources') this.paint();
+    if (this.panel === 'sources' || (this.panel === 'today' && !this.demo)) this.paint();
     try {
       const result = await this.rpc('sync', { config: { source, ...config } });
       await this.refresh();
@@ -327,10 +419,11 @@ export class PluginHost {
       else throw error;
     } finally {
       this.syncingSources.delete(source);
-      if (this.panel === 'sources' || (this.panel === 'inbox' && !this.demo)) this.paint();
+      if (this.panel === 'sources' || (['today','inbox'].includes(this.panel) && !this.demo)) this.paint();
     }
   }
   async syncAll(auto = false) {
+    if (this.panel === 'today' && !this.demo) this.lastDaySync = Date.now();
     const ready = this.spec.opts.sources.filter(source => {
       const feed = this.feeds.find(f => f.source === source);
       return source.startsWith('file.') || (feed?.connected && (!auto || Date.now() - feed.at > 5 * 60 * 1000));
@@ -359,7 +452,7 @@ export class PluginHost {
       return;
     }
     const input = e.target.closest?.('input,textarea,select');
-    if (e.metaKey && e.key === 'Enter' && this.panel === 'inbox') {
+    if (e.metaKey && e.key === 'Enter' && ['inbox','handoff'].includes(this.panel)) {
       e.preventDefault(); this.page.querySelector('[data-op="dispatch"],[data-op="pipeline"]')?.click(); return;
     }
     if (e.metaKey || e.altKey) return;
@@ -379,6 +472,7 @@ export class PluginHost {
     if (k === ' ' && e.target.tagName !== 'BUTTON') { this.pendingKey = true; e.preventDefault(); return; }
     if (k === 'q') { e.preventDefault(); this.back(); return; }
     if (k === ':') { e.preventDefault(); this.exit(); this.host.command(); return; }
+    if (this.panel === 'today') { this.views?.dayKeydown(this,e); return; }
     if (this.panel !== 'inbox') return;
     if (k === '/') { e.preventDefault(); this.act('search'); return; }
     if (k === 'a') { e.preventDefault(); this.act('add'); return; }
@@ -396,6 +490,8 @@ export class PluginHost {
 
   help() {
     if (this.panel === 'manager') return '修改 JSON 后重新加载';
+    if (this.panel === 'today') return this.demo ? '今日示例 · 不调用 Agent' : '今天';
+    if (this.panel === 'handoff') return '确认派发';
     if (this.panel === 'sources') return '数据源 · 只读同步';
     if (this.panel === 'flow') return phaseName[this.run?.phase] || '流程图';
     return [this.demo ? '示例' : '我的任务', this.selectedRow()?.item.title].filter(Boolean).join(' · ');

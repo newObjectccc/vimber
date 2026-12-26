@@ -11,13 +11,17 @@
     <div id="drag" data-tauri-drag-region></div>
     <div id="side"></div>
     <div id="canvas">
-      <div id="world"><svg id="wires" aria-hidden="true"><g id="edges"></g><path id="lead"/></svg></div>
+      <div id="world">
+        <svg id="wires" aria-hidden="true"><g id="edges"></g><path id="lead"/></svg>
+        <div id="cursor" aria-hidden="true" hidden><i></i></div>
+        <div id="directions" aria-hidden="true"></div>
+      </div>
       <div id="winbar"></div>
       <svg id="mini"></svg>
       <div id="empty"></div>
       <section id="reader" aria-label="只读浏览">
         <div id="readHead"><b>只读</b><strong id="readTitle"></strong><span id="readAgent"></span><span id="readStatus"></span><span id="readIndex"></span></div>
-        <div id="readScroll"><div id="readOutput"></div></div>
+        <div id="readScroll"><div id="readClip"><div id="readOutput"></div></div></div>
         <div id="readInfo"><span id="readMeta"></span><span id="readPattern"></span><span id="readPos" aria-live="polite"></span></div>
       </section>
       <div id="session"><div id="tabs"></div><div id="term"></div></div>

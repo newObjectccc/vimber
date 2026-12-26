@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
-import { appendText, compositionId, interpolate, isNote } from './canvas.js';
+import { forkLabel } from './fork-model.js';
+import { appendText, cardTitles, compositionId, interpolate, isNote } from './canvas.js';
 
 export function recipient(c, common = '') {
   const text = common ? appendText(c.draft, interpolate(common, c)) : c.draft || '';
@@ -50,6 +51,7 @@ export function reviewSender({
       done = false,
       index = 0;
     const rows = cards.map((c) => ({ c, target: recipient(c, common), selected: false, note: '检查中…', token: null }));
+    const titleOf = cardTitles(state.cards);
     const label = () => rows.filter((x) => x.selected).length;
     const cancel = () => {
       if (busy) return;
@@ -131,7 +133,7 @@ export function reviewSender({
             i
           ) => `<button data-i="${i}" class="${i === index ? 'current' : ''} ${r.ok ? 'ok' : !r.token || done ? 'skipped' : 'eligible'}" aria-pressed="${r.selected}">
         <span class="kb-tick">${r.ok || r.selected ? '✓' : r.token && !done ? '' : '–'}</span>
-        <span><b>${esc(r.c.title)}</b><small>${esc(r.c.agent)} · ${esc(r.note)}</small></span></button>`
+        <span><b>${esc(titleOf(r.c))}</b><small>${esc(r.c.agent)} · ${esc(r.note)}</small></span></button>`
         )
         .join('');
       list.querySelectorAll('button').forEach(
@@ -145,7 +147,12 @@ export function reviewSender({
           })
       );
       list.children[index]?.scrollIntoView({ block: 'nearest' });
-      const text = rows[index].target.text || '（草稿为空）';
+      const active = rows[index];
+      const origin = active.c.fork;
+      const sub = root.querySelector('.kb-sub');
+      sub.textContent = (origin ? forkLabel(origin) + ' · ' + origin.messages + ' 条历史 · ' : '') + active.target.cwd;
+      sub.title = sub.textContent;
+      const text = active.target.text || '（草稿为空）';
       if (body.textContent !== text) {
         body.textContent = text;
         body.scrollTop = 0;
@@ -178,7 +185,7 @@ export function reviewSender({
       try {
         r.token = await invoke('review_delivery', { target: r.target });
         r.selected = true;
-        r.note = r.target.fresh ? '启动新会话' : '原会话 · 输入为空';
+        r.note = !r.target.fresh ? '原会话 · 输入为空' : r.c.fork ? forkLabel(r.c.fork) : '启动新会话';
       } catch (err) {
         r.note = String(err);
       }

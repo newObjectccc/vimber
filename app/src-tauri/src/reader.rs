@@ -61,7 +61,7 @@ fn log_path(root: &Path, agent: &str, sid: &str) -> Option<PathBuf> {
     history::unique(root, agent, sid).ok()
 }
 
-fn hidden(v: &Value) -> bool {
+pub(crate) fn hidden(v: &Value) -> bool {
     v["isMeta"] == true || v["isSidechain"] == true || v["isVisible"] == false
         || matches!(v["visibility"].as_str(), Some("llm_only" | "hidden" | "internal"))
 }
@@ -93,6 +93,10 @@ pub(crate) fn message(agent: &str, v: &Value) -> Option<(bool, String)> {
             _ => None,
         }).collect()
     };
+    visible_text(user, parts).map(|s| (user, s))
+}
+
+pub(crate) fn visible_text(user: bool, parts: Vec<&str>) -> Option<String> {
     let texts: Vec<_> = parts.into_iter().filter(|s| {
         let s = s.trim_start();
         !s.is_empty() && !(user && ["<system-reminder", "<environment_context", "<permissions instructions",
@@ -101,7 +105,7 @@ pub(crate) fn message(agent: &str, v: &Value) -> Option<(bool, String)> {
             "<local-command-", "<command-", "Conversation history has been compacted", "Background Execute command finished."]
             .iter().any(|prefix| s.starts_with(prefix)))
     }).collect();
-    (!texts.is_empty()).then(|| (user, texts.join("\n")))
+    (!texts.is_empty()).then(|| texts.join("\n"))
 }
 
 pub(crate) fn read_tail(mut file: File) -> Option<(Vec<u8>, bool)> {

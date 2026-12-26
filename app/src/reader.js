@@ -1,7 +1,10 @@
+import { dialogue } from './fork-model.js';
+import { asItem } from './agent-status.js';
 import { ansiToHtml, esc, plain } from './ansi.js';
+import { text as setText } from './canvas-dom.js';
 
 const logged = new Set(['claude', 'codex', 'droid', 'pi']);
-export const canReadLog = card => !!card?.sid && logged.has(card.agent);
+export const canReadLog = card => !!(card?.sid || card?.fork) && logged.has(card.agent);
 export const wrap = (i, n) => (i % n + n) % n;
 
 // Literal search on the visible text: colours must not break matches and
@@ -122,11 +125,18 @@ export class ReadView {
     this.progress();
     let result;
     try {
-      result = markdown ? await this.invoke('read_consensus', { note: { id: card.id, ws: card.ws } }) : log
+      if (log && card.fork) {
+        if (card.planned) {
+          result = { text: await this.invoke('fork_snapshot', { id: card.id }), partial: false };
+        } else {
+          const data = await this.invoke('fork_history', { item: asItem(card) });
+          result = { text: dialogue(data.turns, card.agent), partial: false };
+        }
+      } else result = markdown ? await this.invoke('read_consensus', { note: { id: card.id, ws: card.ws } }) : log
         ? await this.invoke('read_conversation', { agent: card.agent, sid: card.sid })
         : await this.invoke('read_scrollback', { id: card.id });
     } catch (err) {
-      if (markdown && generation === this.generation) this.note = String(err);
+      if ((markdown || (log && card.fork)) && generation === this.generation) this.note = String(err);
       // The pane can disappear between the canvas poll and the capture.
     }
     if (generation !== this.generation) return;
@@ -203,6 +213,26 @@ export class ReadView {
     this.progress();
   }
 
+  // Prefer a literal search hit. Otherwise locate the first visible line,
+  // or the latest completed turn when following the tail. A terminal that
+  // cannot be mapped uniquely will open the chooser without a selection.
+  forkPoint() {
+    const log = this.source === 'log' && !this.partial;
+    const agent = this.card.planned && this.card.fork ? this.card.fork.parentAgent : this.card.agent;
+    const point = offset => ({ text: this.text, offset, log, agent });
+    if (this.hits.length) return point(this.hits[this.index]);
+    if (this.loading || this.source === 'preview') return { text: '' };
+    if (this.follow && this.atEnd()) return log ? point(this.text.length) : null;
+    if (!this.body.scrollTop) return point(0);
+    const r = this.body.getBoundingClientRect();
+    const range = document.caretRangeFromPoint?.(r.left + 22, r.top + 12);
+    if (!range || !this.output.contains(range.startContainer)) return { text: '' };
+    const prefix = document.createRange();
+    prefix.selectNodeContents(this.output);
+    prefix.setEnd(range.startContainer, range.startOffset);
+    return point(prefix.toString().length);
+  }
+
   beginFind() {
     this.earlyMoves = [];
     this.finding = { top: this.body.scrollTop, follow: this.follow, query: this.query, index: this.index };
@@ -261,19 +291,20 @@ export class ReadView {
 
   progress() {
     if (!this.card) return;
+    const end = this.end, top = this.body.scrollTop, atEnd = top >= end - 1;
     const live = this.snap?.exists && !this.snap.dead;
-    const source = this.card.kind === 'markdown' ? '共识 · 已保存的 Markdown' : this.card.kind === 'note' ? 'Markdown 便签' : this.card.planned ? '计划草稿'
+    const source = this.card.kind === 'markdown' ? '共识 · 已保存的 Markdown' : this.card.kind === 'note' ? 'Markdown 便签' : this.card.planned ? (this.card.fork && this.log ? '分叉快照' : '计划草稿')
       : this.source === 'log' ? '本地对话'
       : this.source === 'pane' ? (this.snap?.exists ? '终端记录' : '最后记录')
       : this.showingSummary ? '任务快照'
       : this.snap?.exists && this.snap.screen?.trim() ? '当前屏幕' : '上次快照';
     const state = this.loading ? '读取中…' : this.note || (this.pending ? '有更新 · G 刷新'
       : this.follow && live && !this.log ? '跟随输出'
-      : !this.atEnd() ? 'G 到底部' : '');
-    this.meta.textContent = [source, this.partial && (this.card.kind === 'markdown' ? '仅显示开头' : '仅最近内容'), state].filter(Boolean).join(' · ');
+      : !atEnd ? 'G 到底部' : '');
+    setText(this.meta, [source, this.partial && (this.card.kind === 'markdown' ? '仅显示开头' : '仅最近内容'), state].filter(Boolean).join(' · '));
     this.pos.classList.toggle('miss', !!this.query && !this.hits.length);
-    this.pattern.textContent = this.query ? '/' + this.query : '';
-    this.pos.textContent = this.query ? (this.hits.length ? (this.index + 1) + ' / ' + this.hits.length : '无匹配')
-      : !this.end ? '全部' : this.atEnd() ? '底部' : Math.max(0, Math.floor(100 * this.body.scrollTop / this.end)) + '%';
+    setText(this.pattern, this.query ? '/' + this.query : '');
+    setText(this.pos, this.query ? (this.hits.length ? (this.index + 1) + ' / ' + this.hits.length : '无匹配')
+      : !end ? '全部' : atEnd ? '底部' : Math.max(0, Math.floor(100 * top / end)) + '%');
   }
 }

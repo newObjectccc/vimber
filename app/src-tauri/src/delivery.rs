@@ -506,6 +506,17 @@ fn submit(core: &Core, r: &Recipient, expected: &str) -> Result<Receipt, Deliver
 #[tauri::command(async)]
 pub fn deliver_draft(app: State<'_, App>, target: Recipient, token: String) -> Result<Receipt, DeliveryError> {
     let core = app.core()?;
+    if target.fresh && target.id.starts_with("fork-") {
+        // Only a confirmed, still-current preview may materialize the
+        // snapshot. submit rechecks it under the monitor after import.
+        {
+            let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
+            if prepare(core, &target)?.0 != token {
+                return Err("预览后状态有变化，未发送".into());
+            }
+        }
+        crate::fork::prepare(core, &target.id, &target.agent, &target.cwd)?;
+    }
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
     submit(core, &target, &token)
 }

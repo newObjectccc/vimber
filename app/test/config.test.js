@@ -54,6 +54,8 @@ test('theme only overrides what it sets', () => {
   const vars = themeVars({ background: '#202020', color6: '#00ffff' });
   assert.equal(vars['--panel'], '32,32,32');
   assert.equal(vars['--blue'], '#00ffff');
+  assert.equal(vars['--agent-tint'], undefined);
+  assert.equal(themeVars({ background: '#ffffff', foreground: '#222222' })['--agent-tint'], '38%');
   assert.ok(!('--fg' in vars) && !('--red' in vars));
   assert.equal(themeVars({ background: '#ffffff', foreground: '#000000', color3: '#d2b67b' })['--yellow'], 'rgb(126,109,74)');
 });

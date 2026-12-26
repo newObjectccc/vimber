@@ -119,6 +119,15 @@ pub fn spawn(
         };
         return Err(format!("{} {reason}，未启动新对话。原卡片保留，按 o 另开", item.agent));
     }
+    // Only an unlaunched fork may bind a preloaded CLI session. Never
+    // accept a caller-supplied substitute or turn a failed import into a
+    // fresh conversation. Subsequent starts use the normal durable Run.
+    let sid = if previous.is_none() && item.id.starts_with("fork-") {
+        if sid.is_some() { return Err("分叉会话尚未绑定，不能指定其他会话".into()); }
+        crate::fork::first_sid(core, item)?
+    } else {
+        sid
+    };
     let variant = agents::variant(&item.agent);
     let (mut argv, sid) = agents::launch(&def, sid.as_deref(), Path::new(&cwd), hooks, variant)?;
     let program = env::which(&argv[0]).ok_or_else(|| format!("找不到可执行的 {}，请检查 PATH", argv[0]))?;

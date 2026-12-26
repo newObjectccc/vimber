@@ -5,12 +5,12 @@
 .s-note,.group-tag{color:var(--magenta)}
 .s-planned,.row em{color:var(--blue)}
 .row em{font-style:normal;font-size:11px}
-.card.planned{border-style:dashed}
+.card.planned{border-style:dashed;border-color:var(--card-line,rgba(255,255,255,.2))}
 .card.needs-check .draft-preview b,.needs-check .meta{color:var(--orange)}
 .card .checkmark{position:absolute;right:-9px;bottom:-9px;border-radius:50%;font-size:16px;line-height:24px;width:24px;text-align:center;background:var(--magenta);color:var(--ink);font-weight:800}
 .card.picked{outline:2px solid var(--magenta);outline-offset:2px;background:color-mix(in srgb,var(--magenta) 10%,rgb(var(--panel)))}
 .card.cur.picked{outline-offset:5px}
-.card.folded{border-style:solid;border-left-color:var(--magenta)}
+.card.folded{border-style:solid}
 .card.folded .title{color:var(--magenta)}
 .card .body.stack{justify-content:flex-start;gap:4px;padding-top:5px;font-size:13px}
 .stack>div{flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -18,8 +18,6 @@
 .draft-preview b{color:var(--blue);padding-right:4px}
 .card .no-output{justify-content:flex-start}
 .card .no-output .draft-preview{max-height:135px;font-size:13px;line-height:1.6}
-.card.saved .body:has(.draft-preview){opacity:1}
-.card.saved .ln{opacity:.72}
 .card .markdown{display:block;color:var(--fg);font-size:13px;line-height:1.6;overflow-wrap:anywhere}
 .markdown h1,.markdown h2,.markdown h3{color:var(--blue);font-size:14px;line-height:1.6}
 .markdown p,.markdown pre,.markdown ul,.markdown ol{margin-bottom:4px}
@@ -100,9 +98,6 @@
   #kb-layer footer button{padding:7px 6px}
   #kb-layer footer kbd{margin-left:4px}
   .kb-paper{width:calc(100vw - 44px);height:calc(100vh - 70px)}
-}
-@media(prefers-reduced-motion:reduce){
-  #world,.card{transition:none}
 }
 
 #canvas.compact-map #mini{width:84px;height:39px;top:28px}

@@ -17,6 +17,7 @@ const family = raw => {
 };
 
 export const KEYS = {
+  motion: raw => ['auto', 'off'].includes(raw) ? { value: raw } : { error: '可选 auto（跟随系统）或 off（关闭）' },
   background_opacity: number(0, 1),
   background_blur: number(0, 100, true),
   font_family: family,
@@ -84,6 +85,7 @@ export function themeVars(values) {
   }
   /* Light themes often have pale accents, too faint for the small labels here. */
   const light = bg && rgb(bg).reduce((a, b) => a + b) > 450;
+  if (light) vars['--agent-tint'] = '38%';
   for (const [name, key] of [['--red', 'color1'], ['--green', 'color2'], ['--yellow', 'color3'], ['--magenta', 'color5'], ['--blue', 'color6']]) {
     if (values[key]) vars[name] = light ? `rgb(${mix(rgb(values[key]), rgb(fg || '#000000'), .4).join(',')})` : values[key];
   }
@@ -109,6 +111,7 @@ export const TEMPLATE = `# vim-canvas 外观配置，保存后自动生效。写
 # font_family Sarasa Mono SC
 # font_size 13
 # window_padding_width 14     # 终端四周留白
+# motion auto                 # auto 跟随系统的减弱动态效果设置，off 关闭过渡
 
 # 直接沿用整个 kitty 配置（字体、透明度、模糊、留白、配色一起跟着）
 # include ~/.config/kitty/kitty.conf
