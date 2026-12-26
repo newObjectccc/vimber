@@ -877,6 +877,9 @@ async function toggleLink(a, b) {
   if (!edge || rt.savingLinks) return;
   const { card, note, linked } = edge;
   if (!linked && !supported(card)) { rt.msg = '此 CLI 暂不支持共识'; return render(); }
+  // A drag can start on a second visible project. Bind undo and focus to
+  // that project only once the pointer has landed on a valid target.
+  if (a.ws !== state.ws) { rt.pane = 'canvas'; goto(a); }
   const saved = await kb.changeLinks(linked ? '断开共识' : '连接共识', () => setLinked(graph, card, note, !linked));
   if (!saved) return;
   const status = delivery(card, note, files.get(note.id), snaps.get(card.id));
@@ -963,7 +966,9 @@ $('world').addEventListener('pointerup', e => {
   const { source, moved } = finishDrag(), target = pointerCard(e);
   if (!moved) return showLinks(source);
   if (pair(source, target)) return toggleLink(source, target);
-  rt.msg = '未改变连线 · 请在共识卡和会话卡之间拖动';
+  rt.msg = target && source.ws !== target.ws
+    ? '未改变连线 · 共识和会话需要在同一项目内'
+    : '未改变连线 · 请在共识卡和会话卡之间拖动';
   render();
 });
 $('world').addEventListener('lostpointercapture', () => { if (dragLink) { finishDrag(); render(); } });
@@ -1770,15 +1775,18 @@ function renderCards(board, r, navigating) {
   const world = $('world'), cam = rt.cam;
   if (dragLink?.moved) return;
   const focus = cur();
-  motion.canvas(state.ws, cam, r, focus);
+  const surface = JSON.stringify([state.ws, shownPaths(state)]);
+  motion.canvas(surface, cam, r, focus);
   const shown = new Set(shownPaths(state));
   const layers = state.cards.filter(c => shown.has(c.ws));
   const { paths: notes, counts, hasNotes } = connections(layers, state.cur, list);
   const projectsWithNotes = new Set(layers.filter(isConsensus).map(c => c.ws));
-  const originals = new Map(layers.map(c => [c.id, c]));
+  const originals = navigating ? null : new Map(layers.map(c => [c.id, c]));
+  const labelScale = Math.max(1, Math.min(1.85, .88 / cam.s));
   const labels = board.labels.map(({ ws, x, y, count }) => {
     const w = wsOf(ws);
-    return `<button data-layer="${esc(ws)}" title="${esc(tilde(ws))}" aria-pressed="${state.ws === ws}" style="left:${x}px;top:${y}px;--pc:${w.color}"><b>${esc(w.name)}</b>${count ? count + ' 张' : '空项目'}${state.ws === ws ? ' · 当前' : ''}</button>`;
+    const name = esc(w.name), detail = (count ? count + ' 张' : '空项目') + (state.ws === ws ? ' · 当前' : '');
+    return `<button data-layer="${esc(ws)}" title="${esc(tilde(ws))}" aria-label="选择项目 ${name} · ${detail}" aria-pressed="${state.ws === ws}" style="left:${x}px;top:${y}px;--pc:${w.color};--label-scale:${labelScale}"><b>${name}</b>${detail}</button>`;
   }).join('');
   setHtml($('project-labels'), labels);
   const visibleCards = new Map(list.map(c => [c.id, c]));
