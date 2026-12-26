@@ -29,7 +29,7 @@ pub struct Sync {
     pub full: bool,
 }
 
-fn validate(source: &str) -> Result<(), String> {
+pub(super) fn validate(source: &str) -> Result<(), String> {
     if matches!(source, LINEAR | OUTLOOK | FEISHU) || source.strip_prefix("file.").is_some_and(files::name) {
         Ok(())
     } else {

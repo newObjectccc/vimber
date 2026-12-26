@@ -60,12 +60,13 @@ function normalize(raw) {
   return validate(merge(defaults, raw));
 }
 
-// One exact-version override per base. An invalid file is isolated and cannot
-// replace a working registration, or shadow another command/key.
+// Resolve ordinary manifests, independent views derived from an exact version,
+// then one personal override per id. Descendants read the author's base, never
+// another view's local changes or key binding. Error isolation is per file.
 export function resolvePlugins(files, switches = {}) {
-  const issues = [], entries = new Map(), patches = [], patched = new Set();
+  const issues = [], entries = new Map(), derived = [], patches = [], patched = new Set();
   const reject = (file, err) => issues.push({ file, message: String(err.message || err) });
-  const register = (file, spec, builtin, previous) => {
+  const register = (file, spec, builtin, previous, parent = previous?.parent) => {
     for (const p of entries.values()) {
       if (p === previous) continue;
       required(spec.id !== p.id, '重复 id ' + spec.id + '，继承请使用 extends');
@@ -74,15 +75,30 @@ export function resolvePlugins(files, switches = {}) {
     }
     const configured = spec.enabled;
     const enabled = Object.hasOwn(switches, spec.id) ? switches[spec.id] : configured;
-    entries.set(spec.id, { ...spec, enabled, configured, file, builtin, spec });
+    entries.set(spec.id, { ...spec, enabled, configured, file, builtin, spec, parent });
   };
   for (const { file, content, error, builtin = false } of files) {
     try {
       if (error) throw new Error(error);
       const raw = JSON.parse(content);
       required(record(raw), '请提供插件对象');
-      if ('extends' in raw) patches.push({ file, raw });
+      if ('extends' in raw && 'id' in raw) derived.push({file, raw});
+      else if ('extends' in raw) patches.push({ file, raw });
       else register(file, normalize(raw), builtin);
+    } catch (e) { reject(file, e); }
+  }
+  // A single inheritance step keeps resolution deterministic and rejects
+  // dependency cycles without evaluating scripts or making network calls.
+  const bases = new Map([...entries.values()].map(p => [p.id + '@' + p.version, p]));
+  for (const { file, raw } of derived) {
+    try {
+      const { extends: ref, ...patch } = raw;
+      fields(patch, ['id', 'version', 'command', 'enabled', 'view', 'keys', 'opts'], '派生插件');
+      required(patch.id && patch.version && patch.command, '派生插件需要自己的 id、version 和 command');
+      const p = bases.get(ref);
+      required(p, '派生插件需要完整的固定版本插件 ' + String(ref));
+      const base = { ...p.spec, keys: {} };
+      register(file, validate(merge(base, patch)), false, undefined, ref);
     } catch (e) { reject(file, e); }
   }
   for (const { file, raw } of patches) {

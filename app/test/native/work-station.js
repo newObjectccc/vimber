@@ -49,9 +49,13 @@
     assert(state.workspaces.length === 2 && h.registry.active.length, 'init failed ' + h.error);
     if (h.real.runs.length) {
       assert(state.cards.length === 2 && h.real.runs.length === 2, 'projected cards duplicated on restart');
-      assert(h.registry.byKey('r') && !h.registry.byKey('w'), 'plugin switches not restored');
+      assert(h.registry.byKey('r') && h.registry.byKey('i')?.parent === 'work-station@0.1' && !h.registry.byKey('w'), 'plugin switches not restored');
       assert(h.real.runs.some(r => r.phase === 'draft' && r.attached), 'missing attached draft on restart');
       assert(state.pluginRoutes?.['work-station']?.PAY === state.workspaces[1].path, 'local route lost');
+      key(' '); key('i');
+      await until(() => h.panel === 'inbox' && h.spec.id === 'focus' && $(op('add')), 'derived view after restart');
+      assert(h.spec.opts.workflow === 'implement-then-review' && h.spec.opts.sources.length === 1, 'derived view inheritance failed');
+      key('Escape');
       key(' '); key('r');
       await until(() => h.panel === 'inbox' && h.spec.id === 'triage', 'external on restart');
       await log('PASS restart');
@@ -128,6 +132,15 @@
     await log('existing task bound to original card + sid, preview escapes markup');
     key('Escape'); key('Escape'); key(' '); key('p');
     await until(() => h.panel === 'manager', 'manager');
+    await doIt('derive');
+    await snap('derive');
+    set('dialog [name=key]','w');
+    $('dialog form').requestSubmit();
+    await until(() => $('.vc-dialog-error')?.innerText, 'shortcut rejected');
+    assert(!h.registry.byCommand('focus') && !(await h.rpc('catalog')).files.some(x => x.file === 'focus.json'), 'bad shortcut persisted');
+    await form({key:'i'});
+    assert(h.registry.byKey('i')?.parent === 'work-station@0.1' && h.registry.byCommand('focus')?.view.title === 'My Focus', 'derived view unavailable');
+    await log('create view: conflicting shortcut rejected before writing, independent view inherited Work Station');
     await click('[data-example=triage]');
     await until(() => h.registry.byKey('r'), 'new extension');
     await click('[data-example=personal]');

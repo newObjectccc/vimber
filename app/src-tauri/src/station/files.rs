@@ -142,9 +142,91 @@ pub fn install(home: &Path, example: &str) -> Result<(), String> {
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct View {
+    parent: String,
+    id: String,
+    title: String,
+    key: String,
+    sources: Vec<String>,
+}
+
+/// The wizard can only generate a versioned task view in plugins/. Both dry
+/// run and save serialize the same fields. The UI first checks the candidate
+/// against the complete live registry for conflicts and missing dependencies.
+pub(super) fn derive(home: &Path, draft: View, save: bool) -> Result<Value, String> {
+    let View {
+        parent,
+        id,
+        title,
+        key,
+        sources,
+    } = draft;
+    let title = title.trim();
+    let (base, version) = parent.split_once('@').ok_or("请选择基础插件")?;
+    if !name(base)
+        || version.len() > 24
+        || !matches!(version.split('.').count(), 2 | 3)
+        || !version
+            .split('.')
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err("基础版本无效".into());
+    }
+    if !name(&id) || title.is_empty() || title.chars().count() > 36 || title.chars().any(char::is_control) {
+        return Err("请检查插件标识和显示名称".into());
+    }
+    let shortcut = match key.as_bytes() {
+        [] => None,
+        [k] if k.is_ascii_lowercase() => Some(format!("<Space>{key}")),
+        _ => return Err("快捷键请用单个小写字母，或留空".into()),
+    };
+    let mut seen = std::collections::HashSet::new();
+    for source in &sources {
+        super::sources::validate(source)?;
+        if !seen.insert(source) || sources.len() > 16 {
+            return Err("请移除重复来源，最多 16 个".into());
+        }
+    }
+    let spec = json!({"extends":parent,"id":id,"version":"1.0","command":id,"keys":{"open":shortcut},
+        "view":{"title":title,"icon":"bookmark"},"opts":{"sources":sources}});
+    let content = serde_json::to_string_pretty(&spec).map_err(|_| "无法生成插件")? + "\n";
+    let file = format!("{id}.json");
+    if save {
+        create(&dir(home, "plugins")?.join(&file), &content)?;
+    }
+    Ok(json!({"file":file,"content":content}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn derive_previews_exactly_what_is_saved_and_never_overwrites() {
+        let home = super::super::test_dir();
+        let make = |id: &str| View {
+            parent: "work-station@0.1".into(),
+            title: "My Focus".into(),
+            key: "i".into(),
+            id: id.into(),
+            sources: vec!["linear.mine".into()],
+        };
+        let candidate = derive(&home, make("focus"), false).unwrap();
+        assert!(!home.join("plugins/focus.json").exists());
+        assert_eq!(candidate, derive(&home, make("focus"), true).unwrap());
+        assert_eq!(
+            candidate["content"],
+            fs::read_to_string(home.join("plugins/focus.json")).unwrap()
+        );
+        assert!(derive(&home, make("focus"), true).is_err());
+        assert!(derive(&home, make("../other"), true).is_err());
+        let mut bad = make("other");
+        bad.sources.push("file.../outside".into());
+        assert!(derive(&home, bad, true).is_err());
+        assert_eq!(scan(&home).len(), 2);
+        fs::remove_dir_all(home).unwrap();
+    }
     #[test]
     fn examples_do_not_overwrite_or_follow_links() {
         let home = super::super::test_dir();
