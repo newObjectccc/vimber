@@ -129,6 +129,30 @@ async function run() {
       const wires = count('#edges .wire');
       assert(full === state.cards.length && wires >= 2, 'all cards and projected links');
       assert(count('#mini rect') === full + 1, 'minimap shows visible cards');
+      const scale = rt.cam.s;
+      const canvas = el('#canvas');
+      const prior = canvas.style.cssText;
+      const narrow = () => {
+        canvas.style.width = Math.round(canvas.clientWidth * 0.55) + 'px';
+        canvas.style.maxHeight = Math.round(canvas.clientHeight * 0.55) + 'px';
+        window.dispatchEvent(new Event('resize'));
+      };
+      const restore = () => {
+        canvas.style.cssText = prior;
+        window.dispatchEvent(new Event('resize'));
+      };
+      narrow();
+      assert(rt.cam.s < scale && rt.cam.fit, 'multi-project board refits a smaller viewport');
+      restore();
+      assert(rt.cam.s === scale, 'overview grows with the viewport');
+      await press('z');
+      await press('o');
+      narrow();
+      assert(rt.cam.s === 0.5 && !rt.cam.fit, 'manual zoom survives resize');
+      restore();
+      await press('z');
+      await press('a');
+      assert(rt.cam.s === scale && rt.cam.fit, 'za restores overview fitting');
       await click('#side .row.ws .project-fold');
       assert(count('#world .card') === full && count('#edges .wire') === wires, 'fold only affects sidebar');
       await click('#side .row.ws .project-fold');

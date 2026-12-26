@@ -278,7 +278,7 @@ const topGutter = 86, bottomGutter = 32;
 function follow(centered) {
   const c = cur(); if (!c) return;
   const r = view(), cam = rt.cam, s = cam.s;
-  if (centered) { cam.x = c.x + W / 2; cam.y = c.y + H / 2; return; }
+  if (centered) { delete cam.fit; cam.x = c.x + W / 2; cam.y = c.y + H / 2; return; }
   // When every card already fits, following an edge card must not push
   // the opposite edge back out of view.
   const bounds = bbox(shownPaths(state).length > 1 ? scene().points : here()), spare = r.width - (bounds.x2 - bounds.x1) * s;
@@ -296,17 +296,19 @@ function homeCam() {
 }
 
 function fitAll() {
-  const { points } = scene();
-  if (points.length) fitCards(points);
+  const { points, groups } = scene();
+  if (points.length) fitCards(points, view(), groups.length > 1);
 }
 
-function fitCards(list) {
-  const b = bbox(list), r = view();
+function fitCards(list, r = view(), fit = false) {
+  const b = bbox(list);
   const s = Math.max(.01, Math.min(1, (r.width - 66) / (b.x2 - b.x1), (r.height - topGutter - bottomGutter) / (b.y2 - b.y1)));
   rt.cam = { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2 - (topGutter - bottomGutter) / (2 * s), s };
+  if (fit) rt.cam.fit = true;
 }
 
 function setScale(s) {
+  delete rt.cam.fit;
   rt.cam.s = s;
   const points = scene().points;
   if (!points.length) return;
@@ -331,7 +333,7 @@ function openWorkspace(ws, paths = null) {
   const kept = byId(state.curByWs[ws]);
   state.cur = kept && kept.ws === ws ? kept.id : order(here())[0]?.id ?? null;
   fixFocus(state);
-  if (offset) rt.cam = { x: rt.cam.x - offset.dx, y: rt.cam.y - offset.dy, s: rt.cam.s };
+  if (offset) rt.cam = { ...rt.cam, x: rt.cam.x - offset.dx, y: rt.cam.y - offset.dy };
   else if (shownPaths(state).length > 1) fitAll();
   else rt.cam = state.cams[ws] ? { ...state.cams[ws] } : homeCam();
   follow();
@@ -1485,7 +1487,10 @@ function handle(k) {
     else if (k === 'C-o') { rt.pane = 'canvas'; hop(rt.back, rt.fwd); }
     else if (k === 'C-i') hop(rt.fwd, rt.back);
     else if (k === 'C-r') kb.history(true);
-    else if (k === 'C-d' || k === 'C-u') rt.cam.y += (k === 'C-d' ? 1 : -1) * half;
+    else if (k === 'C-d' || k === 'C-u') {
+      delete rt.cam.fit;
+      rt.cam.y += (k === 'C-d' ? 1 : -1) * half;
+    }
     return render();
   }
   rt.toks.push(k);
@@ -1992,6 +1997,9 @@ function render(reason) {
   else if (reading) renderReader();
   else if (!plugins.visible) {
     const size = view();
+    // The sidebar, the window and the saved window size can all change
+    // independently. Reuse this frame's projection until the user pans or zooms.
+    if (board.groups.length > 1 && rt.cam.fit && size.width && size.height) fitCards(board.points, size, true);
     if (!navigating) renderWinbar();
     renderCards(board, size, navigating);
     renderMini(list, size, navigating);
@@ -2052,7 +2060,7 @@ function persist(linkChange = false) {
   if (!initialized || (rt.savingLinks && !linkChange)) return Promise.resolve(false);
   clearTimeout(navigationSave);
   navigationSave = null;
-  if (shownPaths(state).length > 1) state.boardCam = { ...rt.cam };
+  if (shownPaths(state).length > 1) state.boardCam = { ...rt.cam, fit: !!rt.cam.fit };
   else if (state.ws) state.cams[state.ws] = { ...rt.cam };
   return save(toLayout(state));
 }
@@ -2068,7 +2076,7 @@ async function start() {
   fixFocus(state);
   configPath = await invoke('create_config', { text: TEMPLATE });
   await loadConfig();
-  if (shownPaths(state).length > 1 && state.boardCam) rt.cam = { ...state.boardCam };
+  if (shownPaths(state).length > 1) rt.cam = { ...rt.cam, fit: true, ...state.boardCam };
   else if (state.ws) rt.cam = state.cams[state.ws] ? { ...state.cams[state.ws] } : homeCam();
   plugins.host.home = info.dataDir;
   await plugins.start();
