@@ -139,10 +139,7 @@ function Panel({ api, dialog }) {
 }
 export async function attachMcp(ctx) {
   const button = document.getElementById('mcp-button');
-  const dialog = document.createElement('dialog');
-  dialog.id = 'mcp-panel';
-  dialog.setAttribute('aria-label', '画布 MCP');
-  document.body.append(dialog);
+  const dialog = document.getElementById('mcp-panel');
   const api = { ctx, service: null, failure: '', load };
   function update() {
     const { service } = api;

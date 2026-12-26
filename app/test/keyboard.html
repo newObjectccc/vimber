@@ -206,7 +206,7 @@
         }
       });
       const host = new DOMParser().parseFromString(shell, 'text/html');
-      document.body.replaceChildren(...host.querySelectorAll('#win, #mobile-panel'));
+      document.body.replaceChildren(...host.querySelectorAll('#win, #mobile-panel, #mcp-panel'));
       await import('../src/app.js');
     </script>
   </body>

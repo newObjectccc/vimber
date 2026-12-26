@@ -61,8 +61,8 @@ const showFps = fpsMeter($('fps'));
 const motion = createMotion(document);
 const previews = previewCache();
 let mobile, mcp;
-const mobilePanel = $('mobile-panel');
-const panelOpen = () => mobilePanel.open || $('mcp-panel')?.open;
+const mobilePanel = $('mobile-panel'), mcpPanel = $('mcp-panel');
+const panelOpen = () => mobilePanel.open || mcpPanel.open;
 
 /* ---------- lookup ---------- */
 const byId = id => state.cards.find(c => c.id === id);
@@ -152,10 +152,10 @@ const plugins = new PluginHost($('station'), {
 });
 
 // Native menu and sidebar share active ids and navigation guards. Never
-// take focus away from a confirmation, a command, or the mobile dialog.
+// take focus away from a confirmation, command or client settings.
 let syncPluginMenu;
 function menuAvailable() {
-  return initialized && !rt.help && !rt.cmd && !plugins.dialog.open && !mobileOpen() && !rt.savingLinks &&
+  return initialized && !rt.help && !rt.cmd && !plugins.dialog.open && !panelOpen() && !rt.savingLinks && !rt.mcpBusy &&
     !rt.creatingNote && !dragLink && ['normal','plugin','session','read'].includes(rt.mode);
 }
 function updatePluginMenu(force = false) {
@@ -175,7 +175,7 @@ async function startPluginMenu() {
     });
     syncPluginMenu = createMenuSync(args => invoke('plugin_menu',args), issue);
     const observer = new MutationObserver(() => updatePluginMenu());
-    for (const dialog of [plugins.dialog,mobilePanel]) observer.observe(dialog,{attributeFilter:['open']});
+    for (const dialog of [plugins.dialog,mobilePanel,mcpPanel]) observer.observe(dialog,{attributeFilter:['open']});
     await updatePluginMenu();
   } catch (e) { issue(String(e)); }
 }
@@ -2085,8 +2085,7 @@ async function start() {
     state, rt, invoke, snaps, files, statusOf, tilde, persist, edits: kb.edits,
     agents: () => agents, sessionRule: c => plugins.session(c),
     focusWorkspace: openWorkspace, position() { fixFocus(state); rt.last = null; fitAll(); },
-    canOpen: () => initialized && !rt.help && !rt.cmd && !rt.savingLinks && !rt.creatingNote && !dragLink &&
-      ['normal','session','read'].includes(rt.mode) && !mobilePanel.open,
+    canOpen: () => menuAvailable() && rt.mode !== 'plugin',
     async approval(apply) {
       if (rt.mode !== 'normal' || rt.recording || rt.savingLinks || rt.creatingNote || rt.starting.size ||
         shuttingDown || resumeBatch || stopping.size || rt.mcpBusy) throw 'DESKTOP_BUSY';
@@ -2101,7 +2100,11 @@ async function start() {
       }
     },
   }));
-  $('mcp-button').onclick = () => mcp.then(panel => panel.open());
+  $('mcp-button').onclick = () => {
+    if (!menuAvailable() || plugins.acting || plugins.submitting) return;
+    if (plugins.visible) plugins.exit();
+    mcp.then(panel => panel.open());
+  };
   initialized = true;
   motion.snap();
   if (info.pluginMenu) await startPluginMenu();

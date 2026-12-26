@@ -113,8 +113,8 @@ function MiniCanvas({ cards, changed, large = false, focus }) {
                 height={H}
                 rx={20}
                 stroke-width={changed.has(c.id) ? 9 : 5}
-                stroke={focus === c.id ? 'var(--yellow)' : changed.has(c.id) ? 'var(--blue)' : '#79777e'}
-                fill={isConsensus(c) ? '#40394e' : '#313337'}
+                stroke={focus === c.id ? 'var(--yellow)' : changed.has(c.id) ? 'var(--blue)' : 'var(--dim)'}
+                fill={isConsensus(c) ? 'var(--mc-note)' : 'var(--mc-card)'}
               />
               <text x="22" y="76" font-size="40" fill={isConsensus(c) ? 'var(--magenta)' : 'var(--blue)'}>
                 {(isConsensus(c) ? 'MD' : c.agent) + number}

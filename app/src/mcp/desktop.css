@@ -12,28 +12,32 @@
 }
 #mcp-button.pending {
   background: var(--yellow);
-  color: var(--ink);
+  color: var(--on-yellow, var(--ink));
   font-weight: bold;
 }
 #mcp-button:hover {
   border-color: var(--blue);
 }
 #mcp-panel {
-  --mc-line: #454247;
-  --mc-bg: #29272b;
-  --mc-sub: #b5b1b9;
+  --mc-base: rgb(var(--panel));
+  --mc-note: color-mix(in srgb, var(--magenta) 22%, var(--mc-base));
+  --mc-card: color-mix(in srgb, var(--fg) 10%, var(--mc-base));
+  --mc-line: color-mix(in srgb, var(--fg) 19%, var(--mc-base));
+  --mc-outline: color-mix(in srgb, var(--fg) 26%, var(--mc-base));
+  --mc-bg: color-mix(in srgb, var(--fg) 5%, var(--mc-base));
+  --mc-sub: color-mix(in srgb, var(--fg) 80%, var(--mc-base));
   margin: auto;
   padding: 0;
-  color: #f4f1f4;
-  background: #211f23;
-  border: 1px solid #524e55;
+  color: var(--fg);
+  background: var(--mc-base);
+  border: 1px solid var(--mc-outline);
   border-radius: 18px;
   box-shadow: 0 30px 100px #000a;
   width: min(870px, 94vw);
   height: min(692px, 91vh);
   max-height: 94vh;
   overflow: hidden;
-  color-scheme: dark;
+  color-scheme: var(--scheme, dark);
   font:
     14px/1.55 -apple-system,
     BlinkMacSystemFont,
@@ -74,14 +78,14 @@
 .mc-status,
 .mc-tag {
   border-radius: 6px;
-  background: #ffffff0b;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
   padding: 3px 9px;
   font-size: 12px;
   color: var(--mc-sub);
 }
 .mc-status.on {
   color: var(--green);
-  background: #a9dc7612;
+  background: color-mix(in srgb, var(--green) 9%, transparent);
 }
 .mc-shell button,
 .mc-shell input,
@@ -90,7 +94,7 @@
   color: inherit;
   background: transparent;
   border-radius: 8px;
-  border: 1px solid #524e55;
+  border: 1px solid var(--mc-outline);
   padding: 7px 13px;
   min-width: 0;
 }
@@ -109,23 +113,24 @@
   cursor: default;
 }
 .mc-shell button:enabled:hover {
-  background: #ffffff0c;
-  border-color: #79757d;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  border-color: var(--dim);
 }
 .mc-shell button.mc-primary,
 .mc-shell button.mc-warn,
 .mc-shell button.mc-danger {
   background: var(--blue);
-  color: #172328;
+  color: var(--on-blue, #172328);
   border-color: transparent;
   font-weight: 650;
 }
 .mc-shell button.mc-warn {
   background: var(--yellow);
+  color: var(--on-yellow, var(--ink));
 }
 .mc-shell button.mc-danger {
   background: var(--red);
-  color: #1f1216;
+  color: var(--on-red, #1f1216);
 }
 .mc-shell button:is(.mc-primary, .mc-danger, .mc-warn):enabled:hover {
   border-color: transparent;
@@ -142,7 +147,7 @@
 }
 .mc-shell button[aria-pressed='true'] {
   border-color: var(--blue);
-  background: #78dce814;
+  background: color-mix(in srgb, var(--blue) 11%, transparent);
   color: var(--blue);
 }
 .mc-shell :focus-visible,
@@ -176,7 +181,7 @@
 }
 .mc-shell nav b {
   background: var(--yellow);
-  color: var(--ink);
+  color: var(--on-yellow, var(--ink));
   padding: 1px 6px;
   border-radius: 6px;
   font-size: 11px;
@@ -226,9 +231,9 @@
   flex-wrap: wrap;
 }
 .mc-shell [role='alert'] {
-  color: #ff94a9;
+  color: color-mix(in srgb, var(--red) 63%, var(--fg));
   padding: 9px 12px;
-  background: #ff618811;
+  background: color-mix(in srgb, var(--red) 9%, transparent);
   border-radius: 7px;
 }
 .mc-welcome {
@@ -306,7 +311,7 @@
   margin-top: 6px;
   width: 100%;
   color: var(--fg);
-  background: #19181b;
+  background: rgb(var(--bar));
 }
 .mc-shell fieldset {
   border: 0;
@@ -345,7 +350,7 @@
   cursor: pointer;
 }
 .mc-projects label:hover {
-  background: #ffffff08;
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
 }
 .mc-projects strong,
 .mc-projects small {
@@ -383,8 +388,8 @@
 }
 .mc-caution {
   font-size: 13px;
-  background: #ffd86610;
-  color: #f1d78d;
+  background: color-mix(in srgb, var(--yellow) 9%, transparent);
+  color: color-mix(in srgb, var(--yellow) 63%, var(--fg));
   padding: 11px 14px;
   border-radius: 8px;
   margin: 15px 0;
@@ -402,8 +407,8 @@
 }
 .mc-shell pre {
   padding: 13px 15px;
-  background: #19181b;
-  border: 1px solid #37353a;
+  background: rgb(var(--bar));
+  border: 1px solid var(--line);
   border-radius: 9px;
   margin: 10px 0;
   white-space: pre-wrap;
@@ -457,7 +462,7 @@
   grid-template-columns: 115px minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr);
   font-size: 13px;
   padding: 7px 2px;
-  border-top: 1px solid #ffffff0a;
+  border-top: 1px solid var(--mc-line);
   overflow-wrap: anywhere;
 }
 .mc-main.review {
@@ -551,7 +556,7 @@
 }
 .mc-maps figure {
   border: 1px solid var(--mc-line);
-  background: #19181b;
+  background: rgb(var(--bar));
   padding: 10px 12px;
   border-radius: 9px;
 }

@@ -93,7 +93,7 @@
 .project-labels b {
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--pc);
+  color: color-mix(in srgb, var(--pc), var(--fg) var(--workspace-tone, 0%));
 }
 .project-labels [aria-pressed='true'] {
   color: var(--fg);

@@ -12,7 +12,7 @@
     "enabled": { "type": "boolean" },
     "command": {
       "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$",
-      "not": { "enum": ["ls","help","q","w","noh","fps","set","add","rm","new","b","shutdown","resume","rename","restart","kill","plugins","mobile","fork","origin","md","mdpath","link","unlink","note","plan","stop","delete","arrange","registers","draft","drafts","draftedit","draftcancel","clone","send","checked","template","check","group"] }
+      "not": { "enum": ["ls","help","q","w","noh","fps","set","add","rm","new","b","shutdown","resume","rename","restart","kill","plugins","mobile","mcp","showall","hideall","only","fork","origin","md","mdpath","link","unlink","note","plan","stop","delete","arrange","registers","draft","drafts","draftedit","draftcancel","clone","send","checked","template","check","group"] }
     },
     "view": {
       "type": "object", "additionalProperties": false,
