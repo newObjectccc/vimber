@@ -9,7 +9,9 @@ set -g status off
 set -g prefix None
 set -g mouse on
 set -g default-terminal "tmux-256color"
-set -as terminal-features ",xterm-256color:RGB:extkeys"
+# sync: without it the cursor flickers whenever a program redraws, e.g. an LSP spinner.
+# The fixed index keeps reloading this file from appending duplicates.
+set -s "terminal-features[10]" "xterm-256color:RGB:extkeys:sync"
 set -g extended-keys on
 set -g extended-keys-format csi-u
 set -g escape-time 10
@@ -36,7 +38,11 @@ impl Tmux {
         let conf = home.join("tmux.conf");
         let _ = fs::write(&conf, CONFIG);
         let socket = std::env::var("VIM_CANVAS_SOCKET").unwrap_or_else(|_| "vimcanvas".into());
-        Tmux { socket, conf }
+        let tmux = Tmux { socket, conf };
+        // A server left over from an earlier launch only read the file it started
+        // with. This fails, harmlessly, when no server is running.
+        let _ = tmux.run(&["source-file", &tmux.conf.display().to_string()]);
+        tmux
     }
 
     pub fn bin() -> Result<PathBuf, String> {

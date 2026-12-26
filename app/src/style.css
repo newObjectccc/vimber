@@ -68,7 +68,8 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 /* kitty-like window padding around the terminal */
 #term{flex:1;min-height:0;margin:10px 14px;-webkit-user-select:text}
 #term .xterm{height:100%}
-#term .xterm-viewport{background-color:transparent!important}
+/* xterm.css forces overflow-y:scroll here, which macOS can paint as a white native scrollbar; history lives in tmux. */
+#term .xterm-viewport{background-color:transparent!important;overflow:hidden!important}
 
 #bar{position:absolute;left:0;right:0;bottom:26px;height:26px;display:flex;align-items:center;gap:14px;background:rgba(34,31,34,.92);white-space:nowrap;overflow:hidden}
 #mode{align-self:stretch;padding:0 14px;line-height:26px;font-weight:800;color:var(--ink)}
