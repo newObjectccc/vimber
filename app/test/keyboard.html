@@ -78,6 +78,8 @@
             return;
           case 'read_config':
             return [];
+          case 'pocket_load':
+            return null;
           case 'create_config':
             return '/tmp/config';
           case 'set_blur':
@@ -134,7 +136,8 @@
             throw new Error('Unsupported fixture operation ' + cmd);
         }
       });
-      document.body.replaceChildren(new DOMParser().parseFromString(shell, 'text/html').querySelector('#win'));
+      const host = new DOMParser().parseFromString(shell, 'text/html');
+      document.body.replaceChildren(...host.querySelectorAll('#win, #mobile-panel'));
       await import('../src/app.js');
     </script>
   </body>
