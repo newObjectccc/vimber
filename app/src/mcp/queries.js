@@ -1,5 +1,5 @@
 import { asItem, needsAttention } from '../agent-status.js';
-import { groupOf, isNote, workspace } from '../canvas.js';
+import { cardTitles, groupOf, isNote, workspace } from '../canvas.js';
 import { deliveryState, isConsensus, supported } from '../consensus.js';
 import { dialogue } from '../fork-model.js';
 import { W, H, order } from '../model.js';
@@ -56,7 +56,7 @@ function nextAction(ctx, c) {
   }
 }
 
-function sessionInfo(ctx, grant, w, c) {
+function sessionInfo(ctx, grant, w, c, titleOf) {
   const stamp = ctx.snaps.get(c.id)?.activity;
   const allowed = new Set(documents(ctx, grant, w, c.id).map((n) => n.id));
   const related = (id) =>
@@ -64,6 +64,7 @@ function sessionInfo(ctx, grant, w, c) {
   return {
     sessionId: c.id,
     title: c.title,
+    displayTitle: titleOf(c),
     agent: c.agent,
     status: ctx.statusOf(c),
     hasDraft: !!c.draft,
@@ -92,7 +93,7 @@ export function projectCards(ctx, w) {
   return order(workspace(ctx.state, w.path).filter((c) => !isNote(c)));
 }
 
-function canvas(ctx, grant, w, args) {
+function canvas(ctx, grant, w, args, titleOf) {
   const rev = revision(ctx, w);
   if (args.revision && rev !== args.revision) fail('CANVAS_CHANGED');
   if (args.offset && !args.revision)
@@ -100,11 +101,12 @@ function canvas(ctx, grant, w, args) {
   const result = slicePage(projectCards(ctx, w), args, 'cards');
   result.cards = result.cards.map((c) => {
     const group = groupOf(ctx.state, c);
-    const info = !c.kind && sessionInfo(ctx, grant, w, c);
+    const info = !c.kind && sessionInfo(ctx, grant, w, c, titleOf);
     return {
       id: c.id,
       kind: isConsensus(c) ? 'markdown' : 'session',
       title: c.title,
+      displayTitle: titleOf(c),
       x: c.x,
       y: c.y,
       folded: !!group?.folded,
@@ -117,7 +119,7 @@ function canvas(ctx, grant, w, args) {
   return { ...result, workspaceId: w.mcpId, revision: rev, cardWidth: W, cardHeight: H, gap: 16 };
 }
 
-function overview(ctx, grant, w, cards, receipts) {
+function overview(ctx, grant, w, cards, receipts, titleOf) {
   const counts = {},
     attention = [];
   for (const c of cards) {
@@ -128,7 +130,7 @@ function overview(ctx, grant, w, cards, receipts) {
   return {
     total: cards.length,
     byStatus: counts,
-    attention: attention.slice(0, 20).map((c) => sessionInfo(ctx, grant, w, c)),
+    attention: attention.slice(0, 20).map((c) => sessionInfo(ctx, grant, w, c, titleOf)),
     moreAttention: Math.max(0, attention.length - 20),
     working: counts.working || 0,
     planned: counts.planned || 0,
@@ -194,9 +196,12 @@ export async function query(ctx, grant, name, args, receipts) {
   if (name === 'list_workspaces')
     return paged(projects(ctx, grant), 'workspaces', 'Use get_canvas or get_progress for a visible project.');
   const w = getWorkspace(ctx, grant, args.workspaceId);
+  // Sidebar numbers identify namesakes to users. A session-scoped client
+  // must not learn that another, inaccessible card has the same title.
+  const titleOf = grant.role === 'session' ? (c) => c.title : cardTitles(workspace(ctx.state, w.path));
   switch (name) {
     case 'get_canvas': {
-      const data = canvas(ctx, grant, w, args);
+      const data = canvas(ctx, grant, w, args, titleOf);
       return success(
         data,
         pageNext(
@@ -213,15 +218,15 @@ export async function query(ctx, grant, name, args, receipts) {
           !c.kind &&
           (!args.agent || c.agent === args.agent) &&
           (!args.status || ctx.statusOf(c) === args.status) &&
-          (!args.query || c.title.toLowerCase().includes(args.query.toLowerCase()))
+          (!args.query || titleOf(c).toLowerCase().includes(args.query.toLowerCase()))
       );
       const data = slicePage(cards, args, 'sessions');
-      data.sessions = data.sessions.map((c) => sessionInfo(ctx, grant, w, c));
+      data.sessions = data.sessions.map((c) => sessionInfo(ctx, grant, w, c, titleOf));
       return success(data, pageNext(data, 'Inspect a matching session with get_session.'));
     }
     case 'get_session': {
       const card = getSession(ctx, grant, w, args.sessionId);
-      const item = sessionInfo(ctx, grant, w, card);
+      const item = sessionInfo(ctx, grant, w, card, titleOf);
       item.consensusDelivery = documents(ctx, grant, w, card.id).map((note) => {
         const state = deliveryState(card, note, ctx.files.get(note.id), ctx.snaps.get(card.id));
         return { consensusId: note.id, state, next: deliveryNext[state] };
@@ -235,7 +240,8 @@ export async function query(ctx, grant, name, args, receipts) {
           grant,
           w,
           projectCards(ctx, w).filter((c) => !c.kind),
-          receipts
+          receipts,
+          titleOf
         ),
         'Use list_sessions for details. A completed CLI turn alone does not prove task acceptance.'
       );
@@ -248,6 +254,7 @@ export async function query(ctx, grant, name, args, receipts) {
         return {
           consensusId: n.id,
           title: n.title,
+          displayTitle: titleOf(n),
           editing: !!meta?.editing,
           availability: meta?.error ? 'unavailable' : meta ? 'saved' : 'unknown',
           linkedSessionIds: cards.filter((c) => c.consensus?.includes(n.id)).map((c) => c.id),
@@ -265,9 +272,11 @@ export async function query(ctx, grant, name, args, receipts) {
       const id = args.consensusId;
       const result = await readDocument(ctx, grant, w, id);
       if (args.documentRevision && args.documentRevision !== result.revision) fail('DOCUMENT_CHANGED');
+      const note = getDocument(ctx, grant, w, id);
       const data = {
         consensusId: id,
-        title: getDocument(ctx, grant, w, id).title,
+        title: note.title,
+        displayTitle: titleOf(note),
         editing: !!ctx.files.get(id)?.editing,
         documentRevision: result.revision,
         ...textPage(result.markdown, args, 'markdown'),

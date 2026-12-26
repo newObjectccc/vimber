@@ -34,7 +34,7 @@ function Inventory({ api, profile }) {
         </select>
       </div>
       <p>
-        先调用 <code>get_capabilities</code> 查看自己的权限。展开可核对 AI 实际收到的说明和参数。
+        先调用 <code>get_capabilities</code> 查看权限。展开核对 AI 收到的说明、参数和结果格式。
       </p>
       {tools.map((tool) => (
         <details key={tool.name}>
@@ -45,7 +45,14 @@ function Inventory({ api, profile }) {
             {tool.title} <code>{tool.name}</code>
           </summary>
           <p>{tool.description}</p>
-          <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
+          <details>
+            <summary>输入参数</summary>
+            <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
+          </details>
+          <details>
+            <summary>返回结果与错误</summary>
+            <pre>{JSON.stringify(tool.outputSchema, null, 2)}</pre>
+          </details>
         </details>
       ))}
     </div>

@@ -11,10 +11,11 @@ import {
   Minimize2,
 } from 'lucide-preact';
 import { bbox, W, H } from '../model.js';
-import { isNote } from '../canvas.js';
+import { cardTitles, isNote } from '../canvas.js';
 import { isConsensus, linkPath } from '../consensus.js';
 import { shownPaths } from '../visibility.js';
 import { definition, revision } from './guards.js';
+import { readDocument } from './queries.js';
 import { outcomeText, resultNames, reasonNames } from './config.js';
 import { projectName } from './clients.jsx';
 
@@ -37,6 +38,7 @@ function MiniCanvas({ cards, changed, large = false }) {
   if (!cards.length) return <div class="mc-map-empty">暂无会话或共识</div>;
   const { x1, y1, x2, y2 } = bbox(cards);
   const labels = new Map(cards.map((c) => [c.id, c]));
+  const titleOf = cardTitles(cards);
   const grouped = new Map();
   for (const c of cards)
     if (c.group) {
@@ -92,7 +94,7 @@ function MiniCanvas({ cards, changed, large = false }) {
             data-changed={changed.has(c.id) || undefined}
             transform={'translate(' + c.x + ' ' + c.y + ')'}
           >
-            <title>{c.title}</title>
+            <title>{titleOf(c)}</title>
             <rect
               width={W}
               height={H}
@@ -105,7 +107,7 @@ function MiniCanvas({ cards, changed, large = false }) {
               {isConsensus(c) ? 'MD' : c.agent}
             </text>
             <text x="22" y="149" font-size="42" fill="var(--fg)">
-              {Array.from(c.title || '未命名')
+              {Array.from(titleOf(c) || '未命名')
                 .slice(0, 6)
                 .join('')}
             </text>
@@ -178,6 +180,43 @@ function Maps({ ctx, plan }) {
   );
 }
 
+// Load saved Markdown only on demand. Do not keep a copy of every document
+// in each pending proposal. Approval still checks every revision independently.
+function Attachment({ api, profile, workspace, note }) {
+  const [result, setResult] = useState(null);
+  const request = useRef(0);
+  async function toggle(event) {
+    const id = ++request.current;
+    setResult(null);
+    if (!event.currentTarget.open) return;
+    try {
+      const grant = api.service.settings.profiles.find((p) => p.id === profile);
+      const doc = await readDocument(api.ctx, grant, workspace, note.id);
+      if (request.current !== id) return;
+      setResult(
+        doc.revision === note.revision ? { text: doc.markdown } : { error: '共识已修改，请拒绝并重新提案。' }
+      );
+    } catch {
+      if (request.current === id) setResult({ error: '无法读取这份共识，请核对文件和授权。' });
+    }
+  }
+  return (
+    <details data-mcp-attachment onToggle={toggle}>
+      <summary>
+        <FileText size={14} /> {note.title}
+        <span>查看已保存的共识</span>
+      </summary>
+      {!result ? (
+        <small>正在核对文件版本…</small>
+      ) : result.error ? (
+        <p role="alert">{result.error}</p>
+      ) : (
+        <pre>{result.text || '空白文档'}</pre>
+      )}
+    </details>
+  );
+}
+
 function Effect({ step, i }) {
   return (
     <section class="mc-effect">
@@ -185,6 +224,16 @@ function Effect({ step, i }) {
         <span>{String(i + 1).padStart(2, '0')}</span>
         {step.title}
       </h4>
+      {step.recipients?.length > 0 && (
+        <details data-mcp-recipients open={step.recipients.length <= 3}>
+          <summary>已连接的会话</summary>
+          {step.recipients.map((c) => (
+            <p key={c.id}>
+              {c.label}　<code>{c.id}</code>
+            </p>
+          ))}
+        </details>
+      )}
       {step.before !== undefined && (
         <div class="mc-compare">
           <details open>
@@ -311,6 +360,11 @@ export function Review({ api }) {
                 请核对下方全文和工作目录。
               </div>
             )}
+            {plan.send && (
+              <p>
+                目标卡片　<code>{plan.send.target.id}</code>
+              </p>
+            )}
             {(plan.send || plan.fork || plan.added[0]?.cwd) && (
               <p>
                 执行目录　
@@ -319,11 +373,10 @@ export function Review({ api }) {
                 )}
               </p>
             )}
-            {plan.noteSnapshots.length > 0 && (
-              <p>
-                <FileText size={14} /> 随会话读取的共识　{plan.noteSnapshots.map((n) => n.title).join('、')}
-              </p>
-            )}
+            {!blocked &&
+              plan.noteSnapshots.map((n) => (
+                <Attachment key={n.id} api={api} profile={r.profile} workspace={w} note={n} />
+              ))}
             {blocked ? <p role="alert">{blocked}</p> : <Maps ctx={api.ctx} plan={plan} />}
             {!blocked && plan.preview.map((step, i) => <Effect step={step} i={i} key={i} />)}
             <small>请求标识　{r.requestId}</small>

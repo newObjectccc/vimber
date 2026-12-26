@@ -15,6 +15,7 @@ import {
 import { clientConfig, roleNames } from './config.js';
 import { allowedTools } from './catalog.js';
 import { shownPaths } from '../visibility.js';
+import { cardTitles } from '../canvas.js';
 
 const roleHints = {
   reader: '查看项目、会话状态、分叉点和共识正文。',
@@ -22,9 +23,25 @@ const roleHints = {
   session: '只能看这张会话和当前已连线的共识。断线后立即失去读取权限。',
 };
 export const projectName = (api, id) => api.ctx.state.workspaces.find((w) => w.mcpId === id)?.name || '项目已移除';
-const scopeName = (api, p) =>
-  p.projects.map((id) => projectName(api, id)).join('、') +
-  (p.session ? ' / ' + (api.ctx.state.cards.find((c) => c.id === p.session)?.title || '会话已收起或移除') : '');
+function scopeName(api, p) {
+  const state = api.ctx.state;
+  const scope = p.projects
+    .map((id) => {
+      const w = state.workspaces.find((w) => w.mcpId === id);
+      if (!w) return '项目已移除';
+      return w.name + (shownPaths(state).includes(w.path) ? '' : '（隐藏中）');
+    })
+    .join('、');
+  if (!p.session) return scope;
+  const card = state.cards.find(
+    (c) => c.id === p.session && state.workspaces.some((w) => w.path === c.ws && w.mcpId === p.projects[0])
+  );
+  return (
+    scope +
+    ' / ' +
+    (card ? cardTitles(state.cards)(card) + ' · ' + card.agent + ' · ' + card.id.slice(-6) : '会话已收起或移除')
+  );
+}
 const when = (at) => new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 
 function Issue({ api, issued, done }) {
@@ -97,6 +114,7 @@ function NewClient({ api, back, onCreate }) {
   const [paths, setPaths] = useState([state.ws || state.workspaces[0]?.path].filter(Boolean));
   const [sid, setSid] = useState(state.cur);
   const sessions = state.cards.filter((c) => !c.kind && c.ws === paths[0]);
+  const sessionTitle = cardTitles(sessions);
   const session = (sessions.find((c) => c.id === sid) || sessions[0])?.id;
   const single = role === 'session',
     grant = { role, history: !single && history };
@@ -198,7 +216,7 @@ function NewClient({ api, back, onCreate }) {
             <select aria-label="指定会话" value={session} onChange={(e) => setSid(e.currentTarget.value)}>
               {sessions.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.title} · {c.agent} · {c.id.slice(-6)}
+                  {sessionTitle(c)} · {c.agent} · {c.id.slice(-6)}
                 </option>
               ))}
             </select>

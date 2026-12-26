@@ -231,14 +231,25 @@ def exercise(app, sdk):
             prompt = planner.rpc("prompts/list")["prompts"][-1]
             assert planner.rpc("prompts/get", dict(name=prompt["name"]))["messages"]
             assert not planner.rpc("resources/templates/list")["resourceTemplates"]
-            assert "resultType" in planner.rpc(
-                "server/discover",
-                {
-                    "_meta": {
-                        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-                        "io.modelcontextprotocol/clientCapabilities": {},
-                    }
-                },
+
+            def modern(method, **params):
+                meta = {
+                    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                    "io.modelcontextprotocol/clientCapabilities": {},
+                }
+                reply = planner.rpc(method, dict(_meta=meta, **params))
+                assert reply["resultType"] == "complete"
+                assert reply["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "vim-canvas"
+                assert reply["cacheScope"] == "private" and reply["ttlMs"] == 0
+                return reply
+
+            assert "2026-07-28" in modern("server/discover")["supportedVersions"]
+            assert len(modern("tools/list")["tools"]) == 28
+            assert len(modern("prompts/list")["prompts"]) == 3
+            assert not modern("resources/templates/list")["resourceTemplates"]
+            resource = modern("resources/list")["resources"][0]
+            assert (
+                json.loads(modern("resources/read", uri=resource["uri"])["contents"][0]["text"])["total"] == 2
             )
             assert planner.rpc("approve", error=True)["code"] == -32601
             if sdk:
@@ -378,6 +389,9 @@ def exercise(app, sdk):
                 ),
             )
             assert not app.panes()
+            twin = accept("create_session", dict(agent="droid", title="接口回归"))["sessionIds"][0]
+            named = call("list_sessions", dict(**ids, query="#2 接口回归"))["sessions"]
+            assert len(named) == 1 and named[0]["sessionId"] == twin
             sent = accept("send_message", dict(sessionId="c1", message="Verify only once"), "send")
             assert sent["delivery"] == "launched"
             received(app, "c1", "launched", "Verify only once")
@@ -391,6 +405,7 @@ def exercise(app, sdk):
             second = accept("send_message", dict(sessionId="c1", message="继续复核原会话"))
             assert second["delivery"] == "submitted"
             received(app, "c1", "sent", "继续复核原会话")
+            assert not (app.home / (twin + ".launched")).exists()
             assert (app.home / "c1.launched").read_text() == "Verify only once"
             assert len(app.panes()) == 1
             started = accept(

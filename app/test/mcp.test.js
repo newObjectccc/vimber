@@ -763,3 +763,61 @@ test('a grant change during an asynchronous read prevents release of the respons
   assert.equal(response.error.code, 'ACCESS_DENIED');
   assert.doesNotMatch(JSON.stringify([response, api.calls]), /规则|不要误发/);
 });
+
+test('display names resolve duplicate sessions, stay stable across moves and never expand a single-card grant', async () => {
+  const { call, api, state, write } = fixture();
+  state.cards[1].title = base.title;
+  const first = await call('get_canvas', ids);
+  assert.equal(first.data.cards.find((c) => c.id === 'c2').displayTitle, '#2 API');
+  state.cards[1].x = -500;
+  const match = (await call('list_sessions', { ...ids, query: '#2 api' })).data.sessions;
+  assert.equal(match.length, 1);
+  assert.equal(match[0].sessionId, 'c2');
+  assert.equal(match[0].title, 'API');
+  assert.equal((await call('get_session', target, 'own')).data.displayTitle, 'API');
+  const input = write('send_message', { sessionId: 'c2', message: 'Check only this card' });
+  const { proposalId } = (await call('send_message', input)).data;
+  const plan = api.queue.plans.get(proposalId);
+  assert.match(plan.preview[0].title, /#2 API/);
+  assert.equal(plan.send.target.id, 'c2');
+  assert.equal(plan.send.target.text, input.message);
+});
+
+test('published MCP example runs unchanged apart from real project/revision values and covers every tool', async () => {
+  const { readFileSync } = await import('node:fs');
+  const guide = readFileSync(new URL('../MCP.md', import.meta.url), 'utf8');
+  for (const t of catalog) assert.ok(guide.includes('`' + t.name + '`'), t.name + ' missing in MCP.md');
+  const body = JSON.parse(guide.split('```json\n')[1].split('\n```')[0]);
+  const { api, write, call, changes, state } = fixture();
+  const payload = { ...body, ...write('propose_changes', {}, body.requestId) };
+  const proposal = await call('propose_changes', payload);
+  assert.equal(proposal.data?.status, 'pending', JSON.stringify(proposal));
+  assert.equal(proposal.data.effects.length, 7);
+  assert.deepEqual(changes, []);
+  const { aliases, delivery } = await api.decide(proposal.data.proposalId, true);
+  assert.equal(delivery, 'draft_only');
+  for (const id of [aliases.dev, aliases.qa])
+    assert.deepEqual(state.cards.find((c) => c.id === id).consensus, [aliases.rules]);
+  assert.deepEqual(changes, ['canvas']);
+});
+
+test('scoped client configs preserve paths and keep the key out of arguments', async () => {
+  const { clientConfig } = await import('../src/mcp/config.js');
+  const s = {
+    command: '/Applications/我的 "Vim Canvas".app/MacOS/vim-canvas',
+    home: "/Users/test/Vim Canvas'目录",
+  };
+  const key = 'fixture-only';
+  const config = JSON.parse(clientConfig(s, key)).mcpServers.vim_canvas;
+  assert.deepEqual(config, {
+    command: s.command,
+    args: ['--mcp'],
+    env: { VIM_CANVAS_HOME: s.home, VIM_CANVAS_MCP_TOKEN: key },
+  });
+  assert.deepEqual(JSON.parse(clientConfig(s, key, 'stdio')), { type: 'stdio', ...config });
+  const toml = clientConfig(s, key, 'codex');
+  assert.equal(toml.split(key).length, 2);
+  assert.ok(toml.includes('command = ' + JSON.stringify(s.command)));
+  assert.ok(toml.includes('VIM_CANVAS_HOME = ' + JSON.stringify(s.home)));
+  assert.throws(() => clientConfig(s, ''));
+});

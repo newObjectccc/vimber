@@ -99,6 +99,7 @@ const statuses = [
 const sessionFields = {
   sessionId: str,
   title: str,
+  displayTitle: str,
   agent: str,
   status: str,
   hasDraft: bool,
@@ -123,6 +124,7 @@ const project = object({ workspaceId: str, name: str, visible: bool, active: boo
 const document = object({
   consensusId: str,
   title: str,
+  displayTitle: str,
   linkedSessionIds: list(str),
   editing: bool,
   availability: str,
@@ -131,6 +133,7 @@ const node = object({
   id: str,
   kind: str,
   title: str,
+  displayTitle: str,
   x: num,
   y: num,
   folded: bool,
@@ -312,7 +315,15 @@ function add(access, name, title, description, inputs, output, mutates = false) 
       description,
       inputSchema: object(inputs),
       outputSchema: result(output),
-      annotations: { readOnlyHint: !mutates, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // Describe potential effects after review conservatively. Permissions
+      // and the desktop confirmation never depend on these hints.
+      annotations: {
+        readOnlyHint: !mutates,
+        destructiveHint:
+          mutates && !['create_session', 'create_consensus', 'link_consensus', 'fork_session'].includes(name),
+        idempotentHint: true,
+        openWorldHint: ['send_message', 'dispatch_task', 'request_review'].includes(name),
+      },
     },
   });
 }
@@ -353,7 +364,7 @@ add(
   'project',
   'list_sessions',
   '查找会话',
-  'Find active canvas sessions by title, agent or status. No drafts, terminal screens or native IDs are returned.',
+  'Find sessions by displayTitle (including #2 for duplicates), agent or status. Select by sessionId and confirm ambiguous names. No draft or terminal text.',
   {
     workspaceId,
     ...page,
@@ -396,6 +407,7 @@ add(
   object({
     consensusId: str,
     title: str,
+    displayTitle: str,
     markdown: str,
     documentRevision: str,
     totalCharacters: int,

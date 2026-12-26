@@ -37,6 +37,23 @@ fn wrap(id: &Value, mut reply: Value, modern: bool) -> Value {
     if modern && reply["result"].is_object() {
         reply["result"]["resultType"] = json!("complete");
         reply["result"]["_meta"]["io.modelcontextprotocol/serverInfo"] = server_info();
+        // Discovery, resource reads and paginated lists are CacheableResult in
+        // 2026-07-28. A grant can change and a link can vanish between calls.
+        let result = &mut reply["result"];
+        if [
+            "supportedVersions",
+            "tools",
+            "resources",
+            "contents",
+            "resourceTemplates",
+            "prompts",
+        ]
+        .iter()
+        .any(|key| result.get(*key).is_some())
+        {
+            result["cacheScope"] = json!("private");
+            result["ttlMs"] = json!(0);
+        }
     }
     reply["id"] = id.clone();
     reply["jsonrpc"] = json!("2.0");
@@ -299,6 +316,17 @@ mod tests {
         let r = call(&mut p, req.clone());
         assert_eq!(r["result"]["resultType"], "complete");
         assert_eq!(r["result"]["supportedVersions"][0], MODERN);
+        assert_eq!(r["result"]["ttlMs"], 0);
+        assert_eq!(r["result"]["cacheScope"], "private");
+        for key in ["tools", "resources", "contents", "resourceTemplates", "prompts"] {
+            let payload = json!({"result":{(key):[]}});
+            let modern = wrap(&json!(1), payload.clone(), true);
+            assert_eq!(modern["result"]["ttlMs"], 0);
+            assert_eq!(modern["result"]["cacheScope"], "private");
+            assert!(wrap(&json!(1), payload, false)["result"]
+                .get("cacheScope")
+                .is_none());
+        }
         req["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"] = json!("2999-01-01");
         assert_eq!(call(&mut p, req)["error"]["code"], -32022);
         let legacy = json!({"id":1,"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-06-18",

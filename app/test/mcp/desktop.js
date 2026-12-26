@@ -69,6 +69,19 @@ async function run() {
       await settings();
       await click('[data-mcp-tab=review]');
       await until(() => el('[data-mcp-reject]'), 'proposal visible');
+      if (action === 'send') {
+        assert(el('.mc-summary').innerText.includes('#1 接口回归'), 'review shows the matching sidebar number');
+        assert(el('.mc-summary code').textContent === 'c1', 'exact delivery target');
+        await click('[data-mcp-attachment] summary');
+        await until(
+          () => el('[data-mcp-attachment] pre')?.textContent.includes('必须保留回滚方案'),
+          'review attached Markdown'
+        );
+      }
+      if (action === 'document') {
+        const affected = el('[data-mcp-recipients]').innerText;
+        assert(affected.includes('接口文档') && affected.includes('接口回归'), 'all affected sessions listed');
+      }
       if (action === 'preview' || action === 'document' || action === 'send') await snapshot('02-' + action);
       if (action === 'preview') {
         await click('[data-mcp-expand]');
@@ -88,13 +101,35 @@ async function run() {
     } else if (action === 'show-all') {
       await cmd('showall');
       assert(state.shownWorkspaces.length === 2, 'show both projects');
+      const geometry = () => JSON.stringify(state.cards.map((c) => [c.id, c.ws, c.x, c.y, c.consensus]));
+      const initial = geometry();
+      const count = (s) => document.querySelectorAll(s).length;
+      const full = count('#world .card');
+      const wires = count('#edges .wire');
+      assert(full === state.cards.length && wires >= 2, 'all cards and projected links');
+      assert(count('#mini rect') === full + 1, 'minimap shows visible cards');
+      await click('#side .row.ws .project-fold');
+      assert(count('#world .card') === full && count('#edges .wire') === wires, 'fold only affects sidebar');
+      await click('#side .row.ws .project-fold');
+      await press('h', { ctrlKey: true });
+      await press('x');
+      assert(state.ws !== config.cwd && count('#world .card') === 1 && !el('#edges .wire'), 'x hides project');
+      await press('k');
+      assert(state.ws !== config.cwd, 'sidebar cursor does not unhide project');
+      await press('X', { shiftKey: true });
+      assert(state.ws === config.cwd && count('#world .card') === full - 1, 'X only shows selected project');
+      await press('q');
+      await cmd('showall');
+      assert(initial === geometry() && count('#edges .wire') === wires, 'geometry and links restored');
       await snapshot('04-all');
     } else if (action === 'hide-a') {
       await click('#side .row.ws .vc-eye');
       assert(state.ws !== config.cwd, 'active project changes on hide');
     } else if (action === 'hide-all') {
       await cmd('hideall');
-      assert(!state.ws && !el('.card'), 'all hidden');
+      assert(!state.ws && !el('.card') && !el('#mini rect') && !el('#edges .wire'), 'all hidden');
+      await press('o');
+      assert(rt.mode === 'normal' && rt.msg.includes(':showall'), 'restore action when all hidden');
       await snapshot('05-hidden');
     } else if (action === 'restore') {
       assert(!state.ws && !el('.card'), 'hidden state restored on restart');
