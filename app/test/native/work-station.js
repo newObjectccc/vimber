@@ -78,10 +78,18 @@
     await log('sidebar hints, Enter, help and return to canvas checked');
     key(' '); key('w');
     await until(() => h.demo && $('.db-first'), 'Space w');
+    assert(!$('#waitn').textContent.includes('暂无待处理'), 'empty terminal counter contradicts brief');
     assert(h.day.today.length === 3 && h.day.risks.length === 1 && h.day.waiting.length === 1 &&
       h.day.running.length === 2 && h.day.rest.length === 1 && !$('.vc-inbox'), 'today grouping or session state');
     assert($('.db-first').innerText.includes('11:00') && $('.db-wait').innerText.includes('旧版入口'), 'deadline or question not visible');
     await snap('today');
+    key('g');
+    await until(() => $('dialog [name=angle]'),'g opens private tutorial');
+    await click('dialog [data-op=dismiss]');
+    key('/');
+    await until(() => $('.vc-search'),'daily search');
+    key('Escape'); key('Escape');
+    await until(() => h.panel === 'today' && $('.db-first'),'exit search to today');
     key('j'); assert(h.cursor==='sample-finance', 'daily navigation missed second action');
     key('Enter'); await until(()=>$('dialog [name=reply]'), 'reply preview');
     assert($('dialog [name=reply]').value.includes('UTC'), 'reply draft');

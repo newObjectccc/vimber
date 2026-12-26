@@ -11,7 +11,16 @@ const singleKey = text => {
 const isMail = i => i.source === 'outlook.flagged';
 const anchor = i => !!i.code && (i.source === 'linear.mine' || i.source.startsWith('file.')) && singleKey(i.code) === i.code.toUpperCase();
 const isBusy = s => ['working', 'starting'].includes(s);
-const isWaiting = s => ['waiting', 'interrupted'].includes(s);
+const interrupted = (s, note) => ['interrupted', 'error', 'blocked'].includes(s) || (s === 'exited' && !!note);
+const isWaiting = (s, note) => s === 'waiting' || interrupted(s,note);
+// An uncertain delivery needs inspection even before a session exists.
+// It must never be used to match a ticket or to continue a conversation.
+export const showInBrief = c => isSessionCard(c) || (!c.kind && c.deliveryPending);
+function sessionPrompt(state, note) {
+  if (state === 'interrupted') return '核对中断原因';
+  if (state === 'blocked') return statusLabel[state];
+  return note || statusLabel[state];
+}
 const riskStage = /^(blocked|on hold|受阻|阻塞|被阻塞|卡住|已阻塞)$/i;
 const requestWords = /请.{0,8}(确认|回复|答复)|待你确认|需要你.{0,5}回复|请示|\bplease (?:confirm|respond|reply)\b/i;
 const decisionWords = /请.{0,8}(审批|签字|拍板|授权)|等你.{0,4}(审批|决定)|待审批|需要你.{0,8}(选择|决定)|\b(?:please approve|needs your approval|sign off on)\b/i;
@@ -65,9 +74,10 @@ function facts(items, now) {
   return { date, deadlines, risk: riskFor(items, date, now), due: !!(date?.today || date?.overdue) };
 }
 
-function runSignal(run, cards, status, related, data, now) {
+function runSignal(run, cards, status, detail, related, data, now) {
   const card = cards.get(reviewing(run) ? run.reviewCard : run.card);
   const state = card && status(card), newer = hasNewerInput(run, data);
+  const note = card && detail(card);
   const attention = {
     draft: '确认开发草稿', reviewDraft: '确认复审草稿', paused: '核对变更', uncertain: '核对运行结果',
     verdict: reviewConcern(run) ? '处理复审意见' : '验收交付',
@@ -75,12 +85,12 @@ function runSignal(run, cards, status, related, data, now) {
   const guided = run.phase === 'doing' || run.phase === 'reviewLive';
   const finished = guided && ['done', 'exited', 'idle', 'saved'].includes(state);
   const missing = guided && !card;
-  const prompt = attention || (guided && isWaiting(state) ? statusLabel[state] :
+  const prompt = attention || (guided && isWaiting(state,note) ? sessionPrompt(state,note) :
     missing ? '找回原会话' : finished ? '核对本轮结果' : newer ? '原文有变化' : related.length ? '有新增资料' : '');
   const current = run.reviewInputs?.length ? run.reviewInputs : run.inputs;
   const signal = facts([...current, ...related], now);
   const blocked = ['paused', 'uncertain'].includes(run.phase) || (run.phase === 'verdict' && reviewConcern(run)) ||
-    (guided && state === 'interrupted');
+    (guided && interrupted(state,note));
   const risk = blocked ? prompt : newer ? '原文有变化' : signal.risk;
   return { ...signal, id: run.id, run, card, related, agent: run.agent, ws: run.workspace, newer, risk, prompt,
     waiting: !!prompt, running: worker(run) || (guided && isBusy(state)), title: run.inputs[0].title, state };
@@ -90,7 +100,7 @@ export function checkStamp(items) {
   return JSON.stringify(items.map(i => [i.id, i.version]).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-function topic(items, index, spec, state, status, memory, insights, now) {
+function topic(items, index, spec, state, status, detail, memory, insights, now) {
   const item = items[0], id = item.id, stamp = checkStamp(items);
   const key = anchor(item) ? item.code.toUpperCase() : singleKey(item.title + '\n' + (item.body || ''));
   const target = targetFor(spec, item.project, state.workspaces, state.ws);
@@ -107,7 +117,7 @@ function topic(items, index, spec, state, status, memory, insights, now) {
   const intent = suggestion?.intent || hint;
   const reply = intent === 'reply', personal = intent === 'personal';
   const cardState = match && status(match);
-  const busy = isBusy(cardState) || isWaiting(cardState);
+  const busy = isBusy(cardState) || isWaiting(cardState,match && detail(match));
   const risk = signal.risk || (suggestion?.risk ? 'AI 提醒' : '');
   // "Please confirm today" is a hint only for mail received on this local
   // day. A modification date or an old forwarded "today" is not a deadline.
@@ -124,7 +134,7 @@ const order = (a,b) => a.rank - b.rank || Number(b.suggestion?.order === 'first'
   (a.date?.at ?? Infinity) - (b.date?.at ?? Infinity) ||
   (a.item.priority || 5) - (b.item.priority || 5);
 
-export function briefing({ data, spec, state, status, now = Date.now(), insights }) {
+export function briefing({ data, spec, state, status, detail = () => '', now = Date.now(), insights }) {
   const day = dayKey(now);
   const memo = state.pluginDay?.[spec.id];
   const memory = memo?.day === day ? memo.marks : {};
@@ -133,13 +143,19 @@ export function briefing({ data, spec, state, status, now = Date.now(), insights
   const sessions = state.cards.filter(isSessionCard);
   const cards = new Map(sessions.map(c => [c.id, c]));
   const reserved = new Set(data.runs.filter(r => !closed(r)).flatMap(r => [r.card, r.reviewCard]));
-  const free = sessions.filter(c => !reserved.has(c.id) && (spec.opts.sessions !== 'workspace' || c.ws === state.ws));
+  const inScope = c => !reserved.has(c.id) && (spec.opts.sessions !== 'workspace' || c.ws === state.ws);
+  const free = sessions.filter(inScope);
+  const checks = state.cards.filter(c => !c.kind && c.deliveryPending && inScope(c)).map(card => ({
+    id:card.id, card, title:card.title, agent:card.agent, ws:card.ws, state:'verify', waiting:true,
+    prompt:statusLabel.verify, risk:statusLabel.verify,
+  }));
   const index = new Map();
   for (const c of free) {
+    if (c.draft || status(c) === 'planned') continue;
     const key = singleKey(c.title);
     if (key && !c.stationRun) add(index, key, c);
   }
-  const all = topics.map(items => topic(items, index, spec, state, status, memory, insights, now)).sort(order);
+  const all = topics.map(items => topic(items, index, spec, state, status, detail, memory, insights, now)).sort(order);
   // Multiple messages sharing a key without an authoritative issue should
   // not disappear behind one session, even if its title matches them all.
   const matched = new Map();
@@ -148,22 +164,23 @@ export function briefing({ data, spec, state, status, now = Date.now(), insights
     for (const t of group) { t.match = null; t.busy = false; }
   }
   const associated = new Map(all.filter(t => t.busy).map(t => [t.match.id, t]));
-  const signals = active.map(({ run }) => runSignal(run, cards, status, related.get(run.id), data, now));
+  const signals = active.map(({ run }) => runSignal(run, cards, status, detail, related.get(run.id), data, now));
   for (const card of free) {
-    const s = status(card);
-    if (!isBusy(s) && !isWaiting(s)) continue;
+    const s = status(card), note = detail(card);
+    if (!isBusy(s) && !isWaiting(s,note)) continue;
     const linked = associated.get(card.id);
+    const prompt = sessionPrompt(s,note);
     signals.push({ id: card.id, card, state: s, title: linked?.item.title || card.title, linked, ws: card.ws, agent: card.agent,
-      date: linked?.date, risk: linked?.risk || (s === 'interrupted' ? '会话中断' : ''),
-      prompt: statusLabel[s], waiting: isWaiting(s), running: isBusy(s) });
+      date: linked?.date, risk: interrupted(s,note) ? prompt : linked?.risk || '',
+      prompt, waiting: isWaiting(s,note), running: isBusy(s) });
   }
   signals.sort((a,b) => Number(!!b.risk) - Number(!!a.risk) || (a.date?.at ?? Infinity) - (b.date?.at ?? Infinity));
   const waiting = signals.filter(x => x.waiting), running = signals.filter(x => !x.waiting);
   const today = all.filter(t => t.today && !t.busy && !t.until);
   const rest = all.filter(t => !t.today && !t.busy && !t.until);
   const later = all.filter(t => t.until && !t.busy).sort((a,b) => a.until - b.until);
-  const risks = [...all.filter(t => !t.busy && t.risk), ...signals.filter(s => s.risk)];
-  return { day, now, all, today, rest, later, waiting, running, risks, count: today.length + waiting.length };
+  const risks = [...all.filter(t => !t.busy && t.risk), ...checks, ...signals.filter(s => s.risk)];
+  return { day, now, all, today, rest, later, checks, waiting, running, risks, count: today.length + checks.length + waiting.length };
 }
 
 export function chooseDay(view, topic, choice) {

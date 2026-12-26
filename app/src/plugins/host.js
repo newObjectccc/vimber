@@ -1,8 +1,8 @@
 import { esc } from '../ansi.js';
 import { resolvePlugins, SERVICES, localRouting } from './registry.js';
-import { inbox, isSessionCard, pendingCounter, defaults, emptyData, matching, worker, closed, phaseName, sourceName } from './inbox.js';
+import { inbox, pendingCounter, defaults, emptyData, matching, worker, closed, phaseName, sourceName } from './inbox.js';
 import { sandbox } from './demo.js';
-import { briefing } from './brief.js';
+import { briefing, showInBrief } from './brief.js';
 import { dayKey } from './deadlines.js';
 import { projectRuns, policy, effectiveStatus, pairs } from './canvas.js';
 import { icon, button, small, errorBox } from './ui.js';
@@ -127,12 +127,13 @@ export class PluginHost {
     if (result && result.day !== dayKey(now)) this.insights.delete(spec.id);
     const insights = demo ? this.sample.insights : this.insights.get(spec.id)?.entries;
     const build = () => briefing({ data: demo ? this.sample.data : this.real,
-      state, spec: demo ? this.routing : localRouting(spec, state), status, now, insights });
+      state, spec: demo ? this.routing : localRouting(spec, state), status, detail:demo ? undefined : this.host.detail, now, insights });
     if (demo) return build();
     const stamp = JSON.stringify([Math.floor(now / 60000), new Date(now).getTimezoneOffset(), state.ws,
-      state.workspaces.map(w => [w.name,w.path]),state.cards.filter(isSessionCard).map(c => {
+      state.workspaces.map(w => [w.name,w.path]),state.cards.filter(showInBrief).map(c => {
         const s = status(c);
-        return [c.id,c.title,c.ws,c.agent,s,s === 'waiting' ? c.preview : null];
+        return [c.id,c.title,c.ws,c.agent,c.kind,c.planned,!!c.deliveryPending,!!c.draft,c.stationRun,
+          s,this.host.detail?.(c),s === 'waiting' ? c.preview : null];
       })]);
     const old = this.dayCache.get(spec.id);
     if (old && old.stamp === stamp && old.data === this.real && spec === old.spec &&
@@ -196,7 +197,7 @@ export class PluginHost {
     this.sample = this.samples.get(spec.id);
     const first = !inbox(this.real, spec).all.length && !this.feeds.length && !this.real.runs.length && !this.real.hidden.length;
     this.demo = !live && this.canDemo && first && !this.host.state.pluginLive?.[spec.id] &&
-      (!this.daily || !this.host.state.cards.some(isSessionCard));
+      (!this.daily || !this.host.state.cards.some(showInBrief));
     this.panel = this.home; this.runId = ''; this.pendingKey = false;
     this.resetDay();
     if (changed || !this.selected) this.resetFilter();

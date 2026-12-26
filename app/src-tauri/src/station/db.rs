@@ -204,6 +204,57 @@ pub fn hide(conn: &Connection, id: &str, version: &str, hidden: bool) -> Result<
     Ok(())
 }
 
+/// One decision can cover a mail thread and its issue. Do not let a stale
+/// confirmation hide just the first few sources or a newly claimed item.
+pub fn archive_brief(conn: &mut Connection, items: &[Ref]) -> Result<(), String> {
+    if items.is_empty() {
+        return Err("请先选择要归档的资料".into());
+    }
+    write(conn, |c| {
+        for r in items {
+            item(c, &r.id)?;
+            hide(c, &r.id, &r.version, true)?;
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn archive_brief_is_atomic_and_uses_the_confirmed_versions() {
+    let dir = super::test_dir();
+    let mut c = open(&dir).unwrap();
+    let make = |id: &str| {
+        let i = Item {
+            title: id.into(),
+            external: id.into(),
+            ..Default::default()
+        }
+        .finish("manual", "local")
+        .unwrap();
+        put(&c, &i, true).unwrap();
+        Ref {
+            id: i.id,
+            version: i.version,
+        }
+    };
+    let a = make("PAY-1");
+    let b = make("mail");
+    let stale = Ref {
+        id: b.id.clone(),
+        version: "previous".into(),
+    };
+    assert!(archive_brief(&mut c, &[]).is_err());
+    assert!(archive_brief(&mut c, &[a.clone(), stale]).is_err());
+    assert!(archive_brief(&mut c, &[a.clone(), a.clone()]).is_err());
+    assert!(item(&c, &a.id).is_ok() && item(&c, &b.id).is_ok());
+    archive_brief(&mut c, &[a.clone(), b.clone()]).unwrap();
+    assert!(item(&c, &a.id).is_err() && item(&c, &b.id).is_err());
+    hide(&c, &a.id, &a.version, false).unwrap();
+    assert!(item(&c, &a.id).is_ok() && item(&c, &b.id).is_err());
+    drop(c);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 pub fn runs(conn: &Connection) -> Result<Vec<Run>, String> {
     list(conn, "SELECT data FROM runs ORDER BY at DESC, rowid DESC")
 }

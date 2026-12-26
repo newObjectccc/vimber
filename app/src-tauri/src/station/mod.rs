@@ -77,6 +77,9 @@ enum Operation {
         version: String,
         hidden: bool,
     },
+    ArchiveBrief {
+        items: Vec<Ref>,
+    },
     Original {
         id: String,
     },
@@ -196,6 +199,7 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
             })
         }
         Hide { id, version, hidden } => db::write(&mut conn, |c| db::hide(c, &id, &version, hidden))?,
+        ArchiveBrief { items } => db::archive_brief(&mut conn, &items)?,
         Original { id } => {
             let item = db::item(&conn, &id)?;
             if !item.url.starts_with("https://") {

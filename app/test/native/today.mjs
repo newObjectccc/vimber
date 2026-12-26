@@ -86,6 +86,22 @@ async function drive() {
     await snap('recovered');
     ok(state.cards.length===1 && !h.real.runs.length && !term.target,'preview launched a task');
     await log('PASS file + manual exact match, no double count, cache warning, semantic update invalidates snooze');
+    const group = h.day.today[0];
+    await h.act('handled',{id:group.id});
+    ok($('dialog[open]')?.innerText.includes('2 条资料') && !h.real.hidden.length,'local confirmation');
+    $('dialog form').requestSubmit();
+    await until(()=>!h.dialog.open && h.real.hidden.length===2,'archive both');
+    ok(!h.day.today.length && h.day.rest.length===2,'group remained in brief');
+    await h.act('library');
+    await h.act('tab',{tab:'history'});
+    ok(h.tab==='history','missing local history');
+    await h.act('restore');
+    await until(()=>h.real.hidden.length===1,'restore one');
+    await h.act('restore');
+    await until(()=>h.real.hidden.length===0,'restore both');
+    await h.act('back');
+    ok(h.day.today[0]?.items.length===2,'restore did not restore grouping');
+    await log('PASS confirmed local group archive, restored each source and recovered one decision');
     await log('PASS today');
   } catch(e) { await log('FAIL '+e+' '+document.body.innerText.slice(-650)); }
 }
