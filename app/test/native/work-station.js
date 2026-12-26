@@ -204,7 +204,7 @@
     assert(h.run.attached && h.run.card === first.card && state.cards.length === 2, 'attachment created another card');
     await snap('attached');
     await log('existing task bound to original card + sid, preview escapes markup');
-    key('Escape'); key('Escape'); key(' '); key('p');
+    key('Escape'); key('Escape'); key(' '); key('P');
     await until(() => h.panel === 'manager', 'manager');
     await doIt('derive');
     await snap('derive');

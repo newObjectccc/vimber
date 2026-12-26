@@ -73,7 +73,7 @@ fn validate_target(home: &Path, p: &Dispatch) -> Result<Option<String>, String> 
     if store::resolve_dir(&p.workspace)? != p.workspace {
         return Err("工作区路径已改变，请重新选择".into());
     }
-    let state = store::load(home).ok_or("未找到画布布局，请保存后重试")?;
+    let state = store::load(home)?.ok_or("未找到画布布局，请保存后重试")?;
     if !state["workspaces"]
         .as_array()
         .is_some_and(|list| list.iter().any(|v| v["path"] == p.workspace))
@@ -186,7 +186,7 @@ fn nonempty(text: &str, max: usize, error: &str) -> Result<String, String> {
 /// Returning a review explicitly transfers the claims to a *draft* on the
 /// original card. There is no loop, terminal input or automatic model call.
 fn send_back(home: &Path, conn: &mut Connection, previous: &mut Run) -> Result<Run, String> {
-    let state = store::load(home).ok_or("请先保存画布")?;
+    let state = store::load(home)?.ok_or("请先保存画布")?;
     let card = state["cards"]
         .as_array()
         .and_then(|cards| cards.iter().find(|c| c["id"] == previous.card))

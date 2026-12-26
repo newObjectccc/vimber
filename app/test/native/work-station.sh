@@ -4,7 +4,7 @@
 # inbox, system clipboard, real coding agent or regular app data is used.
 set -eu
 cd "$(dirname "$0")/../.."
-bin="$PWD/src-tauri/target/debug/vim-canvas"
+bin="${VC_TEST_BINARY:-$PWD/src-tauri/target/debug/vim-canvas}"
 test -x "$bin" || { echo "Build the e2e binary first"; exit 1; }
 out="${1:-${TMPDIR:-/tmp}}"
 mkdir -p "$out"

@@ -2,7 +2,7 @@
 //! the process (e.g. the app quit while the CLI was starting).
 use crate::{
     agents, env, history, poll, store,
-    tmux::{PaneState, Tmux},
+    tmux::PaneState, Core,
 };
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -73,14 +73,16 @@ pub struct Spawned {
     pub started_at: u64,
 }
 
+// All launches, including reviewed first prompts, share the same identity,
+// restart guard, per-process status files and durable mapping.
 pub fn spawn(
-    home: &Path,
-    tmux: &Tmux,
-    hooks: &agents::Hooks,
+    core: &Core,
     item: &poll::Item,
     restart: bool,
     strict: bool,
+    prompt: Option<&str>,
 ) -> Result<Spawned, String> {
+    let (home, tmux, hooks) = (&core.home, &core.tmux, &core.hooks);
     let dir = home.join("status");
     let previous = Run::load(&dir, &item.id)?;
     if previous.as_ref().is_some_and(|r| !r.agrees(item)) {
@@ -93,6 +95,9 @@ pub fn spawn(
         .or_else(|| previous.as_ref().and_then(|r| r.sid.clone()));
     let state = tmux.state(&name)?;
     let exists = state != PaneState::Missing;
+    if prompt.is_some() && (exists || previous.is_some() || sid.is_some() || item.started_at != 0) {
+        return Err("卡片已有会话，未提交新草稿".into());
+    }
     if state == PaneState::Live && !restart {
         return Ok(Spawned {
             running: true,
@@ -119,6 +124,15 @@ pub fn spawn(
     let program = env::which(&argv[0]).ok_or_else(|| format!("找不到可执行的 {}，请检查 PATH", argv[0]))?;
     argv[0] = program.display().to_string();
 
+    if let Some(text) = prompt {
+        // tmux treats an unescaped trailing semicolon as a separator.
+        argv.push("--".into());
+        argv.push(match text.strip_suffix(';') {
+            Some(s) => format!("{s}\\;"),
+            None => text.into(),
+        });
+    }
+
     // Validate the entire restart before stopping a running process.
     let run = Run {
         key: format!("{}-{}", item.id, uuid::Uuid::new_v4()),
@@ -129,6 +143,8 @@ pub fn spawn(
     };
     let vars = [
         ("VC_SESSION", run.key.clone()),
+        ("VC_CARD_ID", item.id.clone()),
+        ("VC_AGENT", item.agent.clone()),
         ("VC_STATUS_DIR", dir.display().to_string()),
     ];
     let tmp = run.prepare(&dir, &item.id)?;

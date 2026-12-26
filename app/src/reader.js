@@ -84,6 +84,8 @@ export class ReadView {
   }
 
   fallback() {
+    if (this.card.kind === 'note') return this.card.body || '';
+    if (this.card.planned) return this.card.draft || '';
     const preview = this.snap?.screen?.trim() ? this.snap.screen : (this.card.preview || []).join('\n');
     this.showingSummary = !preview.trim() && !!this.summary;
     return this.showingSummary ? this.summary : preview;
@@ -91,7 +93,7 @@ export class ReadView {
 
   // Called only for the active card, after the usual one-second canvas poll.
   sync(snap) {
-    if (!this.card || this.archived || this.card.id !== snap.id) return;
+    if (!this.card || this.card.id !== snap.id) return;
     const prev = this.snap;
     this.snap = snap;
     if (prev?.screen === snap.screen && prev?.activity === snap.activity && prev?.exists === snap.exists && prev?.sid === snap.sid) return;
@@ -251,7 +253,8 @@ export class ReadView {
   progress() {
     if (!this.card) return;
     const live = this.snap?.exists && !this.snap.dead;
-    const source = this.source === 'log' ? '本地对话'
+    const source = this.card.kind === 'note' ? 'Markdown 便签' : this.card.planned ? '计划草稿'
+      : this.source === 'log' ? '本地对话'
       : this.source === 'pane' ? (this.snap?.exists ? '终端记录' : '最后记录')
       : this.showingSummary ? '任务快照'
       : this.snap?.exists && this.snap.screen?.trim() ? '当前屏幕' : '上次快照';

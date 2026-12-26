@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <title>vim-canvas · keyboard fixture</title>
+  <body>
+    <script type="module">
+      // Vite-only keyboard fixture. No native requests or real agents.
+      import shell from '../index.html?raw';
+      import { mockIPC } from '@tauri-apps/api/mocks';
+
+      const base = '/Projects/atlas',
+        ws = { name: 'atlas', path: base, color: '#fc9867' };
+      const cards = [
+        ['codex', '接口兼容性', 'Stop', '接口回归通过\n24 tests passed', '核对兼容性变更。'],
+        [
+          'claude',
+          '登录页布局',
+          'PermissionRequest',
+          'Do you want to make this edit?\n❯ 1. Yes\n  2. No',
+          '整理登录页改动。',
+        ],
+        ['droid', '索引性能', 'Stop', '新索引减少了重复扫描。', '复核查询计划。'],
+        ['pi', '迁移清单', 'SessionStart', '等待任务', ''],
+      ].map(([agent, title, event, screen, draft], i) => ({
+        id: 'c' + i,
+        ws: base,
+        agent,
+        title,
+        named: true,
+        event,
+        screen,
+        draft,
+        sid: 's' + i,
+        startedAt: 1000,
+        x: -360 + 380 * (i % 2),
+        y: -224 + 244 * Math.floor(i / 2),
+        preview: [],
+      }));
+      const agents = cards.map((c, i) => ({ id: c.agent, key: 'cxdp'[[1, 0, 2, 3][i]], available: true }));
+      const test = (window.fixture = { deliveries: [], stopped: [], saved: null, clipboard: '剪贴板内容', errors: [] });
+      window.addEventListener('error', (e) => test.errors.push(e.message));
+      window.addEventListener('unhandledrejection', (e) => test.errors.push(String(e.reason)));
+      const storage = 'keyboard-fixture-' + location.search;
+      const snapshot = JSON.parse(sessionStorage.getItem(storage) || 'null');
+      const initial = snapshot || { workspaces: [ws], ws: base, cards, cur: 'c0', alpha: 3 };
+      mockIPC((cmd, args) => {
+        switch (cmd) {
+          case 'init':
+            // A native window can resize while the initial disk read is in flight.
+            window.dispatchEvent(new Event('resize'));
+            test.earlySave = Boolean(test.saved);
+            return { agents, userHome: '/Users/test', state: initial, e2e: true };
+          case 'save_state':
+            if (test.saveError) throw new Error('disk full');
+            test.saved = args.state;
+            sessionStorage.setItem(storage, JSON.stringify(args.state));
+            return;
+          case 'read_config':
+            return [];
+          case 'create_config':
+            return '/tmp/config';
+          case 'set_blur':
+            return;
+          case 'poll_sessions':
+            if (test.pollError) throw new Error('故障模拟');
+            return {
+              now: Date.now(),
+              items: args.items.map(({ id }) => {
+                const c = cards.find((x) => x.id === id);
+                return {
+                  id,
+                  exists: !!c && !test.stopped.includes(id),
+                  dead: false,
+                  sid: c?.sid,
+                  screen: c?.screen || '',
+                  event: c?.event,
+                  activity: 1,
+                  eventAt: 1,
+                  branch: 'main',
+                };
+              }),
+            };
+          case 'read_scrollback':
+            return { text: cards.find((x) => x.id === args.id)?.screen || '', partial: false };
+          case 'read_conversation':
+            return null;
+          case 'latest_reply':
+            return '回复正文 · ' + args.sid;
+          case 'clipboard_write':
+            test.clipboard = args.text;
+            return;
+          case 'clipboard_read':
+            return test.clipboard;
+          case 'project_paths':
+            return ['src/', 'src/canvas.js', 'README.md'].filter((x) => x.startsWith(args.input));
+          case 'review_delivery':
+            return 'fixture-token';
+          case 'deliver_draft':
+            if (test.refuse === args.target.id) throw { message: '状态变化，已拒绝', uncertain: false };
+            if (test.fail === args.target.id) throw Error('无法取得回执');
+            test.deliveries.push(args.target);
+            return { launched: args.target.fresh, sid: args.target.sid || 'new' };
+          case 'kill_card':
+            test.stopped.push(args.id);
+            return;
+          case 'resolve_dir':
+            return args.input;
+          case 'complete_dir':
+            return [];
+          default:
+            throw new Error('Unsupported fixture operation ' + cmd);
+        }
+      });
+      document.body.replaceChildren(new DOMParser().parseFromString(shell, 'text/html').querySelector('#win'));
+      await import('../src/app.js');
+    </script>
+  </body>
+</html>

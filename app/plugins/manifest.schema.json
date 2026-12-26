@@ -26,7 +26,7 @@
     "keys": {
       "type": "object", "additionalProperties": false,
       "properties": {
-        "open": { "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^<Space>(?![fbntmxehp])[a-z]$" }] }
+        "open": { "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^<Space>(?![fbntmxehpoacsdl])[a-z]$" }] }
       }
     },
     "opts": {

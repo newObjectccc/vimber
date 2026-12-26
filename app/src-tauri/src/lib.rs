@@ -1,6 +1,8 @@
 mod agents;
 mod codex;
 mod config;
+mod delivery;
+mod editing;
 mod env;
 mod history;
 mod poll;
@@ -78,7 +80,7 @@ fn init(app: State<'_, App>) -> Result<Init, String> {
     Ok(Init {
         user_home: env::home_dir().display().to_string(),
         data_dir: core.home.display().to_string(),
-        state: store::load(&core.home),
+        state: store::load(&core.home)?,
         agents,
         problem: tmux::Tmux::bin().err().or(warning),
         e2e: cfg!(feature = "e2e"),
@@ -117,7 +119,7 @@ fn read_conversation(agent: String, sid: String) -> Option<reader::Reading> {
 fn spawn_agent(app: State<'_, App>, item: poll::Item, restart: bool, strict: Option<bool>) -> Result<run::Spawned, String> {
     let core = app.core()?;
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
-    run::spawn(&core.home, &core.tmux, &core.hooks, &item, restart, strict.unwrap_or(false))
+    run::spawn(core, &item, restart, strict.unwrap_or(false), None)
 }
 
 /// nvim or yazi in the card's directory, kept alive until the program quits.
@@ -437,6 +439,9 @@ pub fn run() {
     let builder = builder
         .invoke_handler(tauri::generate_handler![
             init, plugin_host, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+            editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
+            editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
+            delivery::review_delivery, delivery::deliver_draft,
             pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
         .on_page_load(|webview, payload| {
@@ -450,6 +455,9 @@ pub fn run() {
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         init, plugin_host, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+        editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
+        editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
+        delivery::review_delivery, delivery::deliver_draft,
         pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur
     ]);
 

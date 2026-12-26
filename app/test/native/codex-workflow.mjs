@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const binary = resolve(app, 'src-tauri/target/debug/vim-canvas');
+const binary = resolve(app, process.env.VC_TEST_BINARY || 'src-tauri/target/debug/vim-canvas');
 const isolated = process.env.VC_TEST_ISOLATED === '1';
 const changes = process.env.VC_TEST_CHANGES === '1';
 const out = resolve(process.argv[2] || process.env.TMPDIR || '/tmp');

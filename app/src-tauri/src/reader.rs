@@ -86,16 +86,21 @@ fn message(agent: &str, v: &Value) -> Option<(bool, String)> {
     (!texts.is_empty()).then(|| (user, texts.join("\n")))
 }
 
-fn parse_log(mut file: File, agent: &str) -> Option<Reading> {
+fn read_tail(mut file: File) -> Option<(Vec<u8>, bool)> {
     let size = file.metadata().ok()?.len();
     let start = size.saturating_sub(LOG_BYTES);
     // Check the preceding byte so a complete line at the boundary is kept.
     file.seek(SeekFrom::Start(start.saturating_sub(1))).ok()?;
     let mut bytes = Vec::new();
     file.take(LOG_BYTES + u64::from(start > 0)).read_to_end(&mut bytes).ok()?;
+    Some((bytes, start > 0))
+}
+
+fn parse_log(file: File, agent: &str) -> Option<Reading> {
+    let (bytes, partial) = read_tail(file)?;
     let mut text = String::new();
     let mut last = None;
-    for line in bytes.split(|&b| b == b'\n').skip(usize::from(start > 0)) {
+    for line in bytes.split(|&b| b == b'\n').skip(usize::from(partial)) {
         let Ok(v) = serde_json::from_slice::<Value>(line) else { continue };
         let Some((user, body)) = message(agent, &v) else { continue };
         if last != Some(user) {
@@ -110,7 +115,7 @@ fn parse_log(mut file: File, agent: &str) -> Option<Reading> {
         text.push('\n');
         text.push_str(body.trim_end());
     }
-    (!text.is_empty()).then(|| tail(text, start > 0))
+    (!text.is_empty()).then(|| tail(text, partial))
 }
 
 pub fn conversation(agent: &str, sid: &str) -> Option<Reading> {
@@ -118,11 +123,70 @@ pub fn conversation(agent: &str, sid: &str) -> Option<Reading> {
     parse_log(file, agent)
 }
 
+// Copy the last visible answer, never tool output, internal messages or the user's prompt.
+// Use the same file resolution, size bound and filtering as read-only browsing.
+fn reply(agent: &str, v: &Value) -> Option<String> {
+    let m = if agent == "codex" { &v["payload"] } else { &v["message"] };
+    if hidden(v) || hidden(m) || (!m["phase"].is_null() && m["phase"] != "final_answer")
+        || matches!(m["stopReason"].as_str(), Some("error" | "aborted"))
+    {
+        return None;
+    }
+    if agent == "codex" && v["type"] == "event_msg" {
+        return match m["type"].as_str()? {
+            "task_complete" => m["last_agent_message"].as_str().map(str::to_owned),
+            "agent_message" => m["message"].as_str().map(str::to_owned),
+            _ => None,
+        };
+    }
+    let (user, body) = message(agent, v)?;
+    (!user).then_some(body)
+}
+
+fn last_reply(agent: &str, bytes: &[u8], partial: bool) -> Option<String> {
+    let start = if partial { bytes.iter().position(|&b| b == b'\n')? + 1 } else { 0 };
+    bytes[start..].rsplit(|&b| b == b'\n').find_map(|line| {
+        let v = serde_json::from_slice::<Value>(line).ok()?;
+        reply(agent, &v).filter(|s| !s.trim().is_empty())
+    })
+}
+
+#[tauri::command(async)]
+pub fn latest_reply(agent: String, sid: String) -> Result<String, String> {
+    let path = history::root(&agent).and_then(|root| log_path(&root, &agent, &sid)).ok_or("没有找到这个会话的回答。可用 yv 复制卡片预览")?;
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    let (bytes, partial) = read_tail(file).ok_or("无法读取会话记录")?;
+    let text = last_reply(&agent, &bytes, partial).ok_or("最近的会话记录中没有可复制的回答")?;
+    if text.len() > VIEW_BYTES {
+        return Err("回答超过 2 MiB".into());
+    }
+    Ok(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
     use serde_json::json;
+
+    #[test]
+    fn clipboard_only_uses_the_last_visible_assistant_reply() {
+        let data = r#"{"type":"message","message":{"role":"assistant","content":"older"}}
+{"type":"message","message":{"role":"assistant","content":[{"type":"thinking","thinking":"skip"},{"type":"text","text":"reply"},{"type":"text","text":"ignore","visibility":"hidden"}]}}
+{"type":"message","message":{"role":"user","content":"never copy me"}}
+{"type":"message","message":{"role":"assistant","content":[{"type":"tool_use","name":"test"}]}}
+{"type":"message","message":{"role":"assistant","stopReason":"error","content":"not a reply"}}
+{"type":"message","message":{"role":"assistant","content":"hidden","visibility":"internal"}}
+{"type":"message","isSidechain":true,"message":{"role":"assistant","content":"not on this branch"}}
+{"bad"#;
+        assert_eq!(last_reply("droid", data.as_bytes(), false).as_deref(), Some("reply"));
+        assert_eq!(last_reply("pi", data.as_bytes(), true).as_deref(), Some("reply"));
+        let lines = r#"{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"done"}}
+{"type":"event_msg","payload":{"type":"agent_message","message":"progress","phase":"commentary"}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","phase":"commentary","content":"preview"}}"#;
+        assert_eq!(last_reply("codex", lines.as_bytes(), false).as_deref(), Some("done"));
+        assert!(last_reply("codex", lines.as_bytes(), true).is_none());
+    }
 
     #[test]
     fn reads_only_conversation_text() {

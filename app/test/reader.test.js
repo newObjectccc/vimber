@@ -62,7 +62,7 @@ test('canvas and sidebar show only actions available for the selected kind of ro
   check({}, { hasWorkspace: false }, 'NORMAL', ':add');
   const side = { pane: 'side' };
   for (const hasWorkspace of [true, false]) {
-    assert.doesNotMatch(check(side, { row: 'plugin', hasWorkspace }, 'SIDEBAR', '打开插件', 'Space p 插件管理'), /只读|交互/);
+    assert.doesNotMatch(check(side, { row: 'plugin', hasWorkspace }, 'SIDEBAR', '打开插件', 'Space P 插件管理'), /只读|交互/);
   }
   check(side, { row: 'ws' }, 'SIDEBAR', '折叠', '打开');
   check(side, { row: 'open' }, 'SIDEBAR', 'Enter 只读', 'i 交互');

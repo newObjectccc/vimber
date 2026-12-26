@@ -100,7 +100,7 @@ export class PluginHost {
     return this.registry.active.map(p => ({ type: 'plugin', key: 'plugin:' + p.id, plugin: p }));
   }
   shortcuts() {
-    return [...this.registry.active.filter(p => p.keys.open).map(p => [p.keys.open.at(-1), p.view.title]), ['p', '插件管理']];
+    return [...this.registry.active.filter(p => p.keys.open).map(p => [p.keys.open.at(-1), p.view.title]), ['P', '插件管理']];
   }
   sidebar(row, selected) {
     const p = row.plugin;
@@ -112,8 +112,8 @@ export class PluginHost {
     </button>`;
   }
   manageEntry() {
-    return `<button type="button" tabindex="-1" class="vc-manage${this.panel === 'manager' ? ' on' : ''}" data-manage title="管理插件 · Space p">${icon('plugin', 14)}
-      插件${this.registry.issues.length || this.error ? ' · 检查配置' : ''}<span>␣ p</span></button>`;
+    return `<button type="button" tabindex="-1" class="vc-manage${this.panel === 'manager' ? ' on' : ''}" data-manage title="管理插件 · Space P">${icon('plugin', 14)}
+      插件${this.registry.issues.length || this.error ? ' · 检查配置' : ''}<span>␣ P</span></button>`;
   }
   command(name) {
     if (name === 'plugins') { this.manage(); return true; }
@@ -123,7 +123,7 @@ export class PluginHost {
     return true;
   }
   key(k) {
-    if (k === 'p') { this.manage(); return true; }
+    if (k === 'P') { this.manage(); return true; }
     const spec = this.registry.byKey(k);
     if (!spec) return false;
     this.open(spec);

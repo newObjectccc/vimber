@@ -85,7 +85,7 @@ export function matching(rows, query) {
 
 export function choices(state, data, path) {
   const inUse = new Set(data.runs.filter(r => !closed(r)).flatMap(r => [r.card, r.reviewCard]));
-  return state.cards.filter(c => c.ws === path && !inUse.has(c.id));
+  return state.cards.filter(c => c.ws === path && !c.kind && !c.planned && !c.deliveryPending && !inUse.has(c.id));
 }
 
 export function defaults(spec, row, state) {

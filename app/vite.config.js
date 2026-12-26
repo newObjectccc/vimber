@@ -2,10 +2,25 @@ export default {
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   build: {
-    target: 'safari16', outDir: 'dist',
-    // Keep the terminal library independent from the app and plugin chunks.
+    target: 'safari16',
+    outDir: 'dist',
+    // Keep the terminal, text editor, Vim and Markdown engines in separate
+    // cacheable bundles. All are available for the very first keystroke.
     rolldownOptions: {
-      output: { codeSplitting: { groups: [{ name: 'xterm', test: /node_modules\/@xterm\// }] } },
+      output: {
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: 'terminal', test: /node_modules\/@xterm\// },
+            // Keep editor dependencies out of the entry. An editor -> entry
+            // import would execute the editor before its bindings exist in WebKit.
+            { name: 'editor', test: /node_modules\/(?:@codemirror|@marijn|crelt|style-mod|w3c-keyname)\// },
+            { name: 'syntax', test: /node_modules\/@lezer\// },
+            { name: 'vim', test: /node_modules\/@replit\// },
+            { name: 'markdown', test: /node_modules\/(markdown-it|entities|linkify-it|mdurl|uc\.micro|punycode\.js)\// },
+          ],
+        },
+      },
     },
   },
 };
