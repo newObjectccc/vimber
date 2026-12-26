@@ -1,6 +1,6 @@
 import { esc } from '../ansi.js';
 import { targetFor, SERVICES } from './registry.js';
-import { inbox, matching, closed, worker, halted, progress, reviewConcern, statusLabel, choices, stages, badge, itemCode, sourceName } from './inbox.js';
+import { inbox, matching, closed, worker, halted, progress, reviewConcern, statusLabel, choices, stages, badge, itemCode, sourceName, reviewBasis, sameVersion, hasNewerInput } from './inbox.js';
 import { icon, button, small, provider, check, on, opt, disable, time, key, titleLink, block, errorBox } from './ui.js';
 
 const priority = ['', '紧急', '高', '中', '低'];
@@ -35,6 +35,7 @@ function listRow(h, row) {
   return `<button type="button" data-op="select" data-id="${esc(row.id)}" class="vc-item${on(h.selected === row.id)}" aria-current="${h.selected === row.id}">
     <span class="vc-item-top">${provider(item.source, false)}<span class="vc-trunc">${esc(itemCode(item))}</span><span class="vc-spacer"></span>
       ${run ? `<span class="vc-status ${badge(run)}">${progress(run)}</span>` :
+        row.prior ? '<span class="vc-status alert">有更新</span>' :
         item.priority ? `<span class="priority-${item.priority}">${priority[item.priority]}</span>` : ''}
     </span>
     <strong>${esc(item.title)}</strong>
@@ -134,6 +135,7 @@ function editor(h, row) {
     <div class="vc-detail-body" data-scroll="detail">
       ${caption(i, h.demo)}
       <h2>${esc(i.title)}</h2>
+      ${row.prior ? `<div class="vc-note warning vc-wrap">验收后来源有更新<span class="vc-spacer"></span>${button('compare-accepted', '对照版本', 'doc', 'outline tight')}</div>` : ''}
       <div class="vc-original">
         <div class="vc-row">${icon('doc', 15)} ${i.source === 'outlook.flagged' ? '邮件预览 · 不含附件' : '任务原文'}
         <span class="vc-spacer"></span>${titleLink(i.url)}
@@ -190,7 +192,7 @@ export function actions(h, r) {
     return confirm('back', '回到任务列表', 'back');
   }
   const view = action('canvas', '定位画布', 'flow');
-  if (closed(r)) return view + (r.phase === 'accepted' && h.data.hidden.some(i => i.id === r.inputs[0].id)
+  if (closed(r)) return view + (r.phase === 'accepted' && h.data.hidden.some(i => sameVersion(i, reviewBasis(r)[0]))
     ? action('reopen', '主任务移回待派发', 'back') : '');
   const cancel = button('cancel', '停止流程', '', 'quiet danger');
   const manual = r.phase === 'draft' || r.phase === 'reviewDraft';
@@ -221,6 +223,13 @@ function history(r) {
 const original = i => `<article class="vc-material">${provider(i.source)} <span class="vc-hash">${esc(i.version.slice(0, 7))}</span>
   <strong>${esc(i.title)}</strong><div class="vc-copyable">${esc(i.body)}</div></article>`;
 
+export function versionDiff(before, after) {
+  return `<div class="vc-compare"><div><h3>上次验收</h3>${original(before)}</div>
+    <div><h3>当前版本</h3>${original(after)}</div></div>` +
+    (before.title === after.title && before.body === after.body
+      ? '<p class="vc-sub">标题和正文未变，来源版本或其他字段有更新。请核对原文。</p>' : '');
+}
+
 export function pipeline(h, r) {
   const work = h.state.workspaces.find(w => w.path === r.workspace);
   const draft = r.phase === 'draft' || r.phase === 'reviewDraft';
@@ -238,6 +247,7 @@ export function pipeline(h, r) {
           ${r.origin ? button('previous', '查看上一轮', 'back', 'quiet tight') : ''}
           ${showCancel ? button('cancel', '停止流程', '', 'quiet danger tight') : ''}</div>
         <p>${esc(r.message)}</p>
+        ${r.phase === 'verdict' && hasNewerInput(r, h.data) ? '<p class="alert">已有新版本。本次只验收当前记录中的版本，更新内容将回到待派发。</p>' : ''}
         ${draft && !h.demo ? '<p>复制后先看终端是否处于输入状态，再按 ⌘V 并发送。按 ⌘; 回画布，点卡片的流程标签，确认「我已发送」。</p>' : ''}
         ${r.auto && worker(r) && !h.demo ? '<p>运行时请保持应用打开。异常退出后不会自动重复派发。</p>' : ''}
       </div>

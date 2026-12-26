@@ -1,5 +1,5 @@
 import { esc } from '../ansi.js';
-import { plan, inbox, ref, reviewing, sourceName, worker, closed, reviewConcern } from './inbox.js';
+import { plan, inbox, ref, reviewing, sourceName, worker, closed, reviewConcern, reviewBasis, hasNewerInput } from './inbox.js';
 import { previewFields, manualFields, connectionFields, deriveFields } from './panels.js';
 import { sandbox } from './demo.js';
 import { check, provider } from './ui.js';
@@ -167,7 +167,7 @@ async function flow(h, op) {
           await h.refresh(); h.showRun(draft.id,h.fromCanvas,h.fromManager);
         }); return;
     case 'reopen':
-      await h.rpc('hide', { id:r.inputs[0].id, hidden:false });
+      await h.rpc('hide', { ...ref(reviewBasis(r)[0]), hidden:false });
       await h.refresh(); h.notice('已把主任务移回待派发，原验收记录保留。'); return;
     case 'takeOver':
       h.ask('转为人工处理？', explain('请先确认原进程已停止，检查已有改动和会话。此后不会自动重发，交付与复审由你确认。'),
@@ -175,7 +175,8 @@ async function flow(h, op) {
     case 'accept': {
       const concern = reviewConcern(r);
       h.ask(concern ? '复审未通过，仍要验收？' : '确认验收？',
-        explain('确认已核对修改和验证结果。关联任务将一起在本地归档，不会向外部来源回写。') +
+        explain(hasNewerInput(r, h.data) ? '任务或关联资料已有新版本。本次仅验收已核对的版本，新内容会回到待派发。'
+          : '确认已核对修改和验证结果。关联任务的当前版本将一起在本地归档，不会向外部来源回写。') +
         (concern ? textField('人工验收依据', 'summary', 4, 500, '请说明如何核实并解决复审中的问题。') : ''),
         '验收并归档', v => changeRun(h, r, op, Object.fromEntries(v)), concern); return;
     }
@@ -241,8 +242,11 @@ export async function operate(h, op, { id, tab, source, folder, example }) {
     case 'pipeline': h.showRun(h.selected); return;
     case 'add': manual(h); return;
     case 'edit': manual(h, row.item); return;
+    case 'compare-accepted':
+      if (row?.prior) h.ask('对照任务版本', h.views.versionDiff(row.prior, row.item));
+      return;
     case 'hide': case 'restore':
-      await h.rpc('hide', { id: row.item.id, hidden: op === 'hide' });
+      await h.rpc('hide', { ...ref(row.item), hidden: op === 'hide' });
       await h.refresh(); h.notice(op === 'hide' ? '已归档，可从归档恢复。' : '已移回待派发'); return;
     case 'original': await h.rpc('original', { id }); return;
     case 'related': related(h, f); return;

@@ -227,6 +227,68 @@ fn changed_requirement_stops_review_until_explicit_new_version() {
 }
 
 #[test]
+fn archive_only_hides_the_version_that_was_reviewed() {
+    let mut lab = Lab::new();
+    let r = dispatch(&lab.home, lab.plan()).unwrap();
+    let doing = lab.act(&r, Kind::Sent).unwrap();
+    lab.act(&doing, Kind::Deliver).unwrap();
+    let draft = lab.wait(&r.id);
+    let live = lab.act(&draft, Kind::Sent).unwrap();
+    lab.change();
+    let verdict = lab.act(&live, Kind::Reviewed).unwrap();
+    let accepted = lab.act(&verdict, Kind::Accept).unwrap();
+    assert_eq!(accepted.phase, Accepted);
+    assert_eq!(accepted.inputs[0].version, lab.item.version);
+    let next = db::item(&lab.c, &lab.item.id).unwrap();
+    assert_ne!(next.version, lab.item.version);
+    assert!(db::hide(&lab.c, &next.id, &lab.item.version, true).is_err());
+    db::hide(&lab.c, &next.id, &next.version, true).unwrap();
+    let feed = FeedState {
+        source: next.source.clone(),
+        account: next.account.clone(),
+        ..FeedState::default()
+    };
+    for full in [true, false] {
+        db::write(&mut lab.c, |c| db::sync(c, &feed, full, &[(next.clone(), true)])).unwrap();
+        assert!(db::item(&lab.c, &next.id).is_err());
+    }
+    let newer = Item {
+        title: "请增加一个退款回调场景".into(),
+        ..next.clone()
+    }
+    .finish("manual", "local")
+    .unwrap();
+    db::write(&mut lab.c, |c| db::sync(c, &feed, true, &[(newer.clone(), true)])).unwrap();
+    assert_eq!(db::item(&lab.c, &next.id).unwrap().version, newer.version);
+    assert_eq!(lab.get(&r.id).inputs[0].version, lab.item.version);
+}
+
+#[test]
+fn accepting_a_live_reread_survives_the_next_sync_of_that_version() {
+    let mut lab = Lab::new();
+    let r = dispatch(&lab.home, lab.plan()).unwrap();
+    let doing = lab.act(&r, Kind::Sent).unwrap();
+    lab.change();
+    lab.act(&doing, Kind::Deliver).unwrap();
+    let paused = lab.wait(&r.id);
+    lab.act(&paused, Kind::UseNew).unwrap();
+    let draft = lab.wait(&r.id);
+    let live = lab.act(&draft, Kind::Sent).unwrap();
+    let verdict = lab.act(&live, Kind::Reviewed).unwrap();
+    // Model a feed that has not caught up to the direct read yet.
+    db::write(&mut lab.c, |c| db::put(c, &lab.item, true)).unwrap();
+    let accepted = lab.act(&verdict, Kind::Accept).unwrap();
+    assert_ne!(accepted.review_inputs[0].version, lab.item.version);
+    db::write(&mut lab.c, |c| db::put(c, &accepted.review_inputs[0], true)).unwrap();
+    assert!(db::item(&lab.c, &lab.item.id).is_err());
+    db::hide(&lab.c, &lab.item.id, &accepted.review_inputs[0].version, false).unwrap();
+    assert_eq!(
+        db::item(&lab.c, &lab.item.id).unwrap().version,
+        accepted.review_inputs[0].version
+    );
+}
+
+#[test]
 fn interrupted_or_duplicate_workers_do_not_advance_a_run() {
     let mut lab = Lab::new();
     let r = lab.managed();

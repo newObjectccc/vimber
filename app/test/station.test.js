@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolvePlugins } from '../src/plugins/registry.js';
-import { inbox, plan, defaults, matching, stages, statusLabel, ref, choices, emptyData, progress, badge } from '../src/plugins/inbox.js';
+import { inbox, plan, defaults, matching, stages, statusLabel, ref, choices, emptyData, progress, badge, hasNewerInput } from '../src/plugins/inbox.js';
 import { projectRuns, pairs, policy, effectiveStatus, flowSummary } from '../src/plugins/canvas.js';
 import { sandbox } from '../src/plugins/demo.js';
-import { graph, list, detail, actions } from '../src/plugins/views.js';
+import { graph, list, detail, actions, versionDiff } from '../src/plugins/views.js';
 
 const content = readFileSync(new URL('../plugins/work-station.json', import.meta.url), 'utf8');
 const spec = resolvePlugins([{ file: 'builtin', content, builtin: true }]).byKey('w');
@@ -134,6 +134,29 @@ test('unresolved verdicts are distinct from a pass and archive hides duplicate r
   data.items = [item];
   assert.equal(inbox(data,spec).pending.length,1);
   assert.equal(pairs([{id:run.card}],data.runs).length,0);
+});
+
+test('compare the last reviewed version and retain separate controls for newer local archives', () => {
+  const second = {...item, title:'<新版>', version:'v2'};
+  const third = {...item, title:'<下一版>', version:'v3'};
+  const accepted = {...run, phase:'accepted', reviewInputs:[second]};
+  const data = {...emptyData(), hidden:[second], runs:[accepted]};
+  assert.equal(inbox(data,spec).history.length,1);
+  assert.match(actions({data},accepted),/reopen/);
+  data.hidden = [third];
+  assert.equal(inbox(data,spec).history.length,2);
+  assert.doesNotMatch(actions({data},accepted),/reopen/);
+  data.hidden = [];
+  data.items = [second];
+  assert.equal(inbox(data,spec).pending[0].prior,null);
+  assert.equal(hasNewerInput(accepted,data),false);
+  data.items = [third];
+  assert.equal(hasNewerInput(accepted,data),true);
+  const row = inbox(data,spec).pending[0];
+  assert.equal(row.prior.version,'v2');
+  const html = versionDiff(row.prior,row.item);
+  assert.match(html,/&lt;新版&gt;.*&lt;下一版&gt;/s);
+  assert.doesNotMatch(html,/<新版>|<下一版>/);
 });
 
 test('task, agent, project, revision and source strings are treated as text, never HTML', () => {

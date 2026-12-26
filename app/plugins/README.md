@@ -156,13 +156,14 @@ node plugins/check.mjs plugins/examples/triage.json plugins/examples/focus.json 
 | `toggle` · `openFolder` | `plugin` 和 `enabled`，或 `folder` | `null` 恢复配置。目录只允许 plugins / feeds。 |
 | `snapshot` | `since` 为本机修订号，未变返回 null，首读传 null | 返回任务、隐藏项、流程和来源状态，剔除授权令牌与增量游标。重启检查未完成工作，不会自动重发。 |
 | `sync` · `disconnect` | `config {source,token?,remember?,folder?,full?}` 或 `source` | 每个来源串行处理。只允许固定服务和受控的文件来源。游标和任务合批提交。 |
-| `manual` · `hide` · `original` | 标题、正文、项目、URL、可选先前版本，或任务 ID | 编辑要匹配原版本。归档只影响本机，原文链接由用户主动打开。 |
+| `manual` · `hide` · `original` | 标题、正文、项目、URL、可选先前版本，或 `{id,version,hidden}`，或任务 ID | 编辑、归档与恢复要匹配原版本。归档只影响本机，原文链接由用户主动打开。 |
 | `preview` · `preflight` | `plan` 或 `{workspace,id,isolated}` | 预览读取指定版本的任务全文，自动模式另查 Git HEAD、分支及可选工作树路径。预览不会创建会话、分支或工作树。 |
 | `dispatch` | `plan` 包含 UUID、插件、任务引用、工作区、Agent、目标卡片和会话、补充条件、复审及执行选项 | 一条主任务和最多五条关联资料。相同 ID 与相同计划重试返回原记录。目标或版本变化会拒绝。自动模式还需预览得到的基线与分支。 |
 | `action` | `action {id,seq,kind,summary?,verification?,reviewStatus?}` | 旧序号、非法步骤或重复提交被拒绝。操作包括 sent、deliver、reviewed、accept、sendBack、recheck、useNew、takeOver、cancel。 |
 | `prompt` · `copyPrompt` · `patch` · `revealWorktree` | 按流程 ID 查看或复制开发 / 复审材料、冻结差异、定位目录 | 复制只在显式操作下发生，未自动粘贴或发送。 |
 
 - 任务流程由宿主持久化，页面和画布使用同一记录。手动模式是草稿 → 用户发送 → 提交实际交付及验证 → 重读 → 独立复审草稿 → 用户发送 → 记录结论 → 验收。停用插件不会停止进程。
+- 归档与验收按任务版本生效。同步到同一 ID 的新版本会重新进入待派发，支持与上次验收内容对照。验收旧版不会同时隐藏已同步的新要求。版本包含来源更新时间，仅时间戳变化也可能触发提醒。断开连接后清除该来源缓存，重连后可能重新看到先前的任务。
 - 自动模式仅对新 Codex 会话开放。开发使用 `workspace-write`，独立复审使用新的 `read-only` 会话。只有合法线程、单轮事件、结构化回执和成功退出都通过后才推进。不会用终端安静、提示符或普通会话结束作交付信号。[Codex 非交互执行](https://developers.openai.com/codex/noninteractive/)
 - 直接执行需要干净的 Git 根目录。勾选独立工作树会从当前提交新建分支并保留工作目录。开发和复审卡片同属原项目，但实际在新目录运行。Git 工作树用于隔离工作副本，不能代替操作系统权限或数据保密控制。
 - 自动交付会冻结差异并在复审前后、验收时核对。空差异、超过 128 个文件、超过 384 KiB、二进制或已识别的敏感路径会阻止自动推进。文件名检查无法识别所有敏感内容。人工模式在无法冻结时仍可记录交付和验证，请自行核对范围。

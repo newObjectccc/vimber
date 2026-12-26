@@ -61,6 +61,7 @@ enum Operation {
     },
     Hide {
         id: String,
+        version: String,
         hidden: bool,
     },
     Original {
@@ -178,7 +179,7 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
                 Ok(json!(item))
             })
         }
-        Hide { id, hidden } => db::write(&mut conn, |c| db::hide(c, &id, hidden))?,
+        Hide { id, version, hidden } => db::write(&mut conn, |c| db::hide(c, &id, &version, hidden))?,
         Original { id } => {
             let item = db::item(&conn, &id)?;
             if !item.url.starts_with("https://") {

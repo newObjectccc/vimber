@@ -148,10 +148,14 @@ pub fn item(conn: &Connection, id: &str) -> Result<Item, String> {
 }
 
 pub fn put(conn: &Connection, item: &Item, present: bool) -> Result<(), String> {
+    // Archiving applies only to the version the user saw. Repeated full
+    // scans must not resurrect it, but a revised requirement belongs in
+    // pending even when the provider reuses the same issue ID.
     conn.execute(
         "INSERT INTO items(id,source,account,present,data) VALUES(?1,?2,?3,?4,?5)
-        ON CONFLICT(id) DO UPDATE SET present=excluded.present,data=excluded.data",
-        params![item.id, item.source, item.account, present, encode(item)?],
+        ON CONFLICT(id) DO UPDATE SET present=excluded.present,data=excluded.data,
+        hidden=CASE WHEN items.hidden AND json_extract(items.data,'$.version')=?6 THEN 1 ELSE 0 END",
+        params![item.id, item.source, item.account, present, encode(item)?, item.version],
     )
     .map_err(sql)?;
     Ok(())
@@ -186,15 +190,16 @@ pub fn sync(conn: &Connection, state: &FeedState, full: bool, items: &[(Item, bo
     Ok(())
 }
 
-pub fn hide(conn: &Connection, id: &str, hidden: bool) -> Result<(), String> {
+pub fn hide(conn: &Connection, id: &str, version: &str, hidden: bool) -> Result<(), String> {
     let n = conn
         .execute(
-            "UPDATE items SET hidden=?1 WHERE id=?2 AND present AND id NOT IN (SELECT item FROM claims)",
-            params![hidden, id],
+            "UPDATE items SET hidden=?1 WHERE id=?2 AND present AND json_extract(data,'$.version')=?3
+             AND id NOT IN (SELECT item FROM claims)",
+            params![hidden, id, version],
         )
         .map_err(sql)?;
     if n == 0 {
-        return Err("正在处理的任务无法收起，请先处理关联流程".into());
+        return Err("任务已更新、移除或正在处理中，请刷新后核对".into());
     }
     Ok(())
 }
@@ -300,8 +305,15 @@ pub fn save(conn: &Connection, run: &Run, expected: u64) -> Result<(), String> {
             .map_err(sql)?;
         if run.phase == Phase::Accepted {
             for input in &run.inputs {
-                conn.execute("UPDATE items SET hidden=1 WHERE id=?1", [&input.id])
-                    .map_err(sql)?;
+                let reviewed = run.review_inputs.iter().find(|i| i.id == input.id).unwrap_or(input);
+                // The review may have re-read a version ahead of the feed.
+                // Never overwrite a *different* version synced during review.
+                conn.execute(
+                    "UPDATE items SET hidden=1,data=?1 WHERE id=?2
+                     AND json_extract(data,'$.version') IN (?3,?4)",
+                    params![encode(reviewed)?, input.id, input.version, reviewed.version],
+                )
+                .map_err(sql)?;
             }
         }
     }

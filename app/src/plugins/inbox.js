@@ -24,21 +24,39 @@ export const brief = i => (i.code && i.code !== sourceName(i.source) ? i.code + 
 export const emptyData = () => ({ items: [], feeds: [], hidden: [], runs: [] });
 export const ref = ({ id, version }) => ({ id, version });
 export const newId = () => crypto.randomUUID();
+export const reviewBasis = run => run.reviewInputs?.length ? run.reviewInputs : run.inputs;
+export const sameVersion = (a, b) => a.id === b.id && a.version === b.version;
+
+export function hasNewerInput(run, data) {
+  const basis = reviewBasis(run);
+  return basis.some((i, n) => data.items.some(x => x.id === i.id && !sameVersion(x, i) && !sameVersion(x, run.inputs[n])));
+}
 
 // All views refer to the same task identity. A claim in one plugin removes
 // the task from pending in every view, without losing its original reference.
 export function inbox(data, spec) {
   const allowed = item => item.source === 'manual' || spec.opts.sources.includes(item.source);
   const claimed = new Set(data.runs.filter(r => !closed(r)).flatMap(r => r.inputs.map(i => i.id)));
+  const accepted = new Map(), archived = new Set();
+  // Runs are ordered newest first. Compare the version accepted for review,
+  // which may be newer than the one originally dispatched.
+  for (const run of data.runs) {
+    if (run.phase !== 'accepted') continue;
+    const basis = reviewBasis(run);
+    for (const i of basis) if (!accepted.has(i.id)) accepted.set(i.id, i);
+    archived.add(basis[0].id + '/' + basis[0].version);
+  }
   const pending = data.items.filter(i => allowed(i) && !claimed.has(i.id))
-    .map(item => ({ id: item.id, item, kind: 'pending' }))
+    .map(item => {
+      const last = accepted.get(item.id);
+      return { id: item.id, item, kind: 'pending', prior: last && !sameVersion(last, item) ? last : null };
+    })
     .sort((a, b) => (a.item.priority || 5) - (b.item.priority || 5));
   const runs = data.runs.filter(r => r.plugin === spec.id || r.inputs.some(allowed))
     .map(run => ({ id: run.id, item: run.inputs[0], run, kind: closed(run) ? 'history' : 'active' }));
   const active = runs.filter(r => r.kind === 'active');
   const done = runs.filter(r => r.kind === 'history');
-  const archived = new Set(done.filter(r => r.run.phase === 'accepted').map(r => r.item.id));
-  const hidden = data.hidden.filter(i => allowed(i) && !archived.has(i.id)).map(item => ({ id: item.id, item, kind: 'hidden' }));
+  const hidden = data.hidden.filter(i => allowed(i) && !archived.has(i.id + '/' + i.version)).map(item => ({ id: item.id, item, kind: 'hidden' }));
   return { all: [...pending, ...active], pending, active, history: [...done, ...hidden] };
 }
 
