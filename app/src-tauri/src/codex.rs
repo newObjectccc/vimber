@@ -69,7 +69,7 @@ pub fn discover(cwd: &str, since_ms: u64, claimed: &HashSet<String>) -> Option<S
             let payload = &meta["payload"];
             let id = payload["id"].as_str()?.to_string();
             // Subagent threads carry an object here; only interactive sessions qualify.
-            if payload["source"].is_object() || claimed.contains(&id) {
+            if payload["source"].is_object() || payload["source"] == "exec" || claimed.contains(&id) {
                 return None;
             }
             (fs::canonicalize(payload["cwd"].as_str()?).ok()? == cwd).then_some((created, id))

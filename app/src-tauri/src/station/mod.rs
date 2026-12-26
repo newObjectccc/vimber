@@ -1,0 +1,190 @@
+//! Host-owned API v1 for all taskList contributions. No raw file, URL, SQL,
+//! terminal input or process execution command is exposed to plugin manifests.
+mod db;
+mod files;
+mod git;
+mod model;
+mod runner;
+mod sources;
+mod workflow;
+
+use model::*;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[derive(Deserialize)]
+pub(crate) struct Request {
+    api: u32,
+    #[serde(flatten)]
+    op: Operation,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "op",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum Operation {
+    Catalog,
+    Install {
+        example: String,
+    },
+    OpenFolder {
+        folder: String,
+    },
+    Toggle {
+        plugin: String,
+        enabled: Option<bool>,
+    },
+    Snapshot {
+        since: Option<u64>,
+    },
+    Sync {
+        config: sources::Sync,
+    },
+    Disconnect {
+        source: String,
+    },
+    Manual {
+        title: String,
+        body: String,
+        project: String,
+        url: String,
+        previous: Option<Ref>,
+    },
+    Hide {
+        id: String,
+        hidden: bool,
+    },
+    Original {
+        id: String,
+    },
+    Patch {
+        id: String,
+    },
+    Preview {
+        plan: Dispatch,
+    },
+    Dispatch {
+        plan: Dispatch,
+    },
+    Action {
+        action: workflow::Action,
+    },
+    Prompt {
+        id: String,
+        review: bool,
+    },
+    Preflight {
+        workspace: String,
+    },
+}
+
+fn open(path: &str) -> Result<(), String> {
+    let status = std::process::Command::new("/usr/bin/open")
+        .arg(path)
+        .status()
+        .map_err(|_| "无法打开，请手动打开")?;
+    if !status.success() {
+        return Err("找不到合适的应用打开该内容".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
+    if request.api != 1 {
+        return Err("工作台接口不兼容，请更新应用".into());
+    }
+    use Operation::*;
+    let mut conn = db::open(home)?;
+    match request.op {
+        Catalog => return Ok(json!({"files": files::scan(home), "switches":db::switches(&conn)?})),
+        Install { example } => files::install(home, &example)?,
+        OpenFolder { folder } => {
+            if !matches!(folder.as_str(), "plugins" | "feeds") {
+                return Err("未知目录".into());
+            }
+            open(&files::dir(home, &folder)?.to_string_lossy())?;
+        }
+        Toggle { plugin, enabled } => db::write(&mut conn, |c| db::toggle(c, &plugin, enabled))?,
+        Snapshot { since } => {
+            if since.is_none() {
+                workflow::recover(home, &mut conn)?;
+            }
+            let mut result = db::snapshot(&mut conn, since)?;
+            if let Some(feeds) = result.get_mut("feeds").and_then(|v| v.as_array_mut()) {
+                for f in feeds {
+                    f["connected"] =
+                        json!(f["remembered"] == true || sources::has(home, f["source"].as_str().unwrap_or_default()));
+                }
+            }
+            return Ok(result);
+        }
+        Sync { config } => return sources::sync(home, config),
+        Disconnect { source } => sources::disconnect(home, &source)?,
+        Manual {
+            title,
+            body,
+            project,
+            url,
+            previous,
+        } => {
+            return db::write(&mut conn, |c| {
+                if title.trim().chars().count() > 300 || body.chars().count() > 16000 || project.chars().count() > 100 {
+                    return Err("请精简标题、任务正文或项目代号".into());
+                }
+                let external = if let Some(reference) = previous {
+                    let old = db::item(c, &reference.id)?;
+                    if old.version != reference.version || old.source != "manual" {
+                        return Err("仅可编辑最新版本的手动任务".into());
+                    }
+                    old.external
+                } else {
+                    uid()
+                };
+                let has_url = !url.trim().is_empty();
+                let item = Item {
+                    title,
+                    body,
+                    project,
+                    url: url.trim().to_string(),
+                    external,
+                    code: "手动".into(),
+                    updated: crate::poll::now_ms().to_string(),
+                    ..Item::default()
+                }
+                .finish("manual", "local")?;
+                if has_url && item.url.is_empty() {
+                    return Err("原文地址需要有效的 HTTPS 链接".into());
+                }
+                db::put(c, &item, true)?;
+                Ok(json!(item))
+            })
+        }
+        Hide { id, hidden } => db::write(&mut conn, |c| db::hide(c, &id, hidden))?,
+        Original { id } => {
+            let item = db::item(&conn, &id)?;
+            if !item.url.starts_with("https://") {
+                return Err("此任务缺少可打开的原文地址".into());
+            }
+            open(&item.url)?;
+        }
+        Patch { id } => return Ok(json!(db::patch(&conn, &id)?)),
+        Preview { plan } => return workflow::preview(&conn, plan),
+        Dispatch { plan } => return Ok(json!(workflow::dispatch(home, plan)?)),
+        Action { action } => return Ok(json!(workflow::action(home, action)?)),
+        Prompt { id, review } => return Ok(json!(workflow::prompt(&conn, &id, review)?)),
+        Preflight { workspace } => return Ok(json!(git::baseline(&workspace)?)),
+    }
+    Ok(Value::Null)
+}
+
+#[cfg(test)]
+fn test_dir() -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("vc-station-{}", uid()));
+    std::fs::create_dir(&path).unwrap();
+    path
+}
