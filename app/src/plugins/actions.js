@@ -1,0 +1,193 @@
+import { esc } from '../ansi.js';
+import { plan, inbox, ref, reviewing, sourceName, worker } from './inbox.js';
+import { previewFields, manualFields, connectionFields } from './panels.js';
+import { sandbox } from './demo.js';
+import { check, provider } from './ui.js';
+
+const textField = (title, name, rows, max, hint, value = '') => `<label>${esc(title)}<textarea required name="${name}" rows="${rows}" maxlength="${max}" placeholder="${esc(hint)}">${esc(value)}</textarea></label>`;
+const explain = text => `<p class="vc-text">${esc(text)}</p>`;
+
+function manual(h, old) {
+  h.ask(old ? '编辑本地任务' : '添加任务', manualFields(old), old ? '保存修改' : '保存到我的任务', async values => {
+    const item = await h.rpc('manual', { ...Object.fromEntries(values), previous: old ? ref(old) : null });
+    await h.refresh();
+    if (h.demo) h.setEnvironment(false);
+    h.resetFilter(); h.selected = item.id; h.paint({ scroll: true, top: true });
+  });
+}
+
+async function dispatch(h) {
+  const p = plan(h.spec, h.form, h.state, h.data);
+  if (h.demo) {
+    const r = h.sample.dispatch(p);
+    h.forms.delete([p.plugin, true, p.items[0].id].join('/')); h.showRun(r.id);
+    return;
+  }
+  const { prompt } = await h.rpc('preview', { plan: p });
+  const base = p.auto ? await h.rpc('preflight', { workspace: p.workspace }) : null;
+  if (p.auto && hasOtherWriter(h, p.workspace)) {
+    throw new Error('同一目录还有活跃会话或流程。请先完成当前任务，或者使用独立 worktree。');
+  }
+  h.ask('确认派发内容', previewFields(h, p, prompt, base), p.auto ? '授权并开始执行' : '保存草稿并关联', async () => {
+    if (p.auto && hasOtherWriter(h, p.workspace)) throw new Error('目录当前有其他活动，请先核对工作区');
+    await h.host.flush();
+    const r = await h.rpc('dispatch', { plan: p });
+    h.forms.delete([p.plugin, false, p.items[0].id].join('/'));
+    await h.refresh();
+    h.showRun(r.id);
+    await h.host.flush();
+  });
+}
+
+function hasOtherWriter(h, path) {
+  return h.state.cards.some(c => c.ws === path && ['working', 'waiting', 'starting'].includes(h.status(c))) ||
+    h.real.runs.some(r => r.workspace === path && !['accepted', 'cancelled'].includes(r.phase));
+}
+
+function related(h, f) {
+  const others = inbox(h.data, h.spec).pending.filter(r => r.id !== f.item.id);
+  const fields = others.map(({ item }) => `<label class="vc-check vc-related"><input name="related" type="checkbox" value="${esc(item.id)}"${check(f.related.some(i => i.id === item.id))}>${provider(item.source)} ${esc(item.title)}</label>`).join('');
+  h.ask('关联资料', explain('只合并你选中的任务，一次最多附加 5 条。派发期间这些任务不会再单独派发。') + fields, '应用', values => {
+    const ids = values.getAll('related');
+    if (ids.length > 5) throw new Error('最多附加 5 条资料');
+    f.related = others.filter(r => ids.includes(r.id)).map(r => ref(r.item)); h.paint();
+  });
+}
+
+async function changeRun(h, run, kind, values = {}) {
+  if (h.demo) h.sample.next(run, kind);
+  else {
+    await h.rpc('action', { action: { id: run.id, seq: run.seq, kind, ...values } });
+    await h.refresh();
+  }
+  h.paint(); h.host.render();
+}
+
+async function flow(h, op) {
+  const r = h.run;
+  if (!r) return;
+  if (op === 'cancel') {
+    return h.ask('停止这条流程？', explain(h.demo ? '示例任务会回到待派发。' :
+      (worker(r) ? '会请求终止本次自动执行。' : '会停止后续步骤，手动启动的终端仍会继续运行。') +
+      '已有会话、代码改动和记录会保留。请先检查实际进度再重新派发。'), '停止流程', () => changeRun(h, r, 'cancel'), true);
+  }
+  if (h.demo) return changeRun(h, r, op);
+  const review = reviewing(r), card = review ? r.reviewCard : r.card;
+  switch (op) {
+    case 'canvas':
+      if (!h.host.byId(r.card)) throw new Error('开发会话已收起，请从侧栏历史恢复原卡片。');
+      h.exit(); h.host.canvas(r); return;
+    case 'draft': {
+      const prompt = await h.rpc('prompt', { id: r.id, review });
+      h.ask(review ? '独立复审材料' : '开发草稿', `<pre class="vc-code">${esc(prompt)}</pre>`, '复制内容', async () => {
+        await h.rpc('copyPrompt', { id: r.id, review });
+        h.notice('内容已复制。请先检查会话，再粘贴发送。');
+      });
+      return;
+    }
+    case 'patch': {
+      const patch = await h.rpc('patch', { id: r.id });
+      h.ask('交付时冻结的差异', `<pre class="vc-code">${esc(patch)}</pre>`); return;
+    }
+    case 'handoff': case 'open-session': {
+      const target = h.host.byId(card);
+      if (!target || target.ws !== r.workspace || target.agent !== r.agent) throw new Error('目标已收起或改变，草稿已保留。请从侧栏恢复原会话。');
+      const rule = h.session(target);
+      if (rule.blocked) throw new Error(rule.blocked);
+      if (op === 'handoff') {
+        if (['working', 'waiting', 'starting'].includes(h.status(target))) throw new Error('目标会话正忙或等待授权。请先到画布处理，草稿会保留。');
+        await h.rpc('copyPrompt', { id: r.id, review });
+      }
+      h.exit(); await h.host.terminal(card, op === 'handoff');
+      return;
+    }
+    case 'sent':
+      h.ask('确认已在终端发送？', explain('这是对实际发送的手动确认。此操作不会再向会话发送内容。'), '我已发送', () => changeRun(h, r, op)); return;
+    case 'deliver':
+      h.ask('确认本次开发交付', textField('实际完成了什么', 'summary', 4, 8000, '列出修改的文件、处理方式或提交 ID') +
+        textField('验证证据', 'verification', 4, 4000, '填写命令、结果、未覆盖范围。无可用 Git 基线时请附上改动范围。') +
+        explain(r.review ? '确认后重读所有来源，核对版本并为新会话准备独立复审材料。' : '确认后进入验收。'),
+      '确认交付', v => changeRun(h, r, op, Object.fromEntries(v))); return;
+    case 'reviewed':
+      h.ask('记录独立复审结论', textField('复审结论', 'summary', 6, 8000, '逐条核对验收条件和实际改动，标明需修改的地方与遗漏。'),
+        '保存结论', v => changeRun(h, r, op, Object.fromEntries(v))); return;
+    case 'takeOver':
+      h.ask('转为人工处理？', explain('请先确认原进程已停止，检查已有改动和会话。此后不会自动重发，交付与复审由你确认。'),
+        '转为人工', () => changeRun(h, r, op)); return;
+    case 'accept':
+      h.ask('确认验收？', explain('确认已核对修改和验证结果。关联任务将一起在本地归档，不会向外部来源回写。'),
+        '验收并归档', () => changeRun(h, r, op)); return;
+    case 'useNew':
+      h.ask('按更新后的原文复审？', explain('首次派发的原文仍会保留。复审使用刚才核对的版本，若再次发生变动会继续暂停。'),
+        '继续复审', () => changeRun(h, r, op)); return;
+    case 'recheck': return changeRun(h, r, op);
+  }
+}
+
+export async function operate(h, op, { id, tab, source, folder, example }) {
+  const row = h.panel === 'inbox' && h.selectedRow(), f = h.form;
+  switch (op) {
+    case 'close': case 'back': h.back(); return;
+    case 'manager': h.manage(); return;
+    case 'sources':
+      if (h.demo) h.setEnvironment(false);
+      h.panel = 'sources'; h.paint(); h.host.render(); return;
+    case 'live': case 'sandbox': h.setEnvironment(op === 'sandbox'); return;
+    case 'reset-demo':
+      h.sample = sandbox(h.spec); h.samples.set(h.spec.id, h.sample);
+      for (const k of h.forms.keys()) if (k.startsWith(h.spec.id + '/true/')) h.forms.delete(k);
+      h.setEnvironment(true); return;
+    case 'sync': await h.syncAll(); return;
+    case 'sync-full': case 'sync-one': return h.syncSource(source, { full: op === 'sync-full' });
+    case 'connect':
+      h.ask('连接 ' + sourceName(source), connectionFields(source, h.feeds.find(x => x.source === source)), '连接并同步',
+        v => h.syncSource(source, { token: v.get('token').trim(), remember: v.has('remember'), folder: v.get('folder') })); return;
+    case 'disconnect':
+      h.ask('断开 ' + sourceName(source) + '？', explain('连接信息与同步缓存会清除。已派任务的原始快照会保留，依赖此来源的复审将暂停。'),
+        '确认断开', async () => {
+          await h.rpc('disconnect', { source }); h.syncErrors.delete(source); await h.refresh();
+        }, true); return;
+    case 'folder': await h.rpc('openFolder', { folder }); return;
+    case 'toggle': case 'reset-switch': {
+      const p = h.registry.plugins.find(p => p.id === id);
+      await h.rpc('toggle', { plugin: id, enabled: op === 'toggle' ? !p.enabled : null });
+      await h.reload(); return;
+    }
+    case 'open-plugin': h.open(h.registry.active.find(p => p.id === id)); return;
+    case 'reload':
+      h.forms.clear(); await h.reload(); h.notice(h.registry.issues.length ? '已加载可用插件，请检查配置提示' : '配置已重新加载'); return;
+    case 'install':
+      await h.rpc('install', { example }); await h.reload();
+      h.notice(example === 'personal' ? '已生成 plugins/personal.json，可在插件目录中修改。' : 'Team Triage 已安装 · Space r 打开');
+      return;
+    case 'new-workspace':
+      h.ask('添加工作区', `<label>本机项目目录<input name="path" placeholder="~/Projects/my-app" required></label>` +
+        explain('选择已有目录。此操作只把它添加到画布，不改动目录里的文件。'), '添加并选择', async v => {
+        const workspace = await h.host.addWorkspace(v.get('path').trim());
+        Object.assign(f, { workspace, warning: '', mapped: false, card: '', auto: false }); h.paint();
+      }); return;
+    case 'all': case 'clear-search': h.resetFilter(); break;
+    case 'tab': h.tab = tab; h.selected = ''; break;
+    case 'search': h.searching = !h.searching; h.search = ''; h.paint({ search: h.searching }); return;
+    case 'select':
+      h.selected = id;
+      if (h.selectedRow()?.run) { h.showRun(id); return; }
+      break;
+    case 'pipeline': h.showRun(h.selected); return;
+    case 'add': manual(h); return;
+    case 'edit': manual(h, row.item); return;
+    case 'hide': case 'restore':
+      await h.rpc('hide', { id: row.item.id, hidden: op === 'hide' });
+      await h.refresh(); h.notice(op === 'hide' ? '已归档，可从归档恢复。' : '已移回待派发'); return;
+    case 'original': await h.rpc('original', { id }); return;
+    case 'related': related(h, f); return;
+    case 'notes':
+      h.ask('补充验收条件', `<label>只用于这次派发<textarea rows="7" name="notes" maxlength="4000" placeholder="例如，回归并发退款并附上测试结果。">${esc(f.notes)}</textarea></label>`,
+        '保存', v => { f.notes = v.get('notes').trim(); h.paint(); }); return;
+    case 'new': case 'existing':
+      Object.assign(f, { target: op, card: '', auto: false }); h.paint(); return;
+    case 'dispatch': await dispatch(h); return;
+    default: await flow(h, op); return;
+  }
+  h.paint({ scroll: true, top: true });
+}

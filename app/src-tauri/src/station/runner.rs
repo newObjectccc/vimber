@@ -47,6 +47,10 @@ impl Stream {
                 self.sid = Some(id.to_string());
             }
             Some("turn.started") if self.sid.is_some() && !self.started => self.started = true,
+            // Codex can report a non-fatal model metadata warning before
+            // turn.started. A warning is neither a receipt nor a failed turn.
+            Some("item.completed") if v["item"]["type"] == "error" && v["item"]["severity"] == "warning" => (),
+            Some("item.completed") if v["item"]["type"] == "error" => return Err(BAD.into()),
             Some("item.completed") if self.started && !self.complete => {
                 if v["item"]["type"] == "agent_message" {
                     self.message = v["item"]["text"].as_str().ok_or(BAD)?.to_string();
@@ -272,6 +276,12 @@ mod tests {
             stream.receipt(review)
         };
         assert!(parse(vec![thread.clone(), start.clone(), item.clone(), done.clone()], false).is_ok());
+        let warning = json!({"type":"item.completed","item":{"type":"error","severity":"warning"}});
+        assert!(parse(
+            vec![thread.clone(), warning, start.clone(), item.clone(), done.clone()],
+            false
+        )
+        .is_ok());
         for v in [
             vec![start.clone(), item.clone(), done.clone()],
             vec![thread.clone(), start.clone(), item.clone()],

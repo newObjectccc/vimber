@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolvePlugins } from '../src/plugins/registry.js';
+import { inbox, plan, defaults, matching, stages, statusLabel, ref, choices, emptyData } from '../src/plugins/inbox.js';
+import { projectRuns, pairs, policy, effectiveStatus } from '../src/plugins/canvas.js';
+import { sandbox } from '../src/plugins/demo.js';
+import { graph, list, detail } from '../src/plugins/views.js';
+
+const content = readFileSync(new URL('../plugins/work-station.json', import.meta.url), 'utf8');
+const spec = resolvePlugins([{ file: 'builtin', content, builtin: true }]).byKey('w');
+const state = () => ({ ws: '/checkout', cards: [], archive: [], workspaces: [{ name: 'checkout', path: '/checkout' }] });
+const item = { id: 'item-1', code: 'P-4', title: '退款', source: 'linear.mine', project: 'PAY', version: 'v1' };
+const run = { id: 'run-1', workspace: '/checkout', card: 'dev', agent: 'codex', phase: 'draft', review: true, inputs: [item] };
+
+test('sample is isolated, does not confuse turn end with delivery and preserves both versions', () => {
+  const trial = sandbox(spec);
+  const group = inbox(trial.data, spec);
+  assert.equal(group.pending.length, 3);
+  assert.equal(group.active.length, 1);
+  const f = defaults(spec, group.pending[0], trial.state);
+  f.related = [ref(group.pending[1].item)];
+  const p = plan(spec, f, trial.state, trial.data);
+  const r = trial.dispatch(p);
+  assert.equal(trial.dispatch(p), r);
+  assert.equal(inbox(trial.data, spec).pending.length, 1);
+  trial.next(r, 'turn'); assert.equal(r.phase, 'doing');
+  assert.ok(!r.reviewCard);
+  trial.next(r, 'change'); assert.equal(r.phase, 'paused');
+  assert.ok(!r.reviewCard);
+  trial.next(r, 'useNew');
+  assert.notEqual(r.inputs[0].version, r.reviewInputs[0].version);
+  assert.notEqual(r.sid, r.reviewSid);
+  assert.deepEqual(stages(r).map(n => n.title), ['原始任务', '已交付', '复审中', '等待交付']);
+  trial.next(r, 'reviewed'); trial.next(r, 'accept');
+  assert.equal(inbox(trial.data, spec).history.length, 1);
+  assert.equal(sandbox(spec).data.items.length, 4);
+});
+
+test('attaching an existing card is explicit and never falls through to a fresh auto run', () => {
+  const s = state(), d = emptyData();
+  s.cards.push({ id: 'c1', title: '原始会话', ws: s.ws, sid: 'sid-existing', agent: 'pi' });
+  const form = defaults(spec, { item }, s);
+  form.target = 'existing';
+  assert.throws(() => plan(spec, form, s, d));
+  form.card = 'c1';
+  const p = plan(spec, form, s, d);
+  assert.equal(p.sid, 'sid-existing');
+  assert.equal(p.agent, 'pi');
+  form.auto = true;
+  assert.throws(() => plan(spec, form, s, d));
+  form.auto = false;
+  d.runs = [{ ...run, card: p.card }];
+  assert.deepEqual(choices(s, d, s.ws), []);
+  assert.throws(() => plan(spec, form, s, d));
+  const bindings = projectRuns(s, [{ ...run, attached: true, card: p.card, agent: 'pi', sid: p.sid }]);
+  assert.equal(s.cards[0].title, '原始会话');
+  assert.equal(policy(bindings.get(p.card), s.cards[0]).strict, true);
+  assert.ok(policy(bindings.get(p.card), { ...s.cards[0], sid: 'other' }).blocked);
+});
+
+test('projection is idempotent, preserves user coordinates and leaves archived or missing targets alone', () => {
+  const s = state();
+  projectRuns(s, [run]); projectRuns(s, [run]);
+  assert.equal(s.cards.length, 1);
+  s.cards[0].x = 246;
+  const ghost = pairs(s.cards, [run])[0];
+  assert.equal(ghost.ghost, true);
+  const next = { ...run, reviewCard: 'review', phase: 'reviewDraft' };
+  projectRuns(s, [next]); projectRuns(s, [next]);
+  assert.equal(s.cards.length, 2);
+  assert.equal(s.cards[0].x, 246);
+  assert.equal(s.cards[1].x, ghost.to.x);
+  assert.equal(pairs(s.cards, [next])[0].ghost, false);
+  s.archive.push(s.cards.pop());
+  projectRuns(s, [next]);
+  assert.equal(s.cards.length, 1);
+  assert.equal(pairs(s.cards, [next]).length, 0);
+  projectRuns(s,[{ ...run, attached: true, card: 'missing' }]);
+  assert.equal(s.cards.length, 1);
+});
+
+test('a managed card has no implicit terminal launch while active or unbound', () => {
+  const s = state();
+  const r = { ...run, phase: 'working', auto: true };
+  const first = projectRuns(s, [r]).get('dev');
+  assert.equal(effectiveStatus(first, 'saved'), 'working');
+  assert.ok(policy(first, s.cards[0]).blocked);
+  const second = projectRuns(s,[{...r, phase:'verdict', delivery:'proof',sid:'sid-1'}]).get('dev');
+  assert.equal(policy(second, s.cards[0]).strict,true);
+  assert.equal(effectiveStatus(second, 'saved'), 'done');
+  assert.equal(s.cards[0].sid, 'sid-1');
+  assert.equal(effectiveStatus(second, 'waiting'), 'waiting');
+  assert.equal(statusLabel.waiting,'等你回应');
+});
+
+test('shared claims hide tasks in other views, with no fuzzy matching of identical titles', () => {
+  const same = { ...item, id:'item-2', source:'outlook.flagged' };
+  const d = { ...emptyData(), items:[item,same], runs:[{ ...run,plugin:'other-plugin' }] };
+  const group = inbox(d,spec);
+  assert.deepEqual(group.pending.map(row => row.id),[same.id]);
+  assert.equal(group.active.length,1);
+  assert.equal(matching(group.all,'outlook').length,1);
+  assert.equal(matching(group.all,'PAY').length,2);
+  assert.equal(matching(group.all,'unrelated').length,0);
+});
+
+test('task, agent, project, revision and source strings are treated as text, never HTML', () => {
+  const raw = '<img src=x onerror="throw 1">';
+  const untrusted = { ...item, title:raw,code:raw,body:raw,version:raw };
+  const unsafe = { ...run, inputs:[untrusted],agent:raw };
+  assert.ok(!graph(unsafe).includes('<img'));
+  const s = state(), row = {item:untrusted,kind:'pending',id:item.id};
+  s.workspaces[0].name = raw;
+  const h = {state:s, data:{...emptyData(),items:[untrusted]},spec,routing:spec,agents:[{id:raw,available:true}],
+    selectedRow:()=>row,forms:new Map(),form:defaults(spec,row,s),host:{tilde:v=>v},feeds:[],tab:'all',search:''};
+  for (const html of [list(h),detail(h)]) {
+    assert.ok(!html.includes('<img'));
+    assert.ok(html.includes('&lt;img'));
+  }
+});
