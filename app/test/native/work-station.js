@@ -67,6 +67,13 @@
       try { await rpc(request); } catch { rejected++; }
     }
     assert(rejected === 3, 'unsupported requests were accepted');
+    key('h', {ctrlKey:true}); key('g'); key('g');
+    assert($('#mode').innerText === 'SIDEBAR' && $('#hints').innerText.includes('打开插件'), 'missing plugin-specific key hints');
+    key('Enter'); await until(() => h.panel === 'inbox' && $(op('dispatch')), 'plugin sidebar Enter');
+    key('?'); assert(rt.help, 'plugin help did not open');
+    key('q'); assert(!rt.help && h.panel === 'inbox', 'help exit changed active plugin');
+    key('Escape');
+    await log('sidebar hints, Enter, help and return to canvas checked');
     key(' '); key('w');
     await until(() => h.demo && $(op('dispatch')), 'Space w');
     const initial=h.selected;
@@ -115,6 +122,14 @@
     assert(state.cards.length === 1 && state.cards[0].agent === 'fixture' && state.cards[0].startedAt === 0, 'unexpected terminal');
     await doIt('canvas'); await snap('canvas-planned');
     assert($('.flow-ghost') && $('.edge-tag'), 'no planned dependency');
+    key('Enter');
+    assert(rt.mode === 'read' && $('#readMeta').innerText.includes('任务快照') &&
+      $('#readOutput').innerText.includes('并发回调时只允许一次退款') && $('#readOutput').innerText.includes('在独立会话复核测试结果。'),
+      'draft summary not available before starting a session');
+    await snap('draft-read');
+    assert(!term.target && !state.cards[0].startedAt && !window.__vc.snaps.get(first.card)?.exists, 'read-only started a process');
+    key('q'); key('Enter');
+    await log('Enter reads local task summary without starting a terminal');
     key('i');
     await until(() => rt.mode === 'session' && term.target === 'vc-' + first.card, 'local terminal');
     term.send('LOCAL_ACK_TEST\r');

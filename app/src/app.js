@@ -9,7 +9,7 @@ import { KEYS, TEMPLATE, keyOf, parseValue, parseConfig, themeVars, windowColor,
 import './style.css';
 import { PluginHost } from './plugins/host.js';
 import { closed } from './plugins/inbox.js';
-import { drawEdges, flowBadge, flowPreview } from './plugins/canvas.js';
+import { drawEdges, flowBadge, flowPreview, flowSummary } from './plugins/canvas.js';
 
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
 const ALPHAS = [.5, .3, .75, 1];
@@ -348,7 +348,7 @@ function readList() {
 function openReader(c, archived = false, log) {
   if (!archived) goto(c);
   Object.assign(rt, { mode: 'read', pane: 'canvas', toks: [], pop: '', msg: '', cmd: null });
-  reader.open(c, archived ? null : snaps.get(c.id), archived, log);
+  reader.open(c, archived ? null : snaps.get(c.id), archived, log, flowSummary(plugins.bindings.get(c.id)));
   render();
   if (reader.follow) reader.bottom();
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolvePlugins } from '../src/plugins/registry.js';
 import { inbox, plan, defaults, matching, stages, statusLabel, ref, choices, emptyData, progress, badge } from '../src/plugins/inbox.js';
-import { projectRuns, pairs, policy, effectiveStatus } from '../src/plugins/canvas.js';
+import { projectRuns, pairs, policy, effectiveStatus, flowSummary } from '../src/plugins/canvas.js';
 import { sandbox } from '../src/plugins/demo.js';
 import { graph, list, detail, actions } from '../src/plugins/views.js';
 
@@ -12,6 +12,19 @@ const spec = resolvePlugins([{ file: 'builtin', content, builtin: true }]).byKey
 const state = () => ({ ws: '/checkout', cards: [], archive: [], workspaces: [{ name: 'checkout', path: '/checkout' }] });
 const item = { id: 'item-1', code: 'P-4', title: '退款', source: 'linear.mine', project: 'PAY', version: 'v1' };
 const run = { id: 'run-1', workspace: '/checkout', card: 'dev', agent: 'codex', phase: 'draft', review: true, inputs: [item] };
+
+test('reader fallback follows the correct snapshot and keeps task bodies out of the layout', () => {
+  const r = { ...run, inputs: [{ ...item, body: '第一稿\u001b[31m' }], reviewInputs: [{ ...item, body: '新版要求' }],
+    notes: '私人备注', feedback: '复审反馈', delivery: '开发摘要', verification: '实测', reviewCard: 'check', phase: 'reviewDraft' };
+  const s = state(), bindings = projectRuns(s, [r]);
+  const dev = flowSummary(bindings.get('dev')), review = flowSummary(bindings.get('check'));
+  assert.equal(flowSummary(null), '');
+  assert.match(dev, /第一稿.*私人备注.*复审反馈.*开发摘要.*实测/s);
+  assert.doesNotMatch(dev, /新版要求|\u001b/);
+  assert.match(review, /新版要求.*实测/s);
+  assert.doesNotMatch(review, /第一稿|私人备注|开发摘要/);
+  assert.doesNotMatch(JSON.stringify(s), /第一稿|新版要求|复审反馈/);
+});
 
 test('sample is isolated, does not confuse turn end with delivery and preserves both versions', () => {
   const trial = sandbox(spec);

@@ -59,6 +59,8 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 
 使用 `Space p` 可直接创建一个独立的派生插件，或试用从本地文件取任务的 Team Triage。详见 [插件与数据源开发指南](plugins/README.md)。
 
+在画布按 `Enter` 可只读查看派发卡片。尚未启动的会话显示任务快照，已有记录时优先显示终端或本地对话。按 `q` 返回，按 `i` 请求交互。自动执行中或原会话身份对不上时会打开流程说明，不会另开一个会话。
+
 ### 执行和数据边界
 
 - 本地会话需要已安装的 CLI。运行中的卡片按原 tmux 会话接回。已退出进程只有能核实原会话的 Codex、Claude、Droid 才允许在派发流程内接续。无法确定 ID 时保留草稿。Pi 和自定义 Agent 可新建或关联正在运行的终端。

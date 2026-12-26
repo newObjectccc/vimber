@@ -61,10 +61,10 @@ export class ReadView {
     }).observe(this.body);
   }
 
-  open(card, snap, archived, log = !snap?.exists && canReadLog(card)) {
+  open(card, snap, archived, log = !snap?.exists && canReadLog(card), summary = '') {
     this.generation++;
     Object.assign(this, {
-      card, snap, archived, log, source: '', raw: '', text: '', loading: false, partial: false, note: '',
+      card, snap, archived, log, summary, source: '', raw: '', text: '', loading: false, partial: false, note: '',
       query: '', hits: [], index: 0, finding: null, follow: true, pending: false, earlyMoves: [],
     });
     this.setText(this.fallback(), 'preview');
@@ -79,12 +79,14 @@ export class ReadView {
     this.loading = false;
     this.earlyMoves = [];
     this.hits = [];
-    this.raw = this.text = this.query = this.pattern.textContent = this.output.textContent = '';
+    this.summary = this.raw = this.text = this.query = this.pattern.textContent = this.output.textContent = '';
     this.body.scrollTop = 0;
   }
 
   fallback() {
-    return this.snap?.screen?.trim() ? this.snap.screen : (this.card.preview || []).join('\n');
+    const preview = this.snap?.screen?.trim() ? this.snap.screen : (this.card.preview || []).join('\n');
+    this.showingSummary = !preview.trim() && !!this.summary;
+    return this.showingSummary ? this.summary : preview;
   }
 
   // Called only for the active card, after the usual one-second canvas poll.
@@ -251,6 +253,7 @@ export class ReadView {
     const live = this.snap?.exists && !this.snap.dead;
     const source = this.source === 'log' ? '本地对话'
       : this.source === 'pane' ? (this.snap?.exists ? '终端记录' : '最后记录')
+      : this.showingSummary ? '任务快照'
       : this.snap?.exists && this.snap.screen?.trim() ? '当前屏幕' : '上次快照';
     const state = this.loading ? '读取中…' : this.note || (this.pending ? '有更新 · G 刷新'
       : this.follow && live && !this.log ? '跟随输出'

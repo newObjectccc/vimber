@@ -74,6 +74,25 @@ export function flowPreview(binding) {
   return `<div class="flow-preview">${esc(text || run.inputs[0].title)}</div><div class="flow-info">${esc(run.message)}</div>`;
 }
 
+// Use a local summary only while no terminal screen or transcript is
+// available. Keep task bodies out of the persistent canvas layout.
+export function flowSummary(binding) {
+  if (!binding) return '';
+  const { run, review } = binding;
+  const inputs = review && run.reviewInputs?.length ? run.reviewInputs : run.inputs;
+  const lines = [
+    (review ? '独立复审' : '开发任务') + '  ·  ' + progress(run),
+    ...inputs.map(i => [brief(i), i.body].filter(Boolean).join('\n')),
+    !review && run.notes && '补充说明\n' + run.notes,
+    !review && run.feedback && '上次复审意见\n' + run.feedback,
+    !review && run.delivery && '交付摘要\n' + run.delivery,
+    run.verification && '验证记录\n' + run.verification,
+    review && run.verdict && '复审意见\n' + run.verdict,
+    run.message,
+  ];
+  return lines.filter(Boolean).join('\n\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
+}
+
 export function pairs(cards, runs) {
   const occupied = [...cards], result = [];
   for (const run of runs) {

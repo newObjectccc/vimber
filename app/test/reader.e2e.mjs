@@ -281,5 +281,6 @@ try {
 } finally {
   if (child && child.exitCode === null && !child.signalCode) child.kill();
   try { tmux('kill-server'); } catch {}
-  rmSync(home, { recursive: true, force: true });
+  // nvim can finish writing its state just after tmux acknowledges shutdown.
+  rmSync(home, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
 }

@@ -165,6 +165,16 @@ const driver = async (isolated,changes) => {
     await invoke('e2e_snapshot',{path:h.host.home+'/codex-verdict.png'});
     await h.act('canvas'); await wait(450);
     await invoke('e2e_snapshot',{path:h.host.home+'/codex-canvas.png'});
+    const key = key => document.body.dispatchEvent(new KeyboardEvent('keydown', {key,bubbles:true,cancelable:true}));
+    const {rt,reader,term} = window.__vc;
+    key('Enter');
+    await until(() => rt.mode === 'read' && !reader.loading);
+    if (reader.source !== 'log' || !reader.text.includes('STATION-248') || term.target || reader.card.id !== r.card) {
+      throw new Error('original Codex transcript unavailable in reader: '+reader.source+' '+reader.note);
+    }
+    await invoke('e2e_snapshot',{path:h.host.home+'/codex-read.png'});
+    key('q');
+    await log('PASS Enter reads saved Codex transcript with no new session');
     if (changes) {
       if (!$('.edge-tag.alert')?.innerText.includes('需修改')) throw new Error('review looked successful');
       $('.edge-tag.alert').click();

@@ -393,9 +393,9 @@ export class PluginHost {
   }
 
   help() {
-    if (this.panel === 'manager') return '插件 · 修改 JSON 后重新加载 · Esc 返回';
-    if (this.panel === 'sources') return '数据源 · 只读同步 · Esc 返回';
-    if (this.panel === 'flow') return (phaseName[this.run?.phase] || '流程图') + ' · Esc 返回 · 点击流程标签可再次查看';
-    return 'j k 选任务 · / 搜索 · Enter 定位 · ⌘↵ 预览 · a 添加 · Esc 返回';
+    if (this.panel === 'manager') return '修改 JSON 后重新加载';
+    if (this.panel === 'sources') return '数据源 · 只读同步';
+    if (this.panel === 'flow') return phaseName[this.run?.phase] || '流程图';
+    return [this.demo ? '示例' : '我的任务', this.selectedRow()?.item.title].filter(Boolean).join(' · ');
   }
 }
