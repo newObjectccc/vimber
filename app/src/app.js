@@ -13,7 +13,7 @@ import './style.css';
 import { PluginHost } from './plugins/host.js';
 import { closed } from './plugins/inbox.js';
 import { drawEdges, flowBadge, flowPreview, flowSummary } from './plugins/canvas.js';
-import { allCards, fixFocus, groupOf, isCover, isNote, members, reveal, visible } from './canvas.js';
+import { allCards, cardTitles, fixFocus, groupOf, isCover, isNote, members, reveal, visible } from './canvas.js';
 import { createSaver } from './saver.js';
 import { noteHtml } from './composer.js';
 import { createForks } from './fork.js';
@@ -43,6 +43,8 @@ const rt = {
 };
 const files = new Map(); // saved Markdown previews, deliberately not in state.json
 const graph = consensusGraph(state);
+// Rebuild with the sidebar. Cursor-only navigation reuses the same names.
+let titleOf = cardTitles(state.cards);
 const snaps = new Map(), statuses = new Map(), nodes = new Map();
 const details = new Map(), launchErrors = new Map(), stopping = new Map();
 let resumeBatch = null, shuttingDown = false;
@@ -319,7 +321,7 @@ function cycle(dir, n, pred, none, list = order(here()), expand = false) {
   if (found && (found.id !== state.cur || (expand && isCover(state,found)))) jump(found.id, expand); else rt.msg = none;
 }
 
-const matches = (c, pat) => [c.title, c.body || '', c.draft || '', groupOf(state, c)?.name || '', wsOf(c.ws).name, kindOf(c), c.branch || '', statusOf(c), ...(files.get(c.id)?.lines || []), ...(c.preview || []).map(plain)]
+const matches = (c, pat) => [titleOf(c), c.body || '', c.draft || '', groupOf(state, c)?.name || '', wsOf(c.ws).name, kindOf(c), c.branch || '', statusOf(c), ...(files.get(c.id)?.lines || []), ...(c.preview || []).map(plain)]
   .join(' ').toLowerCase().includes(pat.toLowerCase());
 
 function relLabels(list, visibleCards) {
@@ -543,7 +545,7 @@ function readKey(k) {
 
 function renderReader() {
   const c = reader.card, list = readList(), status = statusOf(c);
-  setText($('readTitle'), c.title);
+  setText($('readTitle'), titleOf(c));
   setText($('readAgent'), kindOf(c));
   setHtml($('readStatus'), reader.archived ? '已收起' : badge(c, status));
   classes($('readStatus'), 's-' + (reader.archived ? 'saved' : status));
@@ -1045,7 +1047,7 @@ function runCommand(v) {
     // A nearby child can contain its parent's whole title. Prefer the
     // exact name over a partial match in a sibling's title or draft.
     const target = /^\d+$/.test(m[1]) ? list[m[1] - 1]
-      : list.find(x => x.title === m[1]) || list.find(x => matches(x, m[1]));
+      : list.find(x => x.title === m[1]) || list.find(x => titleOf(x) === m[1]) || list.find(x => matches(x, m[1]));
     if (target) { rt.pane = 'canvas'; jump(target.id, true); } else rt.msg = `找不到会话：${m[1]}`;
   }
   else if (v === 'shutdown') confirm('停止所有 tmux 终端？未保存的内容会丢失。工作台自动流程会继续，请在流程页单独停止', shutdown);
@@ -1543,10 +1545,11 @@ function renderSide(navigating) {
         + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span></div>`;
     }
     const c = r.c, old = r.type === 'old', status = statusOf(c);
-    if (isConsensus(c)) return `<div class="row${old ? ' old' : ''}"><span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(c.title)}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span></div>`;
+    if (isConsensus(c)) return `<div class="row${old ? ' old' : ''}"><span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(titleOf(c))}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span></div>`;
     return `<div class="row${old ? ' old' : ''}"><span class="s-${status}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
-      + `<span class="t">${esc(c.title)}</span>${c.deliveryPending ? '<em>核对</em>' : c.draft ? '<em>稿</em>' : ''}`
-      + `<span class="a">${esc(old ? '收起 · ' + (['note','planned','saved'].includes(status) ? age(c.archivedAt) : status) : isNote(c) ? '便签' : c.agent)}</span></div>`;
+      + `<span class="t">${esc(titleOf(c))}</span>${c.deliveryPending ? '<em>核对</em>' : c.draft ? '<em>稿</em>' : ''}`
+      + (old ? `<span class="a">收起 · ${esc(['note','planned','saved'].includes(status) ? age(c.archivedAt) : status)}</span>`
+        : isNote(c) ? '<span class="a">便签</span>' : agentName(c)) + '</div>';
   }).join('');
   if (!state.workspaces.length) html += '<div class="row hint">:add ~/项目目录</div>';
   side.cardRows = new Map();
@@ -1559,11 +1562,16 @@ function age(at) {
   return min < 1 ? '刚刚' : min < 60 ? `${min} 分钟前` : min < 1440 ? `${Math.floor(min / 60)} 小时前` : `${Math.floor(min / 1440)} 天前`;
 }
 
+function agentName(card) {
+  const name = esc(card.agent);
+  return `<span class="agent-name" data-agent="${name}" title="${name}">${name}</span>`;
+}
+
 function cardContent(card, status, folded) {
   if (folded) {
     const group = members(state, card);
     return '<div class="body stack">' + group.slice(0, 5).map(c =>
-      `<div><span class="s-${statusOf(c)}">●</span> ${esc(c.title)}${c.draft ? ' · 草稿' : ''}</div>`).join('')
+      `<div><span class="s-${statusOf(c)}">●</span> ${esc(titleOf(c))}${c.draft ? ' · 草稿' : ''}</div>`).join('')
       + (group.length > 5 ? `<div class="dim">还有 ${group.length-5} 张</div>` : '') + '</div>';
   }
   if (isNote(card)) {
@@ -1658,11 +1666,11 @@ function renderCards(list, r, navigating) {
     classes(el, `card ${status}` + (card.id === state.cur ? ' cur' : '') + (rt.search && matches(card, rt.search) ? ' hit' : '')
       + (selected.has(card) ? ' picked' : '') + (folded ? ' folded' : '') + (card.deliveryPending ? ' needs-check' : '')
       + (binding && !folded ? ' linked' : '') + (card.id === hot ? ' link-target' : ''));
-    const label = (folded ? group.name : card.title) + ' · ' + LABEL[status];
+    const title = folded ? group.name : titleOf(card);
+    const session = !folded && !isNote(card) && !isConsensus(card);
+    const label = title + (session ? ' · ' + card.agent : '') + ' · ' + LABEL[status];
     if (el.label !== label) { el.label = label; el.setAttribute('aria-label', label); }
     motion.position(el, card);
-    const color = wsOf(card.ws).color;
-    if (el.color !== color) { el.color = color; el.style.setProperty('--pc', color); }
     const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
     const before = status === 'saved' && ['working', 'waiting'].includes(card.lastStatus) ? ` · 停止前 ${card.lastStatus}` : '';
     const issue = warningOf(card);
@@ -1675,11 +1683,12 @@ function renderCards(list, r, navigating) {
       + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
       + (selected.has(card) ? '<span class="checkmark">✓</span>' : '');
     const count = counts.get(card.id) || 0;
-    const html = (!folded && isConsensus(card) ? noteBody(card, files.get(card.id), count)
-      : `<div class="head"><span class="title">${folded ? '▸ ' + esc(group.name) : esc(card.title)}</span>`
-      + `<span class="st s-${status}">${folded ? stack.length + ' 张' + (waiting ? ' · ' + waiting + ' 待处理' : '') : badge(card, status)}</span></div>`
+    const html = (!folded && isConsensus(card) ? noteBody(card, files.get(card.id), count, title)
+      : `<div class="head card-head${session ? ' session-head' : ''}"><span class="title">${folded ? '▸ ' : ''}${esc(title)}</span>`
+      + `<span class="st s-${status}">${folded ? stack.length + ' 张' + (waiting ? ' · ' + waiting + ' 待处理' : '') : badge(card, status)}</span>`
       + (folded ? '<div class="meta">Enter 展开 · V 选中整组</div>'
-        : `<div class="meta">${group ? '<span class="group-tag">' + esc(group.name) + '</span> · ' : ''}${isNote(card) ? 'Markdown' : esc(card.agent)}${lineage}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${hasNotes && supported(card) ? port(count) : ''}</div>`)
+        : `<div class="meta">${isNote(card) ? 'Markdown' : agentName(card)}${lineage}${group ? ' · <span class="group-tag">' + esc(group.name) + '</span>' : ''}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${hasNotes && supported(card) ? port(count) : ''}</div>`)
+      + '</div>'
       + (family ? `<div class="fork-map">${family}</div>` : '')
       + (issue ? `<div class="agent-warning">${esc(issue)}</div>` : '')
       + cardContent(card, status, folded)
@@ -1725,7 +1734,7 @@ function tabsHtml() {
   const c = byId(rt.view.id), w = wsOf(c.ws);
   if (isConsensus(c)) {
     const file = files.get(c.id);
-    return '<span class="md-tag">MD</span><span class="path">' + esc(c.title) +
+    return '<span class="md-tag">MD</span><span class="path">' + esc(titleOf(c)) +
       '</span><span class="dim">' + esc(w.name) + ' · 共识 · 已连 ' + connected(graph, c).length +
       ' 个会话</span><span class="spacer"></span><span class="tab">' + (file?.error ? '文件不可读' : ':w 保存') +
       '</span><span class="tab">:wq 返回</span><span class="tab">⌘; 画布</span>';
@@ -1735,7 +1744,7 @@ function tabsHtml() {
   const linked = connected(graph, c);
   const states = linked.map(n => delivery(c, n, files.get(n.id), snaps.get(c.id)));
   const receipt = states.find(label => !label.startsWith('已提供')) || states.find(label => label.includes('节选')) || states[0];
-  return `<span class="path" style="color:${w.color}">${esc(c.title)}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
+  return `<span class="path" style="color:${w.color}">${esc(titleOf(c))}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
     + (linked.length ? `<span class="session-notes">共识 ${linked.length} · ${receipt}</span>` : '')
     + flowBadge(plugins.bindings.get(c.id))
     + [['agent', '⌘i ' + c.agent], ['nvim', '⌘e nvim'], ['yazi', '⌘y yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(label)}</span>`).join('')
@@ -1772,7 +1781,7 @@ function renderGuide() {
   const reviewing = rt.view?.tool === 'agent' && c?.agent === 'codex' &&
     /Hooks need review|UserPromptSubmit hooks/.test(plain(snaps.get(c.id)?.screen || ''));
   const where = reviewing ? '共识需要信任 vc-consensus.sh · 请核对 Review hooks，或稍后用 /hooks 设置'
-    : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${c.title} [${reader.archived && reader.card ? '历史' : statusOf(c)}]` : '';
+    : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${titleOf(c)} [${reader.archived && reader.card ? '历史' : statusOf(c)}]` : '';
   setText($('where'), rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
     : plugins.visible ? (plugins.panel === 'manager' ? '插件管理' : plugins.spec?.view.title || '工作台') + ' · ' + plugins.help()
     : rt.msg || (rt.mode === 'busy' ? '正在处理…' : rt.view?.tool === 'config' ? tilde(configPath) : where));
@@ -1804,6 +1813,7 @@ function render(reason) {
   $('win').classList.toggle('reading', reading);
   motion.panel(session ? 'session:' + rt.view.tool : reading ? 'read' : plugins.visible ? 'station' : 'canvas', cur());
   $('win').style.background = windowColor(look(), opacity());
+  if (!navigating) titleOf = cardTitles(state.cards);
   renderSide(navigating);
   if (session) setHtml($('tabs'), tabsHtml());
   else if (reading) renderReader();
@@ -1830,7 +1840,7 @@ function render(reason) {
   else if (rt.mode === 'confirm') html = '<h3>确认操作</h3><p>' + esc(rt.confirm.title) + '</p><div class="hint">y 确认　n 或 Esc 取消</div>';
   else if (rt.dirs) html = dirsHtml();
   else if (rt.guide) html = `<h3>${esc(rt.guide.title)}　<span class="dim">下一键 · Esc 取消</span></h3>` + table(rt.guide.rows);
-  else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), x.title, statusOf(x)]));
+  else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), titleOf(x), statusOf(x)]));
   else if (rt.pop === 'set') html = '<h3>:set</h3>' + settingsTable();
   pop.style.display = html ? 'block' : 'none';
   classes(pop, rt.help ? 'help' : rt.links ? 'md-links' : rt.dirs ? 'dirs' : rt.guide ? 'guide' : rt.mode === 'confirm' ? 'confirm' : rt.pop);

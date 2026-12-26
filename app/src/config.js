@@ -85,6 +85,7 @@ export function themeVars(values) {
   }
   /* Light themes often have pale accents, too faint for the small labels here. */
   const light = bg && rgb(bg).reduce((a, b) => a + b) > 450;
+  if (light) vars['--agent-tint'] = '38%';
   for (const [name, key] of [['--red', 'color1'], ['--green', 'color2'], ['--yellow', 'color3'], ['--magenta', 'color5'], ['--blue', 'color6']]) {
     if (values[key]) vars[name] = light ? `rgb(${mix(rgb(values[key]), rgb(fg || '#000000'), .4).join(',')})` : values[key];
   }

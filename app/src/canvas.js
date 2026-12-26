@@ -12,6 +12,23 @@ export const groupOf = (state, c) => c?.group && state.groups.find((g) => g.id =
 export const members = (state, c) => (c?.group ? workspace(state, c.ws).filter((x) => x.group === c.group) : [c]);
 export const isCover = (state, c) => !!groupOf(state, c)?.folded;
 
+// Use layout order, not spatial order, so moving a card cannot swap its
+// number with a namesake. Titles in storage and in prompts stay untouched.
+export function cardTitles(cards) {
+  const seen = new Map(), numbered = new Map();
+  for (const card of cards) {
+    const key = JSON.stringify([card.ws, card.kind || 'session', card.kind ? null : card.agent, card.title]);
+    const group = seen.get(key);
+    if (!group) {
+      seen.set(key, { first: card, count: 1 });
+      continue;
+    }
+    if (group.count === 1) numbered.set(group.first, 1);
+    numbered.set(card, ++group.count);
+  }
+  return card => numbered.has(card) ? `#${numbered.get(card)} ${card.title}` : card.title;
+}
+
 export function visible(state, ws = state.ws) {
   const seen = new Set();
   return workspace(state, ws).filter((c) => {

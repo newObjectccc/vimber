@@ -129,13 +129,13 @@ export function connections(list, focus, visible = list) {
   return { paths: html, counts, hasNotes: notes.size > 0 };
 }
 
-export function noteBody(note, info, count) {
+export function noteBody(note, info, count, title = note.title) {
   const lines = info?.lines || [];
   const meta = info?.error ? '文件不可读' : info?.editing ? 'nvim 已打开 · 仅共享已保存内容'
     : !info?.title && !lines.length ? '等待写入' : '已保存';
   const message = info?.error ? '文件缺失或无法读取 · :mdpath 查看位置' :
     info?.title ? '按 e 继续编辑' : '按 e 进入 nvim，第一行将成为标题';
-  return '<div class="head"><span class="md-tag">MD</span><span class="title">' + esc(note.title) +
+  return '<div class="head"><span class="md-tag">MD</span><span class="title">' + esc(title) +
     '</span><button class="md-edit" title="用 nvim 编辑 (e)">编辑 e</button></div>' +
     '<div class="md-excerpt">' + (lines.length ? lines.map(line =>
       '<div class="ln">' + esc(line) + '</div>').join('') : '<span class="dim">' + message + '</span>') + '</div>' +

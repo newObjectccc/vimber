@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
 import { forkLabel } from './fork-model.js';
-import { appendText, compositionId, interpolate, isNote } from './canvas.js';
+import { appendText, cardTitles, compositionId, interpolate, isNote } from './canvas.js';
 
 export function recipient(c, common = '') {
   const text = common ? appendText(c.draft, interpolate(common, c)) : c.draft || '';
@@ -51,6 +51,7 @@ export function reviewSender({
       done = false,
       index = 0;
     const rows = cards.map((c) => ({ c, target: recipient(c, common), selected: false, note: '检查中…', token: null }));
+    const titleOf = cardTitles(state.cards);
     const label = () => rows.filter((x) => x.selected).length;
     const cancel = () => {
       if (busy) return;
@@ -132,7 +133,7 @@ export function reviewSender({
             i
           ) => `<button data-i="${i}" class="${i === index ? 'current' : ''} ${r.ok ? 'ok' : !r.token || done ? 'skipped' : 'eligible'}" aria-pressed="${r.selected}">
         <span class="kb-tick">${r.ok || r.selected ? '✓' : r.token && !done ? '' : '–'}</span>
-        <span><b>${esc(r.c.title)}</b><small>${esc(r.c.agent)} · ${esc(r.note)}</small></span></button>`
+        <span><b>${esc(titleOf(r.c))}</b><small>${esc(r.c.agent)} · ${esc(r.note)}</small></span></button>`
         )
         .join('');
       list.querySelectorAll('button').forEach(

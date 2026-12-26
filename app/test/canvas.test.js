@@ -6,6 +6,7 @@ import {
   allCards,
   appendText,
   arrange,
+  cardTitles,
   compositionId,
   distribute,
   draftList,
@@ -28,6 +29,32 @@ import {
 } from '../src/canvas.js';
 import { guide, prefixGuide } from '../src/keys.js';
 import { blockReason, recipient } from '../src/send.js';
+
+test('only namesakes in the same project and agent or document type need numbers', () => {
+  const base = { ws: '/one', agent: 'codex', title: '接口验收' };
+  const cards = [
+    { ...base }, { ...base, agent: 'pi' }, { ...base, ws: '/two' },
+    { ...base, kind: 'note' }, { ...base, kind: 'markdown' }, { ...base, branch: 'patch' },
+    { ...base, kind: 'note', agent: 'note' }, { ...base, title: '支付验收' }
+  ];
+  const before = structuredClone(cards);
+  const display = cardTitles(cards);
+  assert.deepEqual(cards.map(display), [
+    '#1 接口验收', '接口验收', '接口验收', '#1 接口验收', '接口验收', '#2 接口验收', '#2 接口验收', '支付验收'
+  ]);
+  assert.equal(display({ ...base }), base.title); // archived, outside the active cards
+  assert.deepEqual(cards, before);
+});
+
+test('moving or regrouping a card preserves numbering, renaming removes it when unique', () => {
+  const cards = [0, 1, 2].map(i => ({ ws: '/one', agent: 'codex', title: '新会话', x: i * W }));
+  cards[0].x = 4 * W;
+  cards[1].group = 'g';
+  assert.deepEqual(cards.map(cardTitles(cards)), ['#1 新会话', '#2 新会话', '#3 新会话']);
+  cards[0].title = '数据库';
+  cards[1].title = '前端';
+  assert.deepEqual(cards.map(cardTitles(cards)), ['数据库', '前端', '新会话']);
+});
 
 function board(n = 4) {
   const state = {

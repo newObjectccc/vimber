@@ -434,6 +434,17 @@
   white-space: nowrap;
   overflow: hidden;
 }
+/* Leave the consensus control and its hit area clear at bottom right. */
+.lod-map .card:has(.md-port) .fork-map {
+  right: 136px;
+}
+.lod-map .fork-map .fork-lineage {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
 .lod-map .card:has(.fork-map) .title {
   max-height: 76px;
 }

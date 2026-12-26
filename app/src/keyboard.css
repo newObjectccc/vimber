@@ -5,12 +5,12 @@
 .s-note,.group-tag{color:var(--magenta)}
 .s-planned,.row em{color:var(--blue)}
 .row em{font-style:normal;font-size:11px}
-.card.planned{border-style:dashed}
+.card.planned{border-style:dashed;border-color:var(--card-line,rgba(255,255,255,.2))}
 .card.needs-check .draft-preview b,.needs-check .meta{color:var(--orange)}
 .card .checkmark{position:absolute;right:-9px;bottom:-9px;border-radius:50%;font-size:16px;line-height:24px;width:24px;text-align:center;background:var(--magenta);color:var(--ink);font-weight:800}
 .card.picked{outline:2px solid var(--magenta);outline-offset:2px;background:color-mix(in srgb,var(--magenta) 10%,rgb(var(--panel)))}
 .card.cur.picked{outline-offset:5px}
-.card.folded{border-style:solid;border-left-color:var(--magenta)}
+.card.folded{border-style:solid}
 .card.folded .title{color:var(--magenta)}
 .card .body.stack{justify-content:flex-start;gap:4px;padding-top:5px;font-size:13px}
 .stack>div{flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
