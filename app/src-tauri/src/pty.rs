@@ -24,8 +24,8 @@ pub struct Clients {
     map: Mutex<HashMap<u32, Client>>,
 }
 
-fn size(cols: u16, rows: u16) -> PtySize {
-    PtySize { rows: rows.max(2), cols: cols.max(10), pixel_width: 0, pixel_height: 0 }
+fn size(cols: u16, rows: u16, width: u16, height: u16) -> PtySize {
+    PtySize { rows: rows.max(2), cols: cols.max(10), pixel_width: width, pixel_height: height }
 }
 
 impl Clients {
@@ -35,9 +35,11 @@ impl Clients {
         target: &str,
         cols: u16,
         rows: u16,
+        width: u16,
+        height: u16,
         out: Channel<InvokeResponseBody>,
     ) -> Result<u32, String> {
-        let pair = native_pty_system().openpty(size(cols, rows)).map_err(|e| e.to_string())?;
+        let pair = native_pty_system().openpty(size(cols, rows, width, height)).map_err(|e| e.to_string())?;
         let mut cmd = CommandBuilder::new(Tmux::bin()?);
         cmd.args(tmux.base_args());
         cmd.args(["attach-session", "-t", &format!("={target}")]);
@@ -80,9 +82,9 @@ impl Clients {
         }
     }
 
-    pub fn resize(&self, id: u32, cols: u16, rows: u16) {
+    pub fn resize(&self, id: u32, cols: u16, rows: u16, width: u16, height: u16) {
         if let Some(c) = self.map.lock().unwrap().get(&id) {
-            let _ = c.master.resize(size(cols, rows));
+            let _ = c.master.resize(size(cols, rows, width, height));
         }
     }
 

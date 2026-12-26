@@ -11,7 +11,7 @@ set -g mouse on
 set -g default-terminal "tmux-256color"
 # sync: without it the cursor flickers whenever a program redraws, e.g. an LSP spinner.
 # The fixed index keeps reloading this file from appending duplicates.
-set -s "terminal-features[10]" "xterm-256color:RGB:extkeys:sync"
+set -s "terminal-features[10]" "xterm-256color:RGB:extkeys:sync:sixel"
 set -g extended-keys on
 set -g extended-keys-format csi-u
 set -g escape-time 10

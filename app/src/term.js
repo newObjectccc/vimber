@@ -2,6 +2,7 @@
 
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { ImageAddon } from '@xterm/addon-image';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { PALETTE } from './ansi.js';
@@ -64,6 +65,8 @@ export class TerminalView {
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = '11';
     openWithPageFonts(term, this.host);
+    // Sixel and iTerm2 images, which is what lets yazi preview pictures.
+    term.loadAddon(new ImageAddon());
     fit.fit();
     this.term = term;
     this.fitter = fit;
@@ -90,7 +93,7 @@ export class TerminalView {
     term.onData(data => this.send(data));
     term.onKey(({ domEvent }) => this.hooks.typed(domEvent.key));
     term.onBinary(data => this.client !== null && invoke('pty_write_binary', { client: this.client, data: [...data].map(c => c.charCodeAt(0) & 255) }));
-    term.onResize(({ cols, rows }) => this.client !== null && invoke('pty_resize', { client: this.client, cols, rows }));
+    term.onResize(() => this.client !== null && invoke('pty_resize', { client: this.client, ...this.size() }));
 
     const channel = new Channel();
     channel.onmessage = message => {
@@ -99,15 +102,21 @@ export class TerminalView {
       else term.write(new Uint8Array(message));
     };
     term.focus();
-    const client = await invoke('attach', { target, cols: term.cols, rows: term.rows, onData: channel });
+    const client = await invoke('attach', { target, ...this.size(), onData: channel });
     if (generation !== this.generation) {
       invoke('detach', { client });
       return;
     }
     this.client = client;
     this.fit();
-    invoke('pty_resize', { client, cols: term.cols, rows: term.rows });
+    invoke('pty_resize', { client, ...this.size() });
     this.pending.splice(0).forEach(data => this.send(data));
+  }
+
+  /* The pixel size tells tmux and yazi how large a cell is, for scaling images. */
+  size() {
+    const { cols, rows, element } = this.term, screen = element.querySelector('.xterm-screen');
+    return { cols, rows, width: screen.clientWidth, height: screen.clientHeight };
   }
 
   send(data) {

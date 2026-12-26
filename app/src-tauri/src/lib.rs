@@ -139,7 +139,14 @@ fn spawn_tool(app: State<'_, App>, id: String, tool: String, cwd: String) -> Res
     }
     core.tmux.kill(&name);
     let program = env::which(&tool).ok_or_else(|| format!("PATH 里找不到 {tool}"))?;
-    core.tmux.spawn(&name, &cwd, &[], &[program.display().to_string()], false)?;
+    let mut argv = vec![program.display().to_string()];
+    if tool == "yazi" {
+        // yazi asks the terminal at startup whether it can show images; with no
+        // client attached yet nobody answers and previews are disabled.
+        let wait = r#"i=0; while [ "$("$0" display -p '#{session_attached}')" = 0 ] && [ $i -lt 100 ]; do sleep 0.02; i=$((i+1)); done; exec "$1""#;
+        argv = ["/bin/sh", "-c", wait, &tmux::Tmux::bin()?.to_string_lossy()].map(String::from).into_iter().chain(argv).collect();
+    }
+    core.tmux.spawn(&name, &cwd, &[], &argv, false)?;
     Ok(name)
 }
 
@@ -161,9 +168,10 @@ fn kill_server(app: State<'_, App>) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn attach(app: State<'_, App>, target: String, cols: u16, rows: u16, on_data: Channel<InvokeResponseBody>) -> Result<u32, String> {
+#[allow(clippy::too_many_arguments)]
+fn attach(app: State<'_, App>, target: String, cols: u16, rows: u16, width: u16, height: u16, on_data: Channel<InvokeResponseBody>) -> Result<u32, String> {
     let core = app.core()?;
-    app.clients.attach(&core.tmux, &target, cols, rows, on_data)
+    app.clients.attach(&core.tmux, &target, cols, rows, width, height, on_data)
 }
 
 #[tauri::command]
@@ -178,8 +186,8 @@ fn pty_write_binary(app: State<'_, App>, client: u32, data: Vec<u8>) {
 }
 
 #[tauri::command]
-fn pty_resize(app: State<'_, App>, client: u32, cols: u16, rows: u16) {
-    app.clients.resize(client, cols, rows);
+fn pty_resize(app: State<'_, App>, client: u32, cols: u16, rows: u16, width: u16, height: u16) {
+    app.clients.resize(client, cols, rows, width, height);
 }
 
 #[tauri::command(async)]

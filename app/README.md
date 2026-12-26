@@ -58,6 +58,10 @@ include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 - 状态来自各 agent 的 hooks（只通过启动参数注入，不改全局配置）；codex 没有 hooks，读它的会话记录和屏幕。
 - 数据在 `~/.vim-canvas/`。
 
+## yazi 图片预览
+
+终端支持 sixel 和 iTerm2 图片协议，yazi 里直接预览图片，不需要装 chafa。yazi 只在启动时探测终端能力：改过版本后，已经开着的 yazi 按 `q` 退出，再按 `⌘y` 打开。
+
 ## 其他 agent
 
 在 `~/.vim-canvas/agents.json` 里加。`{id}` 会替换成会话 ID，`resume` 为空时不支持接回。没有 hooks 的 agent 按屏幕是否在变化判断状态。
