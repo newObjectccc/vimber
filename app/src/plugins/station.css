@@ -57,7 +57,7 @@
 #station select { height:40px; font-size:13px; text-overflow:ellipsis; }
 #station input[type="checkbox"] { width:16px; height:16px; accent-color:var(--blue); flex-shrink:0; cursor:pointer; }
 #station :is(h1,h2,h3,strong) { color:var(--fg); line-height:1.4; font-weight:630; overflow-wrap:anywhere; }
-#station h1 { display:flex; align-items:center; gap:11px; font:700 16px var(--mono); white-space:nowrap; }
+#station h1 { display:flex; min-width:0; align-items:center; gap:11px; font:700 16px var(--mono); white-space:nowrap; }
 #station h1 .vc-icon { color:var(--blue); }
 #station h2 { font-size:18px; letter-spacing:.01em; }
 #station h3 { font-size:14px; }
@@ -94,12 +94,13 @@
 #station .vc-seg button:hover,#station .vc-tabs button:hover { color:var(--fg); }
 #station .vc-seg button.on { background:var(--vc-paper); color:var(--fg); border-color:var(--vc-border); box-shadow:0 1px 3px #0002; }
 #station .vc-head { min-height:62px; border-bottom:1px solid var(--line); padding:0 21px; gap:12px; background:color-mix(in srgb,var(--vc-base) 40%,var(--vc-paper)); }
-#station .vc-head .vc-environment { min-height:33px; margin-left:6px; }
+#station .vc-head .vc-environment { min-height:33px; margin-left:6px; flex-shrink:0; }
 #station .vc-head .vc-environment button { font-size:12px; padding:3px 12px; flex:auto; }
 #station .vc-head-note { color:var(--vc-muted); font:12px var(--mono); }
 #station .vc-head .vc-button { height:33px; font-size:12px; }
 #station .vc-inbox { flex:1; min-height:0; display:grid; grid-template-columns:clamp(280px,35%,430px) minmax(0,1fr); }
 #station .vc-list { min-width:0; min-height:0; display:flex; flex-direction:column; border-right:1px solid var(--line); }
+#station .vc-collection { display:contents; }
 #station .vc-titlebar { margin:22px 17px 11px 24px; color:var(--vc-muted); font-size:12px; }
 #station .vc-titlebar h2 { font-size:20px; }
 #station .vc-search { margin:0 18px 8px; width:calc(100% - 36px); font-size:13px; padding:6px 10px; }

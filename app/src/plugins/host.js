@@ -30,11 +30,12 @@ export class PluginHost {
       if (el && !el.disabled) this.act(el.dataset.op, el.dataset);
     });
     this.page.addEventListener('change', e => this.change(e.target));
-    this.page.addEventListener('input', e => {
-      if (e.target.dataset.field === 'search') {
-        this.search = e.target.value; this.selected = ''; this.paint({ search: true });
-      }
-    });
+    const filter = e => {
+      if (e.isComposing || e.target.dataset.field !== 'search' || e.target.value === this.search) return;
+      this.search = e.target.value; this.selected = ''; this.paint({ top: true, scroll: true });
+    };
+    this.page.addEventListener('input', filter);
+    this.page.addEventListener('compositionend', filter);
     this.dialog.addEventListener('click', e => {
       if (e.target.closest('[data-op="dismiss"]') && !this.submitting) this.dialog.close();
     });
@@ -224,7 +225,7 @@ export class PluginHost {
         });
       return;
     }
-    const { manager, sources, pipeline, header, list, detail } = this.views;
+    const { manager, sources, pipeline, header, list, detail, collection } = this.views;
     const positions = new Map([...this.page.querySelectorAll('[data-scroll]')].map(el => [el.dataset.scroll, el.scrollTop]));
     if (this.panel === 'manager') this.page.innerHTML = manager(this);
     else if (this.panel === 'sources') this.page.innerHTML = sources(this);
@@ -234,7 +235,18 @@ export class PluginHost {
       const rows = this.visibleRows();
       const row = rows.find(r => r.id === this.selected) || rows[0];
       this.selected = row?.id; this.loadForm(row);
-      this.page.innerHTML = header(this) + `<main class="vc-inbox">${list(this)}<section class="vc-detail">${detail(this)}</section></main>`;
+      const input = this.page.querySelector('.vc-search');
+      // Replacing the focused input would end an IME composition and move
+      // the caret. Keep it mounted through filtering and background sync.
+      if (this.searching && input && input === document.activeElement) {
+        const group = inbox(this.data, this.spec);
+        this.page.querySelector('.vc-head').outerHTML = header(this);
+        this.page.querySelector('.vc-pending').textContent = group.pending.length + ' 待派发';
+        this.page.querySelector('.vc-collection').innerHTML = collection(this, group);
+        this.page.querySelector('.vc-detail').innerHTML = detail(this);
+      } else {
+        this.page.innerHTML = header(this) + `<main class="vc-inbox">${list(this)}<section class="vc-detail">${detail(this)}</section></main>`;
+      }
     }
     for (const el of this.page.querySelectorAll('[data-scroll]')) {
       if (top && el.dataset.scroll === 'detail') continue;
