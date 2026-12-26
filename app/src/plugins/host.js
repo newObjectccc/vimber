@@ -1,6 +1,6 @@
 import { esc } from '../ansi.js';
 import { resolvePlugins, SERVICES, localRouting } from './registry.js';
-import { inbox, defaults, emptyData, matching, worker, closed, phaseName, sourceName } from './inbox.js';
+import { inbox, pendingCounter, defaults, emptyData, matching, worker, closed, phaseName, sourceName } from './inbox.js';
 import { sandbox } from './demo.js';
 import { projectRuns, policy, effectiveStatus, pairs } from './canvas.js';
 import { icon, button, small, errorBox } from './ui.js';
@@ -15,6 +15,7 @@ export class PluginHost {
     this.registry = resolvePlugins([]);
     this.switches = {};
     this.real = emptyData();
+    this.pendingCount = pendingCounter(this.real);
     this.bindings = new Map();
     this.samples = new Map();
     this.forms = new Map();
@@ -81,6 +82,7 @@ export class PluginHost {
     const data = await this.rpc('snapshot', { since: poll ? this.real.revision : null });
     if (!data || data.revision < this.real.revision) return;
     this.real = data;
+    this.pendingCount = pendingCounter(data);
     this.bindings = projectRuns(this.host.state, data.runs);
     if (this.visible && (!this.demo || this.panel === 'manager')) this.paint();
     this.host.render();
@@ -101,9 +103,9 @@ export class PluginHost {
     return [...this.registry.active.filter(p => p.keys.open).map(p => [p.keys.open.at(-1), p.view.title]), ['p', '插件管理']];
   }
   sidebar(row, selected) {
-    const p = row.plugin, group = inbox(this.real, p);
+    const p = row.plugin;
     const active = this.visible && this.panel !== 'manager' && this.spec?.id === p.id;
-    const count = active && this.demo ? inbox(this.data, p).pending.length : group.pending.length;
+    const count = active && this.demo ? inbox(this.data, p).pending.length : this.pendingCount(p);
     return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}" title=":${p.command}">
       ${icon(p.view.icon, 17)}<span class="t">${esc(p.view.title)}</span>
       ${count ? `<span class="vc-count">${count}</span>` : `<span class="a">${p.keys.open ? '␣ ' + p.keys.open.at(-1) : ':' + p.command}</span>`}

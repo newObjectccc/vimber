@@ -32,11 +32,25 @@ export function hasNewerInput(run, data) {
   return basis.some((i, n) => data.items.some(x => x.id === i.id && !sameVersion(x, i) && !sameVersion(x, run.inputs[n])));
 }
 
-// All views refer to the same task identity. A claim in one plugin removes
-// the task from pending in every view, without losing its original reference.
+// All views share the same claims. Count once per immutable host snapshot
+// instead of sorting every plugin's inbox on every Vim keystroke.
+const claims = data => new Set(data.runs.filter(r => !closed(r)).flatMap(r => r.inputs.map(i => i.id)));
+export function pendingCounter(data) {
+  const taken = claims(data), counts = new Map();
+  for (const item of data.items) {
+    if (!taken.has(item.id)) counts.set(item.source, (counts.get(item.source) || 0) + 1);
+  }
+  return spec => spec.opts.sources.reduce((sum, key) => sum + (counts.get(key) || 0), counts.get('manual') || 0);
+}
+
+// Retain only the last expanded view. The in-memory tutorial has no host
+// revision and intentionally mutates its items, so it bypasses this cache.
+const recent = new WeakMap();
 export function inbox(data, spec) {
+  const previous = recent.get(data);
+  if (previous && previous.revision === data.revision && previous.spec === spec) return previous.rows;
   const allowed = item => item.source === 'manual' || spec.opts.sources.includes(item.source);
-  const claimed = new Set(data.runs.filter(r => !closed(r)).flatMap(r => r.inputs.map(i => i.id)));
+  const claimed = claims(data);
   const accepted = new Map(), archived = new Set();
   // Runs are ordered newest first. Compare the version accepted for review,
   // which may be newer than the one originally dispatched.
@@ -57,7 +71,9 @@ export function inbox(data, spec) {
   const active = runs.filter(r => r.kind === 'active');
   const done = runs.filter(r => r.kind === 'history');
   const hidden = data.hidden.filter(i => allowed(i) && !archived.has(i.id + '/' + i.version)).map(item => ({ id: item.id, item, kind: 'hidden' }));
-  return { all: [...pending, ...active], pending, active, history: [...done, ...hidden] };
+  const rows = { all: [...pending, ...active], pending, active, history: [...done, ...hidden] };
+  if (data.revision != null) recent.set(data, { revision: data.revision, spec, rows });
+  return rows;
 }
 
 export function matching(rows, query) {

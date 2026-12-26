@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolvePlugins } from '../src/plugins/registry.js';
-import { inbox, plan, defaults, matching, stages, statusLabel, ref, choices, emptyData, progress, badge, hasNewerInput } from '../src/plugins/inbox.js';
+import { inbox, plan, defaults, matching, stages, statusLabel, ref, choices, emptyData, progress, badge, hasNewerInput, pendingCounter } from '../src/plugins/inbox.js';
 import { projectRuns, pairs, policy, effectiveStatus, flowSummary } from '../src/plugins/canvas.js';
 import { sandbox } from '../src/plugins/demo.js';
 import { graph, list, detail, actions, versionDiff } from '../src/plugins/views.js';
@@ -12,6 +12,21 @@ const spec = resolvePlugins([{ file: 'builtin', content, builtin: true }]).byKey
 const state = () => ({ ws: '/checkout', cards: [], archive: [], workspaces: [{ name: 'checkout', path: '/checkout' }] });
 const item = { id: 'item-1', code: 'P-4', title: '退款', source: 'linear.mine', project: 'PAY', version: 'v1' };
 const run = { id: 'run-1', workspace: '/checkout', card: 'dev', agent: 'codex', phase: 'draft', review: true, inputs: [item] };
+
+test('sidebar counts match each filtered inbox and update with shared claims and revised snapshots', () => {
+  const personal = {...spec,id:'personal',opts:{sources:['file.team']}};
+  const data = {...emptyData(),revision:0,items:[item,{...item,source:'manual',id:'m'},{...item,source:'file.team',id:'f'}]};
+  const first = pendingCounter(data);
+  assert.deepEqual([first(spec), first(personal)], [2,2]);
+  const original = inbox(data,spec);
+  assert.equal(original,inbox(data,spec));
+  data.revision++; data.runs.push({...run,inputs:[data.items[2],data.items[1]]});
+  const next = pendingCounter(data);
+  assert.notEqual(original,inbox(data,spec));
+  for (const p of [spec,personal]) assert.equal(next(p),inbox(data,p).pending.length);
+  assert.deepEqual([next(spec), next(personal)], [1,0]);
+  assert.equal(first(personal),2);
+});
 
 test('reader fallback follows the correct snapshot and keeps task bodies out of the layout', () => {
   const r = { ...run, inputs: [{ ...item, body: '第一稿\u001b[31m' }], reviewInputs: [{ ...item, body: '新版要求' }],
