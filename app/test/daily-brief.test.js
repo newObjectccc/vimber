@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolvePlugins } from '../src/plugins/registry.js';
-import { emptyData } from '../src/plugins/inbox.js';
+import { emptyData, choices, plan } from '../src/plugins/inbox.js';
+import { previewFields } from '../src/plugins/panels.js';
 import { sandbox } from '../src/plugins/demo.js';
 import { briefing, chooseDay, checkStamp, dueText } from '../src/plugins/brief.js';
 import { dayKey, clock, deadline } from '../src/plugins/deadlines.js';
@@ -128,6 +129,38 @@ test('notes, Markdown, unstarted plans and drafts never become the automatic con
   const d = view([ticket(1,{priority:1})],{state});
   assert.equal(d.today[0].match.id,'a');
   assert.deepEqual(d.running,[]);
+});
+
+test('session numbers follow canvas order even when a namesake is hidden, busy, or in another agent', () => {
+  const state = layout([
+    card('first','planned',{planned:true}), card('second','waiting',{question:'请确认要切换到灰度吗？'}),
+    card('other','working',{agent:'pi'}), card('third','working'), card('fourth','working',{ws:'/app'}),
+  ]);
+  const d = view([],{state});
+  const html = daily(props(d,{state}),d);
+  assert.ok(html.includes('请确认要切换到灰度吗？'));
+  assert.ok(html.includes('#2 PAY-1 · 退款') && html.includes('#3 PAY-1 · 退款'));
+  assert.ok(!html.includes('#1 PAY-1') && !html.includes('#4 PAY-1'));
+  assert.match(html,/class="agent-name" data-agent="pi"/);
+  assert.equal(d.waiting[0].title,'PAY-1 · 退款');
+  assert.equal(state.cards[1].title,'PAY-1 · 退款');
+});
+
+test('the confirmation shows the original number and dispatch uses only the selected card and session IDs', () => {
+  const state = layout([card('a','saved',{planned:true}),card('b','saved',{sid:'stable-id'})]);
+  const data = emptyData(), item = ticket(1,{priority:1});
+  assert.deepEqual(choices(state,data,state.ws).map(c=>c.id),['b']);
+  const d = view([item],{state});
+  const html = daily(props(d,{state,expanded:'1'}),d);
+  assert.ok(html.includes('#2 PAY-1 · 退款'));
+  const route = plan(spec,{target:'existing',workspace:state.ws,card:'b',item,related:[]},state,data);
+  assert.equal(route.card,'b');
+  assert.equal(route.sid,'stable-id');
+  assert.ok(!JSON.stringify(route).includes('#2'));
+  const preview = previewFields({state},route,item.title);
+  assert.ok(preview.includes('接续「#2 PAY-1 · 退款」'));
+  assert.ok(preview.includes('class="vc-code vc-prompt">退款重试 1</pre>'));
+  assert.throws(()=>plan(spec,{target:'existing',workspace:state.ws,card:'a'},state,data),/请选择原会话/);
 });
 
 test('authentication, failed requests, blocked sessions and uncertain input stay visible, a clean exit stays quiet', () => {

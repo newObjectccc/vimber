@@ -19,6 +19,14 @@ pub fn name(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
+pub(crate) fn view_title(title: &str) -> bool {
+    !title.trim().is_empty()
+        && title.encode_utf16().count() <= 36
+        && !title
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+}
+
 pub fn dir(home: &Path, sub: &str) -> Result<PathBuf, String> {
     let path = home.join(sub);
     if let Err(e) = fs::DirBuilder::new().mode(0o700).create(&path) {
@@ -149,7 +157,8 @@ pub(super) struct View {
     id: String,
     title: String,
     key: String,
-    sources: Vec<String>,
+    // Missing inherits the pinned base. An explicit [] means manual only.
+    sources: Option<Vec<String>>,
 }
 
 /// The wizard can only generate a versioned task view in plugins/. Both dry
@@ -174,7 +183,7 @@ pub(super) fn derive(home: &Path, draft: View, save: bool) -> Result<Value, Stri
     {
         return Err("基础版本无效".into());
     }
-    if !name(&id) || title.is_empty() || title.chars().count() > 36 || title.chars().any(char::is_control) {
+    if !name(&id) || !view_title(title) {
         return Err("请检查插件标识和显示名称".into());
     }
     let shortcut = match key.as_bytes() {
@@ -182,15 +191,18 @@ pub(super) fn derive(home: &Path, draft: View, save: bool) -> Result<Value, Stri
         [k] if k.is_ascii_lowercase() => Some(format!("<Space>{key}")),
         _ => return Err("快捷键请用单个小写字母，或留空".into()),
     };
-    let mut seen = std::collections::HashSet::new();
-    for source in &sources {
-        super::sources::validate(source)?;
-        if !seen.insert(source) || sources.len() > 16 {
-            return Err("请移除重复来源，最多 16 个".into());
+    let mut spec = json!({"extends":parent,"id":id,"version":"1.0","command":id,"keys":{"open":shortcut},
+        "view":{"title":title}});
+    if let Some(sources) = sources {
+        let mut seen = std::collections::HashSet::new();
+        for source in &sources {
+            super::sources::validate(source)?;
+            if !seen.insert(source) || sources.len() > 16 {
+                return Err("请移除重复来源，最多 16 个".into());
+            }
         }
+        spec["opts"] = json!({"sources":sources});
     }
-    let spec = json!({"extends":parent,"id":id,"version":"1.0","command":id,"keys":{"open":shortcut},
-        "view":{"title":title,"icon":"bookmark"},"opts":{"sources":sources}});
     let content = serde_json::to_string_pretty(&spec).map_err(|_| "无法生成插件")? + "\n";
     let file = format!("{id}.json");
     if save {
@@ -210,7 +222,7 @@ mod tests {
             title: "My Focus".into(),
             key: "i".into(),
             id: id.into(),
-            sources: vec!["linear.mine".into()],
+            sources: Some(vec!["linear.mine".into()]),
         };
         let candidate = derive(&home, make("focus"), false).unwrap();
         assert!(!home.join("plugins/focus.json").exists());
@@ -222,8 +234,18 @@ mod tests {
         assert!(derive(&home, make("focus"), true).is_err());
         assert!(derive(&home, make("../other"), true).is_err());
         let mut bad = make("other");
-        bad.sources.push("file.../outside".into());
+        bad.sources = Some(vec!["file.../outside".into()]);
         assert!(derive(&home, bad, true).is_err());
+        let mut inherited = make("inherit");
+        inherited.sources = None;
+        let preview = derive(&home, inherited, false).unwrap();
+        let child: Value = serde_json::from_str(preview["content"].as_str().unwrap()).unwrap();
+        assert!(child.get("opts").is_none() && child["view"].get("icon").is_none());
+        let mut manual = make("manual");
+        manual.sources = Some(vec![]);
+        let preview = derive(&home, manual, false).unwrap();
+        let child: Value = serde_json::from_str(preview["content"].as_str().unwrap()).unwrap();
+        assert_eq!(child["opts"]["sources"], json!([]));
         assert_eq!(scan(&home).len(), 2);
         fs::remove_dir_all(home).unwrap();
     }

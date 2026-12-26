@@ -1,5 +1,11 @@
 import { W, H, STEP, bbox } from './model.js';
-import { ansiToHtml } from './ansi.js';
+import { ansiToHtml, esc } from './ansi.js';
+
+// Use the same identity and color tokens in cards, the sidebar and plugin views.
+export function agentName(card) {
+  const name = esc(card.agent || 'Agent');
+  return `<span class="agent-name" data-agent="${name}" title="${name}">${name}</span>`;
+}
 
 // Idempotent writes matter here. Even assigning the same textContent replaces
 // a text node, which can invalidate an entire line of mixed CJK/terminal text.
@@ -103,7 +109,7 @@ export function sideSelection(side, content, selected, current) {
 
 // Defer the sole layout-dependent operation until all DOM writes are done.
 export function revealSide(side, visible, station) {
-  const row = visible && (side.selected || (station ? side.querySelector('.vc-entry.on') : side.current));
+  const row = visible && (side.selected || (station ? side.querySelector('[aria-current="page"]') : side.current));
   if (side.scrolled === row) return;
   if (row) row.scrollIntoView({ block: 'nearest' });
   side.scrolled = row;
