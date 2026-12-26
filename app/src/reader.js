@@ -1,6 +1,7 @@
 import { dialogue } from './fork-model.js';
 import { asItem } from './agent-status.js';
 import { ansiToHtml, esc, plain } from './ansi.js';
+import { text as setText } from './canvas-dom.js';
 
 const logged = new Set(['claude', 'codex', 'droid', 'pi']);
 export const canReadLog = card => !!(card?.sid || card?.fork) && logged.has(card.agent);
@@ -290,6 +291,7 @@ export class ReadView {
 
   progress() {
     if (!this.card) return;
+    const end = this.end, top = this.body.scrollTop, atEnd = top >= end - 1;
     const live = this.snap?.exists && !this.snap.dead;
     const source = this.card.kind === 'markdown' ? '共识 · 已保存的 Markdown' : this.card.kind === 'note' ? 'Markdown 便签' : this.card.planned ? (this.card.fork && this.log ? '分叉快照' : '计划草稿')
       : this.source === 'log' ? '本地对话'
@@ -298,11 +300,11 @@ export class ReadView {
       : this.snap?.exists && this.snap.screen?.trim() ? '当前屏幕' : '上次快照';
     const state = this.loading ? '读取中…' : this.note || (this.pending ? '有更新 · G 刷新'
       : this.follow && live && !this.log ? '跟随输出'
-      : !this.atEnd() ? 'G 到底部' : '');
-    this.meta.textContent = [source, this.partial && (this.card.kind === 'markdown' ? '仅显示开头' : '仅最近内容'), state].filter(Boolean).join(' · ');
+      : !atEnd ? 'G 到底部' : '');
+    setText(this.meta, [source, this.partial && (this.card.kind === 'markdown' ? '仅显示开头' : '仅最近内容'), state].filter(Boolean).join(' · '));
     this.pos.classList.toggle('miss', !!this.query && !this.hits.length);
-    this.pattern.textContent = this.query ? '/' + this.query : '';
-    this.pos.textContent = this.query ? (this.hits.length ? (this.index + 1) + ' / ' + this.hits.length : '无匹配')
-      : !this.end ? '全部' : this.atEnd() ? '底部' : Math.max(0, Math.floor(100 * this.body.scrollTop / this.end)) + '%';
+    setText(this.pattern, this.query ? '/' + this.query : '');
+    setText(this.pos, this.query ? (this.hits.length ? (this.index + 1) + ' / ' + this.hits.length : '无匹配')
+      : !end ? '全部' : atEnd ? '底部' : Math.max(0, Math.floor(100 * top / end)) + '%');
   }
 }

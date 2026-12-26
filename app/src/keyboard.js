@@ -761,7 +761,10 @@ export function createKeyboard(api) {
     else if (k === 'z' && b === 'd') ungroup(members(state, c));
     else if (k === 'z' && b === 'o' && isCover(state, c)) fold(false);
     else if (['H', 'J', 'K', 'L'].includes(k)) shift(selected(), k.toLowerCase(), n);
-    else if (['h', 'j', 'k', 'l'].includes(k) || (rt.recording && ['w', 'b'].includes(k))) navigation(k, n);
+    else if (['h', 'j', 'k', 'l'].includes(k) || (rt.recording && ['w', 'b'].includes(k))) {
+      navigation(k, n);
+      return 'navigate';
+    }
     else if (isCover(state, c) && ['i', 'a', 'e', '-', 'Enter'].includes(k)) fold(false);
     else if (isNote(c) && ['i', 'a'].includes(k)) edit([c]);
     else return false;

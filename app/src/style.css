@@ -16,8 +16,18 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #main{position:relative;min-width:0;overflow:hidden}
 #drag{position:absolute;left:0;right:0;top:0;height:28px;z-index:40}
 #canvas{position:absolute;inset:0 0 0 250px;overflow:hidden}
-#world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transition:transform .16s ease}
-.card{position:absolute;width:340px;height:204px;padding:8px 10px;border-radius:10px;background:rgba(var(--panel),.82);border:1px solid var(--card-line,rgba(255,255,255,.1));border-left:3px solid var(--pc);transition:left .12s,top .12s}
+#world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+#cursor,.card{position:absolute;left:0;top:0;width:340px;height:204px;border-radius:10px}
+.card{padding:8px 10px;background:rgba(var(--panel),.82);border:1px solid var(--card-line,rgba(255,255,255,.1));border-left:3px solid var(--pc)}
+/* The ring is independent from focus. Titles and controls respond on keydown. */
+#cursor{pointer-events:none}
+#cursor i{display:block;width:100%;height:100%;border-radius:inherit;box-shadow:0 0 0 1px rgb(var(--panel)),0 0 0 3px var(--blue),0 7px 24px color-mix(in srgb,var(--blue) 19%,transparent)}
+.lod-map #cursor i{box-shadow:0 0 0 5px var(--blue)}
+#world,#cursor,.card{transition-property:none}
+.motion #world,.motion #cursor,.motion .card{transition-property:transform;transition-timing-function:var(--motion-ease)}
+/* Only nearby, full-detail cards need a backing layer while panning. */
+.motion .lod-read .card:not([hidden]){will-change:transform}
+.lod-read .card .body{contain:content}
 .card.waiting{border-color:var(--red)}
 .card.error,.card.blocked{border-color:var(--orange)}
 .s-error,.s-blocked{color:var(--orange);font-weight:700}
@@ -25,11 +35,17 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .agent-warning+.body{height:90px;opacity:.55}
 .lod-map .agent-warning{display:none}
 .card.hit{outline:2px dashed var(--yellow);outline-offset:3px}
-.card.cur{z-index:5;box-shadow:0 0 0 2px var(--blue),0 10px 34px color-mix(in srgb,var(--blue) 35%,transparent)}
+.card.cur{z-index:5}
+.card.cur .title{color:var(--blue)}
+#world:not(.connecting) .card{cursor:pointer}
+@media(hover:hover){.card:not(.cur):hover{box-shadow:0 0 0 1px color-mix(in srgb,var(--blue) 42%,transparent)}}
 .card.saved{border-style:dashed;background:rgba(var(--panel),.5)}
 .card.saved.cur{background:rgba(var(--panel),.82)}
 .rel,.mk{position:absolute;top:-11px;padding:0 6px;border-radius:5px;background:var(--ink);border:1px solid var(--line);font-size:11px;font-weight:700;white-space:nowrap}
-.rel{left:-8px;color:var(--yellow)}
+#directions{position:absolute;left:0;top:0;z-index:6;pointer-events:none}
+.rel{left:-5px;top:-10px;color:var(--yellow);will-change:transform}
+.badges:empty{display:none}
+.badges{display:contents}
 .mk{right:-6px;color:var(--magenta)}
 .flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:0 16px;border-radius:8px;background:var(--yellow);color:var(--ink);font-size:46px;font-weight:800;z-index:9}
 .head{display:flex;justify-content:space-between;gap:8px}
@@ -38,7 +54,8 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .st{font-size:11px;white-space:nowrap}
 .s-working{color:var(--yellow)}.s-waiting{color:var(--red);font-weight:700}.s-done{color:var(--green)}.s-idle{color:var(--dim)}.s-interrupted{color:var(--magenta)}.s-saved{color:var(--dim)}.s-exited{color:var(--orange)}.s-starting{color:var(--blue)}
 .body{margin-top:5px;height:146px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;font-size:11px;line-height:1.32}
-.card.saved .body{opacity:.6}
+/* Avoid hundreds of nested opacity groups in a board of sleeping sessions. */
+.card.saved .ln{color:var(--dim)}
 .ln{flex:none;white-space:pre;overflow:hidden;text-overflow:ellipsis}
 .lod-map .body,.lod-map .meta{display:none}
 .lod-map .head{flex-direction:column;gap:14px}
@@ -49,6 +66,9 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #winbar:empty{display:none}
 #empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--dim);display:none}
 #mini{position:absolute;right:12px;top:34px;width:190px;height:120px;border:1px solid var(--line);border-radius:8px;background:rgba(var(--bar),.85);z-index:10}
+#mini rect{opacity:.55}
+#mini .active{opacity:1;stroke:#fff;stroke-width:30}
+#mini .window{opacity:1;stroke:var(--blue);stroke-width:14;fill:none}
 #side{position:absolute;left:0;top:0;bottom:0;width:250px;overflow:auto;padding:30px 0 10px;background:rgba(var(--bar),.55);border-right:1px solid var(--line);white-space:nowrap}
 #side.active{border-right-color:var(--blue)}
 #win.noside #side{display:none}
@@ -58,6 +78,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .row .a{color:var(--dim);font-size:11px}
 .row.ws{padding-left:10px;margin-top:8px;font-weight:800}
 .row.on{background:color-mix(in srgb,var(--blue) 12%,transparent)}
+#win:not(.station) .row.on:not(.ws,.vc-entry){box-shadow:inset 2px 0 var(--blue)}
 .row.old .t{color:var(--old,#6c6a6c)}
 .row.hint{color:var(--dim);padding-left:10px}
 #side.active .row.sel{background:var(--blue);color:var(--ink)}
@@ -98,6 +119,8 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 @media(max-width:1100px){#hints{column-gap:10px}#hints span{gap:4px}}
 #pop{position:absolute;right:16px;bottom:10px;max-width:min(760px,90vw);max-height:calc(100% - 50px);overflow:auto;display:none;padding:12px 16px;border:1px solid var(--blue);border-radius:10px;background:rgba(var(--bar),.98);z-index:30}
 #pop.help{box-shadow:0 8px 45px #0006;padding:0 16px 12px}
+@keyframes surface-in{from{opacity:.68;transform:translateY(5px)}}
+.motion #pop,.motion #kb-layer.visible>:is(section,form),.motion .vc-modal[open]{animation:surface-in 112ms var(--motion-ease)}
 #pop.help h3{position:sticky;top:0;background:rgb(var(--bar));padding:11px 0 6px;border-bottom:1px solid var(--line)}
 #pop.help td{padding-block:3px}
 #pop h3{font-size:13px;color:var(--blue);margin-bottom:6px}
@@ -129,6 +152,9 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #readScroll{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;-webkit-user-select:text;user-select:text;cursor:text;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 #readScroll::-webkit-scrollbar{width:7px}
 #readScroll::-webkit-scrollbar-thumb{border-radius:8px;background:var(--line)}
+/* A temporary transform on the text must never extend the scroll range. */
+#readClip{overflow:clip;min-height:100%;display:grid}
+#readClip>#readOutput{min-width:0}
 #readOutput{padding:14px 19px;font:var(--read-size,14px)/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
 #readOutput.blank{display:grid;min-height:100%;place-content:center;color:var(--dim)}
 #readOutput .speaker{color:var(--green)}

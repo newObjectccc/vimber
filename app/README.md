@@ -36,6 +36,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 | `:restart` / 终端里的 `⌘r` | 确认后重启所选进程，接回已保存的对话 |
 | `:kill` / `:shutdown` | 确认后停止这张卡片的进程 / 所有 tmux 进程。Work Station 自动流程需在流程页单独停止 |
 | `:fps` / 状态栏 FPS 按钮 | 帧率和最慢帧显示开关 |
+| `:set motion=off` / `:set motion=auto` | 关闭过渡 / 跟随 macOS 的“减弱动态效果”设置 |
 | `<Space>,` / `:set` | 编辑外观配置 / 临时改外观 |
 
 ## 只读浏览
@@ -193,6 +194,8 @@ include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 - `include` 的主题文件里，本应用没有的设置直接忽略；自己写错的行会提示文件和行号，并沿用原值。
 - `:set opacity=0.8`（别名 `opacity` `blur` `font` `size` `padding`，或用全名）只在本次运行有效；`:set` 查看当前值，`:set opacity&` 回到配置值。
 - `<Space>t` 照旧在几档透明度间切换并记住；配置文件里写了 `background_opacity` 时，重启后以配置为准。
+- `motion auto` 默认跟随系统。按下移动键时，标题、侧栏和快捷键提示立即更新，焦点框随按键节奏移动。连续按键可随时改变方向，跨项目直接定位。写入 `motion off` 可持续关闭过渡，`:set motion&` 恢复配置值。
+- 也可以单击会话卡选中，双击只读查看，再按 `q` 回画布。双击共识卡仍然用 Neovim 编辑。
 - nvim、yazi 和各 agent 有自己的配色，不受这里影响。
 - `background_blur` 调用 macOS 私有接口（kitty 用的是同一个）；系统以后如果移除它，只有这一项失效。
 
@@ -291,6 +294,9 @@ npm run build
 (cd src-tauri && cargo build --release --locked --features tauri/custom-protocol,e2e)
 python3 test/native/keyboard.py
 node test/reader.e2e.mjs
+node test/native/motion.mjs src-tauri/target/release/vim-canvas 96
 ```
+
+性能回归使用临时目录里的合成终端预览。最后一个参数可以改为 `240`。保持测试窗口可见，脚本逐帧发出 72 次方向键，核对每一步落点、连按后进入的只读会话、首尾跳转和最后保存的位置。`keyLayoutMs` 统计按键分发到同步布局完成的耗时，`frameMs` 统计相邻帧回调的间隔。两项均以毫秒表示。窗口被遮挡、帧回调暂停时应重新测量。
 
 重新执行 `npm run tauri -- build` 生成不含测试入口的发布包。
