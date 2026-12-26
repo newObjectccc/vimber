@@ -43,6 +43,8 @@ const here = () => inWs(state.ws);
 const allOrder = () => state.workspaces.flatMap(w => order(inWs(w.path)));
 const wsOf = path => state.workspaces.find(w => w.path === path) || { path, name: path.split('/').pop(), color: WS_COLORS[0] };
 const statusOf = c => rt.starting.has(c.id) ? 'starting' : plugins.statusFor(c, statuses.get(c.id) || 'saved');
+const unstarted = c => !!c.stationRun && !c.sid && !c.startedAt;
+const statusText = (c, status) => status === 'saved' && unstarted(c) ? '◌ 未启动' : LABEL[status];
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
 
 const plugins = new PluginHost($('station'), {
@@ -407,20 +409,26 @@ function renderReader() {
   const c = reader.card, list = readList(), status = statusOf(c);
   $('readTitle').textContent = c.title;
   $('readAgent').textContent = c.agent;
-  $('readStatus').textContent = reader.archived ? '已收起' : LABEL[status];
+  $('readStatus').textContent = reader.archived ? '已收起' : statusText(c, status);
   $('readStatus').className = 's-' + (reader.archived ? 'saved' : status);
   $('readIndex').textContent = `${reader.archived ? '历史' : '会话'} ${list.indexOf(c) + 1} / ${list.length}`;
 }
 
 /* ---------- session view ---------- */
+function explainBlockedSession(c) {
+  const { blocked } = plugins.session(c);
+  if (!blocked) return false;
+  const binding = plugins.bindings.get(c.id);
+  if (binding) plugins.showRun(binding.run.id, true);
+  else plugins.manage();
+  plugins.notice(blocked, true);
+  return true;
+}
+
 async function openSession(id, tool = 'agent', from = null) {
   const c = byId(id);
   if (!c) return;
-  if (tool === 'agent' && plugins.session(c).blocked) {
-    plugins.showRun(plugins.bindings.get(id).run.id, true);
-    plugins.notice(plugins.session(c).blocked, true);
-    return;
-  }
+  if (tool === 'agent' && explainBlockedSession(c)) return;
   goto(c);
   Object.assign(rt, { mode: 'session', pane: 'canvas', toks: [], pop: '', msg: '', view: { id, tool, from }, ctrlBackslash: false });
   state.lastView = { id, tool };
@@ -494,8 +502,13 @@ function typed(key) {
 async function restart(id) {
   const c = byId(id);
   if (!c) return;
+  if (explainBlockedSession(c)) return;
   term.close();
-  try { await startAgent(c, true); await openSession(id, 'agent'); } catch (err) { rt.msg = String(err); render(); }
+  try { await startAgent(c, true); await openSession(id, 'agent'); }
+  catch (err) {
+    if (rt.view?.id === id) closeSession();
+    rt.msg = String(err); render();
+  }
 }
 
 /* ---------- cards ---------- */
@@ -505,7 +518,7 @@ function history(from, to, kind) {
   const entry = from.pop();
   if (!entry) { rt.msg = `没有可${kind}的操作（发给 agent 的内容无法撤销）`; return; }
   openWorkspace(entry.ws);
-  entry[kind === '撤销' ? 'undo' : 'redo']();
+  if (entry[kind === '撤销' ? 'undo' : 'redo']() === false) { from.push(entry); return; }
   to.push(entry); rt.last = null; follow();
 }
 
@@ -522,6 +535,8 @@ function createCard(agent, title, dy) {
 function archive(c) {
   const index = state.cards.indexOf(c), anchor = center(c);
   const apply = () => {
+    if (!canArchive(c)) return false;
+    if (!state.cards.includes(c)) return;
     state.cards.splice(state.cards.indexOf(c), 1);
     state.archive.unshift(Object.assign(c, { archivedAt: Date.now() }));
     stopCard(c.id).catch(err => { rt.msg = String(err); });
@@ -530,9 +545,12 @@ function archive(c) {
       state.cur = here().sort((a, b) => d(a) - d(b))[0]?.id ?? null;
     }
   };
-  apply();
+  if (apply() === false) return;
   record({
-    undo: () => { state.archive.splice(state.archive.indexOf(c), 1); state.cards.splice(index, 0, c); goto(c); },
+    undo: () => {
+      if (!state.archive.includes(c)) return;
+      state.archive.splice(state.archive.indexOf(c), 1); state.cards.splice(index, 0, c); goto(c);
+    },
     redo: apply,
   });
   rt.msg = `收起了「${c.title}」（u 放回，左侧历史里也能再打开）`;
@@ -764,21 +782,25 @@ function runCommand(v) {
     const target = /^\d+$/.test(m[1]) ? list[m[1] - 1] : list.find(x => matches(x, m[1]));
     if (target) { rt.pane = 'canvas'; jump(target.id); } else rt.msg = `找不到会话：${m[1]}`;
   }
-  else if (v === 'shutdown') confirm('停掉所有托管进程（等同关机）？对话记录保留，之后可以接回', async () => {
+  else if (v === 'shutdown') confirm('停止所有 tmux 终端？工作台自动流程会继续，需在流程页单独停止', async () => {
     await invoke('kill_server');
     state.cards.forEach(x => { snaps.delete(x.id); statuses.set(x.id, 'saved'); });
-    rt.msg = '已停掉所有进程：i 进入即接回对话，:resume all 恢复本 workspace';
+    rt.msg = '已停止 tmux 终端 · 工作台自动流程不受影响';
     render();
   });
   else if (v === 'resume all') {
-    const asleep = here().filter(x => ['saved', 'exited'].includes(statusOf(x)));
-    if (!asleep.length) rt.msg = '没有需要恢复的会话';
-    else confirm(`恢复 ${wsOf(state.ws).name} 里的 ${asleep.length} 个会话？`, async () => {
+    const candidates = here().filter(x => ['saved', 'exited'].includes(statusOf(x)));
+    const asleep = candidates.filter(x => !plugins.session(x).blocked && (!plugins.bindings.has(x.id) || x.startedAt || x.sid));
+    const skipped = candidates.length - asleep.length;
+    const note = skipped ? ` · 跳过 ${skipped} 个未启动或需要核对的工作台会话` : '';
+    if (!asleep.length) rt.msg = '没有需要恢复的会话' + note;
+    else confirm(`恢复 ${wsOf(state.ws).name} 里的 ${asleep.length} 个会话？${note}`, async () => {
       for (const x of asleep) await startAgent(x, statusOf(x) === 'exited').catch(err => { rt.msg = String(err); });
       render();
     });
   }
   else if (!c && /^(rename|resume|restart|kill)\b/.test(v)) rt.msg = '先选中一个会话';
+  else if (c && ['resume','restart','kill'].includes(v) && explainBlockedSession(c)) return;
   else if ((m = v.match(/^rename\s+(.+)$/))) { c.title = m[1]; c.named = true; }
   else if (v === 'resume') {
     if (!['saved', 'exited'].includes(statusOf(c))) rt.msg = '这个会话已经在运行';
@@ -871,12 +893,17 @@ function leader(k) {
   else return 'bad';
 }
 
-function askArchive(c) {
+function canArchive(c) {
   const binding = plugins.bindings.get(c.id);
   if (binding && !closed(binding.run)) {
     rt.msg = '这张卡片正在执行流程，请先在工作台完成或停止流程';
-    return;
+    return false;
   }
+  return true;
+}
+
+function askArchive(c) {
+  if (!canArchive(c)) return;
   const status = statusOf(c);
   const warn = status === 'working' || status === 'waiting' ? `（它正在 ${status}，进程会停止）` : '';
   confirm(`收起「${c.title}」？${warn}记录保留在左侧历史`, () => archive(c));
@@ -1205,7 +1232,7 @@ function renderCards() {
     const html = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
       + (marks.length ? `<span class="mk">'${esc(marks.join(" '"))}</span>` : '')
       + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
-      + `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${status}">${LABEL[status]}</span></div>`
+      + `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${status}">${statusText(card, status)}</span></div>`
       + `<div class="meta">${esc(card.agent)}${card.branch ? ' · ' + esc(card.branch) : ''}${before}</div>`
       + `<div class="body">${(card.preview || []).map(l => `<div class="ln">${ansiToHtml(l) || ' '}</div>`).join('') || flowPreview(binding)}</div>`
       + flowBadge(binding);
@@ -1226,10 +1253,13 @@ function renderMini() {
 
 function renderWinbar() {
   const list = here(), by = s => list.filter(c => statusOf(c) === s).length;
+  const drafts = list.filter(c => unstarted(c) && statusOf(c) === 'saved').length;
+  const sleeping = by('saved') - drafts;
   const w = state.ws && wsOf(state.ws);
   $('winbar').innerHTML = w ? `<b style="color:${w.color}">${esc(w.name)}</b> <span class="dim">${esc(tilde(w.path))}</span>　${list.length} 个会话`
     + ['waiting', 'working', 'done', 'interrupted', 'idle', 'exited'].filter(by).map(s => `　<span class="s-${s}">● ${by(s)} ${s}</span>`).join('')
-    + (by('saved') ? `　<span class="s-saved">◌ ${by('saved')} 休眠 · :resume all</span>` : '') : '';
+    + (sleeping ? `　<span class="s-saved">◌ ${sleeping} 休眠 · :resume all</span>` : '')
+    + (drafts ? `　<span class="s-saved">◌ ${drafts} 未启动 · Enter 查看</span>` : '') : '';
 }
 
 function renderTabs() {
@@ -1338,7 +1368,7 @@ async function start() {
   await plugins.start();
   await refresh();
   follow();
-  const asleep = state.cards.filter(c => statusOf(c) === 'saved').length;
+  const asleep = state.cards.filter(c => !unstarted(c) && statusOf(c) === 'saved').length;
   if (info.problem) rt.msg = info.problem;
   else if (asleep) rt.msg = `已恢复布局 · ${asleep} 个会话休眠 · Enter 只读，i 接回对话`;
   render();

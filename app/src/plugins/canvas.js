@@ -27,7 +27,9 @@ export function projectRuns(state, runs) {
     if (r.reviewCard) makeCard(state, r, true, from);
     for (const review of [false, true]) {
       const id = review ? r.reviewCard : r.card;
-      const card = id && state.cards.find(c => c.id === id);
+      // Archived cards can be read and restored without another snapshot.
+      // Keep their binding so the same resume policy applies after restart.
+      const card = id && (state.cards.find(c => c.id === id) || state.archive.find(c => c.id === id));
       if (!card || card.ws !== r.workspace || card.agent !== r.agent) continue;
       const sid = review ? r.reviewSid : r.sid;
       if (sid && !card.sid && card.stationRun === r.id) card.sid = sid;
@@ -38,7 +40,7 @@ export function projectRuns(state, runs) {
 }
 
 export function policy(binding, card) {
-  if (!binding) return {};
+  if (!binding) return card.stationRun ? { blocked: '找不到这张卡片的流程记录，请在插件管理重新加载并核对' } : {};
   const { run, review } = binding;
   const sid = review ? run.reviewSid : run.sid;
   if ((card.cwd || card.ws) !== (run.worktree || run.workspace)) return { blocked: '会话目录已变化，请在工作台核对流程' };
@@ -46,7 +48,9 @@ export function policy(binding, card) {
   if (run.auto && worker(run)) return { blocked: '自动流程正在运行，请从流程图查看进度或停止' };
   if (run.auto && !sid) return { blocked: '尚未收到确切会话 ID，已保留原记录' };
   if (run.phase === 'uncertain') return { blocked: '前一次运行结果不明，请先核对流程' };
-  return { strict: run.auto || (!review && run.attached) || !!sid };
+  // New guided cards may receive their SID from a later terminal poll.
+  // Once started, never let a failed resume silently become a fresh launch.
+  return { strict: !!(run.auto || (!review && run.attached) || sid || card.sid || card.startedAt) };
 }
 
 export function effectiveStatus(binding, fallback) {

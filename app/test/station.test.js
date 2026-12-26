@@ -107,6 +107,23 @@ test('a managed card has no implicit terminal launch while active or unbound', (
   assert.equal(statusLabel.waiting,'等你回应');
 });
 
+test('guided card resume stays strict after a late session ID, archiving or an app restart', () => {
+  const s = state();
+  const waiting = projectRuns(s, [run]).get(run.card);
+  const c = s.cards[0];
+  assert.equal(policy(waiting, c).strict, false);
+  c.startedAt = 10;
+  assert.equal(policy(waiting, c).strict, true);
+  c.sid = 'late';
+  const done = {...run, phase:'accepted'};
+  s.archive.push(s.cards.pop());
+  const restored = projectRuns(s, [done]);
+  assert.equal(s.cards.length, 0);
+  assert.equal(policy(restored.get(c.id), c).strict, true);
+  assert.ok(policy(undefined, c).blocked);
+  assert.deepEqual(policy(undefined, {id:'ordinary'}), {});
+});
+
 test('shared claims hide tasks in other views, with no fuzzy matching of identical titles', () => {
   const same = { ...item, id:'item-2', source:'outlook.flagged' };
   const d = { ...emptyData(), items:[item,same], runs:[{ ...run,plugin:'other-plugin' }] };

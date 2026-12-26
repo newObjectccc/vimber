@@ -122,6 +122,16 @@
     assert(state.cards.length === 1 && state.cards[0].agent === 'fixture' && state.cards[0].startedAt === 0, 'unexpected terminal');
     await doIt('canvas'); await snap('canvas-planned');
     assert($('.flow-ghost') && $('.edge-tag'), 'no planned dependency');
+    assert($('#winbar').innerText.includes('未启动') && !$('#winbar').innerText.includes(':resume all'), 'draft presented as a sleeping terminal');
+    command('resume all');
+    await until(() => rt.mode !== 'cmd', 'bulk resume');
+    assert(rt.mode === 'normal' && rt.msg.includes('跳过') && !state.cards[0].startedAt, 'bulk resume started a draft');
+    command('shutdown');
+    await until(() => rt.mode === 'confirm', 'tmux shutdown prompt');
+    assert(rt.confirm.title.includes('自动流程会继续'), 'ambiguous shutdown scope');
+    key('n'); key('d'); key('d');
+    assert(rt.mode === 'normal' && rt.msg.includes('流程') && !state.archive.length, 'active card can be archived');
+    await log('resume all skips unstarted drafts, shutdown explains scope and dd protects active workflows');
     key('Enter');
     assert(rt.mode === 'read' && $('#readMeta').innerText.includes('任务快照') &&
       $('#readOutput').innerText.includes('并发回调时只允许一次退款') && $('#readOutput').innerText.includes('在独立会话复核测试结果。'),
