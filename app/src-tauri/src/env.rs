@@ -14,16 +14,59 @@ pub fn home_dir() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".into()))
 }
 
+fn executable(p: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    p.metadata()
+        .is_ok_and(|m| m.is_file() && (m.permissions().mode() & 0o111) != 0)
+}
+
 pub fn which(name: &str) -> Option<PathBuf> {
     if name.contains('/') {
         let p = PathBuf::from(name);
-        return p.is_file().then_some(p);
+        return executable(&p).then_some(p);
     }
     login_env()
         .get("PATH")?
         .split(':')
         .map(|dir| PathBuf::from(dir).join(name))
-        .find(|p| p.is_file())
+        .find(|p| executable(p))
+}
+
+/// Login scripts and CLI wrappers can pause for input. Bound the wait so
+/// one broken setup cannot freeze initialization or hold the monitor lock.
+pub fn output(cmd: &mut Command, timeout_secs: u64) -> Option<Vec<u8>> {
+    use std::io::Read;
+    use std::time::{Duration, Instant};
+
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let stdout = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if stdout.take(4 * 1024 * 1024).read_to_end(&mut bytes).is_ok() {
+            let _ = tx.send(bytes);
+        }
+    });
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => {
+                return rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).ok()
+            }
+            Ok(Some(_)) => return None,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
 }
 
 fn capture() -> HashMap<String, String> {
@@ -37,13 +80,10 @@ fn capture() -> HashMap<String, String> {
         }
     }
     cmd.env("TERM", "xterm-256color")
-        .args(["-ilc", "printf '__VC_ENV__\\0'; /usr/bin/env -0"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
+        .args(["-ilc", "printf '__VC_ENV__\\0'; /usr/bin/env -0"]);
 
     let mut map = HashMap::new();
-    if let Ok(out) = cmd.output() {
-        let bytes = out.stdout;
+    if let Some(bytes) = output(&mut cmd, 8) {
         if let Some(at) = bytes.windows(MARK.len()).position(|w| w == MARK) {
             for entry in bytes[at + MARK.len()..].split(|&b| b == 0) {
                 if let Some(eq) = entry.iter().position(|&b| b == b'=') {
@@ -67,4 +107,21 @@ fn capture() -> HashMap<String, String> {
     map.insert("TERM".into(), "xterm-256color".into());
     map.insert("COLORTERM".into(), "truecolor".into());
     map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn executable_check_and_probe_are_bounded() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::write(&path, b"#!/bin/sh\nprintf 'ok'\n").unwrap();
+        assert!(which(path.to_str().unwrap()).is_none());
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(which(path.to_str().unwrap()).is_some());
+        assert_eq!(output(&mut Command::new(&path), 2), Some(b"ok".to_vec()));
+        std::fs::remove_file(path).unwrap();
+        assert!(output(Command::new("/bin/sleep").arg("30"), 0).is_none());
+    }
 }

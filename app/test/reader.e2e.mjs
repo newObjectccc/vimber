@@ -194,10 +194,20 @@ async function drive(evidence) {
     keys('C-h', 'j', 'Enter');
     check(reader.archived && reader.card.id === 'c4', 'archive before restore');
     keys('i');
-    await until(() => term.target === 'vc-c4' && term.client !== null, 'restore selected archive');
+    await until(() => term.target === 'vc-c4' && term.client !== null && term.text().includes('等待确认'), 'restore selected archive');
     check(state.cur === 'c4' && !state.archive.length && state.cards.length === 4, 'archive restored once');
     keys('M-;');
     await log('OK only explicit i restores the archived card and opens its terminal');
+    const unbound = { id:'c5', title:'缺少 ID 的归档', archivedAt:Date.now(), preview:['preview retained'],
+      ws:state.ws, agent:'demo', x:0, y:0, named:true };
+    state.archive.unshift(unbound);
+    keys('C-h', 'G', 'Enter');
+    check(reader.archived && reader.card.id === 'c5', 'read unbound archive');
+    keys('i');
+    await until(() => mode() === 'NORMAL' && window.__vc.statusOf(unbound) === 'blocked', 'no implicit new session');
+    check(!term.target && !term.term && state.cur === 'c5' && unbound.preview[0] === 'preview retained',
+      'retain unbound card and preview');
+    await log('OK missing archive ID preserves the preview without starting a new terminal');
     await log('PASS');
   } catch (e) {
     await snap('native-failure').catch(() => {});
@@ -208,7 +218,7 @@ async function drive(evidence) {
 // A local terminal fixture with no network code. Record every byte reaching stdin.
 function fixture() {
   const fs = require('node:fs'), home = __dirname;
-  if (process.argv[2]) fs.writeFileSync(home + '/resumed', process.argv[2]);
+  if (process.argv[2]) fs.appendFileSync(home + '/resumed', process.argv[2] + '\n');
   process.stdin.setRawMode(true);
   process.stdin.on('data', data => {
     fs.appendFileSync(home + '/input.bin', data);
@@ -238,7 +248,7 @@ let child;
 try {
   mkdirSync(proj);
   write('orchard/README.md', '# Orchard\n');
-  const sid = randomUUID(), sleepingId = randomUUID();
+  const sid = randomUUID(), sleepingId = randomUUID(), archivedId = randomUUID();
   mkdirSync(join(home, '.pi/agent/sessions/project'), { recursive: true });
   write('.zshenv', 'export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
   write('config', 'background_opacity 0.92\n');
@@ -246,7 +256,7 @@ try {
   const mk = (id, title, x, y, extra = {}) => ({ id, ws: proj, agent: 'demo', title, named: true, x, y, preview: ['上次快照 · ' + title], ...extra });
   write('state.json', { ws: proj, cur: 'c1', workspaces: [{ path: proj, name: 'orchard', color: '#fc9867' }],
     cards: [mk('c1', '搜索框 · 清空后取消请求', 0, 0), mk('c2', '导入同名笔记', 390, 0, { agent: 'pi', sid }), mk('c3', '核对错误提示', 0, 255, { sid: sleepingId })],
-    archive: [mk('c4', '归档记录', 0, 0, { archivedAt: Date.now() })] });
+    archive: [mk('c4', '归档记录', 0, 0, { archivedAt: Date.now(), sid: archivedId })] });
   write('.pi/agent/sessions/project/date_' + sid + '.jsonl', [
     { type: 'message', message: { role: 'user', content: '遇到同名笔记，能不能保留两份？' } },
     { type: 'message', message: { role: 'assistant', content: [{ type: 'thinking', text: 'HIDDEN' }, { type: 'text', text: '可以给新导入的笔记加序号，原文件不动。\n\n休眠对话仍可直接阅读。' }] } },
@@ -273,7 +283,8 @@ try {
     assert(child.exitCode === null && !child.signalCode, 'test app exited early');
   }
   assert(verified && passed, 'incomplete native test run');
-  assert.equal(read('resumed'), sleepingId);
+  assert.deepEqual(read('resumed').trim().split('\n'), [sleepingId, archivedId]);
+  assert(!tmux('list-sessions', '-F', '#{session_name}').split('\n').includes('vc-c5'));
   assert(read('input.bin').includes('explicit-input'));
   assert(!read('state.json').includes('START-OF-HISTORY'));
   assert(!read('state.json').includes('休眠对话仍可直接阅读'));

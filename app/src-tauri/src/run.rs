@@ -1,0 +1,155 @@
+//! Durable binding for a single card. The saved webview state can lag behind
+//! the process (e.g. the app quit while the CLI was starting).
+use crate::{
+    agents, env, history, poll, store,
+    tmux::{PaneState, Tmux},
+};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Run {
+    pub key: String,
+    pub sid: Option<String>,
+    pub agent: String,
+    pub cwd: String,
+    pub started_at: u64,
+}
+
+impl Run {
+    pub fn load(dir: &Path, card: &str) -> Result<Option<Self>, String> {
+        if !history::valid_card(card) {
+            return Err("卡片 ID 无效".into());
+        }
+        let data = match fs::read(dir.join(format!("{card}.run"))) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.to_string()),
+        };
+        let invalid = || "无法核对会话记录，原卡片已保留".to_string();
+        let run = serde_json::from_slice::<Run>(&data).map_err(|_| invalid())?;
+        if !run.key.strip_prefix(&format!("{card}-")).is_some_and(history::valid_id)
+            || run.sid.as_deref().is_some_and(|id| !history::valid_id(id))
+        {
+            return Err(invalid());
+        }
+        Ok(Some(run))
+    }
+
+    fn prepare(&self, dir: &Path, card: &str) -> Result<std::path::PathBuf, String> {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let tmp = dir.join(format!("{card}.run.tmp"));
+        let data = serde_json::to_vec(self).map_err(|e| e.to_string())?;
+        fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp)
+            .and_then(|mut f| f.write_all(&data))
+            .map_err(|e| format!("无法写入会话关联：{e}"))?;
+        Ok(tmp)
+    }
+
+    pub fn save(&self, dir: &Path, card: &str) -> Result<(), String> {
+        let tmp = self.prepare(dir, card)?;
+        fs::rename(tmp, dir.join(format!("{card}.run"))).map_err(|e| e.to_string())
+    }
+
+    pub fn agrees(&self, item: &poll::Item) -> bool {
+        self.agent == item.agent
+            && self.cwd == item.cwd
+            && self.sid.as_ref().zip(item.sid.as_ref()).is_none_or(|(a, b)| a == b)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Spawned {
+    pub running: bool,
+    pub sid: Option<String>,
+    pub started_at: u64,
+}
+
+pub fn spawn(
+    home: &Path,
+    tmux: &Tmux,
+    hooks: &agents::Hooks,
+    item: &poll::Item,
+    restart: bool,
+    strict: bool,
+) -> Result<Spawned, String> {
+    let dir = home.join("status");
+    let previous = Run::load(&dir, &item.id)?;
+    if previous.as_ref().is_some_and(|r| !r.agrees(item)) {
+        return Err("会话 ID 或工作目录与卡片不符，已取消操作。按 o 另开".into());
+    }
+    let name = format!("vc-{}", item.id);
+    let sid = item
+        .sid
+        .clone()
+        .or_else(|| previous.as_ref().and_then(|r| r.sid.clone()));
+    let state = tmux.state(&name)?;
+    let exists = state != PaneState::Missing;
+    if state == PaneState::Live && !restart {
+        return Ok(Spawned {
+            running: true,
+            sid,
+            started_at: previous.map_or(item.started_at, |r| r.started_at),
+        });
+    }
+    let def = agents::list(home)
+        .0
+        .into_iter()
+        .find(|a| a.id == item.agent)
+        .ok_or_else(|| format!("未知的 agent：{}", item.agent))?;
+    let cwd = store::resolve_dir(&item.cwd)?;
+    if sid.is_none() && (strict || previous.is_some() || item.started_at > 0 || restart || exists) {
+        let reason = if !def.command.is_empty() && def.resume.is_empty() {
+            "未配置恢复命令"
+        } else {
+            "没有可核实的会话 ID"
+        };
+        return Err(format!("{} {reason}，未启动新对话。原卡片保留，按 o 另开", item.agent));
+    }
+    let variant = agents::variant(&item.agent);
+    let (mut argv, sid) = agents::launch(&def, sid.as_deref(), Path::new(&cwd), hooks, variant)?;
+    let program = env::which(&argv[0]).ok_or_else(|| format!("找不到可执行的 {}，请检查 PATH", argv[0]))?;
+    argv[0] = program.display().to_string();
+
+    // Validate the entire restart before stopping a running process.
+    let run = Run {
+        key: format!("{}-{}", item.id, uuid::Uuid::new_v4()),
+        sid: sid.clone(),
+        agent: item.agent.clone(),
+        cwd: item.cwd.clone(),
+        started_at: poll::now_ms(),
+    };
+    let vars = [
+        ("VC_SESSION", run.key.clone()),
+        ("VC_STATUS_DIR", dir.display().to_string()),
+    ];
+    let tmp = run.prepare(&dir, &item.id)?;
+    if exists {
+        tmux.kill(&name)?;
+    }
+    if let Err(e) = tmux.spawn(&name, &cwd, &vars, &argv, true) {
+        let _ = fs::remove_file(tmp);
+        return Err(e);
+    }
+    if let Err(e) = fs::rename(&tmp, dir.join(format!("{}.run", item.id))) {
+        let _ = tmux.kill(&name);
+        return Err(format!("无法保存会话关联：{e}"));
+    }
+    let old = previous.as_ref().map_or(item.id.as_str(), |r| &r.key);
+    for suffix in ["", ".prompt", ".notice"] {
+        let _ = fs::remove_file(dir.join(format!("{old}{suffix}")));
+    }
+    Ok(Spawned {
+        running: false,
+        sid,
+        started_at: run.started_at,
+    })
+}

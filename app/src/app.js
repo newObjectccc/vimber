@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
-import { W, H, STEP, OPP, center, nearest, order, bbox, freeSpot, deriveStatus, previewLines, titleFrom } from './model.js';
+import { W, H, STEP, OPP, center, nearest, order, bbox, freeSpot, previewLines, titleFrom } from './model.js';
 import { ansiToHtml, plain, esc, setColors } from './ansi.js';
+import { agentState, asItem, singleFlight, needsAttention, resumeCandidate } from './agent-status.js';
 import { TerminalView } from './term.js';
 import { ReadView, canReadLog, wrap } from './reader.js';
 import { guide, LEADER, READ_HELP, TOOL_HELP } from './keys.js';
@@ -14,8 +15,8 @@ import { drawEdges, flowBadge, flowPreview, flowSummary } from './plugins/canvas
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
 const ALPHAS = [.5, .3, .75, 1];
 const TOOLS = { i: 'agent', e: 'nvim', y: 'yazi' };
-const COLOR = { working: 'var(--yellow)', waiting: 'var(--red)', done: 'var(--green)', idle: '#727072', interrupted: 'var(--magenta)', exited: 'var(--orange)', saved: '#403e41', starting: 'var(--blue)' };
-const LABEL = { working: '● working', waiting: '● waiting', done: '● done', idle: '● idle', interrupted: '● interrupted', exited: '✕ 已退出', saved: '◌ 休眠', starting: '… 启动中' };
+const COLOR = { error: 'var(--orange)', blocked: 'var(--orange)', working: 'var(--yellow)', waiting: 'var(--red)', done: 'var(--green)', idle: '#727072', interrupted: 'var(--magenta)', exited: 'var(--orange)', saved: '#403e41', starting: 'var(--blue)' };
+const LABEL = { error: '✕ 请求失败', blocked: '✕ 无法启动', working: '● working', waiting: '● waiting', done: '● 本轮结束', idle: '● idle', interrupted: '● interrupted', exited: '✕ 已退出', saved: '◌ 休眠', starting: '… 启动中' };
 
 const $ = id => document.getElementById(id);
 
@@ -25,10 +26,12 @@ const state = { workspaces: [], cards: [], archive: [], ws: null, cur: null, cur
 const rt = {
   mode: 'normal', pane: 'canvas', sideKey: null, toks: [], msg: '', pop: '', search: '', flash: null,
   confirm: null, cmd: null, picker: null, view: null, dirs: null, ctrlBackslash: false,
-  cam: { x: 0, y: 0, s: 1 }, back: [], fwd: [], undo: [], redo: [], last: null, starting: new Set(),
+  cam: { x: 0, y: 0, s: 1 }, back: [], fwd: [], undo: [], redo: [], last: null, starting: new Map(),
   config: {}, configRaw: '', overrides: {}, help: false, copying: [],
 };
 const snaps = new Map(), statuses = new Map(), nodes = new Map();
+const details = new Map(), launchErrors = new Map(), stopping = new Map();
+let resumeBatch = null, shuttingDown = false;
 let agents = [], userHome = '', configPath = '', themed = [], blur = null, loadingConfig = null, now = Date.now(), lastSaved = '', saveChain = Promise.resolve(), saveTimer, polling = null, dirSeq = 0, dirsReady = null;
 
 const term = new TerminalView($('term'), { key: sessionKey, typed, exit: onExit });
@@ -42,9 +45,16 @@ const inWs = ws => state.cards.filter(c => c.ws === ws);
 const here = () => inWs(state.ws);
 const allOrder = () => state.workspaces.flatMap(w => order(inWs(w.path)));
 const wsOf = path => state.workspaces.find(w => w.path === path) || { path, name: path.split('/').pop(), color: WS_COLORS[0] };
-const statusOf = c => rt.starting.has(c.id) ? 'starting' : plugins.statusFor(c, statuses.get(c.id) || 'saved');
+const statusOf = c => rt.starting.has(c.id) ? 'starting' : launchErrors.has(c.id) ? 'blocked' : plugins.statusFor(c, statuses.get(c.id) || 'saved');
 const unstarted = c => !!c.stationRun && !c.sid && !c.startedAt;
-const statusText = (c, status) => status === 'saved' && unstarted(c) ? '◌ 未启动' : LABEL[status];
+const attention = c => needsAttention(statusOf(c), snaps.get(c.id)?.exitCode);
+const warningOf = c => launchErrors.get(c.id) || snaps.get(c.id)?.warning;
+const badge = (c, status) => {
+  if (status === 'saved' && unstarted(c)) return '◌ 未启动';
+  const text = details.get(c.id);
+  if (text && status === 'exited') return '✕ 已退出 · ' + esc(text);
+  return (text && ['waiting', 'error'].includes(status)) ? '● ' + esc(text) : LABEL[status];
+};
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
 
 const plugins = new PluginHost($('station'), {
@@ -291,7 +301,7 @@ function relLabels() {
 /* ---------- processes ---------- */
 function refresh() {
   polling ||= (async () => {
-    const items = state.cards.map(c => ({ id: c.id, agent: c.agent, cwd: c.cwd || c.ws, sid: c.sid || null, startedAt: c.startedAt || 0 }));
+    const items = state.cards.map(asItem);
     const result = await invoke('poll_sessions', { items });
     now = result.now;
     rt.copying = result.copying || [];
@@ -303,14 +313,16 @@ function refresh() {
 function apply(s, asked) {
   const c = byId(s.id);
   // Drop answers about a process that has since been restarted.
-  if (!c || (c.startedAt || 0) !== asked.startedAt) return;
+  if (!c || asItem(c).startedAt !== asked.startedAt || rt.starting.has(s.id) || stopping.has(s.id) || shuttingDown) return;
   snaps.set(c.id, s);
-  const status = deriveStatus(c, s, now, plain(s.screen), c);
+  const { status, detail } = agentState(c, s, now, plain(s.screen), c);
   statuses.set(c.id, status);
+  details.set(c.id, detail);
   c.branch = s.branch || null;
-  if (s.exists && s.sid) c.sid = s.sid;
+  if (!c.sid && s.sid) { c.sid = s.sid; persist(); }
   reader.sync(s);
   if (!s.exists) return;
+  if (!s.dead) launchErrors.delete(c.id);
   const lines = previewLines(s.screen, 12, plain);
   if (lines.length) c.preview = lines;
   c.lastStatus = status;
@@ -321,25 +333,72 @@ function apply(s, asked) {
 }
 
 /* Never touches a live process unless `restart` is set. */
-async function startAgent(c, restart = false) {
-  if (rt.starting.has(c.id)) return;
-  const rule = plugins.session(c);
-  if (rule.blocked) throw new Error(rule.blocked);
-  rt.starting.add(c.id); render();
-  try {
-    const res = await invoke('spawn_agent', { id: c.id, agent: c.agent, cwd: c.cwd || c.ws, sid: c.sid || null, restart, strict: !!rule.strict });
-    if (!res.running) {
-      Object.assign(c, { sid: res.sid, startedAt: Date.now(), answeredAt: 0, interruptedAt: 0, lastStatus: 'idle' });
-      statuses.set(c.id, 'idle');
+function startAgent(c, restart = false) {
+  if (shuttingDown) return Promise.reject('正在停止进程，完成后再试');
+  if (stopping.has(c.id)) return stopping.get(c.id).then(() => startAgent(c, restart));
+  return singleFlight(rt.starting, c.id, async () => {
+    render();
+    try {
+      const rule = plugins.session(c);
+      if (rule.blocked) throw new Error(rule.blocked);
+      const res = await invoke('spawn_agent', { item: asItem(c), restart, strict: !!rule.strict });
+      if (res.sid) c.sid = res.sid;
+      if (res.startedAt) c.startedAt = res.startedAt;
+      if (!res.running) {
+        Object.assign(c, { answeredAt: 0, interruptedAt: 0, lastStatus: 'idle' });
+        snaps.delete(c.id); details.delete(c.id);
+        statuses.set(c.id, 'idle');
+      }
+      launchErrors.delete(c.id);
+      persist();
+    } catch (err) {
+      const s = snaps.get(c.id);
+      if (!s?.exists || s.dead) launchErrors.set(c.id, String(err));
+      throw err;
     }
-  } finally {
-    rt.starting.delete(c.id);
-  }
+  });
 }
 
-async function stopCard(id) {
-  await invoke('kill_card', { id });
-  snaps.delete(id); statuses.set(id, 'saved');
+// Codex and Droid assign IDs during the first turn. On an immediate stop,
+// give the backend one final chance to see the open file or first hook.
+async function rememberIds(cards) {
+  const pending = cards.filter(c => !c.sid && ['codex', 'droid'].includes(c.agent));
+  if (!pending.length) return;
+  const all = state.cards.concat(pending.filter(c => !byId(c.id)));
+  const { items } = await invoke('poll_sessions', { items: all.map(asItem) });
+  for (const c of pending) {
+    const sid = items.find(s => s.id === c.id)?.sid;
+    if (sid && !c.sid) c.sid = sid;
+  }
+  persist();
+}
+
+function stopCard(c) {
+  const { id } = c, launch = rt.starting.get(id);
+  return singleFlight(stopping, id, async () => {
+    await launch?.catch(() => {});
+    await rememberIds([c]);
+    await invoke('kill_card', { id });
+    launchErrors.delete(id); details.delete(id);
+    snaps.delete(id); statuses.set(id, 'saved');
+  });
+}
+
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  resumeBatch = null;
+  try {
+    await Promise.allSettled([...rt.starting.values(), ...stopping.values()]);
+    await rememberIds(state.cards);
+    await invoke('kill_server');
+    state.cards.forEach(x => { snaps.delete(x.id); statuses.set(x.id, 'saved'); });
+    launchErrors.clear(); details.clear();
+    rt.msg = '已停止 tmux 终端 · 工作台自动流程不受影响 · :resume all 接回本项目';
+  } finally {
+    shuttingDown = false;
+    render();
+  }
 }
 
 /* ---------- read-only view ---------- */
@@ -409,7 +468,7 @@ function renderReader() {
   const c = reader.card, list = readList(), status = statusOf(c);
   $('readTitle').textContent = c.title;
   $('readAgent').textContent = c.agent;
-  $('readStatus').textContent = reader.archived ? '已收起' : statusText(c, status);
+  $('readStatus').innerHTML = reader.archived ? '已收起' : badge(c, status);
   $('readStatus').className = 's-' + (reader.archived ? 'saved' : status);
   $('readIndex').textContent = `${reader.archived ? '历史' : '会话'} ${list.indexOf(c) + 1} / ${list.length}`;
 }
@@ -496,19 +555,18 @@ function typed(key) {
   const status = statusOf(c);
   if (key === 'Escape' && status === 'working') c.interruptedAt = Date.now();
   else if (status === 'waiting' && /^(Enter|Escape|[0-9yn])$/.test(key)) c.answeredAt = Date.now();
-  else if (key === 'Enter') c.prompted = true;
+  else if (key === 'Enter') { c.prompted = true; c.interruptedAt = 0; c.answeredAt = 0; }
 }
 
 async function restart(id) {
   const c = byId(id);
   if (!c) return;
   if (explainBlockedSession(c)) return;
-  term.close();
-  try { await startAgent(c, true); await openSession(id, 'agent'); }
-  catch (err) {
-    if (rt.view?.id === id) closeSession();
-    rt.msg = String(err); render();
-  }
+  try {
+    await startAgent(c, true);
+    if (rt.mode === 'normal' && state.cur === id) await openSession(id, 'agent');
+  } catch (err) { rt.msg = String(err); }
+  render();
 }
 
 /* ---------- cards ---------- */
@@ -539,7 +597,7 @@ function archive(c) {
     if (!state.cards.includes(c)) return;
     state.cards.splice(state.cards.indexOf(c), 1);
     state.archive.unshift(Object.assign(c, { archivedAt: Date.now() }));
-    stopCard(c.id).catch(err => { rt.msg = String(err); });
+    stopCard(c).catch(err => { rt.msg = String(err); });
     if (state.cur === c.id) {
       const d = x => Math.hypot(center(x).x - anchor.x, center(x).y - anchor.y);
       state.cur = here().sort((a, b) => d(a) - d(b))[0]?.id ?? null;
@@ -774,6 +832,7 @@ function runCommand(v) {
   else if ((m = v.match(/^new(?:\s+(\S+))?(?:\s+(.+))?$/))) {
     if (!state.ws) rt.msg = '先用 :add 添加一个项目目录';
     else if (!m[1]) pick(H + STEP);
+    else if (agents.some(a => a.id === m[1] && !a.available)) rt.msg = `找不到可执行的 ${m[1]}，请检查 PATH`;
     else if (!agents.some(a => a.id === m[1])) rt.msg = `未知的 agent：${m[1]}（${agents.map(a => a.id).join(' ')}）`;
     else openSession(createCard(m[1], m[2], H + STEP).id);
   }
@@ -782,20 +841,24 @@ function runCommand(v) {
     const target = /^\d+$/.test(m[1]) ? list[m[1] - 1] : list.find(x => matches(x, m[1]));
     if (target) { rt.pane = 'canvas'; jump(target.id); } else rt.msg = `找不到会话：${m[1]}`;
   }
-  else if (v === 'shutdown') confirm('停止所有 tmux 终端？工作台自动流程会继续，需在流程页单独停止', async () => {
-    await invoke('kill_server');
-    state.cards.forEach(x => { snaps.delete(x.id); statuses.set(x.id, 'saved'); });
-    rt.msg = '已停止 tmux 终端 · 工作台自动流程不受影响';
-    render();
-  });
+  else if (v === 'shutdown') confirm('停止所有 tmux 终端？进行中的任务会中断。工作台自动流程请在流程页单独停止', shutdown);
   else if (v === 'resume all') {
-    const candidates = here().filter(x => ['saved', 'exited'].includes(statusOf(x)));
+    const candidates = here().filter(x => resumeCandidate(statusOf(x)));
     const asleep = candidates.filter(x => !plugins.session(x).blocked && (!plugins.bindings.has(x.id) || x.startedAt || x.sid));
     const skipped = candidates.length - asleep.length;
     const note = skipped ? ` · 跳过 ${skipped} 个未启动或需要核对的工作台会话` : '';
     if (!asleep.length) rt.msg = '没有需要恢复的会话' + note;
     else confirm(`恢复 ${wsOf(state.ws).name} 里的 ${asleep.length} 个会话？${note}`, async () => {
-      for (const x of asleep) await startAgent(x, statusOf(x) === 'exited').catch(err => { rt.msg = String(err); });
+      const failures = [];
+      resumeBatch = asleep;
+      for (const x of asleep) {
+        if (resumeBatch !== asleep || shuttingDown) return;
+        if (!byId(x.id) || !resumeCandidate(statusOf(x))) continue;
+        try { await startAgent(x); } catch (err) { failures.push(String(err)); }
+      }
+      if (resumeBatch !== asleep) return;
+      resumeBatch = null;
+      rt.msg = failures.length ? `${failures.length} 个未恢复 · ${failures[0]}` : '已启动恢复，按 i 查看会话' + note;
       render();
     });
   }
@@ -803,11 +866,11 @@ function runCommand(v) {
   else if (c && ['resume','restart','kill'].includes(v) && explainBlockedSession(c)) return;
   else if ((m = v.match(/^rename\s+(.+)$/))) { c.title = m[1]; c.named = true; }
   else if (v === 'resume') {
-    if (!['saved', 'exited'].includes(statusOf(c))) rt.msg = '这个会话已经在运行';
-    else startAgent(c, statusOf(c) === 'exited').then(render, err => { rt.msg = String(err); render(); });
+    if (!resumeCandidate(statusOf(c))) rt.msg = '这个会话已经在运行';
+    else startAgent(c).then(render, err => { rt.msg = String(err); render(); });
   }
-  else if (v === 'restart') confirm(`重启「${c.title}」的进程（接回同一段对话）？`, () => restart(c.id));
-  else if (v === 'kill') confirm(`停掉「${c.title}」的进程？卡片和记录保留`, () => stopCard(c.id).then(render));
+  else if (v === 'restart') confirm(`重启「${c.title}」？进行中的任务会停止，已保存的对话可接回`, () => restart(c.id));
+  else if (v === 'kill') confirm(`停掉「${c.title}」的进程？卡片和记录保留`, () => stopCard(c).then(render));
   else if (v) rt.msg = `E492: 不是命令: ${v}`;
 }
 
@@ -927,11 +990,10 @@ function parse(toks) {
   }
   if (a === '[' || a === ']') {
     if (!b) return 'wait';
-    const want = { a: ['waiting'], d: ['done'] }[b];
-    if (!want) return 'bad';
+    if (b !== 'a' && b !== 'd') return 'bad';
     rt.pane = 'canvas';
-    const owed = c => want.includes(statusOf(c)) || (statusOf(c) === 'saved' && want.includes(c.lastStatus));
-    return cycle(a === ']' ? 1 : -1, n, owed, `没有其他 ${want[0]} 的会话`, allOrder());
+    const owed = b === 'a' ? attention : c => statusOf(c) === 'done' || (statusOf(c) === 'saved' && c.lastStatus === 'done');
+    return cycle(a === ']' ? 1 : -1, n, owed, b === 'a' ? '没有其他待处理的会话' : '没有其他已完成的会话', allOrder());
   }
   if (a === "'") {
     if (!b) return 'wait';
@@ -1021,7 +1083,8 @@ function handle(k) {
   if (rt.mode === 'confirm') {
     const { run } = rt.confirm;
     rt.confirm = null; rt.mode = 'normal';
-    if (k === 'y') run(); else rt.msg = '已取消';
+    if (k === 'y') Promise.resolve(run()).catch(err => { rt.msg = String(err); render(); });
+    else rt.msg = '已取消';
     return render();
   }
   if (rt.mode === 'flash') {
@@ -1108,7 +1171,11 @@ addEventListener('keydown', e => {
         if (target === term.target) { rt.copying.push(target); renderGuide(); }
       }, err => { rt.msg = String(err); renderGuide(); });
     }
-    else if (k === 'r' && tool === 'agent') restart(id);
+    else if (k === 'r' && tool === 'agent') {
+      closeSession();
+      confirm('重启当前 agent？进行中的任务会停止，已保存的对话可接回', () => restart(id));
+      render();
+    }
     else return;
   } else if (rt.mode === 'read' && k === ';') {
     if (rt.cmd) closeCmd();
@@ -1154,7 +1221,7 @@ const CANVAS_HELP = [
   ['Tab   ⌃w   ⌃n ⌃p   Enter', '进入目录 · 上一级 · 选择 · 添加'],
   ['{ }   gT gt', '上一个 / 下一个项目'],
   ['h j k l   w b   0 $   gg G', '按方向移动（可加次数）· 阅读顺序 · 行首尾 · 首尾'],
-  [']a [a   ]d [d', '跨项目跳到需要回应 / 已完成的卡片'],
+  [']a [a   ]d [d', '跨项目跳到待处理（含失败）/ 本轮已结束的卡片'],
   ['s   /   n N', '字母直达 · 查找卡片 · 下一个 / 上一个匹配'],
   ["m{a}   '{a}   ⌃o ⌃i", '标记 · 跳回（大写跨项目）· 跳转历史'],
   ['o O   Space n', '在下方 / 上方新建会话'],
@@ -1192,7 +1259,7 @@ function renderSide() {
     if (r.type === 'plugin') return plugins.sidebar(r, active && r === at);
     const w = wsOf(r.ws), on = r.ws === state.ws, sel = active && r === at ? ' sel' : '';
     if (r.type === 'ws') {
-      const waiting = inWs(r.ws).filter(c => statusOf(c) === 'waiting').length;
+      const waiting = inWs(r.ws).filter(attention).length;
       return `<div class="row ws${sel || (on ? ' on' : '')}">${state.folded[r.ws] ? '▸' : '▾'}<span class="t" style="color:${w.color}">${esc(w.name)}</span>`
         + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span></div>`;
     }
@@ -1229,11 +1296,13 @@ function renderCards() {
     el.style.setProperty('--pc', wsOf(card.ws).color);
     const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
     const before = status === 'saved' && ['working', 'waiting'].includes(card.lastStatus) ? ` · 停止前 ${card.lastStatus}` : '';
+    const issue = warningOf(card);
     const html = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
       + (marks.length ? `<span class="mk">'${esc(marks.join(" '"))}</span>` : '')
       + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
-      + `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${status}">${statusText(card, status)}</span></div>`
+      + `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${status}">${badge(card, status)}</span></div>`
       + `<div class="meta">${esc(card.agent)}${card.branch ? ' · ' + esc(card.branch) : ''}${before}</div>`
+      + (issue ? `<div class="agent-warning">${esc(issue)}</div>` : '')
       + `<div class="body">${(card.preview || []).map(l => `<div class="ln">${ansiToHtml(l) || ' '}</div>`).join('') || flowPreview(binding)}</div>`
       + flowBadge(binding);
     if (el.html !== html) { el.innerHTML = html; el.html = html; }
@@ -1257,7 +1326,7 @@ function renderWinbar() {
   const sleeping = by('saved') - drafts;
   const w = state.ws && wsOf(state.ws);
   $('winbar').innerHTML = w ? `<b style="color:${w.color}">${esc(w.name)}</b> <span class="dim">${esc(tilde(w.path))}</span>　${list.length} 个会话`
-    + ['waiting', 'working', 'done', 'interrupted', 'idle', 'exited'].filter(by).map(s => `　<span class="s-${s}">● ${by(s)} ${s}</span>`).join('')
+    + ['waiting', 'error', 'blocked', 'working', 'done', 'interrupted', 'idle', 'exited'].filter(by).map(s => `　<span class="s-${s}">● ${by(s)} ${s}</span>`).join('')
     + (sleeping ? `　<span class="s-saved">◌ ${sleeping} 休眠 · :resume all</span>` : '')
     + (drafts ? `　<span class="s-saved">◌ ${drafts} 未启动 · Enter 查看</span>` : '') : '';
 }
@@ -1268,12 +1337,12 @@ function renderTabs() {
     return;
   }
   const c = byId(rt.view.id), w = wsOf(c.ws);
-  const waiting = state.cards.filter(x => x.id !== c.id && statusOf(x) === 'waiting').length;
+  const waiting = state.cards.filter(x => x.id !== c.id && attention(x)).length;
   const status = statusOf(c);
-  $('tabs').innerHTML = `<span class="path" style="color:${w.color}">${esc(c.title)}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${LABEL[status]}</span><span class="spacer"></span>`
+  $('tabs').innerHTML = `<span class="path" style="color:${w.color}">${esc(c.title)}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
     + flowBadge(plugins.bindings.get(c.id))
     + [['agent', '⌘i ' + c.agent], ['nvim', '⌘e nvim'], ['yazi', '⌘y yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(label)}</span>`).join('')
-    + (waiting ? `<span class="s-waiting">${waiting} waiting</span>` : '') + '<span class="tab">⌘; 画布</span>';
+    + (waiting ? `<span class="s-waiting">${waiting} 待处理</span>` : '') + '<span class="tab">⌘; 画布</span>';
 }
 
 function currentGuide(help = rt.help) {
@@ -1301,8 +1370,8 @@ function renderGuide() {
   $('where').classList.toggle('message', !!rt.msg && !rt.help);
   $('where').title = $('where').textContent;
   $('showcmd').textContent = rt.toks.join('').replace(' ', '<Space>');
-  const waiting = state.cards.filter(x => statusOf(x) === 'waiting').length;
-  $('waitn').innerHTML = waiting ? `<span class="s-waiting">${waiting} waiting</span>${rt.mode === 'normal' && !rt.help && !rt.pop ? ' ]a' : ''}` : '<span class="s-done">无人等待</span>';
+  const waiting = state.cards.filter(attention).length;
+  $('waitn').innerHTML = waiting ? `<span class="s-waiting">${waiting} 待处理</span>${rt.mode === 'normal' && !rt.help && !rt.pop ? ' ]a' : ''}` : '<span class="s-done">暂无待处理</span>';
   $('cmdp').textContent = rt.help ? '' : rt.cmd || '';
   $('cmdi').style.display = rt.cmd && !rt.help ? 'block' : 'none';
   const hints = $('hints');

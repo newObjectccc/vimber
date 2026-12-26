@@ -28,6 +28,13 @@ bind -T copy-mode-vi MouseDragEnd1Pane send -X copy-pipe-and-cancel pbcopy
 bind -T copy-mode-vi Escape send -X cancel
 "#;
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum PaneState {
+    Missing,
+    Live,
+    Dead,
+}
+
 pub struct Tmux {
     pub socket: String,
     pub conf: PathBuf,
@@ -74,19 +81,35 @@ impl Tmux {
         }
     }
 
+    // A stopped server is normal after reboot. Other tmux errors must not
+    // turn every live card into "saved" or report a successful shutdown.
+    pub fn if_running(&self, args: &[&str]) -> Result<String, String> {
+        match self.run(args) {
+            Err(e)
+                if e.starts_with("no server running")
+                    || e.starts_with("can't find session:")
+                    || (e.starts_with("error connecting to ") && e.ends_with("(No such file or directory)")) =>
+            {
+                Ok(String::new())
+            }
+            result => result,
+        }
+    }
+
     /// `=` makes tmux match the name exactly, so `vc-a` never matches `vc-a-nvim`.
-    pub fn has(&self, name: &str) -> bool {
-        self.run(&["has-session", "-t", &format!("={name}")]).is_ok()
+    pub fn state(&self, name: &str) -> Result<PaneState, String> {
+        let output = self.if_running(&["list-panes", "-t", &format!("={name}:"), "-F", "#{pane_dead}"])?;
+        match output.trim() {
+            "" => Ok(PaneState::Missing),
+            "0" => Ok(PaneState::Live),
+            "1" => Ok(PaneState::Dead),
+            _ => Err(format!("无法确认 tmux 会话 {name} 的运行状态")),
+        }
     }
 
-    pub fn is_dead(&self, name: &str) -> bool {
-        self.run(&["display-message", "-p", "-t", &format!("={name}:"), "#{pane_dead}"])
-            .map(|s| s.trim() == "1")
-            .unwrap_or(false)
-    }
-
-    pub fn kill(&self, name: &str) {
-        let _ = self.run(&["kill-session", "-t", &format!("={name}")]);
+    pub fn kill(&self, name: &str) -> Result<(), String> {
+        self.if_running(&["kill-session", "-t", &format!("={name}")])
+            .map(|_| ())
     }
 
     pub fn spawn(
@@ -102,10 +125,24 @@ impl Tmux {
         for (k, v) in vars {
             cmd.arg("-e").arg(format!("{k}={v}"));
         }
-        cmd.arg("--").args(argv);
+        // A single tmux shell-command is parsed as shell text. Even a path
+        // containing spaces must be passed as an executable, not a script.
+        cmd.arg("--");
+        if argv.len() == 1 {
+            cmd.arg("/usr/bin/env");
+        }
+        cmd.args(argv);
         if !keep_after_exit {
             // Same tmux invocation, so the option is in place before the program can exit.
-            cmd.args([";", "set-option", "-w", "-t", &format!("={name}:"), "remain-on-exit", "off"]);
+            cmd.args([
+                ";",
+                "set-option",
+                "-w",
+                "-t",
+                &format!("={name}:"),
+                "remain-on-exit",
+                "off",
+            ]);
         }
         let out = cmd.output().map_err(|e| e.to_string())?;
         if out.status.success() {

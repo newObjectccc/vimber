@@ -100,7 +100,7 @@ fn validate_target(home: &Path, p: &Dispatch) -> Result<Option<String>, String> 
     if existing != p.expected_cwd {
         return Err("会话目录已变化，请返回重新预览".into());
     }
-    if !agents::list(home).iter().any(|a| a.id == p.agent) {
+    if !agents::list(home).0.iter().any(|a| a.id == p.agent) {
         return Err("目标 Agent 不可用".into());
     }
     Ok(existing)

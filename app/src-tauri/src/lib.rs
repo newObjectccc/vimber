@@ -2,16 +2,18 @@ mod agents;
 mod codex;
 mod config;
 mod env;
+mod history;
 mod poll;
 mod pty;
 mod reader;
+mod run;
 mod station;
 mod store;
 mod tmux;
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -22,16 +24,13 @@ struct Core {
     home: PathBuf,
     tmux: tmux::Tmux,
     hooks: agents::Hooks,
+    // Serialize a lifecycle transition with the corresponding ownership check.
+    monitor: Mutex<poll::Monitor>,
 }
 
 impl Core {
     fn status_dir(&self) -> PathBuf {
         self.home.join("status")
-    }
-
-    fn forget_status(&self, id: &str) {
-        let _ = fs::remove_file(self.status_dir().join(id));
-        let _ = fs::remove_file(self.status_dir().join(format!("{id}.prompt")));
     }
 }
 
@@ -58,7 +57,7 @@ fn open_core() -> Result<Core, String> {
     fs::create_dir_all(home.join("status")).map_err(|e| format!("无法创建 {}：{e}", home.display()))?;
     let tmux = tmux::Tmux::new(&home);
     let hooks = agents::write_hooks(&home).map_err(|e| e.to_string())?;
-    Ok(Core { home, tmux, hooks })
+    Ok(Core { home, tmux, hooks, monitor: Mutex::default() })
 }
 
 #[derive(Serialize)]
@@ -75,12 +74,13 @@ struct Init {
 #[tauri::command(async)]
 fn init(app: State<'_, App>) -> Result<Init, String> {
     let core = app.core()?;
+    let (agents, warning) = agents::list(&core.home);
     Ok(Init {
         user_home: env::home_dir().display().to_string(),
         data_dir: core.home.display().to_string(),
         state: store::load(&core.home),
-        agents: agents::list(&core.home),
-        problem: tmux::Tmux::bin().err(),
+        agents,
+        problem: tmux::Tmux::bin().err().or(warning),
         e2e: cfg!(feature = "e2e"),
     })
 }
@@ -98,7 +98,8 @@ fn save_state(app: State<'_, App>, state: Value) -> Result<(), String> {
 #[tauri::command(async)]
 fn poll_sessions(app: State<'_, App>, items: Vec<poll::Item>) -> Result<poll::Poll, String> {
     let core = app.core()?;
-    Ok(poll::poll(&core.tmux, &core.status_dir(), items))
+    let mut monitor = core.monitor.lock().map_err(|e| e.to_string())?;
+    monitor.poll(&core.tmux, &core.status_dir(), items)
 }
 
 #[tauri::command(async)]
@@ -111,40 +112,12 @@ fn read_conversation(agent: String, sid: String) -> Option<reader::Reading> {
     reader::conversation(&agent, &sid)
 }
 
-#[derive(Serialize)]
-struct Spawned {
-    /// The card already had a live process; nothing was started.
-    running: bool,
-    sid: Option<String>,
-}
-
-/// Starts the agent for a card, resuming its own session when there is one.
-/// A live process is only replaced when `restart` is set.
+/// Reuse a live pane or restore its exact session. Only an explicit restart can replace it.
 #[tauri::command(async)]
-fn spawn_agent(app: State<'_, App>, id: String, agent: String, cwd: String, sid: Option<String>, restart: bool, strict: Option<bool>) -> Result<Spawned, String> {
+fn spawn_agent(app: State<'_, App>, item: poll::Item, restart: bool, strict: Option<bool>) -> Result<run::Spawned, String> {
     let core = app.core()?;
-    let name = format!("vc-{id}");
-    if !restart && core.tmux.has(&name) && !core.tmux.is_dead(&name) {
-        return Ok(Spawned { running: true, sid });
-    }
-    let def = agents::list(&core.home)
-        .into_iter()
-        .find(|a| a.id == agent)
-        .ok_or_else(|| format!("未知的 agent：{agent}"))?;
-    store::resolve_dir(&cwd)?;
-    let (mut argv, sid) = if strict.unwrap_or(false) {
-        agents::resume_exact(&def, sid.as_deref(), &core.hooks)?
-    } else {
-        agents::launch(&def, sid.as_deref(), &core.hooks)
-    };
-    let program = env::which(&argv[0]).ok_or_else(|| format!("PATH 里找不到 {}", argv[0]))?;
-    argv[0] = program.display().to_string();
-
-    core.tmux.kill(&name);
-    core.forget_status(&id);
-    let vars = [("VC_SESSION", id.clone()), ("VC_STATUS_DIR", core.status_dir().display().to_string())];
-    core.tmux.spawn(&name, &cwd, &vars, &argv, true)?;
-    Ok(Spawned { running: false, sid })
+    let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
+    run::spawn(&core.home, &core.tmux, &core.hooks, &item, restart, strict.unwrap_or(false))
 }
 
 /// nvim or yazi in the card's directory, kept alive until the program quits.
@@ -155,10 +128,11 @@ fn spawn_tool(app: State<'_, App>, id: String, tool: String, cwd: String) -> Res
     }
     let core = app.core()?;
     let name = format!("vc-{id}-{tool}");
-    if core.tmux.has(&name) && !core.tmux.is_dead(&name) {
-        return Ok(name);
+    match core.tmux.state(&name)? {
+        tmux::PaneState::Live => return Ok(name),
+        tmux::PaneState::Dead => core.tmux.kill(&name)?,
+        tmux::PaneState::Missing => {}
     }
-    core.tmux.kill(&name);
     let program = env::which(&tool).ok_or_else(|| format!("PATH 里找不到 {tool}"))?;
     let mut argv = vec![program.display().to_string()];
     if tool == "yazi" {
@@ -174,17 +148,21 @@ fn spawn_tool(app: State<'_, App>, id: String, tool: String, cwd: String) -> Res
 #[tauri::command(async)]
 fn kill_card(app: State<'_, App>, id: String) -> Result<(), String> {
     let core = app.core()?;
+    if !history::valid_card(&id) { return Err("卡片 ID 无效".into()); }
+    let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
     for name in [format!("vc-{id}"), format!("vc-{id}-nvim"), format!("vc-{id}-yazi")] {
-        core.tmux.kill(&name);
+        core.tmux.kill(&name)?;
     }
-    core.forget_status(&id);
+    // Keep the binding and last hook, even if this card had not polled yet.
     Ok(())
 }
 
 /// Stops every hosted process, which is what a reboot does.
 #[tauri::command(async)]
 fn kill_server(app: State<'_, App>) -> Result<(), String> {
-    let _ = app.core()?.tmux.run(&["kill-server"]);
+    let core = app.core()?;
+    let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
+    core.tmux.if_running(&["kill-server"])?;
     Ok(())
 }
 
@@ -192,7 +170,7 @@ fn kill_server(app: State<'_, App>) -> Result<(), String> {
 #[allow(clippy::too_many_arguments)]
 fn attach(app: State<'_, App>, target: String, cols: u16, rows: u16, width: u16, height: u16, on_data: Channel<InvokeResponseBody>) -> Result<u32, String> {
     let core = app.core()?;
-    app.clients.attach(&core.tmux, &target, cols, rows, width, height, on_data)
+    app.clients.attach(&core.tmux, &target, pty::size(cols, rows, width, height), on_data)
 }
 
 #[tauri::command]
@@ -249,10 +227,11 @@ fn read_config(app: State<'_, App>) -> Result<Vec<config::Line>, String> {
 fn edit_config(app: State<'_, App>) -> Result<String, String> {
     let core = app.core()?;
     let name = "vc-config-nvim".to_string();
-    if core.tmux.has(&name) && !core.tmux.is_dead(&name) {
-        return Ok(name);
+    match core.tmux.state(&name)? {
+        tmux::PaneState::Live => return Ok(name),
+        tmux::PaneState::Dead => core.tmux.kill(&name)?,
+        tmux::PaneState::Missing => {}
     }
-    core.tmux.kill(&name);
     let program = env::which("nvim").ok_or("PATH 里找不到 nvim")?;
     let argv = [program.display().to_string(), config::path(&core.home).display().to_string()];
     core.tmux.spawn(&name, &core.home.display().to_string(), &[], &argv, false)?;
