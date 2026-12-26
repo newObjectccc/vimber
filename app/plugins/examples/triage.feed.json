@@ -1,0 +1,20 @@
+{
+  "api": 1,
+  "account": "team-example",
+  "items": [
+    {
+      "id": "WEB-18",
+      "title": "补全搜索框的键盘操作",
+      "body": "上下方向键选择建议，Esc 关闭建议并保留当前输入。用键盘复测焦点顺序。",
+      "project": "WEB",
+      "priority": 2
+    },
+    {
+      "id": "WEB-24",
+      "title": "整理空状态文案",
+      "body": "列表为空时给出下一步操作，筛选无结果时允许清除筛选。",
+      "project": "WEB",
+      "priority": 3
+    }
+  ]
+}

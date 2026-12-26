@@ -1,0 +1,14 @@
+{
+  "api": 1,
+  "id": "work-station",
+  "version": "0.1",
+  "view": { "slot": "sidebar.top", "kind": "taskList", "title": "Work Station", "icon": "inbox" },
+  "command": "work",
+  "keys": { "open": "<Space>w" },
+  "opts": {
+    "sources": ["linear.mine", "outlook.flagged", "feishu.my_tasks"],
+    "workspaceByProject": {},
+    "agent": "codex",
+    "workflow": "implement-then-review"
+  }
+}

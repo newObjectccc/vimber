@@ -142,6 +142,20 @@ fn in_subdirs(root: &Path, file: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Work Station may attach to any live card, but a stopped process needs a
+/// verifiable resume command. In particular, never fall through to a new TUI.
+pub fn resume_exact(agent: &Agent, sid: Option<&str>, hooks: &Hooks) -> Result<(Vec<String>, Option<String>),String> {
+    let missing = "未能确认原会话，已保留草稿。请先在画布核对历史记录或重新选择目标";
+    let id = sid.filter(|v| uuid::Uuid::parse_str(v).is_ok()).ok_or(missing)?;
+    let (argv, actual) = launch(agent, Some(id), hooks);
+    if actual.as_deref() != Some(id) || !match agent.id.as_str() {
+        "codex" => argv.get(1).is_some_and(|v| v == "resume"),
+        "claude" | "droid" => argv.iter().any(|s| s == "--resume"),
+        _ => false,
+    } { return Err(missing.into()); }
+    Ok((argv,actual))
+}
+
 /// Returns the command line and the agent's own session id when it is known up front.
 pub fn launch(agent: &Agent, sid: Option<&str>, hooks: &Hooks) -> (Vec<String>, Option<String>) {
     let s = |v: &str| v.to_string();

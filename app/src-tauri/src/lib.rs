@@ -5,6 +5,7 @@ mod env;
 mod poll;
 mod pty;
 mod reader;
+mod station;
 mod store;
 mod tmux;
 
@@ -85,6 +86,11 @@ fn init(app: State<'_, App>) -> Result<Init, String> {
 }
 
 #[tauri::command(async)]
+fn plugin_host(app: State<'_, App>, request: station::Request) -> Result<Value, String> {
+    station::handle(&app.core()?.home, request)
+}
+
+#[tauri::command(async)]
 fn save_state(app: State<'_, App>, state: Value) -> Result<(), String> {
     store::save(&app.core()?.home, &state)
 }
@@ -115,7 +121,7 @@ struct Spawned {
 /// Starts the agent for a card, resuming its own session when there is one.
 /// A live process is only replaced when `restart` is set.
 #[tauri::command(async)]
-fn spawn_agent(app: State<'_, App>, id: String, agent: String, cwd: String, sid: Option<String>, restart: bool) -> Result<Spawned, String> {
+fn spawn_agent(app: State<'_, App>, id: String, agent: String, cwd: String, sid: Option<String>, restart: bool, strict: Option<bool>) -> Result<Spawned, String> {
     let core = app.core()?;
     let name = format!("vc-{id}");
     if !restart && core.tmux.has(&name) && !core.tmux.is_dead(&name) {
@@ -126,7 +132,11 @@ fn spawn_agent(app: State<'_, App>, id: String, agent: String, cwd: String, sid:
         .find(|a| a.id == agent)
         .ok_or_else(|| format!("未知的 agent：{agent}"))?;
     store::resolve_dir(&cwd)?;
-    let (mut argv, sid) = agents::launch(&def, sid.as_deref(), &core.hooks);
+    let (mut argv, sid) = if strict.unwrap_or(false) {
+        agents::resume_exact(&def, sid.as_deref(), &core.hooks)?
+    } else {
+        agents::launch(&def, sid.as_deref(), &core.hooks)
+    };
     let program = env::which(&argv[0]).ok_or_else(|| format!("PATH 里找不到 {}", argv[0]))?;
     argv[0] = program.display().to_string();
 
@@ -447,7 +457,7 @@ pub fn run() {
     #[cfg(feature = "e2e")]
     let builder = builder
         .invoke_handler(tauri::generate_handler![
-            init, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+            init, plugin_host, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
             pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
         .on_page_load(|webview, payload| {
@@ -460,7 +470,7 @@ pub fn run() {
 
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
-        init, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+        init, plugin_host, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
         pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur
     ]);
 

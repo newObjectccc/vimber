@@ -1,0 +1,13 @@
+{
+  "api": 1,
+  "id": "triage",
+  "version": "1.0",
+  "view": { "slot": "sidebar.top", "kind": "taskList", "title": "Team Triage", "icon": "layers" },
+  "command": "triage",
+  "keys": { "open": "<Space>r" },
+  "opts": {
+    "sources": ["file.triage"],
+    "workspaceByProject": { "WEB": "storefront" },
+    "workflow": "implement-only"
+  }
+}
