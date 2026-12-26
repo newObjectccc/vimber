@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { order, titleFrom } from './model.js';
 import { forkPositions } from './fork-model.js';
 import { isConsensus, connected, setLinked } from './consensus.js';
+import { workspaceHint } from './visibility.js';
 import { plain } from './ansi.js';
 import {
   EditHistory,
@@ -182,7 +183,7 @@ export function createKeyboard(api) {
   }
 
   function note(text = '') {
-    if (!state.ws) return report('先用 :add 添加项目目录');
+    if (!state.ws) return report(workspaceHint(state));
     backToCanvas();
     const c = addCard('note', titleFrom(text) || '新便签', undefined, { kind: 'note', body: text, named: !!text });
     edit([c]);
@@ -774,6 +775,7 @@ export function createKeyboard(api) {
   return {
     addCard,
     addForks,
+    edits,
     clearHistory: () => edits.clear(),
     changeLinks,
     archive,

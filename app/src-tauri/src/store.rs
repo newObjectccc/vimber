@@ -26,7 +26,11 @@ pub fn load(home: &Path) -> Result<Option<Value>, String> {
 }
 
 pub fn save(home: &Path, state: &Value) -> Result<(), String> {
-    let tmp = home.join(format!("state.{}.tmp", uuid::Uuid::new_v4()));
+    save_json(home, "state.json", state)
+}
+
+pub(crate) fn save_json(home: &Path, name: &str, state: &Value) -> Result<(), String> {
+    let tmp = home.join(format!("{name}.{}.tmp", uuid::Uuid::new_v4()));
     let data = serde_json::to_vec(state).map_err(|e| e.to_string())?;
     let result = (|| -> std::io::Result<()> {
         let mut file = fs::OpenOptions::new()
@@ -35,7 +39,7 @@ pub fn save(home: &Path, state: &Value) -> Result<(), String> {
             .mode(0o600)
             .open(&tmp)?;
         file.write_all(&data)?;
-        fs::rename(&tmp, home.join("state.json"))
+        fs::rename(&tmp, home.join(name))
     })();
     if result.is_err() {
         let _ = fs::remove_file(&tmp);

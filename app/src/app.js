@@ -18,7 +18,7 @@ import { closed } from './plugins/inbox.js';
 import { drawEdges, flowBadge, flowPreview, flowSummary } from './plugins/canvas.js';
 import { allCards, cardTitles, fixFocus, groupOf, isCover, isNote, members, reveal, visible } from './canvas.js';
 import { createSaver } from './saver.js';
-import { eyeButton, shownPaths, restoreFilter, projectScene, selection } from './visibility.js';
+import { eyeButton, shownPaths, restoreFilter, projectScene, selection, workspaceHint } from './visibility.js';
 import './visibility.css';
 import { noteHtml } from './composer.js';
 import { createForks } from './fork.js';
@@ -60,9 +60,9 @@ const reader = new ReadView($('reader'), invoke);
 const showFps = fpsMeter($('fps'));
 const motion = createMotion(document);
 const previews = previewCache();
-let mobile;
+let mobile, mcp;
 const mobilePanel = $('mobile-panel');
-const mobileOpen = () => mobilePanel.open;
+const panelOpen = () => mobilePanel.open || $('mcp-panel')?.open;
 
 /* ---------- lookup ---------- */
 const byId = id => state.cards.find(c => c.id === id);
@@ -327,6 +327,7 @@ function openWorkspace(ws, paths = null) {
   if (paths) state.shownWorkspaces = paths;
   else if (state.shownWorkspaces && !before.includes(ws)) state.shownWorkspaces = selection(state, ws, 'show');
   state.ws = ws; rt.last = null;
+  if (before.some(path => !shownPaths(state).includes(path))) mcp?.then(panel => panel.tick()).catch(() => {});
   const kept = byId(state.curByWs[ws]);
   state.cur = kept && kept.ws === ws ? kept.id : order(here())[0]?.id ?? null;
   fixFocus(state);
@@ -768,7 +769,7 @@ function confirm(title, run, { background = false } = {}) {
 
 /* ---------- agent picker ---------- */
 function pick(dy, plan = null) {
-  if (!state.ws) { rt.msg = '先用 :add 添加一个项目目录'; return; }
+  if (!state.ws) { rt.msg = workspaceHint(state); return; }
   rt.mode = 'picker'; rt.picker = { dy, plan };
 }
 
@@ -824,7 +825,7 @@ function removeWorkspace() {
 
 /* ---------- shared Markdown ---------- */
 async function newNote(title = '') {
-  if (!state.ws) { rt.msg = '先用 :add 添加一个项目目录'; return render(); }
+  if (!state.ws) { rt.msg = workspaceHint(state); return render(); }
   if (rt.creatingNote) return;
   const ws = state.ws, base = cur();
   const origin = base ? { x: base.x - W - 80, y: base.y } : { x: rt.cam.x - W / 2, y: rt.cam.y - H / 2 };
@@ -1123,6 +1124,7 @@ function runCommand(v) {
     }
     if (!['fps','w','mobile'].includes(v)) plugins.exit();
   }
+  if (v === 'mcp') { mcp?.then(panel => panel.open()); return; }
   if (v === 'showall' || v === 'hideall') return showProjects(null, v === 'showall' ? 'all' : 'none');
   if (v === 'only' && state.ws) return showProjects(state.ws, 'only');
   if (v === 'md' || v.startsWith('md ')) return newNote(v.slice(2).trim());
@@ -1144,7 +1146,7 @@ function runCommand(v) {
   else if ((m = v.match(/^add\s+(.+)$/) || v.match(/^([~/].*)$/))) addWorkspace(m[1]);
   else if (v === 'rm') removeWorkspace();
   else if ((m = v.match(/^new(?:\s+(\S+))?(?:\s+(.+))?$/))) {
-    if (!state.ws) rt.msg = '先用 :add 添加一个项目目录';
+    if (!state.ws) rt.msg = workspaceHint(state);
     else if (!m[1]) pick(H + STEP);
     else if (agents.some(a => a.id === m[1] && !a.available)) rt.msg = `找不到可执行的 ${m[1]}，请检查 PATH`;
     else if (!agents.some(a => a.id === m[1])) rt.msg = `未知的 agent：${m[1]}（${agents.map(a => a.id).join(' ')}）`;
@@ -1501,7 +1503,7 @@ function keyName(e) {
 }
 
 addEventListener('keydown', e => {
-  if (mobileOpen()) return;
+  if (panelOpen()) return;
   if (plugins.visible) {
     if (rt.cmd || e.target === $('cmdi') || e.isComposing || e.keyCode === 229) return;
     if (rt.pop === 'set') {
@@ -1525,7 +1527,7 @@ addEventListener('keydown', e => {
 
 /* ⌘ chords never reach a terminal program, so they are safe to claim for switching. */
 addEventListener('keydown', e => {
-  if (mobileOpen()) return;
+  if (panelOpen()) return;
   if (!initialized) return;
   const helpChord = e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Slash' || e.key === '/');
   if (plugins.dialog.open || rt.savingLinks || rt.creatingNote || dragLink) return;
@@ -1571,6 +1573,7 @@ addEventListener('keydown', e => {
 
 /* Keyboard first: a click outside the terminal must not steal focus from it. */
 addEventListener('mousedown', e => {
+  if (panelOpen()) return;
   if (!rt.help && ($('kb-layer').contains(e.target) || e.target.id === 'md-path')) return;
   if (!rt.help && (rt.cmd ? e.target === $('cmdi') : $('station').contains(e.target) || $('term').contains(e.target) || $('readScroll').contains(e.target))) return;
   e.preventDefault();
@@ -1641,6 +1644,7 @@ const CANVAS_HELP = [
   ['H J K L   dd   u ⌃r', '移动 · 收起且保留进程 · 撤销 / 重做本地编辑'],
 ];
 const COMMAND_HELP = [
+  [':mcp', '配置本机客户端、审阅 AI 提案、核对权限和最近调用'],
   [':fork [pi,claude]   :origin', '预选分叉目标 / 查看原始分叉快照'],
   [':new codex 标题   :rename', '新建 / 改名'],
   [':resume [all]   :restart   :kill', '接回 / 重启 / 停止进程'],
@@ -2016,7 +2020,7 @@ function render(reason) {
   showFps(!!state.fps);
   revealSide($('side'), !state.sideHidden, plugins.visible);
 
-  if (rt.savingLinks) return;
+  if (rt.savingLinks || rt.mcpBusy) return;
   if (navigating) {
     // Don't serialize and send every preview over IPC on every key repeat.
     // A full render (including the regular poll) always saves immediately.
@@ -2069,15 +2073,41 @@ async function start() {
   mobile = import('./mobile/desktop.jsx').then(({ attachMobile }) => attachMobile({
     state, snaps, statusOf, rt, invoke, refresh, tilde, local: info.e2e,
   }));
+  mcp = import('./mcp/desktop.jsx').then(({ attachMcp }) => attachMcp({
+    state, rt, invoke, snaps, files, statusOf, tilde, persist, edits: kb.edits,
+    agents: () => agents, sessionRule: c => plugins.session(c),
+    focusWorkspace: openWorkspace, position() { fixFocus(state); rt.last = null; fitAll(); },
+    canOpen: () => initialized && !rt.help && !rt.cmd && !rt.savingLinks && !rt.creatingNote && !dragLink &&
+      ['normal','session','read'].includes(rt.mode) && !mobilePanel.open,
+    async approval(apply) {
+      if (rt.mode !== 'normal' || rt.recording || rt.savingLinks || rt.creatingNote || rt.starting.size ||
+        shuttingDown || resumeBatch || stopping.size || rt.mcpBusy) throw 'DESKTOP_BUSY';
+      rt.mcpBusy = true;
+      try {
+        if (!await refresh()) throw 'DESKTOP_BUSY';
+        if (!await persist()) throw 'SAVE_FAILED';
+        return await apply();
+      } finally {
+        rt.mcpBusy = false;
+        render();
+      }
+    },
+  }));
+  $('mcp-button').onclick = () => mcp.then(panel => panel.open());
   initialized = true;
   motion.snap();
   if (info.pluginMenu) await startPluginMenu();
   render();
-  setInterval(() => Promise.all([refresh(), loadConfig(), plugins.tick()]).then(() => {
-    plugins.updateDay(); render();
-    mobile.then(m => m.tick()).catch(() => {});
-  }), 1000);
-  if (info.e2e) window.__vc = { plugins, loadConfig, state, graph, rt, snaps, statuses, term, reader, invoke, statusOf, byId, persist, refresh, ready: true };
+  setInterval(() => {
+    if (rt.mcpBusy) return;
+    Promise.all([refresh(), loadConfig(), plugins.tick()]).then(() => {
+      if (rt.mcpBusy) return;
+      plugins.updateDay(); render();
+      mobile.then(m => m.tick()).catch(() => {});
+      mcp.then(panel => panel.tick()).catch(() => {});
+    });
+  }, 1000);
+  if (info.e2e) window.__vc = { plugins, mcp, loadConfig, state, graph, rt, snaps, statuses, term, reader, invoke, statusOf, byId, persist, refresh, ready: true };
 }
 
 start().catch(err => { $('cmdp').textContent = String(err); });

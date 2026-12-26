@@ -1,0 +1,189 @@
+/** @jsxImportSource preact */
+import { Channel } from '@tauri-apps/api/core';
+import { render } from 'preact';
+import { useState } from 'preact/hooks';
+import { Cable, X, KeyRound, ListChecks, Wrench, History as HistoryIcon } from 'lucide-preact';
+import { createService } from './service.js';
+import { Clients } from './clients.jsx';
+import { Review, Activity } from './review.jsx';
+import { roleNames } from './config.js';
+import { allowedTools, actionNames } from './catalog.js';
+import './desktop.css';
+
+function Inventory({ api, profile }) {
+  const [filter, setFilter] = useState(profile?.id || 'reader');
+  const selected = api.service.settings.profiles.find((p) => p.id === filter) || { role: filter, history: false };
+  const tools = allowedTools(selected);
+  return (
+    <div class="mc-inventory">
+      <div class="mc-title">
+        <h3>
+          可用工具 <small>{tools.length}</small>
+        </h3>
+        <select value={filter} aria-label="查看角色或客户端" onChange={(e) => setFilter(e.currentTarget.value)}>
+          {Object.entries(roleNames).map(([key, title]) => (
+            <option value={key} key={key}>
+              {title}
+            </option>
+          ))}
+          {api.service.settings.profiles.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} · {roleNames[p.role]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p>
+        先调用 <code>get_capabilities</code> 查看自己的权限。展开可核对 AI 实际收到的说明和参数。
+      </p>
+      {tools.map((tool) => (
+        <details key={tool.name}>
+          <summary>
+            <span>
+              {actionNames.includes(tool.name) ? '需确认' : tool.annotations.readOnlyHint ? '只读' : '可撤回提案'}
+            </span>{' '}
+            {tool.title} <code>{tool.name}</code>
+          </summary>
+          <p>{tool.description}</p>
+          <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
+        </details>
+      ))}
+    </div>
+  );
+}
+function Panel({ api, dialog }) {
+  const { service } = api;
+  const count = service?.queue.pending.length || 0;
+  const [tab, setTab] = useState(count ? 'review' : 'clients');
+  const [setup, setSetup] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const state = service?.settings;
+  const busy = !!service?.queue.records.some((r) => r.status === 'applying');
+  const tabs = [
+    ['clients', '客户端', KeyRound],
+    ['review', '待审阅', ListChecks],
+    ['tools', '工具', Wrench],
+    ['activity', '记录', HistoryIcon],
+  ];
+  const choose = (id, p = null) => {
+    setTab(id);
+    setProfile(p);
+  };
+  return (
+    <div class="mc-shell">
+      <header>
+        <Cable size={19} />
+        <strong>画布 MCP</strong>
+        <span class={'mc-status' + (state?.listening ? ' on' : '')}>
+          {api.failure
+            ? '连接异常'
+            : !state
+              ? '正在连接'
+              : state.paused
+                ? '已暂停'
+                : state.listening
+                  ? '本机已启用'
+                  : '未启用'}
+        </span>
+        <button onClick={() => dialog.close()} disabled={busy} aria-label="关闭 MCP 设置" title="关闭 · Esc">
+          <X size={17} />
+        </button>
+      </header>
+      {api.failure ? (
+        <div class="mc-welcome">
+          <h3>无法连接本机服务</h3>
+          <p role="alert">{api.failure}</p>
+          <button onClick={() => api.load()}>重试</button>
+        </div>
+      ) : !service ? (
+        <p>正在读取设置…</p>
+      ) : (
+        <>
+          <nav>
+            {tabs.map(([id, label, Icon]) => (
+              <button
+                key={id}
+                data-mcp-tab={id}
+                aria-pressed={tab === id}
+                disabled={busy || !!setup}
+                onClick={() => choose(id)}
+              >
+                <Icon size={15} />
+                {label}
+                {id === 'review' && count > 0 && <b>{count}</b>}
+              </button>
+            ))}
+          </nav>
+          <main class={tab === 'review' ? 'mc-main review' : 'mc-main'} key={tab}>
+            {tab === 'clients' ? (
+              <Clients api={api} setup={setup} setSetup={setSetup} showTools={(p) => choose('tools', p)} />
+            ) : tab === 'review' ? (
+              <Review api={api} />
+            ) : tab === 'activity' ? (
+              <Activity api={api} />
+            ) : (
+              <Inventory profile={profile} api={api} />
+            )}
+          </main>
+        </>
+      )}
+    </div>
+  );
+}
+export async function attachMcp(ctx) {
+  const button = document.getElementById('mcp-button');
+  const dialog = document.createElement('dialog');
+  dialog.id = 'mcp-panel';
+  dialog.setAttribute('aria-label', '画布 MCP');
+  document.body.append(dialog);
+  const api = { ctx, service: null, failure: '', load };
+  function update() {
+    const { service } = api;
+    service?.queue.expire();
+    const count = service?.queue.pending.length || 0;
+    button.textContent = count ? 'MCP · ' + count : 'MCP';
+    button.classList.toggle('pending', !!count);
+    button.classList.toggle('serving', !!service?.settings.listening);
+    button.title = count ? '待审阅 ' + count + ' 个 MCP 提案 · :mcp' : '本机 MCP 客户端与提案 · :mcp';
+    if (dialog.open) render(<Panel api={api} dialog={dialog} />, dialog);
+  }
+  const requests = new Channel(async (message) => {
+    let reply;
+    try {
+      reply = await api.service.dispatch(message);
+    } catch {
+      reply = {
+        error: { code: -32603, message: 'DESKTOP_BUSY · Wait for Vim Canvas to finish opening, then retry.' },
+      };
+    }
+    await ctx.invoke('mcp_reply', { id: message.id, reply }).catch(() => {});
+  });
+  async function load() {
+    api.failure = '';
+    try {
+      const records = await ctx.invoke('mcp_receipts', { records: null });
+      const settings = await ctx.invoke('mcp_open', { requests });
+      api.service = createService(ctx, settings, records, update);
+    } catch (e) {
+      api.failure = String(e?.message || e);
+    }
+    update();
+  }
+  function open() {
+    if (!ctx.canOpen()) return;
+    if (!dialog.open) {
+      dialog.showModal();
+      update();
+      dialog.querySelector('header button')?.focus();
+    }
+  }
+  dialog.addEventListener('cancel', (e) => {
+    if (ctx.rt.mcpBusy || api.service?.queue.writing) e.preventDefault();
+  });
+  dialog.addEventListener('close', () => {
+    render(null, dialog);
+    button.blur();
+  });
+  await load();
+  return { open, tick: update, api };
+}

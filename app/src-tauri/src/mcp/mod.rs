@@ -1,0 +1,209 @@
+//! The desktop owns access grants. Only authenticated MCP messages go to
+//! the live webview, never command names for the Tauri dispatcher.
+mod broker;
+pub(crate) mod documents;
+pub mod stdio;
+
+use crate::App;
+use broker::{Broker, Grants, Profile};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::io::{self, BufRead, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::time::Duration;
+use tauri::{ipc::Channel, State};
+
+pub(crate) use broker::Handle;
+const TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_REQUEST: usize = 256 * 1024;
+const MAX_RESPONSE: usize = 4 * 1024 * 1024;
+const MAX_JOURNAL: usize = 2 * 1024 * 1024;
+const MAX_RECEIPTS: usize = 200;
+
+fn read_frame(reader: &mut impl BufRead, limit: usize) -> io::Result<Option<Value>> {
+    let mut bytes = Vec::new();
+    let mut oversized = false;
+    loop {
+        let buf = reader.fill_buf()?;
+        if buf.is_empty() {
+            if bytes.is_empty() && !oversized {
+                return Ok(None);
+            }
+            break;
+        }
+        let newline = buf.iter().position(|&x| x == b'\n');
+        let n = newline.unwrap_or(buf.len());
+        if bytes.len() + n > limit {
+            oversized = true;
+        }
+        if !oversized {
+            bytes.extend_from_slice(&buf[..n]);
+        }
+        reader.consume(n + usize::from(newline.is_some()));
+        if newline.is_some() {
+            break;
+        }
+    }
+    if oversized {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| io::ErrorKind::InvalidData.into())
+}
+
+fn write_frame(writer: &mut impl Write, data: &Value) -> io::Result<()> {
+    serde_json::to_writer(&mut *writer, data)?;
+    writer.write_all(b"\n")?;
+    writer.flush()
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum Control {
+    Create {
+        name: String,
+        role: String,
+        projects: Vec<String>,
+        session: Option<String>,
+        history: bool,
+    },
+    Revoke {
+        id: String,
+    },
+    Pause {
+        paused: bool,
+    },
+}
+
+#[tauri::command(async)]
+pub(crate) fn mcp_open(app: State<'_, App>, requests: Channel<Value>) -> Result<Value, String> {
+    let home = &app.core()?.home;
+    let mut handle = app.mcp.lock().map_err(|e| e.to_string())?;
+    let mut broker = match handle.take() {
+        Some(existing) => existing,
+        None => Broker::new(home, requests.clone())?,
+    };
+    broker.attach(requests)?;
+    let result = broker.settings();
+    *handle = Some(broker);
+    Ok(result)
+}
+
+#[tauri::command(async)]
+pub(crate) fn mcp_control(app: State<'_, App>, change: Control) -> Result<Value, String> {
+    let mut handle = app.mcp.lock().map_err(|e| e.to_string())?;
+    let broker = handle.as_mut().ok_or("MCP 尚未连接桌面")?;
+    let mut grants: Grants = broker.grants()?;
+    let mut secret = None;
+    match change {
+        Control::Pause { paused } => grants.paused = paused,
+        Control::Revoke { id } => {
+            grants.profiles.retain(|p| p.id != id);
+        }
+        Control::Create {
+            name,
+            role,
+            projects,
+            session,
+            history,
+        } => {
+            if grants.profiles.len() >= 32 {
+                return Err("最多 32 个客户端，先撤销不用的授权".into());
+            }
+            let (profile, key) = Profile::issue(name, role, projects, session, history)?;
+            secret = Some(json!({"id":profile.id,"key":key}));
+            grants.profiles.push(profile);
+        }
+    }
+    broker.update(grants)?;
+    let mut result = broker.settings();
+    result["issued"] = json!(secret);
+    Ok(result)
+}
+
+// Separate bounded journal, with no proposal bodies or client keys. A crash
+// while applying an external action must never look like permission to retry it.
+fn read_receipts(path: &std::path::Path) -> io::Result<Value> {
+    let file = match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+    {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(json!([])),
+        Err(e) => return Err(e),
+    };
+    if !file.metadata()?.is_file() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut bytes = Vec::new();
+    file.take((MAX_JOURNAL + 1) as u64).read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_JOURNAL {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let data: Value = serde_json::from_slice(&bytes)?;
+    if !data.as_array().is_some_and(|list| list.len() <= MAX_RECEIPTS) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(data)
+}
+
+#[tauri::command(async)]
+pub(crate) fn mcp_receipts(app: State<'_, App>, records: Option<Value>) -> Result<Value, String> {
+    let home = &app.core()?.home;
+    let file = "mcp-receipts.json";
+    let bad = "MCP 回执不可用，请检查 mcp-receipts.json，核对交付记录后再重试";
+    if let Some(data) = records {
+        if !data.as_array().is_some_and(|a| a.len() <= MAX_RECEIPTS)
+            || serde_json::to_vec(&data).map_err(|_| bad)?.len() > MAX_JOURNAL
+        {
+            return Err(bad.into());
+        }
+        crate::store::save_json(home, file, &data)?;
+        return Ok(Value::Null);
+    }
+    read_receipts(&home.join(file)).map_err(|_| bad.into())
+}
+
+#[tauri::command]
+pub(crate) fn mcp_reply(app: State<'_, App>, id: String, reply: Value) {
+    if let Ok(Some(broker)) = app.mcp.lock().as_deref() {
+        broker.reply(&id, reply);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn receipts_require_a_bounded_regular_file_and_preserve_invalid_data() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("journal");
+        assert_eq!(read_receipts(&path).unwrap(), json!([]));
+        crate::store::save_json(&dir, "journal", &json!([{"status":"applying"}])).unwrap();
+        assert_eq!(read_receipts(&path).unwrap()[0]["status"], "applying");
+        let link = dir.join("other");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert!(read_receipts(&link).is_err());
+        for bad in [
+            vec![b' '; MAX_JOURNAL + 1],
+            b"{}".to_vec(),
+            serde_json::to_vec(&vec![1; MAX_RECEIPTS + 1]).unwrap(),
+        ] {
+            std::fs::write(&path, &bad).unwrap();
+            assert!(read_receipts(&path).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), bad);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn framing_is_bounded_and_recovers_from_invalid_lines() {
+        let mut bytes = b"oversized\nbad\n{}\r\n".as_slice();
+        assert!(read_frame(&mut bytes, 4).is_err());
+        assert!(read_frame(&mut bytes, 4).is_err());
+        assert_eq!(read_frame(&mut bytes, 4).unwrap(), Some(json!({})));
+        assert!(read_frame(&mut bytes, 4).unwrap().is_none());
+    }
+}

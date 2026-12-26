@@ -1,0 +1,135 @@
+// Injected by the existing e2e-only driver in a throwaway HOME. The Python
+// client uses stdio, while approvals and configuration exercise desktop UI.
+async function run() {
+  const { api } = await window.__vc.mcp;
+  assert(api.service, api.failure || 'missing MCP');
+  const { service } = api;
+  const el = (s) => document.querySelector(s);
+  const click = async (s) => {
+    await until(() => el(s) && !el(s).disabled, s, 6500);
+    el(s).click();
+    await wait(80);
+  };
+  const close = async () => {
+    if (el('#mcp-panel').open) await click('#mcp-panel header button');
+    await until(() => !el('#mcp-panel').open, 'closed panel');
+  };
+  const settings = async () => {
+    if (!el('#mcp-panel').open) await cmd('mcp');
+    await until(() => el('#mcp-panel').open, 'MCP panel');
+  };
+  // Only disposable keys are passed to the external test harness. They never
+  // enter a screenshot, the system clipboard, the repository or test output.
+  const change = service.change;
+  service.change = async (data) => {
+    const key = await change(data);
+    if (key) await log('ISSUED', { key: key.key, role: data.role });
+    return key;
+  };
+  async function issue(role, name) {
+    await settings();
+    await click('[data-mcp-tab=clients]');
+    await click('[data-mcp-new]');
+    const input = el('input[name=client]');
+    input.value = name;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await click('[data-role=' + role + ']');
+    if (role === 'planner') {
+      await click('input[name=history]');
+      await snapshot('01-grant');
+    }
+    if (role === 'session') assert(el('.mc-setup select').value === 'c1', 'grant pinned to c1');
+    await click('.mc-setup button[type=submit]');
+    await until(() => el('[data-mcp-copy]'), 'config was issued');
+    assert(!el('#mcp-panel').innerText.includes('vc_'), 'config masked');
+    await close();
+  }
+  if (config.phase === 1) {
+    await issue('planner', 'Codex · 发布计划');
+    await issue('session', '会话 · 接口回归');
+    await issue('reader', '只读检查');
+  }
+  let n = 0;
+  await log('READY', { phase: config.phase });
+  const timeout = Date.now() + 210000;
+  while (Date.now() < timeout) {
+    const mark = (await invoke('project_paths', { root: config.signals, input: 'step-' })).find((v) =>
+      v.startsWith('step-' + (n + 1) + '-')
+    );
+    if (!mark) {
+      await wait(85);
+      continue;
+    }
+    const action = mark.split('-').slice(2).join('-');
+    if (action === 'finish') {
+      await close();
+      return;
+    }
+    if (['approve', 'preview', 'reject', 'document', 'send'].includes(action)) {
+      await settings();
+      await click('[data-mcp-tab=review]');
+      await until(() => el('[data-mcp-reject]'), 'proposal visible');
+      if (action === 'preview' || action === 'document' || action === 'send') await snapshot('02-' + action);
+      if (action === 'preview') {
+        await click('[data-mcp-expand]');
+        assert(
+          el('.mc-maps.large [data-changed] text').getBoundingClientRect().height > 12,
+          'expanded diagram readable'
+        );
+        await snapshot('02-expanded');
+        await click('[data-mcp-expand]');
+      }
+      await click(action === 'reject' ? '[data-mcp-reject]' : '[data-mcp-approve]');
+      await until(() => !service.queue.writing, 'action settled', 30000);
+      await log('RESULT', service.queue.records[0].status);
+      await close();
+      await window.__vc.persist();
+      if (action === 'preview') await snapshot('03-applied');
+    } else if (action === 'show-all') {
+      await cmd('showall');
+      assert(state.shownWorkspaces.length === 2, 'show both projects');
+      await snapshot('04-all');
+    } else if (action === 'hide-a') {
+      await click('#side .row.ws .vc-eye');
+      assert(state.ws !== config.cwd, 'active project changes on hide');
+    } else if (action === 'hide-all') {
+      await cmd('hideall');
+      assert(!state.ws && !el('.card'), 'all hidden');
+      await snapshot('05-hidden');
+    } else if (action === 'restore') {
+      assert(!state.ws && !el('.card'), 'hidden state restored on restart');
+      await click('#empty button');
+      assert(state.ws === config.cwd && !!el('.card'), 'visible state restored');
+    } else if (action === 'pause' || action === 'resume' || action === 'revoke') {
+      await settings();
+      await click('[data-mcp-tab=clients]');
+      if (action === 'revoke') {
+        const grant = [...document.querySelectorAll('.mc-profile')].find((p) =>
+          p.querySelector('h4').textContent.includes('只读检查')
+        );
+        [...grant.querySelectorAll('button')].find((b) => b.textContent === '撤销').click();
+      } else await click('.mc-clients > .mc-title button');
+      if (action !== 'resume') await click('.mc-danger');
+      await until(
+        () =>
+          action === 'revoke'
+            ? !service.settings.profiles.some((p) => p.role === 'reader')
+            : service.settings.paused === (action === 'pause'),
+        'access changed'
+      );
+      await close();
+    } else if (action === 'history') {
+      await settings();
+      await click('[data-mcp-tab=activity]');
+      await snapshot('06-history');
+      await close();
+    } else if (action === 'undo' || action === 'redo') {
+      if (action === 'undo') await press('u');
+      else await press('r', { ctrlKey: true });
+      await until(() => !rt.savingLinks, 'undo saved');
+    } else throw Error('Unknown test step');
+    await window.__vc.persist();
+    await log('ACK', ++n);
+  }
+  throw Error('Timed out waiting for the stdio harness');
+}

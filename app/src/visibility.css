@@ -6,32 +6,105 @@
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
-.project-toolbar b { flex: 1; padding-left: 4px; }
-.project-toolbar small { color: var(--dim); font-weight: 400; }
-.project-toolbar button, .project-fold, .vc-eye, #empty button, .project-labels button {
-  font: inherit; color: var(--dim); cursor: pointer; background: transparent;
-  border: 0; padding: 4px 5px; border-radius: 5px;
+.project-toolbar b {
+  flex: 1;
+  padding-left: 4px;
 }
-.project-toolbar button { font-size: 11px; }
-.project-toolbar button:disabled { opacity: .45; cursor: default; }
-#side .row.ws { margin-top: 4px; padding: 1px 8px 1px 5px; gap: 4px; }
-.project-fold, .vc-eye { display: grid; place-items: center; width: 24px; height: 25px; padding: 0; }
-.project-fold { width: 17px; }
-.vc-eye svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.vc-eye[aria-pressed=true] { color: var(--blue); }
-.project-toolbar button:enabled:hover, .project-fold:hover, .vc-eye:hover,
-#empty button:hover, .project-labels button:hover { color: var(--blue); background: color-mix(in srgb, var(--blue) 13%, transparent); }
-#side .layer-off:not(.sel) .t { opacity: .65; }
-#side .row:not(.hint) { cursor: pointer; }
-#side .row:not(.sel,.on,.hint):hover { background: color-mix(in srgb,var(--fg) 6%,transparent); }
+.project-toolbar small {
+  color: var(--dim);
+  font-weight: 400;
+}
+.project-toolbar button,
+.project-fold,
+.vc-eye,
+#empty button,
 .project-labels button {
-  position: absolute; display: flex; white-space: nowrap; gap: 12px; align-items: center;
-  background: rgba(var(--bar), .94); font-size: 15px; padding: 6px 11px;
-  border-left: 3px solid var(--pc); max-width: 340px;
+  font: inherit;
+  color: var(--dim);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  padding: 4px 5px;
+  border-radius: 5px;
 }
-.project-labels b { overflow: hidden; text-overflow: ellipsis; color: var(--pc); }
-.project-labels [aria-pressed=true] { color: var(--fg); }
-#empty b { color: var(--fg); font-size: 16px; }
-#empty p { margin: 7px 0 16px; }
-#empty button { color: var(--blue); border: 1px solid var(--line); padding: 7px 13px; }
-
+.project-toolbar button {
+  font-size: 11px;
+}
+.project-toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#side .row.ws {
+  margin-top: 4px;
+  padding: 1px 8px 1px 5px;
+  gap: 4px;
+}
+.project-fold,
+.vc-eye {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 25px;
+  padding: 0;
+}
+.project-fold {
+  width: 17px;
+}
+.vc-eye svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.vc-eye[aria-pressed='true'] {
+  color: var(--blue);
+}
+.project-toolbar button:enabled:hover,
+.project-fold:hover,
+.vc-eye:hover,
+#empty button:hover,
+.project-labels button:hover {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 13%, transparent);
+}
+#side .layer-off:not(.sel) .t {
+  opacity: 0.65;
+}
+#side .row:not(.hint) {
+  cursor: pointer;
+}
+#side .row:not(.sel, .on, .hint):hover {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.project-labels button {
+  position: absolute;
+  display: flex;
+  white-space: nowrap;
+  gap: 12px;
+  align-items: center;
+  background: rgba(var(--bar), 0.94);
+  font-size: 15px;
+  padding: 6px 11px;
+  border-left: 3px solid var(--pc);
+  max-width: 340px;
+}
+.project-labels b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--pc);
+}
+.project-labels [aria-pressed='true'] {
+  color: var(--fg);
+}
+#empty b {
+  color: var(--fg);
+  font-size: 16px;
+}
+#empty p {
+  margin: 7px 0 16px;
+}
+#empty button {
+  color: var(--blue);
+  border: 1px solid var(--line);
+  padding: 7px 13px;
+}

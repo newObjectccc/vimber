@@ -8,6 +8,7 @@ mod env;
 mod fork;
 mod history;
 mod plugin_menu;
+mod mcp;
 mod poll;
 mod pocket;
 mod pty;
@@ -43,6 +44,7 @@ impl Core {
 #[derive(Default)]
 struct App {
     core: OnceLock<Result<Core, String>>,
+    mcp: mcp::Handle,
     clients: pty::Clients,
     approvals: Mutex<Option<pocket::permission::Broker>>,
 }
@@ -453,6 +455,9 @@ unsafe fn keep_timers_running(prefs: &objc2::runtime::AnyObject) {
 }
 
 pub fn run() {
+    if std::env::args_os().nth(1).is_some_and(|s| s == "--mcp") {
+        return mcp::stdio::run();
+    }
     if std::env::args_os().nth(1).is_some_and(|s| s == "--vc-consensus") {
         consensus::emit(std::env::args_os().nth(2).map(|s| s.to_string_lossy().into_owned()));
         return;
@@ -480,6 +485,7 @@ pub fn run() {
     #[cfg(feature = "e2e")]
     let builder = builder
         .invoke_handler(tauri::generate_handler![
+            mcp::mcp_open, mcp::mcp_control, mcp::mcp_receipts, mcp::mcp_reply, mcp::documents::mcp_document, mcp::documents::mcp_replace, mcp::documents::mcp_commit,
             init, plugin_host, save_state, poll_sessions, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
             editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
             editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
@@ -500,6 +506,7 @@ pub fn run() {
 
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        mcp::mcp_open, mcp::mcp_control, mcp::mcp_receipts, mcp::mcp_reply, mcp::documents::mcp_document, mcp::documents::mcp_replace, mcp::documents::mcp_commit,
         init, plugin_host, save_state, poll_sessions, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
         editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
         editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
