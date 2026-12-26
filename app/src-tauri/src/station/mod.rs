@@ -1,5 +1,6 @@
-//! Host-owned API v1 for all taskList contributions. No raw file, URL, SQL,
+//! Host-owned API v1 for taskList and dailyBrief. No raw file, URL, SQL,
 //! terminal input or process execution command is exposed to plugin manifests.
+mod briefing;
 mod db;
 mod files;
 mod git;
@@ -45,6 +46,18 @@ enum Operation {
     },
     Snapshot {
         since: Option<u64>,
+    },
+    BriefPreview {
+        topics: Vec<briefing::Topic>,
+    },
+    Brief {
+        job: String,
+        day: String,
+        goal: String,
+        topics: Vec<briefing::Topic>,
+    },
+    CancelBrief {
+        job: String,
     },
     Sync {
         config: sources::Sync,
@@ -138,6 +151,9 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
             }
             return Ok(result);
         }
+        BriefPreview { topics } => return Ok(json!(briefing::preview(&mut conn, &topics)?)),
+        Brief { job, day, goal, topics } => return briefing::plan(&mut conn, job, day, goal, topics),
+        CancelBrief { job } => briefing::cancel(&job)?,
         Sync { config } => return sources::sync(home, config),
         Disconnect { source } => sources::disconnect(home, &source)?,
         Manual {

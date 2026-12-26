@@ -117,7 +117,12 @@ test('the offline authoring check accepts the kit and fails closed on duplicates
   assert.match(result.stdout,/focus@1.0/);
   assert.equal(check(example('focus'),example('focus')).status,1);
   const file = join(dir,'local.json'), item={id:'PAY-1',title:'本地任务'};
-  for (const items of [[item,item],[{...item,url:'http://example.invalid/'}],[{...item,command:'test'}]]) {
+  for (const due of ['2028-02-29','2026-12-26T13:00:00+08:00','2026-12-26T13:00:00.001Z']) {
+    writeFileSync(file,JSON.stringify({api:1,account:'demo',items:[{...item,due}]}));
+    assert.equal(check('--feed',file).status,0);
+  }
+  for (const items of [[item,item],[{...item,url:'http://example.invalid/'}],[{...item,command:'test'}],
+    [{...item,due:'2026-02-29'}],[{...item,due:'2026-12-26T13:00:00'}],[{...item,due:'2026-12-26T29:00:00+08:00'}]]) {
     writeFileSync(file,JSON.stringify({api:1,account:'demo',items}));
     assert.equal(check('--feed',file).status,1);
   }

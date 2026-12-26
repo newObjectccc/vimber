@@ -50,7 +50,8 @@ fn serve(source: &str, fixtures: Vec<(u16, Value)>) -> (Client, thread::JoinHand
 fn linear_pages_exact_id_reread_and_graphql_errors() {
     let owner = json!({"data":{"viewer":{"id":"me","organization":{"id":"org"}}}});
     let issue = json!({"id":"key1","identifier":"PAY-7","title":"按钮","description":"改成返回",
-        "priority":2, "team":{"key":"PAY"},"assignee":{"id":"me"},"state":{"type":"started"},"updatedAt":"1"});
+        "priority":2, "team":{"key":"PAY"},"assignee":{"id":"me"},"state":{"type":"started","name":"Blocked"},
+        "dueDate":"2026-12-27","updatedAt":"1"});
     let page = |nodes: Value, more: bool| {
         json!({"data":{"viewer":{"assignedIssues":{"nodes":nodes,
         "pageInfo":{"endCursor":"cursor","hasNextPage":more}}}}})
@@ -78,6 +79,8 @@ fn linear_pages_exact_id_reread_and_graphql_errors() {
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].0.code, "PAY-7");
     assert_eq!(out[0].0.project, "PAY");
+    assert_eq!(out[0].0.due, "2026-12-27");
+    assert_eq!(out[0].0.stage, "Blocked");
     let reread = providers::one(&http, &out[0].0).unwrap();
     assert_eq!(reread.version, out[0].0.version);
     assert!(!providers::identity(&http, LINEAR)
@@ -87,12 +90,15 @@ fn linear_pages_exact_id_reread_and_graphql_errors() {
     assert!(calls.iter().all(|req| req.contains("authorization: lin_api_test")));
     assert!(calls[1].contains("assignedIssues") && calls[2].contains("cursor"));
     assert!(calls[4].contains("key1") && calls[4].contains("Original"));
+    assert!(calls[1].contains("dueDate") && calls[4].contains("dueDate"));
 }
 
 #[test]
 fn outlook_preserves_opaque_links_flags_account_and_cursor_transaction() {
     let me = json!({"id":"my-mailbox"});
-    let msg = json!({"id":"i/1","subject":"修复回调","bodyPreview":"检查防重","conversationId":"t","flag":{"flagStatus":"flagged"}});
+    let msg = json!({"id":"i/1","subject":"修复回调","bodyPreview":"检查防重","conversationId":"t",
+        "receivedDateTime":"2026-12-26T00:45:00Z",
+        "flag":{"flagStatus":"flagged","dueDateTime":{"dateTime":"2026-12-26T13:00:00","timeZone":"China Standard Time"}}});
     let (client, calls) = serve(
         OUTLOOK,
         vec![
@@ -125,6 +131,9 @@ fn outlook_preserves_opaque_links_flags_account_and_cursor_transaction() {
     );
     assert!(!json!(out).to_string().contains("private"));
     assert_eq!(out[0].0.thread, "t");
+    assert_eq!(out[0].0.received, "2026-12-26T00:45:00Z");
+    assert_eq!(out[0].0.due_zone, "China Standard Time");
+    assert_eq!(out[0].0.due, "2026-12-26T13:00:00");
     let reread = providers::one(&client, &out[0].0).unwrap();
     assert_eq!(reread.id, out[0].0.id);
     let home = test_dir();
@@ -149,7 +158,8 @@ fn outlook_preserves_opaque_links_flags_account_and_cursor_transaction() {
 #[test]
 fn feishu_user_tasks_pagination_and_changed_requirement() {
     let me = json!({"code":0,"data":{"open_id":"mine","tenant_key":"org"}});
-    let mut item = json!({"guid":"unique","summary":"导入失败","task_id":"t3","completed_at":"0","updated_at":"1"});
+    let mut item = json!({"guid":"unique","summary":"导入失败","task_id":"t3","completed_at":"0","updated_at":"1",
+        "due":{"timestamp":"1798262400000","is_all_day":true}});
     let first = json!({"code":0,"data":{"items":[item],"page_token":"a+b==","has_more":true}});
     item["summary"] = json!("导入失败后保留草稿");
     let (http, calls) = serve(
@@ -170,6 +180,8 @@ fn feishu_user_tasks_pagination_and_changed_requirement() {
     };
     let out = providers::fetch(&http, &mut state).unwrap();
     let new = providers::one(&http, &out[0].0).unwrap();
+    assert_eq!(new.due, "1798262400000");
+    assert!(new.due_all_day);
     assert_eq!(out[0].0.id, new.id);
     assert_ne!(out[0].0.version, new.version);
     assert!(providers::identity(&http, FEISHU).unwrap_err().contains("99991663"));

@@ -2,6 +2,13 @@ import { esc } from '../ansi.js';
 import { sourceName } from './inbox.js';
 
 const paths = {
+  sunrise: 'M2 17h20M4 21h16M6 17a6 6 0 0 1 12 0M12 3v4M3 8l3 3m15-3-3 3',
+  spark: 'M10 5c1 6 3 8 8 9-5 1-7 3-8 8-1-5-3-7-8-8 5-1 7-3 8-9ZM19 2v6M16 5h6',
+  chevron: 'm9 6 6 6-6 6',
+  down: 'm6 9 6 6 6-6',
+  reply: 'M10 5 3 12l7 7v-4c5 0 8 0 11 4 0-7-4-10-11-10z',
+  pin: 'M8 3h8l-1 7 4 4v1H5v-1l4-4zM12 15v6',
+  eye: 'M2 12Q12 -4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   inbox: 'M3 13 6.5 4h11l3.5 9v6H3z M3 13h5l2 3h4l2-3h5',
   layers: 'm12 3 10 5-10 5L2 8z M2 12l10 5 10-5 M2 16l10 5 10-5',
   bookmark: 'M6 3h12v18l-6-4-6 4z',

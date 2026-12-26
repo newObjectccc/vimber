@@ -83,9 +83,13 @@ export function matching(rows, query) {
     .some(text => text?.toLowerCase().includes(q)));
 }
 
+// Only ordinary session cards can represent an existing conversation in
+// either a daily brief or the handoff picker.
+export const isSessionCard = c => !c.kind && !c.planned && !c.deliveryPending;
+
 export function choices(state, data, path) {
   const inUse = new Set(data.runs.filter(r => !closed(r)).flatMap(r => [r.card, r.reviewCard]));
-  return state.cards.filter(c => c.ws === path && !c.kind && !c.planned && !c.deliveryPending && !inUse.has(c.id));
+  return state.cards.filter(c => c.ws === path && isSessionCard(c) && !inUse.has(c.id));
 }
 
 export function defaults(spec, row, state) {

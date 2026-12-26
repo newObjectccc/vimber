@@ -28,7 +28,7 @@ function feed(path) {
   const seen = new Set();
   raw.items.forEach((item,index) => {
     const where = `items[${index}]`;
-    keys(item,['id','title','body','project','priority','url','updated'],where+' 的字段');
+    keys(item,['id','title','body','project','priority','url','updated','due'],where+' 的字段');
     requireValue(id(item.id,2048) && !seen.has(item.id),where+' 的唯一 ID');
     seen.add(item.id);
     requireValue(typeof item.title === 'string' && item.title.trim(),where+'.title');
@@ -36,6 +36,11 @@ function feed(path) {
       if (key in item) requireValue(typeof item[key] === 'string' && [...item[key]].length <= max, where+'.'+key);
     }
     if ('priority' in item) requireValue(Number.isInteger(item.priority) && item.priority >= 0 && item.priority <= 4,where+'.priority');
+    if ('due' in item && item.due !== '') {
+      const date = typeof item.due === 'string' && item.due.slice(0,10);
+      requireValue(date && /^[1-9]\d{3}-\d\d-\d\d(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/.test(item.due) &&
+        Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date),where+'.due');
+    }
     if ('url' in item && item.url !== '') {
       const url = typeof item.url === 'string' && URL.canParse(item.url) && new URL(item.url);
       requireValue(url && url.protocol === 'https:' && url.host && !url.username && !url.password && Buffer.byteLength(item.url)<=4096,where+'.url');
