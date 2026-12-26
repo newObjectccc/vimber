@@ -1,0 +1,16 @@
+{
+  "name": "vim-canvas-relay",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "scripts": {
+    "start": "node main.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

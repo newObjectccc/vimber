@@ -1,0 +1,37 @@
+#mobile-panel{margin:auto;padding:0;width:min(620px,96vw);max-height:90vh;border:1px solid #47464c;border-radius:18px;background:#211f23;color:#eeeaf0;box-shadow:0 25px 100px #0009;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;overflow:auto}
+#mobile-panel::backdrop{background:rgba(8,7,10,.58);backdrop-filter:blur(5px)}
+#mobile-panel .panel-content{padding:20px 25px}
+#mobile-panel header,#mobile-panel footer,#mobile-panel .connection,#mobile-panel .device,#mobile-panel .check,#mobile-panel .safety{display:flex;align-items:center;gap:10px}
+#mobile-panel header{font-size:16px;font-weight:650;margin-bottom:20px}
+#mobile-panel button,#mobile-button{display:inline-flex;gap:6px;align-items:center;justify-content:center;background:transparent;font:inherit;border:1px solid #514e55;border-radius:9px;padding:7px 13px;color:inherit;cursor:pointer;white-space:nowrap}
+#mobile-panel button:disabled{opacity:.5;cursor:default}
+#mobile-panel button:enabled:hover{background:#ffffff0d;border-color:#827f84}
+#mobile-panel header button{margin-left:auto;padding:6px;border:0;color:#cbc6cf}
+#mobile-panel button.primary{background:#a9dc76;border-color:#a9dc76;color:#17210d;font-weight:650}
+#mobile-panel button.primary:enabled:hover{background:#c2ee97}
+#mobile-panel button.link{color:#99dde4;padding:5px;border:0}
+#mobile-panel button.danger,#mobile-panel [role=alert]{color:#ff907d}
+#mobile-panel [role=status],#mobile-panel .online{color:#a9dc76}
+#mobile-panel footer{margin-top:18px;justify-content:flex-end;padding-top:16px;border-top:1px solid #39363c}
+#mobile-panel footer p{margin:0 auto 0 0}
+#mobile-panel h3{font-size:17px;line-height:1.45;font-weight:620}
+#mobile-panel .connection,#mobile-panel .device{padding:14px 16px;background:#2e2b31;border-radius:12px;margin-bottom:12px;gap:14px}
+#mobile-panel .device{background:#28262b;gap:10px}
+#mobile-panel .connection div,#mobile-panel .device div{flex:1;min-width:0;overflow-wrap:anywhere}
+#mobile-panel .device span{font-size:12px;margin-left:5px}
+#mobile-panel .connection p,#mobile-panel .device p{margin:1px 0 0}
+#mobile-panel .explainer{padding:24px 5px}
+#mobile-panel p,#mobile-panel small{display:block;font:13px/1.65 -apple-system,"PingFang SC",sans-serif;color:#b9b6bf;margin:6px 0;overflow-wrap:anywhere}
+#mobile-panel small{font-size:12px}
+#mobile-panel label{display:block;margin:14px 0 4px}
+#mobile-panel input:not([type=checkbox]),#mobile-panel select{display:block;width:100%;padding:9px 11px;margin-top:6px;border:1px solid #555159;border-radius:8px;background:#19181b;color:#f0edf1;font:inherit}
+#mobile-panel input[type=checkbox]{width:16px;height:16px;accent-color:#a9dc76}
+#mobile-panel .pair-body{display:grid;grid-template-columns:246px minmax(0,1fr);align-items:center;gap:24px;margin-top:14px}
+#mobile-panel .qr-pane{text-align:center}
+#mobile-panel .qr{width:246px;aspect-ratio:1;display:block;border-radius:10px}
+#mobile-panel .pair-code{min-height:212px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:15px;border:1px dashed #5b585e;border-radius:12px;color:#a9dc76}
+#mobile-panel .pair-code strong{font:600 40px Menlo,monospace;letter-spacing:4px}
+#mobile-button{font:12px var(--mono);border-radius:5px;color:var(--dim);border-color:var(--line);padding:2px 8px}
+#mobile-button.connected{color:var(--green)}
+#mobile-button:hover{color:var(--blue)}
+#mobile-panel :focus-visible,#mobile-button:focus-visible{outline:2px solid #78dce8;outline-offset:3px}

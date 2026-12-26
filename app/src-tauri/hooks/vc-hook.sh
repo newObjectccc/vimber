@@ -21,7 +21,23 @@ fi
 if [ "$1" = UserPromptSubmit ] && [ ! -e "$f.prompt" ]; then
   ln "$tmp" "$f.prompt" 2>/dev/null || :
 fi
-mv -f "$tmp" "$f" && trap - EXIT
+# A phone can answer only a current Claude PermissionRequest on its own
+# connection. No broker, timeout or invalid response means normal CLI handling.
+addr=
+body=
+socket="$VC_STATUS_DIR/.pocket-socket"
+if [ "$1" = PermissionRequest ] && [ "$VC_AGENT" = claude ] && [ -S "$socket" ]; then
+  addr=$(/usr/bin/readlink "$socket") || addr=
+  body=$(/usr/bin/tail -n +2 "$tmp" | /usr/bin/tr -d '\n')
+fi
+mv -f "$tmp" "$f" || exit 0
+trap - EXIT
+if [ -n "$addr" ] && [ -n "$body" ]; then
+  result=$(printf '%s\t%s\t%s\n' "$VC_CARD_ID" "$VC_SESSION" "$body" | /usr/bin/nc -w 40 -U "$addr" 2>/dev/null)
+  case "$result" in
+    allow|deny) printf '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"%s"}}}\n' "$result" ;;
+  esac
+fi
 if [ "$1" = UserPromptSubmit ] && [ "$VC_CONTEXT_VERSION" = 1 ]; then
   "$VC_STATUS_DIR/../hooks/vc-consensus.sh" </dev/null
 fi
