@@ -64,6 +64,9 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
     const keys = side && prefix === 'z' ? [['a', '折叠 / 展开']] : side && prefix === 'g' ? [['g', '首行'], ...PREFIX.g.slice(1)] : PREFIX[prefix];
     return tips('NORMAL', [...keys, EXIT]);
   }
+  if (side && row === 'plugin') return tips('SIDEBAR', [
+    ['j k', '选择'], ['Enter l', '打开插件'], ['Space p', '插件管理'], ['q ⌃l', '画布'],
+  ]);
   if (!hasWorkspace) return tips('NORMAL', [[':add ~/路径', '添加项目'], ['Space ,', '配置']]);
   if (side) {
     const local = row === 'ws' ? [['h l', '折叠 / 展开'], ['za', '切换折叠'], ['Enter', '打开']]

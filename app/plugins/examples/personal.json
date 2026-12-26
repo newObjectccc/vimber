@@ -1,0 +1,10 @@
+{
+  "extends": "work-station@0.1",
+  "enabled": true,
+  "keys": { "open": "<Space>w" },
+  "opts": {
+    "sources": ["linear.mine", "outlook.flagged", "feishu.my_tasks"],
+    "workspaceByProject": { "PAY": "checkout" },
+    "workflow": "implement-then-review"
+  }
+}

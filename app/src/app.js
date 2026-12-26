@@ -7,6 +7,9 @@ import { guide, LEADER, READ_HELP, TOOL_HELP } from './keys.js';
 import { fpsMeter } from './fps.js';
 import { KEYS, TEMPLATE, keyOf, parseValue, parseConfig, themeVars, windowColor, fontChain } from './config.js';
 import './style.css';
+import { PluginHost } from './plugins/host.js';
+import { closed } from './plugins/inbox.js';
+import { drawEdges, flowBadge, flowPreview, flowSummary } from './plugins/canvas.js';
 
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
 const ALPHAS = [.5, .3, .75, 1];
@@ -39,8 +42,54 @@ const inWs = ws => state.cards.filter(c => c.ws === ws);
 const here = () => inWs(state.ws);
 const allOrder = () => state.workspaces.flatMap(w => order(inWs(w.path)));
 const wsOf = path => state.workspaces.find(w => w.path === path) || { path, name: path.split('/').pop(), color: WS_COLORS[0] };
-const statusOf = c => rt.starting.has(c.id) ? 'starting' : statuses.get(c.id) || 'saved';
+const statusOf = c => rt.starting.has(c.id) ? 'starting' : plugins.statusFor(c, statuses.get(c.id) || 'saved');
+const unstarted = c => !!c.stationRun && !c.sid && !c.startedAt;
+const statusText = (c, status) => status === 'saved' && unstarted(c) ? '◌ 未启动' : LABEL[status];
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
+
+const plugins = new PluginHost($('station'), {
+  state, invoke, render, tilde, byId, agents: () => agents, status: statusOf, home: '',
+  notice(text) { rt.msg = text; render(); },
+  enter() {
+    if (rt.mode === 'session') { term.close(); rt.view = null; }
+    if (rt.mode === 'read') reader.close();
+    Object.assign(rt, { mode: 'plugin', pane: 'canvas', toks: [], pop: '', msg: '', dirs: null });
+    render();
+  },
+  exit() {
+    document.activeElement?.blur();
+    Object.assign(rt, { mode: 'normal', pane: 'canvas', toks: [], pop: '', msg: '' });
+    render();
+  },
+  side() { focusSide(); render(); },
+  command() { openCmd(':'); },
+  async flush() {
+    persist(); await saveChain;
+    if (!lastSaved) throw new Error('画布保存失败，请检查磁盘后重试');
+  },
+  addWorkspace: input => registerWorkspace(input),
+  canvas(r) {
+    const c = byId(r.card);
+    if (!c) return;
+    // The canvas has just been unhidden. Do not animate from a stale camera
+    // while the web view is occluded or throttling animation frames.
+    const world = $('world');
+    world.style.transition = 'none';
+    goto(c);
+    const link = plugins.links(here()).find(x => x.run.id === r.id);
+    if (link) fitCards([c, link.to]); else follow(true);
+    render();
+    world.getBoundingClientRect();
+    world.style.removeProperty('transition');
+  },
+  async terminal(id, copied) {
+    await openSession(id);
+    if (rt.view?.id === id && copied) {
+      rt.msg = '草稿已复制 · 确认输入状态后按 ⌘V 发送 · 点上方流程标签回到工作台';
+      render();
+    }
+  },
+});
 
 /* ---------- appearance ---------- */
 /* The step picked with <Space>t is remembered; the config file overrides it. */
@@ -137,7 +186,11 @@ function homeCam() {
 
 function fitAll() {
   if (!here().length) return;
-  const b = bbox(here()), r = view();
+  fitCards([...here(), ...plugins.links(here()).filter(l => l.ghost).map(l => l.to)]);
+}
+
+function fitCards(list) {
+  const b = bbox(list), r = view();
   rt.cam = { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2, s: Math.min(1, r.width / (b.x2 - b.x1 + 120), r.height / (b.y2 - b.y1 + 140)) };
 }
 
@@ -238,7 +291,7 @@ function relLabels() {
 /* ---------- processes ---------- */
 function refresh() {
   polling ||= (async () => {
-    const items = state.cards.map(c => ({ id: c.id, agent: c.agent, cwd: c.ws, sid: c.sid || null, startedAt: c.startedAt || 0 }));
+    const items = state.cards.map(c => ({ id: c.id, agent: c.agent, cwd: c.cwd || c.ws, sid: c.sid || null, startedAt: c.startedAt || 0 }));
     const result = await invoke('poll_sessions', { items });
     now = result.now;
     rt.copying = result.copying || [];
@@ -270,9 +323,11 @@ function apply(s, asked) {
 /* Never touches a live process unless `restart` is set. */
 async function startAgent(c, restart = false) {
   if (rt.starting.has(c.id)) return;
+  const rule = plugins.session(c);
+  if (rule.blocked) throw new Error(rule.blocked);
   rt.starting.add(c.id); render();
   try {
-    const res = await invoke('spawn_agent', { id: c.id, agent: c.agent, cwd: c.ws, sid: c.sid || null, restart });
+    const res = await invoke('spawn_agent', { id: c.id, agent: c.agent, cwd: c.cwd || c.ws, sid: c.sid || null, restart, strict: !!rule.strict });
     if (!res.running) {
       Object.assign(c, { sid: res.sid, startedAt: Date.now(), answeredAt: 0, interruptedAt: 0, lastStatus: 'idle' });
       statuses.set(c.id, 'idle');
@@ -295,7 +350,7 @@ function readList() {
 function openReader(c, archived = false, log) {
   if (!archived) goto(c);
   Object.assign(rt, { mode: 'read', pane: 'canvas', toks: [], pop: '', msg: '', cmd: null });
-  reader.open(c, archived ? null : snaps.get(c.id), archived, log);
+  reader.open(c, archived ? null : snaps.get(c.id), archived, log, flowSummary(plugins.bindings.get(c.id)));
   render();
   if (reader.follow) reader.bottom();
 }
@@ -354,15 +409,26 @@ function renderReader() {
   const c = reader.card, list = readList(), status = statusOf(c);
   $('readTitle').textContent = c.title;
   $('readAgent').textContent = c.agent;
-  $('readStatus').textContent = reader.archived ? '已收起' : LABEL[status];
+  $('readStatus').textContent = reader.archived ? '已收起' : statusText(c, status);
   $('readStatus').className = 's-' + (reader.archived ? 'saved' : status);
   $('readIndex').textContent = `${reader.archived ? '历史' : '会话'} ${list.indexOf(c) + 1} / ${list.length}`;
 }
 
 /* ---------- session view ---------- */
+function explainBlockedSession(c) {
+  const { blocked } = plugins.session(c);
+  if (!blocked) return false;
+  const binding = plugins.bindings.get(c.id);
+  if (binding) plugins.showRun(binding.run.id, true);
+  else plugins.manage();
+  plugins.notice(blocked, true);
+  return true;
+}
+
 async function openSession(id, tool = 'agent', from = null) {
   const c = byId(id);
   if (!c) return;
+  if (tool === 'agent' && explainBlockedSession(c)) return;
   goto(c);
   Object.assign(rt, { mode: 'session', pane: 'canvas', toks: [], pop: '', msg: '', view: { id, tool, from }, ctrlBackslash: false });
   state.lastView = { id, tool };
@@ -372,7 +438,7 @@ async function openSession(id, tool = 'agent', from = null) {
   try {
     let target = `vc-${id}`;
     if (tool === 'agent') await startAgent(c);
-    else target = await invoke('spawn_tool', { id, tool, cwd: c.ws });
+    else target = await invoke('spawn_tool', { id, tool, cwd: c.cwd || c.ws });
     if (rt.view !== opened) return;
     render();
     await term.open(target);
@@ -436,8 +502,13 @@ function typed(key) {
 async function restart(id) {
   const c = byId(id);
   if (!c) return;
+  if (explainBlockedSession(c)) return;
   term.close();
-  try { await startAgent(c, true); await openSession(id, 'agent'); } catch (err) { rt.msg = String(err); render(); }
+  try { await startAgent(c, true); await openSession(id, 'agent'); }
+  catch (err) {
+    if (rt.view?.id === id) closeSession();
+    rt.msg = String(err); render();
+  }
 }
 
 /* ---------- cards ---------- */
@@ -447,7 +518,7 @@ function history(from, to, kind) {
   const entry = from.pop();
   if (!entry) { rt.msg = `没有可${kind}的操作（发给 agent 的内容无法撤销）`; return; }
   openWorkspace(entry.ws);
-  entry[kind === '撤销' ? 'undo' : 'redo']();
+  if (entry[kind === '撤销' ? 'undo' : 'redo']() === false) { from.push(entry); return; }
   to.push(entry); rt.last = null; follow();
 }
 
@@ -464,6 +535,8 @@ function createCard(agent, title, dy) {
 function archive(c) {
   const index = state.cards.indexOf(c), anchor = center(c);
   const apply = () => {
+    if (!canArchive(c)) return false;
+    if (!state.cards.includes(c)) return;
     state.cards.splice(state.cards.indexOf(c), 1);
     state.archive.unshift(Object.assign(c, { archivedAt: Date.now() }));
     stopCard(c.id).catch(err => { rt.msg = String(err); });
@@ -472,9 +545,12 @@ function archive(c) {
       state.cur = here().sort((a, b) => d(a) - d(b))[0]?.id ?? null;
     }
   };
-  apply();
+  if (apply() === false) return;
   record({
-    undo: () => { state.archive.splice(state.archive.indexOf(c), 1); state.cards.splice(index, 0, c); goto(c); },
+    undo: () => {
+      if (!state.archive.includes(c)) return;
+      state.archive.splice(state.archive.indexOf(c), 1); state.cards.splice(index, 0, c); goto(c);
+    },
     redo: apply,
   });
   rt.msg = `收起了「${c.title}」（u 放回，左侧历史里也能再打开）`;
@@ -521,13 +597,21 @@ function pickerKey(k) {
 }
 
 /* ---------- workspaces ---------- */
+async function registerWorkspace(input) {
+  if (!input) throw new Error('请输入项目目录');
+  const path = await invoke('resolve_dir', { input });
+  if (!state.workspaces.some(w => w.path === path)) {
+    const name = path === userHome ? '~' : path.split('/').pop();
+    state.workspaces.push({ path, name, color: WS_COLORS[state.workspaces.length % WS_COLORS.length] });
+  }
+  if (!state.ws) openWorkspace(path);
+  render();
+  return path;
+}
+
 async function addWorkspace(input) {
   try {
-    const path = await invoke('resolve_dir', { input });
-    if (!state.workspaces.some(w => w.path === path)) {
-      const name = path === userHome ? '~' : path.split('/').pop();
-      state.workspaces.push({ path, name, color: WS_COLORS[state.workspaces.length % WS_COLORS.length] });
-    }
+    const path = await registerWorkspace(input);
     rt.pane = 'canvas'; openWorkspace(path);
     rt.msg = `workspace ${tilde(path)}（o 新建会话）`;
   } catch (err) { rt.msg = String(err); }
@@ -546,7 +630,7 @@ function removeWorkspace() {
 
 /* ---------- sidebar ---------- */
 function sideRows() {
-  const rows = [];
+  const rows = plugins.rows();
   for (const w of state.workspaces) {
     rows.push({ key: 'ws:' + w.path, ws: w.path, type: 'ws' });
     if (state.folded[w.path]) continue;
@@ -566,6 +650,7 @@ function sideTo(i) {
   const rows = sideRows(), row = rows[Math.max(0, Math.min(rows.length - 1, i))];
   if (!row) return;
   rt.sideKey = row.key;
+  if (row.type === 'plugin') return;
   openWorkspace(row.ws);
   if (row.type === 'open') { state.cur = row.c.id; rt.last = null; follow(); }
 }
@@ -578,6 +663,11 @@ function sideKeys(a, b, n) {
   if (a === 'j') return sideTo(i + n);
   if (a === 'k') return sideTo(i - n);
   if (a === 'G') return sideTo(rows.length - 1);
+  if (row.type === 'plugin') {
+    if (a === 'l' || a === 'Enter') return plugins.open(row.plugin);
+    if (a === 'q' || a === 'h') { rt.pane = 'canvas'; return; }
+    return 'bad';
+  }
   if (a === 'z') {
     if (!b) return 'wait';
     if (b !== 'a') return 'bad';
@@ -671,6 +761,7 @@ function dirsHtml() {
 function runCommand(v) {
   let m;
   const c = cur();
+  if (plugins.command(v)) return;
   if (v === 'ls') rt.pop = 'ls';
   else if (v === 'help') rt.help = true;
   else if (v === 'q') rt.pop = '';
@@ -691,21 +782,25 @@ function runCommand(v) {
     const target = /^\d+$/.test(m[1]) ? list[m[1] - 1] : list.find(x => matches(x, m[1]));
     if (target) { rt.pane = 'canvas'; jump(target.id); } else rt.msg = `找不到会话：${m[1]}`;
   }
-  else if (v === 'shutdown') confirm('停掉所有托管进程（等同关机）？对话记录保留，之后可以接回', async () => {
+  else if (v === 'shutdown') confirm('停止所有 tmux 终端？工作台自动流程会继续，需在流程页单独停止', async () => {
     await invoke('kill_server');
     state.cards.forEach(x => { snaps.delete(x.id); statuses.set(x.id, 'saved'); });
-    rt.msg = '已停掉所有进程：i 进入即接回对话，:resume all 恢复本 workspace';
+    rt.msg = '已停止 tmux 终端 · 工作台自动流程不受影响';
     render();
   });
   else if (v === 'resume all') {
-    const asleep = here().filter(x => ['saved', 'exited'].includes(statusOf(x)));
-    if (!asleep.length) rt.msg = '没有需要恢复的会话';
-    else confirm(`恢复 ${wsOf(state.ws).name} 里的 ${asleep.length} 个会话？`, async () => {
+    const candidates = here().filter(x => ['saved', 'exited'].includes(statusOf(x)));
+    const asleep = candidates.filter(x => !plugins.session(x).blocked && (!plugins.bindings.has(x.id) || x.startedAt || x.sid));
+    const skipped = candidates.length - asleep.length;
+    const note = skipped ? ` · 跳过 ${skipped} 个未启动或需要核对的工作台会话` : '';
+    if (!asleep.length) rt.msg = '没有需要恢复的会话' + note;
+    else confirm(`恢复 ${wsOf(state.ws).name} 里的 ${asleep.length} 个会话？${note}`, async () => {
       for (const x of asleep) await startAgent(x, statusOf(x) === 'exited').catch(err => { rt.msg = String(err); });
       render();
     });
   }
   else if (!c && /^(rename|resume|restart|kill)\b/.test(v)) rt.msg = '先选中一个会话';
+  else if (c && ['resume','restart','kill'].includes(v) && explainBlockedSession(c)) return;
   else if ((m = v.match(/^rename\s+(.+)$/))) { c.title = m[1]; c.named = true; }
   else if (v === 'resume') {
     if (!['saved', 'exited'].includes(statusOf(c))) rt.msg = '这个会话已经在运行';
@@ -778,6 +873,7 @@ $('fps').addEventListener('click', () => { state.fps = !state.fps; render(); });
 /* ---------- normal mode keys ---------- */
 function leader(k) {
   rt.pop = '';
+  if (plugins.key(k)) return;
   const c = cur();
   if (k === 'f') openCmd('/');
   else if (k === 'b') rt.pop = 'ls';
@@ -797,7 +893,17 @@ function leader(k) {
   else return 'bad';
 }
 
+function canArchive(c) {
+  const binding = plugins.bindings.get(c.id);
+  if (binding && !closed(binding.run)) {
+    rt.msg = '这张卡片正在执行流程，请先在工作台完成或停止流程';
+    return false;
+  }
+  return true;
+}
+
 function askArchive(c) {
+  if (!canArchive(c)) return;
   const status = statusOf(c);
   const warn = status === 'working' || status === 'waiting' ? `（它正在 ${status}，进程会停止）` : '';
   confirm(`收起「${c.title}」？${warn}记录保留在左侧历史`, () => archive(c));
@@ -966,6 +1072,12 @@ function keyName(e) {
 }
 
 addEventListener('keydown', e => {
+  if (plugins.visible) {
+    if (e.key === '?' && !plugins.dialog.open && !e.target.closest?.('input,textarea,select')) {
+      e.preventDefault(); toggleHelp(); return;
+    }
+    plugins.keydown(e); return;
+  }
   if (rt.mode === 'session' || rt.cmd || e.metaKey) return;
   const k = keyName(e);
   if (!k) return;
@@ -976,6 +1088,7 @@ addEventListener('keydown', e => {
 /* ⌘ chords never reach a terminal program, so they are safe to claim for switching. */
 addEventListener('keydown', e => {
   const helpChord = e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Slash' || e.key === '/');
+  if (plugins.dialog.open) return;
   if (rt.help || (helpChord && !e.isComposing)) {
     e.preventDefault(); e.stopPropagation();
     const k = keyName(e);
@@ -1007,8 +1120,28 @@ addEventListener('keydown', e => {
 
 /* Keyboard first: a click outside the terminal must not steal focus from it. */
 addEventListener('mousedown', e => {
-  if (!rt.help && (rt.cmd ? e.target === $('cmdi') : $('term').contains(e.target) || $('readScroll').contains(e.target))) return;
+  if (!rt.help && (rt.cmd ? e.target === $('cmdi') : $('station').contains(e.target) || $('term').contains(e.target) || $('readScroll').contains(e.target))) return;
   e.preventDefault();
+});
+$('side').addEventListener('click', e => {
+  if (rt.help || rt.cmd || plugins.dialog.open || !['normal', 'plugin', 'session', 'read'].includes(rt.mode)) return;
+  if (e.target.closest('[data-manage]')) return plugins.manage();
+  const row = e.target.closest('.row');
+  if (!row) return;
+  const i = [...$('side').querySelectorAll('.row')].indexOf(row);
+  const target = sideRows()[i];
+  if (!target) return;
+  if (target.type === 'plugin') return plugins.open(target.plugin);
+  if (rt.mode === 'session') closeSession();
+  if (rt.mode === 'read') leaveReader();
+  if (plugins.visible) plugins.exit();
+  sideTo(i); rt.pane = 'canvas';
+  if (target.type === 'old') reopen(target.c.id);
+  render();
+});
+$('canvas').addEventListener('click', e => {
+  const link = e.target.closest('[data-flow]');
+  if (!rt.help && link && (rt.mode === 'normal' || rt.mode === 'session')) plugins.showRun(link.dataset.flow, true);
 });
 addEventListener('resize', () => { follow(); render(); });
 
@@ -1033,7 +1166,7 @@ const COMMAND_HELP = [
   [':new codex 标题   :rename', '新建 / 改名'],
   [':resume [all]   :restart   :kill', '接回 / 重启 / 停止进程'],
   [':ls   :b 3   :w   :noh', '列表 / 跳转 / 保存布局 / 清除搜索'],
-  [':shutdown', '停掉所有托管进程（等同关机）'],
+  [':shutdown', '停止 tmux 进程。工作台自动流程请单独停止'],
   ['Space t   Space m   :fps', '透明度 / 小地图 / 帧率显示'],
   ['Space ,', '用 nvim 编辑配置，保存生效'],
   [':set opacity=0.7   :set   :set blur&', '临时改外观 / 查看设置 / 恢复配置值'],
@@ -1044,6 +1177,9 @@ function helpHtml() {
   const groups = [['画布与项目栏', CANVAS_HELP], ['只读浏览', READ_HELP], ['终端与工具', TOOL_HELP], ['命令与外观', COMMAND_HELP]];
   const first = rt.mode === 'read' ? 1 : rt.mode === 'session' ? 2 : rt.cmd ? 3 : 0;
   groups.unshift(...groups.splice(first, 1));
+  const extensionKeys = [...plugins.registry.active.map(p => [':' + p.command + '  ' + (p.keys.open || ''), p.view.title]),
+    [':plugins  Space p', '插件管理 · 创建派生插件或重新加载'], ['工作台 j k / Enter ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
+  groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', extensionKeys]);
   const { name, keys } = currentGuide(false);
   if (name !== 'NORMAL' && name !== 'READ') groups.unshift(['当前模式 · ' + name, keys]);
   return groups.map(([title, rows]) => '<h3>' + title + '</h3>' + table(rows)).join('');
@@ -1052,7 +1188,8 @@ function helpHtml() {
 function renderSide() {
   const side = $('side'), rows = sideRows(), at = rows[sideIndex(rows)], active = rt.pane === 'side' && rt.mode !== 'session';
   side.className = active ? 'active' : '';
-  side.innerHTML = rows.map(r => {
+  let html = plugins.manageEntry() + rows.map(r => {
+    if (r.type === 'plugin') return plugins.sidebar(r, active && r === at);
     const w = wsOf(r.ws), on = r.ws === state.ws, sel = active && r === at ? ' sel' : '';
     if (r.type === 'ws') {
       const waiting = inWs(r.ws).filter(c => statusOf(c) === 'waiting').length;
@@ -1062,8 +1199,10 @@ function renderSide() {
     const c = r.c, old = r.type === 'old', status = statusOf(c);
     return `<div class="row${old ? ' old' : ''}${sel || (on && c.id === (reader.card?.id || state.cur) ? ' on' : '')}"><span class="${old ? '' : 's-' + status}">${old ? '○' : status === 'saved' ? '◌' : '●'}</span>`
       + `<span class="t">${esc(c.title)}</span><span class="a">${esc(old ? age(c.archivedAt) : c.agent)}</span></div>`;
-  }).join('') || '<div class="row hint">:add ~/项目目录</div>';
-  side.querySelector(active ? '.row.sel' : '.row.on:not(.ws)')?.scrollIntoView({ block: 'nearest' });
+  }).join('');
+  if (!state.workspaces.length) html += '<div class="row hint">:add ~/项目目录</div>';
+  if (side.html !== html) { side.innerHTML = html; side.html = html; }
+  side.querySelector(active ? '.row.sel' : plugins.visible ? '.vc-entry.on' : '.row.on:not(.ws)')?.scrollIntoView({ block: 'nearest' });
 }
 
 function age(at) {
@@ -1075,6 +1214,7 @@ function renderCards() {
   const world = $('world'), cam = rt.cam, r = view(), list = here();
   world.className = cam.s < .75 ? 'lod-map' : 'lod-read';
   world.style.transform = `translate(${r.width / 2 - cam.x * cam.s}px,${r.height / 2 - cam.y * cam.s}px) scale(${cam.s})`;
+  drawEdges(world, plugins.links(list));
   const alive = new Set(list.map(c => c.id));
   for (const [id, el] of nodes) if (!alive.has(id)) { el.remove(); nodes.delete(id); }
   const rel = relLabels();
@@ -1082,8 +1222,9 @@ function renderCards() {
   for (const card of list) {
     let el = nodes.get(card.id);
     if (!el) { el = document.createElement('div'); el.dataset.id = card.id; nodes.set(card.id, el); world.appendChild(el); }
-    const status = statusOf(card);
+    const status = statusOf(card), binding = plugins.bindings.get(card.id);
     el.className = `card ${status}` + (card.id === state.cur ? ' cur' : '') + (rt.search && matches(card, rt.search) ? ' hit' : '');
+    el.classList.toggle('linked', !!binding);
     el.style.left = card.x + 'px'; el.style.top = card.y + 'px';
     el.style.setProperty('--pc', wsOf(card.ws).color);
     const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
@@ -1091,9 +1232,10 @@ function renderCards() {
     const html = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
       + (marks.length ? `<span class="mk">'${esc(marks.join(" '"))}</span>` : '')
       + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
-      + `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${status}">${LABEL[status]}</span></div>`
+      + `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${status}">${statusText(card, status)}</span></div>`
       + `<div class="meta">${esc(card.agent)}${card.branch ? ' · ' + esc(card.branch) : ''}${before}</div>`
-      + `<div class="body">${(card.preview || []).map(l => `<div class="ln">${ansiToHtml(l) || ' '}</div>`).join('')}</div>`;
+      + `<div class="body">${(card.preview || []).map(l => `<div class="ln">${ansiToHtml(l) || ' '}</div>`).join('') || flowPreview(binding)}</div>`
+      + flowBadge(binding);
     if (el.html !== html) { el.innerHTML = html; el.html = html; }
   }
 }
@@ -1111,10 +1253,13 @@ function renderMini() {
 
 function renderWinbar() {
   const list = here(), by = s => list.filter(c => statusOf(c) === s).length;
+  const drafts = list.filter(c => unstarted(c) && statusOf(c) === 'saved').length;
+  const sleeping = by('saved') - drafts;
   const w = state.ws && wsOf(state.ws);
   $('winbar').innerHTML = w ? `<b style="color:${w.color}">${esc(w.name)}</b> <span class="dim">${esc(tilde(w.path))}</span>　${list.length} 个会话`
     + ['waiting', 'working', 'done', 'interrupted', 'idle', 'exited'].filter(by).map(s => `　<span class="s-${s}">● ${by(s)} ${s}</span>`).join('')
-    + (by('saved') ? `　<span class="s-saved">◌ ${by('saved')} 休眠 · :resume all</span>` : '') : '';
+    + (sleeping ? `　<span class="s-saved">◌ ${sleeping} 休眠 · :resume all</span>` : '')
+    + (drafts ? `　<span class="s-saved">◌ ${drafts} 未启动 · Enter 查看</span>` : '') : '';
 }
 
 function renderTabs() {
@@ -1126,11 +1271,16 @@ function renderTabs() {
   const waiting = state.cards.filter(x => x.id !== c.id && statusOf(x) === 'waiting').length;
   const status = statusOf(c);
   $('tabs').innerHTML = `<span class="path" style="color:${w.color}">${esc(c.title)}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${LABEL[status]}</span><span class="spacer"></span>`
+    + flowBadge(plugins.bindings.get(c.id))
     + [['agent', '⌘i ' + c.agent], ['nvim', '⌘e nvim'], ['yazi', '⌘y yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(label)}</span>`).join('')
     + (waiting ? `<span class="s-waiting">${waiting} waiting</span>` : '') + '<span class="tab">⌘; 画布</span>';
 }
 
 function currentGuide(help = rt.help) {
+  if (plugins.visible && !help) {
+    const keys = plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
+    return { name: plugins.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Esc', '返回'], ['?', '帮助']] };
+  }
   const rows = rt.pane === 'side' ? sideRows() : [];
   return guide({ ...rt, help }, {
     row: rows[sideIndex(rows)]?.type, hasCards: !!cur(), hasWorkspace: !!state.ws,
@@ -1146,6 +1296,7 @@ function renderGuide() {
   $('mode').style.background = `var(--${color})`;
   const where = c ? `${wsOf(c.ws).name}  ${c.agent} · ${c.title} [${reader.archived && reader.card ? '历史' : statusOf(c)}]` : '';
   $('where').textContent = rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
+    : plugins.visible ? (plugins.panel === 'manager' ? '插件管理' : plugins.spec?.view.title || '工作台') + ' · ' + plugins.help()
     : rt.msg || (rt.view?.tool === 'config' ? tilde(configPath) : where);
   $('where').classList.toggle('message', !!rt.msg && !rt.help);
   $('where').title = $('where').textContent;
@@ -1163,16 +1314,17 @@ function render() {
   const session = rt.mode === 'session', reading = rt.mode === 'read';
   $('win').classList.toggle('noside', state.sideHidden);
   $('win').classList.toggle('session', session);
+  $('win').classList.toggle('station', plugins.visible);
   $('win').classList.toggle('reading', reading);
   $('win').style.background = windowColor(look(), opacity());
   renderSide();
   if (session) renderTabs();
   else if (reading) renderReader();
-  else { renderWinbar(); renderCards(); }
+  else if (!plugins.visible) { renderWinbar(); renderCards(); }
   renderMini();
 
   const empty = $('empty');
-  empty.style.display = !session && !reading && !here().length ? 'block' : 'none';
+  empty.style.display = !session && !reading && !plugins.visible && !here().length ? 'block' : 'none';
   empty.textContent = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（边输边列出文件夹）' : '这个 workspace 还没有会话，按 o 新建';
   renderGuide();
 
@@ -1181,7 +1333,7 @@ function render() {
   if (rt.help) html = helpHtml();
   else if (rt.mode === 'picker') html = '<h3>新会话</h3>' + table(agents.map(a => [a.key, a.id + (a.id === state.lastAgent ? '  ⏎' : ''), a.available ? '' : '未安装']));
   else if (rt.dirs) html = dirsHtml();
-  else if (rt.pop === 'leader') html = '<h3>&lt;Space&gt;</h3>' + table(LEADER);
+  else if (rt.pop === 'leader') html = '<h3>&lt;Space&gt;</h3>' + table([...plugins.shortcuts(), ...LEADER]);
   else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, x.agent, x.title, statusOf(x)]));
   else if (rt.pop === 'set') html = '<h3>:set</h3>' + settingsTable();
   pop.style.display = html ? 'block' : 'none';
@@ -1199,7 +1351,7 @@ function persist() {
   if (data === lastSaved) return;
   lastSaved = data;
   // Saves run one at a time so an older snapshot can never overwrite a newer one.
-  saveChain = saveChain.then(() => invoke('save_state', { state: JSON.parse(data) })).catch(err => { rt.msg = `保存失败：${err}`; });
+  saveChain = saveChain.then(() => invoke('save_state', { state: JSON.parse(data) })).catch(err => { if (lastSaved === data) lastSaved = ''; rt.msg = `保存失败：${err}`; });
 }
 
 /* ---------- start ---------- */
@@ -1212,14 +1364,16 @@ async function start() {
   configPath = await invoke('create_config', { text: TEMPLATE });
   await loadConfig();
   if (state.ws) rt.cam = state.cams[state.ws] ? { ...state.cams[state.ws] } : homeCam();
+  plugins.host.home = info.dataDir;
+  await plugins.start();
   await refresh();
   follow();
-  const asleep = state.cards.filter(c => statusOf(c) === 'saved').length;
+  const asleep = state.cards.filter(c => !unstarted(c) && statusOf(c) === 'saved').length;
   if (info.problem) rt.msg = info.problem;
   else if (asleep) rt.msg = `已恢复布局 · ${asleep} 个会话休眠 · Enter 只读，i 接回对话`;
   render();
-  setInterval(() => Promise.all([refresh(), loadConfig()]).then(render), 1000);
-  if (info.e2e) window.__vc = { loadConfig, state, rt, snaps, statuses, term, reader, invoke, statusOf, byId, ready: true };
+  setInterval(() => Promise.all([refresh(), loadConfig(), plugins.tick()]).then(render), 1000);
+  if (info.e2e) window.__vc = { plugins, loadConfig, state, rt, snaps, statuses, term, reader, invoke, statusOf, byId, ready: true };
 }
 
 start().catch(err => { $('cmdp').textContent = String(err); });

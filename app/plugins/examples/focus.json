@@ -1,0 +1,12 @@
+{
+  "extends": "work-station@0.1",
+  "id": "focus",
+  "version": "1.0",
+  "view": { "title": "My Focus", "icon": "bookmark" },
+  "command": "focus",
+  "keys": { "open": "<Space>i" },
+  "opts": {
+    "sources": ["file.triage"],
+    "workspaceByProject": { "WEB": "storefront" }
+  }
+}
