@@ -54,6 +54,23 @@ async function drive() {
     await until(()=>!$('.db-wait') && h.day.running.length===1,'live session update');
     ok(h.day.count===0,'working agent counted as a decision');
     await log('PASS session without accounts, read-only pane and q return, prompt to working');
+    // A lost send receipt is not an invitation to continue the card.
+    const original = state.cards[0];
+    original.deliveryPending = true;
+    original.draft = 'fixture draft must stay private';
+    h.updateDay();
+    ok(h.day.checks.length===1 && !h.day.waiting.length && !h.day.running.length &&
+      h.day.risks.length===1 && !$('.db-first').innerText.includes('fixture draft'),'pending receipt classification');
+    await h.act('jump-check');
+    ok(h.cursor===original.id,'jump to uncertain receipt');
+    await snap('pending');
+    await h.act('signal',{id:original.id});
+    await until(()=>rt.mode==='read' && !reader.loading,'read uncertain input');
+    key('q');
+    ok(!term.target && original.deliveryPending && original.draft==='fixture draft must stay private','inspection modified the draft');
+    delete original.deliveryPending; delete original.draft;
+    h.updateDay();
+    await log('PASS uncertain send is a separate risk, read only with the draft intact');
     h.command('personal');
     await until(()=>h.spec.id==='personal' && !h.syncing && h.day.all.length===3,'file load');
     ok(h.day.rest.length===2 && h.day.today.length===1,'due and unscheduled');
