@@ -19,7 +19,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 
 | 按键 | 作用 |
 |---|---|
-| `:add ~/项目`（Tab 补全） | 添加项目目录 |
+| `:add ~/项目`（或直接 `:~/项目`） | 添加项目目录。边输边列出子文件夹，`⌃n` `⌃p` 选择，`Tab` 进入，`⌃w` 上一级，`Enter` 添加 |
 | `o` | 新建会话并选择 agent |
 | `h j k l` / `i` | 切换卡片 / 进会话 |
 | `⌘i` `⌘e` `⌘y` | 会话里切 agent / nvim / yazi |
@@ -27,6 +27,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 | `⇧Enter` | agent 输入框换行 |
 | `H J K L` / `dd` / `u` | 移动卡片 / 收起 / 撤销 |
 | `:shutdown` | 停掉所有托管进程 |
+| `:fps` / 状态栏 FPS 按钮 | 帧率和最慢帧显示开关 |
 
 ## 会话怎么托管
 

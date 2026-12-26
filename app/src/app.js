@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { W, H, STEP, OPP, center, nearest, order, bbox, freeSpot, deriveStatus, previewLines, titleFrom } from './model.js';
 import { ansiToHtml, plain, esc } from './ansi.js';
 import { TerminalView } from './term.js';
+import { fpsMeter } from './fps.js';
 import './style.css';
 
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
@@ -13,17 +14,18 @@ const LABEL = { working: '● working', waiting: '● waiting', done: '● done'
 const $ = id => document.getElementById(id);
 
 /* Everything here is saved to disk. */
-const state = { workspaces: [], cards: [], archive: [], ws: null, cur: null, curByWs: {}, cams: {}, marks: {}, alpha: 0, mini: true, sideHidden: false, folded: {}, lastView: null, lastAgent: 'claude' };
+const state = { workspaces: [], cards: [], archive: [], ws: null, cur: null, curByWs: {}, cams: {}, marks: {}, alpha: 0, mini: true, sideHidden: false, folded: {}, lastView: null, lastAgent: 'claude', fps: false };
 /* Everything here is forgotten on quit. */
 const rt = {
   mode: 'normal', pane: 'canvas', sideKey: null, toks: [], msg: '', pop: '', search: '', flash: null,
-  confirm: null, cmd: null, picker: null, view: null, completion: null, ctrlBackslash: false,
+  confirm: null, cmd: null, picker: null, view: null, dirs: null, ctrlBackslash: false,
   cam: { x: 0, y: 0, s: 1 }, back: [], fwd: [], undo: [], redo: [], last: null, starting: new Set(),
 };
 const snaps = new Map(), statuses = new Map(), nodes = new Map();
-let agents = [], userHome = '', now = Date.now(), lastSaved = '', saveChain = Promise.resolve(), saveTimer, polling = null;
+let agents = [], userHome = '', now = Date.now(), lastSaved = '', saveChain = Promise.resolve(), saveTimer, polling = null, dirSeq = 0, dirsReady = null;
 
 const term = new TerminalView($('term'), { key: sessionKey, typed, exit: onExit });
+const showFps = fpsMeter($('fps'));
 
 /* ---------- lookup ---------- */
 const byId = id => state.cards.find(c => c.id === id);
@@ -438,7 +440,7 @@ function sideKeys(a, b, n) {
 
 /* ---------- command line ---------- */
 function openCmd(kind) {
-  rt.mode = 'cmd'; rt.cmd = kind; rt.completion = null;
+  rt.mode = 'cmd'; rt.cmd = kind; rt.dirs = null;
   render();
   const input = $('cmdi');
   input.value = ''; input.style.display = 'block'; input.focus();
@@ -447,23 +449,59 @@ function openCmd(kind) {
 function closeCmd() {
   const input = $('cmdi');
   input.blur(); input.style.display = 'none';
-  rt.mode = 'normal'; rt.cmd = null; rt.completion = null;
+  rt.mode = 'normal'; rt.cmd = null; rt.dirs = null; dirSeq++;
 }
 
-async function completeAdd(step) {
-  const input = $('cmdi'), m = /^add\s+(.*)$/.exec(input.value);
-  if (!m) return;
-  if (!rt.completion) {
-    const items = await invoke('complete_dir', { input: m[1] });
-    if (!items.length) return;
-    rt.completion = { items, i: step > 0 ? 0 : items.length - 1 };
-  } else {
-    const c = rt.completion;
-    c.i = (c.i + step + c.items.length) % c.items.length;
-  }
-  input.value = 'add ' + rt.completion.items[rt.completion.i];
-  if (rt.completion.items.length === 1) rt.completion = null;
+/* ---------- path popup ---------- */
+/* The path being typed: after `add`, or on its own. */
+function pathArg(v) {
+  const m = /^add\s+(.*)$/.exec(v);
+  if (m) return { prefix: v.slice(0, v.length - m[1].length), path: m[1] };
+  return /^[~/]/.test(v) ? { prefix: '', path: v } : null;
+}
+
+async function listDirs() {
+  const seq = ++dirSeq, arg = rt.cmd === ':' && pathArg($('cmdi').value);
+  if (!arg) { rt.dirs = null; return; }
+  const items = await invoke('complete_dir', { input: arg.path });
+  if (seq !== dirSeq) return;
+  const cut = arg.path.lastIndexOf('/') + 1;
+  const partial = arg.path === '~' ? '' : arg.path.slice(cut);
+  rt.dirs = { head: cut ? arg.path.slice(0, cut) : '~/', partial, items, sel: partial && items.length ? 0 : -1 };
   render();
+}
+
+function cmdInput() {
+  if (rt.cmd === '/') rt.search = $('cmdi').value;
+  dirsReady = listDirs();
+  render();
+}
+
+function typePath(path) {
+  const input = $('cmdi');
+  input.value = pathArg(input.value).prefix + path;
+  cmdInput();
+}
+
+function parentPath(path) {
+  return path.replace(/[^/]*\/?$/, '') || (path.startsWith('/') ? '/' : '~/');
+}
+
+function dirsHtml() {
+  const { head, partial, items, sel } = rt.dirs;
+  const needle = partial.toLowerCase(), path = pathArg($('cmdi').value)?.path ?? '';
+  const from = Math.max(0, Math.min(sel - 6, items.length - 12));
+  const rows = items.slice(from, from + 12).map((item, i) => {
+    const name = item.slice(head.length, -1), at = needle ? name.toLowerCase().indexOf(needle) : -1;
+    const label = at < 0 ? esc(name)
+      : esc(name.slice(0, at)) + `<b>${esc(name.slice(at, at + needle.length))}</b>` + esc(name.slice(at + needle.length));
+    return `<div class="dir${from + i === sel ? ' sel' : ''}" data-i="${from + i}">${label}/</div>`;
+  }).join('');
+  const target = sel >= 0 ? items[sel] : path === '~' || path.endsWith('/') ? path : '';
+  const more = items.length > 12 ? `（${sel >= 0 ? sel + 1 + ' / ' : ''}${items.length}）` : '';
+  return `<h3>${esc(head)} 下的文件夹${more}</h3>`
+    + (rows || `<div class="none">${partial ? '没有匹配的文件夹' : '没有子文件夹'}</div>`)
+    + `<div class="keys">${target ? `<em>Enter 添加 ${esc(target.replace(/(.)\/$/, '$1'))}</em>　` : ''}Tab 进入 · ⌃w 上一级 · ⌃n ⌃p 选择</div>`;
 }
 
 function runCommand(v) {
@@ -474,7 +512,8 @@ function runCommand(v) {
   else if (v === 'q') rt.pop = '';
   else if (v === 'w') { persist(); rt.msg = '已保存'; }
   else if (v === 'noh') rt.search = '';
-  else if ((m = v.match(/^add\s+(.+)$/))) addWorkspace(m[1]);
+  else if (v === 'fps') state.fps = !state.fps;
+  else if ((m = v.match(/^add\s+(.+)$/) || v.match(/^([~/].*)$/))) addWorkspace(m[1]);
   else if (v === 'rm') removeWorkspace();
   else if ((m = v.match(/^new(?:\s+(\S+))?(?:\s+(.+))?$/))) {
     if (!state.ws) rt.msg = '先用 :add 添加一个项目目录';
@@ -512,32 +551,54 @@ function runCommand(v) {
   else if (v) rt.msg = `E492: 不是命令: ${v}`;
 }
 
-$('cmdi').addEventListener('keydown', e => {
+$('cmdi').addEventListener('keydown', async e => {
   e.stopPropagation();
   if (e.isComposing || e.keyCode === 229) return;
   const v = $('cmdi').value;
-  if (e.key === 'Tab') { e.preventDefault(); if (rt.cmd === ':') completeAdd(e.shiftKey ? -1 : 1); return; }
   if (e.key === 'Escape' || (e.key === 'Backspace' && !v) || (e.ctrlKey && e.key === '[')) {
     e.preventDefault();
     if (rt.cmd === '/') rt.search = '';
     closeCmd(); render(); return;
   }
-  if (e.key !== 'Enter') return;
-  e.preventDefault();
-  const kind = rt.cmd;
-  closeCmd(); rt.msg = '';
-  if (kind === ':') runCommand(v.trim());
-  else {
-    rt.search = v;
-    if (v) cycle(1, 1, c => matches(c, v), `没有匹配 /${v}`);
+  const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
+  const action = e.key === 'Enter' ? 'run'
+    : e.key === 'Tab' ? (e.shiftKey ? 'up' : 'into')
+    : e.key === 'ArrowDown' || (ctrl && e.key === 'n') ? 'next'
+    : e.key === 'ArrowUp' || (ctrl && e.key === 'p') ? 'prev'
+    : ctrl && e.key === 'w' ? 'up' : null;
+  if (!action) return;
+  if (action === 'run' || e.key === 'Tab' || (rt.cmd === ':' && pathArg(v))) e.preventDefault();
+  /* The listing for the latest keystroke may still be on its way. */
+  await dirsReady;
+  if (rt.mode !== 'cmd') return;
+  const d = rt.dirs;
+  if (action === 'run') {
+    const kind = rt.cmd, text = $('cmdi').value, picked = d?.items[d.sel];
+    closeCmd(); rt.msg = '';
+    if (kind === '/') {
+      rt.search = text;
+      if (text) cycle(1, 1, c => matches(c, text), `没有匹配 /${text}`);
+    } else if (picked) addWorkspace(picked);
+    else runCommand(text.trim());
+    return render();
   }
+  if (!d) return;
+  const n = d.items.length;
+  if (action === 'up') return typePath(parentPath(pathArg($('cmdi').value).path));
+  if (!n) return;
+  if (action === 'into') {
+    if (d.sel >= 0) return typePath(d.items[d.sel]);
+    d.sel = 0;
+  } else if (d.sel < 0) d.sel = action === 'next' ? 0 : n - 1;
+  else d.sel = (d.sel + (action === 'next' ? 1 : n - 1)) % n;
   render();
 });
-$('cmdi').addEventListener('input', () => {
-  rt.completion = null;
-  if (rt.cmd === '/') rt.search = $('cmdi').value;
-  render();
+$('cmdi').addEventListener('input', cmdInput);
+$('pop').addEventListener('click', e => {
+  const row = e.target.closest('.dir');
+  if (row && rt.dirs) typePath(rt.dirs.items[row.dataset.i]);
 });
+$('fps').addEventListener('click', () => { state.fps = !state.fps; render(); });
 
 /* ---------- normal mode keys ---------- */
 function leader(k) {
@@ -719,12 +780,12 @@ addEventListener('resize', () => { follow(); render(); });
 /* ---------- rendering ---------- */
 const HELP = [
   ['<C-h> <C-l>', '左侧 workspace 栏 / 画布'], ['侧栏 j k gg G', '移动，右侧画布跟着换'], ['侧栏 l Enter h za o q', '打开 · 进会话 · 折叠 · 新会话 · 回画布'], ['<Space>e', '收起 / 展开侧栏'],
-  [':add ~/path（Tab 补全）  :rm', '添加 / 移除 workspace'], ['{ }  gT gt', '上一个 / 下一个 workspace'], ['h j k l', '切换卡片（可加次数：2l）'], ['w b / 0 $ / gg G', '阅读顺序 / 行首行尾 / 首尾'],
+  [':add ~/path  :rm', '添加 / 移除 workspace'], ['输路径时 Tab ⌃w ⌃n ⌃p Enter', '进入文件夹 · 上一级 · 选择 · 添加'], ['{ }  gT gt', '上一个 / 下一个 workspace'], ['h j k l', '切换卡片（可加次数：2l）'], ['w b / 0 $ / gg G', '阅读顺序 / 行首行尾 / 首尾'],
   [']a [a / ]d [d', '下一个等你回应 / 已完成的会话（跨 workspace）'], ['s', '每张卡片出现字母，按一下直达'], ['/ n N', '搜索标题和屏幕内容'], ["m{a} '{a}", '标记 / 跳回（大写跨 workspace）'], ['<C-o> <C-i>', '跳转列表后退 / 前进'],
   ['o O  <Space>n', '在下方 / 上方新建会话'], ['i a Enter', '进会话（休眠的自动接回）'], ['e  -', '进会话目录的 nvim / yazi'], ['⌘i ⌘e ⌘y', '会话内 agent / nvim / yazi 互切'], ['⌘;', '回画布；画布上再按回到刚才的视图'], ['<C-\\><C-n>', 'agent 里回画布'],
   ['⌘u', '会话内向上翻历史（vi 按键，q 退出）'], ['⌘r', '重启 agent 进程（接回同一对话）'], ['⇧Enter', 'agent 里换行'],
   ['zi zo zz za', '放大 / 缩小 / 居中 / 看全部'], ['H J K L', '移动卡片（可加次数）'], ['dd', '收起（停进程，记录留在侧栏）'], ['u <C-r>', '撤销 / 重做移动和收起'],
-  [':new codex 标题  :rename', '新建 / 改名'], [':resume [all]  :restart  :kill', '接回 / 重启 / 停掉进程'], [':ls  :b 3', '列表 / 跳转'], [':shutdown', '停掉所有托管进程（等同关机）'], ['<Space>t <Space>m', '透明度 / 小地图'],
+  [':new codex 标题  :rename', '新建 / 改名'], [':resume [all]  :restart  :kill', '接回 / 重启 / 停掉进程'], [':ls  :b 3', '列表 / 跳转'], [':shutdown', '停掉所有托管进程（等同关机）'], ['<Space>t <Space>m', '透明度 / 小地图'], [':fps', '帧率显示开关（状态栏 FPS 按钮同效）'],
 ];
 const table = rows => '<table>' + rows.map(r => '<tr>' + r.map(x => `<td>${esc(x)}</td>`).join('') + '</tr>').join('') + '</table>';
 
@@ -817,7 +878,7 @@ function render() {
 
   const empty = $('empty');
   empty.style.display = !session && !here().length ? 'block' : 'none';
-  empty.textContent = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（Tab 补全）' : '这个 workspace 还没有会话，按 o 新建';
+  empty.textContent = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（边输边列出文件夹）' : '这个 workspace 还没有会话，按 o 新建';
 
   const c = cur();
   const inSide = rt.mode === 'normal' && rt.pane === 'side';
@@ -838,12 +899,15 @@ function render() {
   const pop = $('pop');
   let html = '';
   if (rt.mode === 'picker') html = '<h3>新会话</h3>' + table(agents.map(a => [a.key, a.id + (a.id === state.lastAgent ? '  ⏎' : ''), a.available ? '' : '未安装']));
-  else if (rt.completion) html = table(rt.completion.items.slice(Math.max(0, rt.completion.i - 10), rt.completion.i + 10).map(x => [x === rt.completion.items[rt.completion.i] ? '›' : '', x]));
+  else if (rt.dirs) html = dirsHtml();
   else if (rt.pop === 'leader') html = '<h3>&lt;Space&gt;</h3>' + table([['e', 'workspace 栏'], ['f', '搜索'], ['b', '会话列表'], ['n', '新会话'], ['t', '透明度'], ['m', '小地图'], ['x', '收起当前'], ['?', '帮助']]);
   else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, x.agent, x.title, statusOf(x)]));
   else if (rt.pop === 'help') html = '<h3>按键（任意键关闭）</h3>' + table(HELP);
   pop.style.display = html ? 'block' : 'none';
-  pop.innerHTML = html;
+  pop.className = rt.dirs ? 'dirs' : '';
+  /* Rebuilding unchanged rows would swallow a click in progress. */
+  if (pop.html !== html) { pop.innerHTML = html; pop.html = html; }
+  showFps(!!state.fps);
 
   clearTimeout(saveTimer); saveTimer = setTimeout(persist, 150);
 }
@@ -859,6 +923,8 @@ function persist() {
 
 /* ---------- start ---------- */
 async function start() {
+  /* xterm caches glyph widths, so these must be in before a terminal opens. A missing face is fine. */
+  await Promise.all(['"VC Narrow"', '"VC Narrow Nerd"'].map(f => document.fonts.load(`13px ${f}`, '…').catch(() => {})));
   const info = await invoke('init');
   agents = info.agents; userHome = info.userHome;
   if (info.state) Object.assign(state, info.state);

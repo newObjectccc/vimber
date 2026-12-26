@@ -7,8 +7,6 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { PALETTE } from './ansi.js';
 import '@xterm/xterm/css/xterm.css';
 
-export const FONT = '"Sarasa Term SC Nerd", "Sarasa Term SC", Menlo, monospace';
-
 const NAMES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
 const theme = {
   background: 'rgba(0,0,0,0)', foreground: '#dddddd', cursor: '#fcfcfa', cursorAccent: '#403e41',
@@ -43,7 +41,7 @@ export class TerminalView {
     const generation = ++this.generation;
     this.dispose();
     const term = new Terminal({
-      theme, fontFamily: FONT, fontSize: 13, allowTransparency: true, allowProposedApi: true,
+      theme, fontFamily: getComputedStyle(this.host).getPropertyValue('--mono'), fontSize: 13, allowTransparency: true, allowProposedApi: true,
       cursorBlink: true, macOptionIsMeta: true, macOptionClickForcesSelection: true, scrollback: 0,
     });
     const fit = new FitAddon();

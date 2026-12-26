@@ -238,46 +238,99 @@ fn e2e_snapshot(window: tauri::WebviewWindow, path: String) -> Result<(), String
     fs::write(path, png).map_err(|e| e.to_string())
 }
 
-/// WebKit hides user-installed fonts from web pages, and the terminal is meant
-/// to use the same font as the user's own terminal.
+/// Runs `change` with the web view's WKPreferences, for the switches that have
+/// no public API.
 #[cfg(target_os = "macos")]
-fn allow_user_fonts(window: &tauri::WebviewWindow) {
+fn with_preferences(window: &tauri::WebviewWindow, change: unsafe fn(&objc2::runtime::AnyObject)) {
+    use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2::{msg_send, sel};
 
-    let _ = window.with_webview(|webview| unsafe {
+    let _ = window.with_webview(move |webview| unsafe {
         let view = webview.inner() as *mut AnyObject;
         let config: Retained<AnyObject> = msg_send![view, configuration];
         let prefs: Retained<AnyObject> = msg_send![&config, preferences];
-        let supported: bool = msg_send![&prefs, respondsToSelector: sel!(_setShouldAllowUserInstalledFonts:)];
-        if supported {
-            let _: () = msg_send![&prefs, _setShouldAllowUserInstalledFonts: true];
-        }
+        change(&prefs);
     });
+}
+
+/// WebKit hides user-installed fonts from web pages, and the terminal is meant
+/// to use the same font as the user's own terminal.
+#[cfg(target_os = "macos")]
+unsafe fn allow_user_fonts(prefs: &objc2::runtime::AnyObject) {
+    use objc2::{msg_send, sel};
+
+    let supported: bool = msg_send![prefs, respondsToSelector: sel!(_setShouldAllowUserInstalledFonts:)];
+    if supported {
+        let _: () = msg_send![prefs, _setShouldAllowUserInstalledFonts: true];
+    }
+}
+
+/// WebKit renders pages at about 60 fps whatever the display can do, and at 30
+/// in Low Power Mode. This is the switch behind Safari's feature flags.
+#[cfg(target_os = "macos")]
+unsafe fn render_at_display_rate(prefs: &objc2::runtime::AnyObject) {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send, sel};
+
+    let listed: bool = msg_send![class!(WKPreferences), respondsToSelector: sel!(_features)];
+    let settable: bool = msg_send![prefs, respondsToSelector: sel!(_setEnabled:forFeature:)];
+    if !listed || !settable {
+        return;
+    }
+    let features: Retained<AnyObject> = msg_send![class!(WKPreferences), _features];
+    let count: usize = msg_send![&features, count];
+    for i in 0..count {
+        let feature: Retained<AnyObject> = msg_send![&features, objectAtIndex: i];
+        let key: Retained<AnyObject> = msg_send![&feature, key];
+        let name: *const std::ffi::c_char = msg_send![&key, UTF8String];
+        if std::ffi::CStr::from_ptr(name).to_bytes() == b"PreferPageRenderingUpdatesNear60FPSEnabled" {
+            let _: () = msg_send![prefs, _setEnabled: false, forFeature: &*feature];
+        }
+    }
+}
+
+/// AppKit can abort inside the title bar update it runs when another process
+/// starts capturing the window (window managers do, for previews). Skipping it
+/// only loses the sharing badge next to the traffic lights.
+#[cfg(target_os = "macos")]
+fn ignore_sharing_badge(window: &tauri::WebviewWindow) {
+    use objc2::runtime::{AnyObject, Bool, Imp, Sel};
+    use objc2::{msg_send, sel};
+
+    unsafe extern "C-unwind" fn ignore(_: &AnyObject, _: Sel, _: Bool) {
+        #[cfg(feature = "e2e")]
+        eprintln!("ignored sharing badge");
+    }
+
+    let Ok(ns_window) = window.ns_window() else { return };
+    unsafe {
+        let ns_window = &*(ns_window as *const AnyObject);
+        let name = sel!(_setIsSelectivelyShared:);
+        let exists: bool = msg_send![ns_window, respondsToSelector: name];
+        if exists {
+            let imp: Imp = std::mem::transmute(ignore as unsafe extern "C-unwind" fn(_, _, _));
+            let class = ns_window.class() as *const _ as *mut _;
+            objc2::ffi::class_addMethod(class, name, imp, c"v@:B".as_ptr());
+        }
+    }
 }
 
 /// Test runs may happen with the display asleep, when WebKit would otherwise
 /// throttle the page's timers to a crawl.
 #[cfg(all(feature = "e2e", target_os = "macos"))]
-fn keep_timers_running(window: &tauri::WebviewWindow) {
-    use objc2::rc::Retained;
-    use objc2::runtime::AnyObject;
+unsafe fn keep_timers_running(prefs: &objc2::runtime::AnyObject) {
     use objc2::{msg_send, sel};
 
-    let _ = window.with_webview(|webview| unsafe {
-        let view = webview.inner() as *mut AnyObject;
-        let config: Retained<AnyObject> = msg_send![view, configuration];
-        let prefs: Retained<AnyObject> = msg_send![&config, preferences];
-        let throttling: bool = msg_send![&prefs, respondsToSelector: sel!(_setHiddenPageDOMTimerThrottlingEnabled:)];
-        if throttling {
-            let _: () = msg_send![&prefs, _setHiddenPageDOMTimerThrottlingEnabled: false];
-        }
-        let suppression: bool = msg_send![&prefs, respondsToSelector: sel!(_setPageVisibilityBasedProcessSuppressionEnabled:)];
-        if suppression {
-            let _: () = msg_send![&prefs, _setPageVisibilityBasedProcessSuppressionEnabled: false];
-        }
-    });
+    let throttling: bool = msg_send![prefs, respondsToSelector: sel!(_setHiddenPageDOMTimerThrottlingEnabled:)];
+    if throttling {
+        let _: () = msg_send![prefs, _setHiddenPageDOMTimerThrottlingEnabled: false];
+    }
+    let suppression: bool = msg_send![prefs, respondsToSelector: sel!(_setPageVisibilityBasedProcessSuppressionEnabled:)];
+    if suppression {
+        let _: () = msg_send![prefs, _setPageVisibilityBasedProcessSuppressionEnabled: false];
+    }
 }
 
 pub fn run() {
@@ -287,9 +340,16 @@ pub fn run() {
     let builder = tauri::Builder::default().manage(App::default()).setup(|app| {
         #[cfg(target_os = "macos")]
         if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
-            allow_user_fonts(&window);
+            ignore_sharing_badge(&window);
+            with_preferences(&window, allow_user_fonts);
+            with_preferences(&window, render_at_display_rate);
             #[cfg(feature = "e2e")]
-            keep_timers_running(&window);
+            {
+                with_preferences(&window, keep_timers_running);
+                // Frame callbacks stop while the window is covered.
+                let _ = window.set_always_on_top(true);
+                let _ = window.set_visible_on_all_workspaces(true);
+            }
         }
         Ok(())
     });

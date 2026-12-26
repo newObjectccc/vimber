@@ -1,6 +1,17 @@
 :root{--fg:#ddd;--dim:#939293;--blue:#78dce8;--green:#a9dc76;--yellow:#ffd866;--red:#ff6188;--magenta:#ab9df2;--orange:#fc9867;--ink:#1b1a1d;--line:#3a393d}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);font:13px/1.45 "Sarasa Term SC Nerd","Sarasa Term SC",Menlo,monospace;-webkit-user-select:none;cursor:default}
+/*
+ * The Nerd build of Sarasa is one 283 MB file, and WebKit lays out Chinese with
+ * it several times slower, stalling every screen update. Sarasa Mono has the
+ * same letters; the Nerd build is left with the icons.
+ * Mono draws the punctuation in these ranges full width, which would not fit a
+ * terminal cell, so they come from the narrow faces.
+ */
+@font-face{font-family:"VC Narrow";src:local("Menlo-Regular");unicode-range:U+2014-2017,U+2020-205F,U+20A0-24FF,U+25CD,U+25D6-25E1,U+25E7-25EE,U+25F0-2600,U+2607-27BF,U+2900-2BFF}
+@font-face{font-family:"VC Narrow";font-weight:bold;src:local("Menlo-Bold");unicode-range:U+2014-2017,U+2020-205F,U+20A0-24FF,U+25CD,U+25D6-25E1,U+25E7-25EE,U+25F0-2600,U+2607-27BF,U+2900-2BFF}
+@font-face{font-family:"VC Narrow Nerd";src:local("Sarasa Term SC Nerd");unicode-range:U+2014-2017,U+2020-205F,U+20A0-24FF,U+25CD,U+25D6-25E1,U+25E7-25EE,U+25F0-2600,U+2607-27BF,U+2900-2BFF}
+:root{--mono:"VC Narrow","VC Narrow Nerd","Sarasa Mono SC","Sarasa Term SC Nerd",Menlo,"PingFang SC",monospace}
+html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);font:13px/1.45 var(--mono);-webkit-user-select:none;cursor:default}
 #win{position:fixed;inset:0;background:rgba(0,0,0,.5)}
 #drag{position:absolute;left:0;right:0;top:0;height:28px;z-index:40}
 #canvas{position:absolute;inset:0 0 52px 250px;overflow:hidden}
@@ -64,6 +75,8 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #where{flex:1;overflow:hidden;text-overflow:ellipsis}
 #showcmd{min-width:64px;color:var(--yellow)}
 #waitn{padding-right:12px}
+#fps{padding:0 8px;border:1px solid var(--line);border-radius:5px;font-size:11px;color:var(--dim);cursor:pointer}
+#fps.on{color:var(--green);border-color:var(--green);min-width:150px;text-align:center}
 #cmdline{position:absolute;left:0;right:0;bottom:0;height:26px;display:flex;align-items:center;gap:6px;padding:0 10px;background:rgba(27,26,29,.95);white-space:nowrap}
 #cmdi{flex:1;background:transparent;border:0;outline:0;color:var(--fg);font:inherit;display:none;-webkit-user-select:text}
 #pop{position:absolute;right:16px;bottom:66px;max-width:min(760px,90vw);max-height:76vh;overflow:auto;display:none;padding:12px 16px;border:1px solid var(--blue);border-radius:10px;background:rgba(27,26,29,.97);z-index:30}
@@ -71,3 +84,12 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #pop table{border-collapse:collapse}
 #pop td{padding:1px 14px 1px 0;vertical-align:top}
 #pop td:first-child{color:var(--yellow);white-space:nowrap}
+#pop.dirs{left:10px;right:auto;bottom:56px;min-width:360px;max-width:min(620px,90vw);padding:8px 6px}
+#pop.dirs h3,#pop .none,#pop .keys{padding:0 8px}
+#pop .dir{padding:1px 8px;border-radius:5px;white-space:pre;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#pop .dir b{color:var(--yellow)}
+#pop .dir.sel{background:var(--blue);color:var(--ink)}
+#pop .dir.sel b{color:var(--ink);text-decoration:underline}
+#pop .none{color:var(--dim)}
+#pop .keys{margin-top:6px;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pop .keys em{font-style:normal;color:var(--green)}
