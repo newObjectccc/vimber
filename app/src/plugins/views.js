@@ -12,7 +12,7 @@ const caption = (i, demo) => `<div class="vc-context">${provider(i.source)}${i.c
 
 export function header(h) {
   return `<header class="vc-head">
-    <h1>${icon(h.spec.view.icon, 20)}${esc(h.spec.view.title)}</h1>
+    <h1 title="${esc(h.spec.view.title)}">${icon(h.spec.view.icon, 20)}<span class="vc-trunc">${esc(h.spec.view.title)}</span></h1>
     ${h.canDemo ? `<div class="vc-seg vc-environment">
       <button type="button" data-op="live" aria-pressed="${!h.demo}" class="${on(!h.demo)}">我的任务</button>
       <button type="button" data-op="sandbox" aria-pressed="${h.demo}" class="${on(h.demo)}">示例</button>
@@ -46,13 +46,18 @@ function listRow(h, row) {
 
 export function list(h) {
   const group = inbox(h.data, h.spec);
-  const rows = matching(group[h.tab], h.search);
-  const stale = !h.demo && (h.spec.opts.sources.some(s => h.syncErrors?.has(s)) || h.feeds.some(f => !f.connected));
   return `<section class="vc-list">
-    <div class="vc-titlebar"><h2>今日任务</h2><span>${group.pending.length} 待派发</span>
+    <div class="vc-titlebar"><h2>今日任务</h2><span class="vc-pending">${group.pending.length} 待派发</span>
       <span class="vc-spacer"></span>${small('search', '搜索任务 · /', 'search')}</div>
     ${h.searching ? `<input class="vc-search" data-field="search" type="search" placeholder="标题、项目或来源" value="${esc(h.search)}" aria-label="搜索任务">` : ''}
-    <nav class="vc-tabs" aria-label="筛选任务">${Object.entries(tabs).map(([tab, label]) =>
+    <div class="vc-collection">${collection(h, group)}</div>
+  </section>`;
+}
+
+export function collection(h, group) {
+  const rows = matching(group[h.tab], h.search);
+  const stale = !h.demo && (h.spec.opts.sources.some(s => h.syncErrors?.has(s)) || h.feeds.some(f => !f.connected));
+  return `<nav class="vc-tabs" aria-label="筛选任务">${Object.entries(tabs).map(([tab, label]) =>
       `<button type="button" class="${on(tab === h.tab)}" data-tab="${tab}" data-op="tab">${label}${tab !== 'history' ? ` <span>${group[tab].length}</span>` : ''}</button>`).join('')}</nav>
     <div class="vc-rows" data-scroll="rows">${rows.map(row => listRow(h, row)).join('') || `<div class="vc-list-empty">${h.search ? '没有匹配项' : h.tab === 'history' ? '暂无归档' : h.tab === 'active' ? '还没有派发流程' : '暂无待处理任务'}</div>`}</div>
     <div class="vc-feed-summary">
@@ -60,8 +65,7 @@ export function list(h) {
         `${stale ? '<span class="alert">部分来源需检查 · 显示缓存</span>' :
           icon('layers', 14) + ' ' + h.feeds.filter(f => f.connected).length + ' 个来源已连接'}
           <span class="vc-spacer"></span>${button('sources', '管理', '', 'quiet tight')}`}
-    </div>
-  </section>`;
+    </div>`;
 }
 
 function empty(h) {
