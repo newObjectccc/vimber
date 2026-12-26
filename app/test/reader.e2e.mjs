@@ -1,0 +1,285 @@
+// Run from app/ against a Tauri build with the e2e feature, tmux, nvim and yazi.
+// No real credentials, projects, sessions or agent CLI are used.
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const binary = resolve(process.argv[2] || 'src-tauri/target/release/vim-canvas');
+const evidence = process.argv[3] && resolve(process.argv[3]);
+if (evidence) mkdirSync(evidence, { recursive: true });
+const home = mkdtempSync(join(tmpdir(), 'vc-read-')), socket = 'vcread-' + randomUUID();
+const proj = join(home, 'orchard'), fake = join(home, 'fixture.cjs');
+const env = { PATH: process.env.PATH, HOME: home, USER: process.env.USER, SHELL: '/bin/zsh', TERM: 'xterm-256color',
+  LANG: 'en_US.UTF-8', VIM_CANVAS_HOME: home, VIM_CANVAS_SOCKET: socket, VIM_CANVAS_E2E: join(home, 'drive.js') };
+const tmux = (...args) => execFileSync('tmux', ['-u', '-L', socket, '-f', '/dev/null', ...args],
+  { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const write = (name, data) => writeFileSync(join(home, name), typeof data === 'string' ? data : JSON.stringify(data));
+const read = name => existsSync(join(home, name)) ? readFileSync(join(home, name), 'utf8') : '';
+
+// Runs in WKWebView via the existing VIM_CANVAS_E2E test hook.
+async function drive(evidence) {
+  const sleep = n => new Promise(ok => setTimeout(ok, n));
+  const until = async (pred, desc) => {
+    for (let i = 0; i < 240; i++) { if (pred()) return; await sleep(25); }
+    throw Error('timeout ' + desc);
+  };
+  await until(() => window.__vc?.ready, 'startup');
+  const { invoke, state, reader, term, rt } = window.__vc;
+  const log = line => invoke('e2e_log', { line });
+  const el = id => document.getElementById(id);
+  const mode = () => el('mode').textContent;
+  const check = (ok, message) => { if (!ok) throw Error(message); };
+  const snap = async name => {
+    if (!evidence) return;
+    await sleep(80);
+    await invoke('e2e_snapshot', { path: evidence + '/' + name + '.png' });
+  };
+  const keys = (...names) => {
+    for (const name of names) {
+      const key = name.replace(/^(C-|M-)/, '');
+      const code = key === '/' ? 'Slash' : key === ';' ? 'Semicolon' : 'Key' + key.toUpperCase();
+      const e = new KeyboardEvent('keydown', { key, code, cancelable: true, bubbles: true, ctrlKey: name.startsWith('C-'), metaKey: name.startsWith('M-') });
+      (document.activeElement || document.body).dispatchEvent(e);
+    }
+  };
+  function hints(expected, ...parts) {
+    check(mode() === expected, 'mode ' + mode() + ' expected ' + expected);
+    const row = el('hints'), bar = el('cmdline');
+    check(parts.every(s => row.textContent.includes(s)), 'guide ' + expected + ' ' + row.textContent);
+    check(bar.scrollWidth <= bar.clientWidth + 1 && row.offsetHeight > 0, 'guide overflow ' + expected);
+  }
+  function type(s) {
+    const input = el('cmdi');
+    check(input === document.activeElement, 'lost search focus');
+    input.value = s;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  const top = () => el('readScroll').scrollTop;
+  try {
+    hints('NORMAL', '只读', '交互', '帮助');
+    // The native test window may be occluded. WebKit then pauses CSS animations.
+    el('world').getAnimations().forEach(animation => animation.finish());
+    check(document.querySelector('.card.cur').getBoundingClientRect().top > 34, 'canvas centered');
+    await snap('native-canvas');
+    keys('Enter');
+    await until(() => reader.source === 'pane', 'tmux capture');
+    hints('READ', '会话', '滚动', '半页', '首尾', '搜索', '交互', '画布');
+    check(!term.term && !term.target && reader.text.includes('START-OF-HISTORY'), 'must have real scrollback without attach');
+    check(reader.atEnd() && reader.end > 1000, 'must start at bottom');
+    await snap('native-read');
+    keys('g', 'g');
+    check(top() === 0, 'gg');
+    keys('j');
+    const line = top();
+    check(line > 10 && line < 50, 'j line');
+    keys('3', 'j');
+    check(Math.abs(top() - 4 * line) < 4, 'count');
+    keys('k');
+    const old = top();
+    keys('C-d');
+    check(Math.abs(top() - old - el('readScroll').clientHeight / 2) < 2, 'half-page');
+    keys('C-u');
+    check(Math.abs(top() - old) < 2, 'back');
+    await log('OK scrollback, gg, j/k, 3j, Ctrl-d/u');
+    keys('/');
+    hints('SEARCH', 'Enter', 'Esc', '⌘/');
+    type('中文验收');
+    check(reader.hits.length === 3, 'Chinese matches ' + reader.hits.length);
+    keys('Enter', 'n');
+    check(reader.index === 1 && top() > 0, 'next match');
+    check(el('readPattern').textContent === '/中文验收' && el('readPos').textContent === '2 / 3', 'match count');
+    await snap('native-search');
+    const found = top();
+    keys('N', 'N');
+    check(reader.index === 2, 'previous wrap');
+    keys('n', 'n', '/');
+    type('<missing>');
+    check(el('readPos').textContent.includes('无匹配'), 'miss');
+    keys('Escape');
+    check(reader.index === 1 && Math.abs(found - top()) < 2, 'cancel restores position and match');
+    keys('Escape');
+    check(mode() === 'READ' && !reader.query, 'clear highlight');
+    keys('?');
+    hints('HELP', '滚动', '关闭帮助');
+    await snap('native-help');
+    keys('j', 'q');
+    check(mode() === 'READ', 'return from help');
+    await log('OK literal search, n/N, no matches, Esc restore, help');
+    keys('l');
+    await until(() => !reader.loading, 'stored conversation');
+    check(state.cur === 'c2' && reader.source === 'log' && reader.text.includes('休眠对话') && !reader.text.includes('HIDDEN'), 'saved log');
+    hints('READ', 'Tab', '快照');
+    await snap('native-saved');
+    keys('Tab');
+    check(reader.text.includes('上次快照'), 'snapshot fallback');
+    keys('l', 'l');
+    check(state.cur === 'c1', 'wrap within workspace');
+    keys('h');
+    check(state.cur === 'c3', 'reverse wrap');
+    keys('q');
+    check(state.cur === 'c3' && mode() === 'NORMAL', 'return current');
+    keys('C-h'); hints('SIDEBAR', '只读');
+    keys('j', 'Enter');
+    check(reader.archived && reader.text.includes('归档记录') && state.archive.length === 1, 'archive preview');
+    keys('q', 'g', 'g', 'Enter', 'g', 'g');
+    await until(() => reader.source === 'pane', 'live again');
+    check(top() === 0 && !reader.follow, 'early gg');
+    keys('G');
+    await until(() => !reader.loading && reader.atEnd(), 'G after early gg');
+    keys('y', 'Enter', 'd', 'd', 'M-r', 'M-i');
+    check(mode() === 'READ' && !term.target && state.lastView == null, 'no accidental interaction');
+    await log('OK live, sleeping, archived cards, Tab, project wrap, no active terminal');
+    await log('VERIFY');
+    await until(() => reader.text.includes('POLL-UPDATE'), 'live update');
+    check(reader.atEnd(), 'follow latest');
+    keys('C-u');
+    const frozen = top();
+    await log('PAUSE');
+    await until(() => reader.pending, 'pending update');
+    check(top() === frozen && !reader.text.includes('AFTER-PAUSE'), 'do not jump');
+    keys('G');
+    await until(() => reader.text.includes('AFTER-PAUSE'), 'resume following');
+    check(reader.atEnd(), 'G to tail');
+    await log('OK follow, scroll lock, G refresh');
+    keys('i');
+    await until(() => term.client !== null && term.target === 'vc-c1', 'attach');
+    hints('AGENT', '⇧Enter', '⌘u', '⌘/', '⌘;');
+    await snap('native-agent');
+    keys('M-/'); hints('HELP', '关闭帮助');
+    check(el('pop').querySelector('h3').textContent.includes('AGENT'), 'contextual agent help');
+    keys('q'); hints('AGENT', '⇧Enter');
+    keys('M-u');
+    await until(() => mode() === 'HISTORY', 'history tip');
+    const initial = rt.copying;
+    await until(() => rt.copying !== initial && rt.copying.includes('vc-c1'), 'tmux reports copy-mode');
+    hints('HISTORY', '退出历史');
+    await snap('native-history');
+    await invoke('pty_write', { client: term.client, data: 'q' });
+    await until(() => mode() === 'AGENT', 'exit history');
+    await invoke('pty_write', { client: term.client, data: 'explicit-input' });
+    await until(() => term.text().includes('INPUT-ACCEPTED'), 'interactive PTY');
+    keys('M-;');
+    hints('NORMAL', '只读');
+    keys('e');
+    await until(() => term.target === 'vc-c1-nvim' && term.client !== null && term.text().includes('NVIM'), 'nvim');
+    hints('NVIM', ':w', '保存', '⌘i', '⌘y', '⌘/');
+    keys('M-/');
+    check(el('pop').querySelector('h3').textContent.includes('NVIM'), 'contextual nvim help');
+    keys('q');
+    await snap('native-nvim');
+    keys('M-y');
+    await until(() => term.target === 'vc-c1-yazi' && term.client !== null && term.text().includes('README.md'), 'yazi');
+    hints('YAZI', '多选', 'q', '⌘e', '⌘/');
+    await snap('native-yazi');
+    keys('M-;', ' ', ',');
+    await until(() => term.target === 'vc-config-nvim' && term.client !== null && term.text().includes('background_opacity'), 'config');
+    hints('CONFIG', ':wq', '放弃退出', '⌘;', '⌘/');
+    await snap('native-config');
+    keys('M-;');
+    await log('OK real nvim, yazi, config editor and contextual shortcuts');
+    keys('G', 'Enter', 'i');
+    await until(() => term.target === 'vc-c3' && term.client !== null && term.text().includes('等待确认'), 'resume selected sleeper');
+    hints('AGENT', '换行');
+    keys('M-;');
+    await log('OK i attaches correct live agent, explicit input, copy-mode hints, i resumes selected sleeper');
+    keys('s'); hints('FLASH', '取消'); keys('Escape', 'o'); hints('NEW', '选择 Agent');
+    keys('Escape', 'd', 'd'); hints('CONFIRM', '取消'); keys('n');
+    keys(':'); hints('COMMAND', '执行'); keys('Escape');
+    keys(' '); hints('NORMAL', '选择功能'); keys('Escape');
+    await log('OK flash, picker, confirmation, command, leader hints');
+    keys('C-h', 'j', 'Enter');
+    check(reader.archived && reader.card.id === 'c4', 'archive before restore');
+    keys('i');
+    await until(() => term.target === 'vc-c4' && term.client !== null, 'restore selected archive');
+    check(state.cur === 'c4' && !state.archive.length && state.cards.length === 4, 'archive restored once');
+    keys('M-;');
+    await log('OK only explicit i restores the archived card and opens its terminal');
+    await log('PASS');
+  } catch (e) {
+    await snap('native-failure').catch(() => {});
+    await log('FAIL ' + e.message + ' (' + mode() + ') ' + e.stack);
+  }
+}
+
+// A local terminal fixture with no network code. Record every byte reaching stdin.
+function fixture() {
+  const fs = require('node:fs'), home = __dirname;
+  if (process.argv[2]) fs.writeFileSync(home + '/resumed', process.argv[2]);
+  process.stdin.setRawMode(true);
+  process.stdin.on('data', data => {
+    fs.appendFileSync(home + '/input.bin', data);
+    console.log('INPUT-ACCEPTED');
+  });
+  console.log('START-OF-HISTORY');
+  for (let i = 1; i <= 155; i++) {
+    console.log(i % 44 === 0 ? '  中文验收 · 用例 ' + i + '   \x1b[32mPASS\x1b[0m' : '  \x1b[32m✓\x1b[0m tests/search.spec.ts   ›  case ' + i + '  清空输入后，不再请求旧关键词');
+  }
+  console.log('\n\x1b[36m  src/search.ts\x1b[0m   +1  -1\n');
+  console.log('  14   function onInput(text: string) {');
+  console.log('\x1b[31m- 15     if (!text.trim()) return\x1b[0m');
+  console.log('  16     clearTimeout(timer)');
+  console.log('\x1b[32m+ 17     if (!text.trim()) return\x1b[0m');
+  console.log('  18     timer = setTimeout(() => search(text), 250)\n  19   }');
+  console.log('\n  \x1b[32m✓ 155 passed\x1b[0m   tests/search.spec.ts\n\n  已将清除定时器的操作移到提前返回之前，测试全部通过。\n');
+  console.log('  等待确认  ·  是否继续检查其他页面？  (y/n)');
+  const done = new Set();
+  setInterval(() => {
+    for (const name of ['POLL-UPDATE', 'AFTER-PAUSE']) if (!done.has(name) && fs.existsSync(home + '/' + name)) {
+      done.add(name); console.log(name);
+    }
+  }, 50);
+}
+
+let child;
+try {
+  mkdirSync(proj);
+  write('orchard/README.md', '# Orchard\n');
+  const sid = randomUUID(), sleepingId = randomUUID();
+  mkdirSync(join(home, '.pi/agent/sessions/project'), { recursive: true });
+  write('.zshenv', 'export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
+  write('config', 'background_opacity 0.92\n');
+  write('agents.json', [{ id: 'demo', key: 'm', command: [process.execPath, fake], resume: [process.execPath, fake, '{id}'] }]);
+  const mk = (id, title, x, y, extra = {}) => ({ id, ws: proj, agent: 'demo', title, named: true, x, y, preview: ['上次快照 · ' + title], ...extra });
+  write('state.json', { ws: proj, cur: 'c1', workspaces: [{ path: proj, name: 'orchard', color: '#fc9867' }],
+    cards: [mk('c1', '搜索框 · 清空后取消请求', 0, 0), mk('c2', '导入同名笔记', 390, 0, { agent: 'pi', sid }), mk('c3', '核对错误提示', 0, 255, { sid: sleepingId })],
+    archive: [mk('c4', '归档记录', 0, 0, { archivedAt: Date.now() })] });
+  write('.pi/agent/sessions/project/date_' + sid + '.jsonl', [
+    { type: 'message', message: { role: 'user', content: '遇到同名笔记，能不能保留两份？' } },
+    { type: 'message', message: { role: 'assistant', content: [{ type: 'thinking', text: 'HIDDEN' }, { type: 'text', text: '可以给新导入的笔记加序号，原文件不动。\n\n休眠对话仍可直接阅读。' }] } },
+  ].map(x => JSON.stringify(x)).join('\n'));
+  write('drive.js', '(' + drive.toString() + ')(' + JSON.stringify(evidence) + ')');
+  write('fixture.cjs', '(' + fixture.toString() + ')()');
+  tmux('new-session', '-d', '-x', '108', '-y', '30', '-s', 'vc-c1', '-c', proj, '--', process.execPath, fake);
+  child = spawn(binary, { env, cwd: home, stdio: ['ignore', 'ignore', 'inherit'] });
+  let last = '', verified = false, passed = false;
+  for (let i = 0; i < 600; i++) {
+    await delay(100);
+    const data = read('e2e.log');
+    if (data !== last) { process.stdout.write(data.slice(last.length)); last = data; }
+    if (data.includes('FAIL')) throw Error('WebView validation failed');
+    if (!verified && data.includes('VERIFY')) {
+      assert.equal(tmux('list-sessions', '-F', '#{session_name} #{session_attached}'), 'vc-c1 0');
+      assert.equal(read('input.bin'), '');
+      console.log('OK tmux: only original session, 0 attached clients, 0 input bytes');
+      verified = true;
+      write('POLL-UPDATE', '');
+    }
+    if (data.includes('PAUSE') && !existsSync(join(home, 'AFTER-PAUSE'))) write('AFTER-PAUSE', '');
+    if (data.includes('PASS')) { passed = true; break; }
+    assert(child.exitCode === null && !child.signalCode, 'test app exited early');
+  }
+  assert(verified && passed, 'incomplete native test run');
+  assert.equal(read('resumed'), sleepingId);
+  assert(read('input.bin').includes('explicit-input'));
+  assert(!read('state.json').includes('START-OF-HISTORY'));
+  assert(!read('state.json').includes('休眠对话仍可直接阅读'));
+  console.log('OK exact resume ID, interactive input recorded, no full history or transcript in saved state');
+} finally {
+  if (child && child.exitCode === null && !child.signalCode) child.kill();
+  try { tmux('kill-server'); } catch {}
+  rmSync(home, { recursive: true, force: true });
+}

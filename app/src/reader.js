@@ -1,0 +1,264 @@
+import { ansiToHtml, esc, plain } from './ansi.js';
+
+const logged = new Set(['claude', 'codex', 'droid', 'pi']);
+export const canReadLog = card => !!card?.sid && logged.has(card.agent);
+export const wrap = (i, n) => (i % n + n) % n;
+
+// Literal search on the visible text: colours must not break matches and
+// changing case must not shift the offsets of subsequent Unicode characters.
+export function occurrences(text, query) {
+  if (!query) return [];
+  const re = new RegExp(query.replace(/[.*+?^$()|[\]\\]/g, '\\$&'), 'giu');
+  const hits = [];
+  for (let match; (match = re.exec(text));) hits.push(match.index);
+  return hits;
+}
+
+// A one-letter search on a long terminal history can yield hundreds of
+// thousands of matches. Keep navigation exact without creating that many nodes.
+export function highlight(text, hits, length, active) {
+  const start = Math.max(0, active - 500), end = Math.min(hits.length, active + 501);
+  const html = [];
+  let pos = 0;
+  for (let i = start; i < end; i++) {
+    const at = hits[i];
+    html.push(esc(text.slice(pos, at)), '<mark data-hit="' + i + '">', esc(text.slice(at, at + length)), '</mark>');
+    pos = at + length;
+  }
+  return html.join('') + esc(text.slice(pos));
+}
+
+function contentHtml(raw, source) {
+  if (source !== 'log') return ansiToHtml(raw);
+  return esc(raw).replace(/^── (你|codex|claude|droid|pi) ──$/gm,
+    (line, speaker) => '<b class="speaker' + (speaker === '你' ? ' user' : '') + '">' + line + '</b>');
+}
+
+// This view has no dependency on a terminal or PTY. It can only read snapshots.
+// Every open or source switch invalidates requests made for the previous view.
+export class ReadView {
+  constructor(host, invoke) {
+    this.invoke = invoke;
+    this.body = host.querySelector('#readScroll');
+    this.output = host.querySelector('#readOutput');
+    this.meta = host.querySelector('#readMeta');
+    this.pattern = host.querySelector('#readPattern');
+    this.pos = host.querySelector('#readPos');
+    this.generation = 0;
+    this.body.addEventListener('scroll', () => {
+      if (!this.card) return;
+      if (!this.query && !this.finding) {
+        this.follow = this.atEnd();
+        if (this.follow && this.pending && !this.log) this.load();
+      }
+      this.progress();
+    });
+    new ResizeObserver(() => {
+      if (!this.card) return;
+      if (this.follow) this.bottom();
+      else if (this.hits.length) this.reveal();
+      this.progress();
+    }).observe(this.body);
+  }
+
+  open(card, snap, archived, log = !snap?.exists && canReadLog(card)) {
+    this.generation++;
+    Object.assign(this, {
+      card, snap, archived, log, source: '', raw: '', text: '', loading: false, partial: false, note: '',
+      query: '', hits: [], index: 0, finding: null, follow: true, pending: false, earlyMoves: [],
+    });
+    this.setText(this.fallback(), 'preview');
+    this.load();
+  }
+
+  close() {
+    this.generation++;
+    this.card = null;
+    this.snap = null;
+    this.finding = null;
+    this.loading = false;
+    this.earlyMoves = [];
+    this.hits = [];
+    this.raw = this.text = this.query = this.pattern.textContent = this.output.textContent = '';
+    this.body.scrollTop = 0;
+  }
+
+  fallback() {
+    return this.snap?.screen?.trim() ? this.snap.screen : (this.card.preview || []).join('\n');
+  }
+
+  // Called only for the active card, after the usual one-second canvas poll.
+  sync(snap) {
+    if (!this.card || this.archived || this.card.id !== snap.id) return;
+    const prev = this.snap;
+    this.snap = snap;
+    if (prev?.screen === snap.screen && prev?.activity === snap.activity && prev?.exists === snap.exists && prev?.sid === snap.sid) return;
+    if (!snap.exists) {
+      // Retain the last readable screen even if the process disappeared.
+      this.pending = false;
+      this.progress();
+      return;
+    }
+    if (this.log || !this.follow || this.loading || this.finding || this.query) {
+      this.pending = true;
+      this.progress();
+    } else this.load();
+  }
+
+  async load() {
+    const { card, snap, log, generation } = this;
+    if (this.loading || (!log && !snap?.exists)) { this.progress(); return; }
+    this.loading = true;
+    this.pending = false;
+    this.note = '';
+    this.progress();
+    let result;
+    try {
+      result = log
+        ? await this.invoke('read_conversation', { agent: card.agent, sid: card.sid })
+        : await this.invoke('read_scrollback', { id: card.id });
+    } catch {
+      // The pane can disappear between the canvas poll and the capture.
+    }
+    if (generation !== this.generation) return;
+    this.loading = false;
+    if (result?.text?.trim()) {
+      if (this.source === 'preview' || (this.follow && !this.finding && !this.query)) {
+        this.partial = result.partial;
+        this.setText(result.text, log ? 'log' : 'pane');
+      } else this.pending = true;
+    } else {
+      this.note = log ? '暂无可读对话' : '未取得滚动记录';
+      if (this.source === 'preview' && this.follow) this.setText(this.fallback(), 'preview');
+    }
+    for (const [key, count] of this.earlyMoves.splice(0)) this.scroll(key, count);
+    this.progress();
+    if (this.pending && !log && this.follow && !this.query && !this.finding) this.load();
+  }
+
+  setText(value, source) {
+    const raw = value.replace(/[ \t]+\n/g, '\n').trimEnd();
+    if (raw === this.raw && this.source === source) return;
+    const top = this.body.scrollTop;
+    this.raw = raw;
+    this.text = source === 'log' ? raw : plain(raw);
+    this.source = source;
+    this.output.classList.toggle('blank', !this.text.trim());
+    if (this.query) this.search(this.query);
+    else {
+      this.paint();
+      if (this.follow) this.bottom();
+      else this.body.scrollTop = top;
+    }
+    this.progress();
+  }
+
+  paint() {
+    if (!this.text.trim()) {
+      this.output.textContent = this.loading ? '读取中…' : '暂无可预览的内容';
+    } else {
+      this.output.innerHTML = this.hits.length
+        ? highlight(this.text, this.hits, this.query.length, this.index)
+        : contentHtml(this.raw, this.source);
+    }
+  }
+
+  get end() { return Math.max(0, this.body.scrollHeight - this.body.clientHeight); }
+  atEnd() { return this.body.scrollTop >= this.end - 1; }
+  bottom() { this.body.scrollTop = this.end; }
+
+  scroll(key, count = 1) {
+    // The short card preview may not yet scroll when Enter is followed
+    // immediately by gg / Ctrl-u. Apply motions to the arriving history.
+    if (this.loading && this.source === 'preview' && !this.query) {
+      if (key === 'gg' || key === 'G') this.earlyMoves = [];
+      if (key !== 'G') this.earlyMoves.push([key, count]);
+      return;
+    }
+    const half = this.body.clientHeight / 2, line = parseFloat(getComputedStyle(this.output).lineHeight);
+    if (key === 'G') {
+      this.clearSearch();
+      this.bottom();
+      this.follow = true;
+      this.load();
+    } else {
+      const delta = { k: -line, j: line, 'C-u': -half, 'C-d': half }[key];
+      this.body.scrollTop = key === 'gg' ? 0 : this.body.scrollTop + count * delta;
+      this.follow = !this.query && this.atEnd();
+      if (this.follow && this.pending && !this.log) this.load();
+    }
+    this.progress();
+  }
+
+  beginFind() {
+    this.earlyMoves = [];
+    this.finding = { top: this.body.scrollTop, follow: this.follow, query: this.query, index: this.index };
+    this.follow = false;
+    this.progress();
+  }
+
+  search(query, index = 0) {
+    this.query = query;
+    this.hits = occurrences(this.text, query);
+    this.index = Math.min(index, Math.max(0, this.hits.length - 1));
+    this.paint();
+    if (this.hits.length) this.reveal();
+    else if (this.finding) this.body.scrollTop = this.finding.top;
+    this.progress();
+  }
+
+  finishFind(cancel) {
+    const before = this.finding;
+    if (cancel || !this.query) {
+      this.search(before.query, before.index);
+      this.follow = before.follow;
+      this.body.scrollTop = this.follow ? this.end : before.top;
+    }
+    this.finding = null;
+    if (this.follow && this.pending && !this.log) this.load();
+    this.progress();
+  }
+
+  clearSearch() {
+    if (!this.query) return;
+    const top = this.body.scrollTop;
+    this.search('');
+    this.body.scrollTop = top;
+    this.follow = this.atEnd();
+    if (this.follow && this.pending && !this.log) this.load();
+    this.progress();
+  }
+
+  next(n) {
+    if (!this.hits.length) return;
+    this.index = wrap(this.index + n, this.hits.length);
+    this.reveal();
+    this.progress();
+  }
+
+  reveal() {
+    this.output.querySelector('mark.current')?.classList.remove('current');
+    const selector = 'mark[data-hit="' + this.index + '"]';
+    if (!this.output.querySelector(selector)) this.paint();
+    const el = this.output.querySelector(selector);
+    if (!el) return;
+    el.classList.add('current');
+    this.body.scrollTop = el.offsetTop - (this.body.clientHeight - el.offsetHeight) / 2;
+  }
+
+  progress() {
+    if (!this.card) return;
+    const live = this.snap?.exists && !this.snap.dead;
+    const source = this.source === 'log' ? '本地对话'
+      : this.source === 'pane' ? (this.snap?.exists ? '终端记录' : '最后记录')
+      : this.snap?.exists && this.snap.screen?.trim() ? '当前屏幕' : '上次快照';
+    const state = this.loading ? '读取中…' : this.note || (this.pending ? '有更新 · G 刷新'
+      : this.follow && live && !this.log ? '跟随输出'
+      : !this.atEnd() ? 'G 到底部' : '');
+    this.meta.textContent = [source, this.partial && '仅最近内容', state].filter(Boolean).join(' · ');
+    this.pos.classList.toggle('miss', !!this.query && !this.hits.length);
+    this.pattern.textContent = this.query ? '/' + this.query : '';
+    this.pos.textContent = this.query ? (this.hits.length ? (this.index + 1) + ' / ' + this.hits.length : '无匹配')
+      : !this.end ? '全部' : this.atEnd() ? '底部' : Math.max(0, Math.floor(100 * this.body.scrollTop / this.end)) + '%';
+  }
+}

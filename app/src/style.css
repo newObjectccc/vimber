@@ -12,9 +12,10 @@
 @font-face{font-family:"VC Narrow Nerd";src:local("Sarasa Term SC Nerd");unicode-range:U+2014-2017,U+2020-205F,U+20A0-24FF,U+25CD,U+25D6-25E1,U+25E7-25EE,U+25F0-2600,U+2607-27BF,U+2900-2BFF}
 :root{--mono:"VC Narrow","VC Narrow Nerd","Sarasa Mono SC","Sarasa Term SC Nerd",Menlo,"PingFang SC",monospace}
 html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);font:13px/1.45 var(--mono);-webkit-user-select:none;cursor:default}
-#win{position:fixed;inset:0;background:rgba(0,0,0,.5)}
+#win{position:fixed;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto auto;background:rgba(0,0,0,.5)}
+#main{position:relative;min-width:0;overflow:hidden}
 #drag{position:absolute;left:0;right:0;top:0;height:28px;z-index:40}
-#canvas{position:absolute;inset:0 0 52px 250px;overflow:hidden}
+#canvas{position:absolute;inset:0 0 0 250px;overflow:hidden}
 #world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transition:transform .16s ease}
 .card{position:absolute;width:340px;height:204px;padding:8px 10px;border-radius:10px;background:rgba(var(--panel),.82);border:1px solid var(--card-line,rgba(255,255,255,.1));border-left:3px solid var(--pc);transition:left .12s,top .12s}
 .card.waiting{border-color:var(--red)}
@@ -43,7 +44,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #winbar:empty{display:none}
 #empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--dim);display:none}
 #mini{position:absolute;right:12px;top:34px;width:190px;height:120px;border:1px solid var(--line);border-radius:8px;background:rgba(var(--bar),.85);z-index:10}
-#side{position:absolute;left:0;top:0;bottom:52px;width:250px;overflow:auto;padding:30px 0 10px;background:rgba(var(--bar),.55);border-right:1px solid var(--line);white-space:nowrap}
+#side{position:absolute;left:0;top:0;bottom:0;width:250px;overflow:auto;padding:30px 0 10px;background:rgba(var(--bar),.55);border-right:1px solid var(--line);white-space:nowrap}
 #side.active{border-right-color:var(--blue)}
 #win.noside #side{display:none}
 #win.noside #canvas{left:0}
@@ -71,21 +72,34 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 /* xterm.css forces overflow-y:scroll here, which macOS can paint as a white native scrollbar; history lives in tmux. */
 #term .xterm-viewport{background-color:transparent!important;overflow:hidden!important}
 
-#bar{position:absolute;left:0;right:0;bottom:26px;height:26px;display:flex;align-items:center;gap:14px;background:rgba(var(--panel),.92);white-space:nowrap;overflow:hidden}
+#bar{min-width:0;height:26px;display:flex;align-items:center;gap:14px;background:rgba(var(--panel),.92);white-space:nowrap;overflow:hidden}
 #mode{align-self:stretch;padding:0 14px;line-height:26px;font-weight:800;color:var(--ink)}
 #where{flex:1;overflow:hidden;text-overflow:ellipsis}
 #showcmd{min-width:64px;color:var(--yellow)}
 #waitn{padding-right:12px}
 #fps{padding:0 8px;border:1px solid var(--line);border-radius:5px;font-size:11px;color:var(--dim);cursor:pointer}
 #fps.on{color:var(--green);border-color:var(--green);min-width:150px;text-align:center}
-#cmdline{position:absolute;left:0;right:0;bottom:0;height:26px;display:flex;align-items:center;gap:6px;padding:0 10px;background:rgba(var(--bar),.95);white-space:nowrap}
-#cmdi{flex:1;background:transparent;border:0;outline:0;color:var(--fg);font:inherit;display:none;-webkit-user-select:text}
-#pop{position:absolute;right:16px;bottom:66px;max-width:min(760px,90vw);max-height:76vh;overflow:auto;display:none;padding:12px 16px;border:1px solid var(--blue);border-radius:10px;background:rgba(var(--bar),.97);z-index:30}
+#where.message{color:var(--yellow)}
+#cmdline{display:flex;min-width:0;min-height:33px;align-items:center;gap:6px;padding:5px 10px;background:rgba(var(--bar),.96)}
+#cmdp:empty{display:none}
+#cmdp{font-weight:700;color:var(--yellow)}
+#cmdi{flex:1;min-width:140px;background:transparent;border:0;outline:0;color:var(--fg);font:inherit;display:none;-webkit-user-select:text}
+#cmdi::placeholder{color:var(--dim)}
+#hints{display:flex;align-items:center;gap:5px 15px;flex-wrap:wrap;line-height:1.4;font-size:12px}
+#hints span{display:inline-flex;gap:5px;align-items:baseline;white-space:nowrap}
+#hints kbd{font:600 12px/1.5 var(--mono);color:var(--blue);padding:0 4px;background:color-mix(in srgb,var(--blue) 10%,transparent);border-radius:4px}
+#win.reading #hints kbd{color:var(--magenta);background:color-mix(in srgb,var(--magenta) 10%,transparent)}
+#win.session #hints kbd{color:var(--green);background:color-mix(in srgb,var(--green) 10%,transparent)}
+@media(max-width:1100px){#hints{column-gap:10px}#hints span{gap:4px}}
+#pop{position:absolute;right:16px;bottom:10px;max-width:min(760px,90vw);max-height:calc(100% - 50px);overflow:auto;display:none;padding:12px 16px;border:1px solid var(--blue);border-radius:10px;background:rgba(var(--bar),.98);z-index:30}
+#pop.help{box-shadow:0 8px 45px #0006;padding:0 16px 12px}
+#pop.help h3{position:sticky;top:0;background:rgb(var(--bar));padding:11px 0 6px;border-bottom:1px solid var(--line)}
+#pop.help td{padding-block:3px}
 #pop h3{font-size:13px;color:var(--blue);margin-bottom:6px}
 #pop table{border-collapse:collapse}
 #pop td{padding:1px 14px 1px 0;vertical-align:top}
 #pop td:first-child{color:var(--yellow);white-space:nowrap}
-#pop.dirs{left:10px;right:auto;bottom:56px;min-width:360px;max-width:min(620px,90vw);padding:8px 6px}
+#pop.dirs{left:10px;right:auto;bottom:5px;min-width:360px;max-width:min(620px,90vw);padding:8px 6px}
 #pop.dirs h3,#pop .none,#pop .keys{padding:0 8px}
 #pop .dir{padding:1px 8px;border-radius:5px;white-space:pre;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 #pop .dir b{color:var(--yellow)}
@@ -94,3 +108,29 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #pop .none{color:var(--dim)}
 #pop .keys{margin-top:6px;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pop .keys em{font-style:normal;color:var(--green)}
+
+/* Detached read-only surface. Scroll only this pane, not the hidden canvas or PTY. */
+#win.reading #world,#win.reading #winbar,#win.reading #mini{display:none}
+#reader{display:none;position:absolute;inset:30px 8px 8px;flex-direction:column;border-radius:10px;overflow:hidden;border:1px solid color-mix(in srgb,var(--magenta) 70%,var(--line));background:rgba(var(--panel),.64)}
+#win.reading #reader{display:flex}
+#readHead,#readInfo{flex:none;display:flex;align-items:center;gap:12px;padding:0 14px;white-space:nowrap;background:rgba(var(--bar),.9)}
+#readHead{height:36px;border-bottom:1px solid var(--line)}
+#readHead b{background:var(--magenta);color:var(--ink);padding:1px 7px;border-radius:4px;font-size:12px}
+#readTitle,#readAgent,#readMeta,#readPattern{overflow:hidden;text-overflow:ellipsis}
+#readAgent{max-width:22%;color:var(--dim)}
+#readIndex,#readPattern{margin-left:auto}
+#readIndex,#readStatus{font-size:12px}
+#readIndex{color:var(--dim)}
+#readScroll{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;-webkit-user-select:text;user-select:text;cursor:text;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#readScroll::-webkit-scrollbar{width:7px}
+#readScroll::-webkit-scrollbar-thumb{border-radius:8px;background:var(--line)}
+#readOutput{padding:14px 19px;font:var(--read-size,14px)/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+#readOutput.blank{display:grid;min-height:100%;place-content:center;color:var(--dim)}
+#readOutput .speaker{color:var(--green)}
+#readOutput .speaker.user{color:var(--blue)}
+#readOutput mark{color:var(--fg);background:color-mix(in srgb,var(--yellow) 23%,var(--ink));border-radius:2px}
+#readOutput mark.current{color:var(--ink);background:var(--yellow);box-shadow:0 0 0 1px var(--yellow)}
+#readInfo{font-size:12px;min-height:28px;color:var(--dim);border-top:1px solid var(--line)}
+#readMeta{flex-shrink:0;max-width:66%}
+#readPos{font-variant-numeric:tabular-nums;color:var(--magenta)}
+#readPos.miss{color:var(--yellow)}

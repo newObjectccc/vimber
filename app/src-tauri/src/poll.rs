@@ -46,6 +46,7 @@ pub struct Snapshot {
 pub struct Poll {
     pub now: u64,
     pub items: Vec<Snapshot>,
+    pub copying: Vec<String>,
 }
 
 pub fn now_ms() -> u64 {
@@ -57,10 +58,11 @@ struct Pane {
     exit_code: Option<i32>,
     activity: u64,
     pid: u32,
+    copying: bool,
 }
 
 fn panes(tmux: &Tmux) -> HashMap<String, Pane> {
-    let format = "#{session_name}\t#{pane_dead}\t#{pane_dead_status}\t#{window_activity}\t#{pane_pid}";
+    let format = "#{session_name}\t#{pane_dead}\t#{pane_dead_status}\t#{window_activity}\t#{pane_pid}\t#{pane_mode}";
     tmux.run(&["list-panes", "-a", "-F", format])
         .unwrap_or_default()
         .lines()
@@ -72,6 +74,7 @@ fn panes(tmux: &Tmux) -> HashMap<String, Pane> {
                 exit_code: f.next()?.parse().ok(),
                 activity: f.next()?.parse::<u64>().ok()? * 1000,
                 pid: f.next()?.parse().ok()?,
+                copying: f.next() == Some("copy-mode"),
             };
             Some((name, pane))
         })
@@ -211,5 +214,6 @@ pub fn poll(tmux: &Tmux, status_dir: &PathBuf, items: Vec<Item>) -> Poll {
         })
         .collect();
 
-    Poll { now: now_ms(), items: out }
+    let copying = panes.into_iter().filter_map(|(name, p)| p.copying.then_some(name)).collect();
+    Poll { now: now_ms(), items: out, copying }
 }

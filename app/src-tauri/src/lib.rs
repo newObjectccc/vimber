@@ -4,6 +4,7 @@ mod config;
 mod env;
 mod poll;
 mod pty;
+mod reader;
 mod store;
 mod tmux;
 
@@ -92,6 +93,16 @@ fn save_state(app: State<'_, App>, state: Value) -> Result<(), String> {
 fn poll_sessions(app: State<'_, App>, items: Vec<poll::Item>) -> Result<poll::Poll, String> {
     let core = app.core()?;
     Ok(poll::poll(&core.tmux, &core.status_dir(), items))
+}
+
+#[tauri::command(async)]
+fn read_scrollback(app: State<'_, App>, id: String) -> Result<reader::Reading, String> {
+    reader::scrollback(&app.core()?.tmux, &id)
+}
+
+#[tauri::command(async)]
+fn read_conversation(agent: String, sid: String) -> Option<reader::Reading> {
+    reader::conversation(&agent, &sid)
 }
 
 #[derive(Serialize)]
@@ -436,7 +447,7 @@ pub fn run() {
     #[cfg(feature = "e2e")]
     let builder = builder
         .invoke_handler(tauri::generate_handler![
-            init, save_state, poll_sessions, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+            init, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
             pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
         .on_page_load(|webview, payload| {
@@ -449,7 +460,7 @@ pub fn run() {
 
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
-        init, save_state, poll_sessions, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+        init, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
         pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur
     ]);
 
