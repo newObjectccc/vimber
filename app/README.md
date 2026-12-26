@@ -55,6 +55,33 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 
 运行中的会话优先读取 tmux 滚动记录。便签和待启动卡片也支持只读查看。休眠时，按原会话 ID 尝试读取 Claude、Codex、Droid、Pi 的本地用户和助手消息，缺失时显示卡片快照。日志只解析末尾 16 MiB，单次显示的终端或对话文本最多 2 MiB，截断时标注「仅最近内容」。阅读内容和搜索词不写入布局，卡片沿用已有的短预览。
 
+## 从会话分叉
+
+例如，想让 Pi 和 Claude Code 各自接着一个 Codex 方案做。选中原卡输入 `:fork pi,claude`，用 `j k` 选到确定方案的那一轮，按 `v` 核对原文。回到分叉窗口后按 `⌘Enter` 生成两张待启动卡。选中一张按 `Enter` 只读历史，按 `i` 进入新会话。两边各有自己的会话 ID，原卡可以照常继续。
+
+| 操作 | 效果 |
+| --- | --- |
+| `Space F` 或 `:fork` | 默认选中当前 Agent，截止到最近已完成的一轮。 |
+| 只读模式 `F` | 从搜索命中或当前阅读位置开始选。终端换行、重复内容等原因导致定位不准时，手动选定截止点。 |
+| `j k`、`g G`、`/` | 移动截止点、首尾、搜索历史或跳到轮次。包括截止回合，排除之后的对话。 |
+| `x p c d` | 分别切换 Codex、Pi、Claude Code、Droid，可同时选择多个目标。 |
+| `1 2 3` | 全部对话、自选回合、可编辑的本地摘录。自选时先固定截止点，再用空格切换某一轮。摘要按截止点分别保留编辑，保存时只传当前摘要。 |
+| `n`、`t`、`v` | 切换 Codex 原生分叉、改用交接草稿、预览选中的文字。 |
+| `w` | 共享当前目录或每个目标独立建一个 Git 工作树。 |
+| `i`、`r` | 输入后续指令，或在空白草稿中插入核对问题。核对问题会请接手方引用原话说明最初目标、后续修订与仍有效的限制。 |
+| `⌘Enter`、`⇧⌘Enter` | 只保存分叉，或保存并预览发送。发送预览中再按 `⌘Enter` 才会提交。 |
+| `[f`、`]f`、`:origin` | 回到原卡、选择子卡、查看分叉时保存的文字与位置。点击卡片上的分叉标记也能看快照。 |
+
+**对话与代码分开处理。** 分叉位置只控制历史范围。共享目录时，所有 Agent 看到同一份现有文件。独立工作树需要 Git 仓库根目录和已有提交，从确认的 HEAD 建新分支，不包含未提交修改，也不还原到该轮对话时的代码。保存时就会创建工作树。撤销分叉会收起子卡，`:delete` 经确认删除子卡及其本地快照，保留 CLI 历史、Git 分支和工作树。
+
+**历史如何交接**
+
+- 原始 Codex 会话的全部历史默认使用 `thread/fork`，启动时需要还能找到源会话及截止回合。保存和启动均会校验历史，不会在失败时自动重开空会话。需要独立文字副本时按 `n` 关闭原生分叉。
+- 跨 CLI 按顺序迁移可见的用户和助手文字，保存角色和换行。Pi 使用新会话树，Claude Code 使用本机非查询式历史导入，转回 Codex 用 `thread/inject_items`。目标 CLI 接管前会核对落盘内容。Claude Code 需 2.1.311 或兼容的 2.x 新版，末尾是助手消息时还会增加一次历史边界提示。已实测 Codex CLI 0.180.0、Pi 1.6.0、Claude Code 2.1.311。
+- Droid 作为目标只接收交接草稿。按 `t` 也能主动把整段文字作为一条新指令的参考材料。此时 `i` 先进入发送预览。换用其他方式时也可从待启动卡再次 `:fork`，无需改动原卡。
+- 逐轮文字不带附件、工具调用与原始输出、隐藏推理、系统配置、审批或登录状态。可见的答案中仍可能有敏感内容，请先核对。源会话已压缩、目标模型窗口较小、CLI 再次压缩等都会影响实际理解。原话传到目标后，模型仍可能遗漏或误解要求。重要约束可以先按 `r` 核对，再确认下一步。
+- 本机快照在 `~/.vim-canvas/forks/`，文件权限 `0600`，明文存储。选择交接草稿时正文也会随草稿保存在布局中，首次发送可能出现在进程参数里。选定分叉后，原卡追加的消息不会进入已保存的快照。每次预览最多核对 20,000 个回合和 8 MiB 文字，超限或记录残缺时提示，不静默截断。摘要与交接草稿各自上限 64 KiB。
+
 ## 用键盘编辑画布
 
 `?` 显示当前模式的帮助。按 `Space`、`c`、`y`、`g`、`z` 等前缀后稍停，右下角会提示下一键。`Esc` 取消待输入的命令。下表中的空格用于分隔步骤，`Space` 表示真的按一次空格键。
@@ -232,6 +259,26 @@ node test/native/today.mjs ../.e2e/runs
 node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 VC_TEST_CHANGES=1 node test/native/codex-workflow.mjs ../.e2e/runs
+```
+
+### 分叉与阅读理解回归
+
+先在 macOS 构建带 `e2e` 的 release 测试程序，确认登录 shell 可找到 Codex、Pi、Claude Code、tmux 和 zstd。在 `app/` 下执行以下命令，证据只写入主工作区忽略的目录。
+
+```sh
+runs="$(git rev-parse --path-format=absolute --git-common-dir)/../.e2e/runs"
+mkdir -p "$runs"
+test -e "$runs/.gitignore" || printf '*\n' > "$runs/.gitignore"
+out="$(mktemp -d "$runs/fork.XXXXXXXX")"
+python3 -B test/fork/run.py --artifacts "$out"
+```
+
+第一步使用临时 HOME、独立 tmux 和回环模拟响应。它生成包含随机暗号、助手独有信息、中途更正和截止点后冲突信息的合成会话，逐条比较目标请求的角色、文字和顺序，并测试不发送、重启、确认一次发送、工作树、再分叉和摘要。`--count 51` 可增加到三页历史。这里检验输入，不评价模型。
+
+第二步可选，需要同一台 Mac 上已启动的本地模型服务，同时兼容 `/v1/chat/completions` 和 `/v1/messages`。将端口与模型名替换成实际值，使用上一步的合成记录执行。Pi 和 Claude Code 仅能访问回环地址，工具关闭，临时 HOME 与真实项目隔离。默认比较分叉副本和空白会话，保留原始回答及分项得分。
+
+```sh
+python3 -B test/fork/comprehension.py --artifacts "$out" --port 35871 --model qwen3.5-2b --suite recall apply capacity
 ```
 
 ### 键盘回归

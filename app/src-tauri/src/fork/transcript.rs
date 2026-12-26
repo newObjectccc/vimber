@@ -1,0 +1,256 @@
+//! A transferable conversation contains only visible utterances. Keep their
+//! roles, Unicode text and order. Count non-text evidence without copying raw
+//! tool calls, hidden prompts, thought blocks, credentials or approvals.
+use crate::reader;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{HashMap, HashSet},
+    fs::File,
+    io::{BufRead, BufReader, Read},
+    path::Path,
+};
+
+pub(super) const MAX_TEXT: usize = 8 << 20;
+pub(super) const TOO_LARGE: &str = "对话超出可核对范围，未截取尾部。请缩小来源或手动交接";
+pub(super) const INVALID: &str = "历史记录不完整或分支关系不明确，请等本轮写完后重试";
+pub(super) const MARKER: &str =
+    "【vim-canvas · 历史边界】上文是分叉时保存的对话，仅供参考。请等待下一条新指令，不重新执行旧任务或沿用授权。";
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub(super) struct Message {
+    pub role: String,
+    pub text: String,
+}
+
+impl Message {
+    pub fn new(user: bool, text: String) -> Self {
+        Self {
+            role: if user { "user" } else { "assistant" }.into(),
+            text,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Turn {
+    pub id: String,
+    pub messages: Vec<Message>,
+    pub complete: bool,
+    pub tools: usize,
+    pub attachments: usize,
+    pub compacted: bool,
+    // A prefix check, not a credential. Recompute on confirmation so a
+    // growing conversation can advance without moving the user's cutoff.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub seal: String,
+}
+
+pub(super) fn seal(turns: &mut [Turn]) -> Result<(), String> {
+    let mut h = Sha256::new();
+    let mut seen = HashSet::new();
+    let total = messages(turns).map(|m| m.text.len()).sum::<usize>();
+    if total > MAX_TEXT || turns.len() > 20000 {
+        return Err(TOO_LARGE.into());
+    }
+    for t in turns {
+        if t.id.is_empty() || !seen.insert(t.id.clone()) {
+            return Err(INVALID.into());
+        }
+        t.seal.clear();
+        h.update(serde_json::to_vec(&t).map_err(|_| INVALID)?);
+        t.seal = h.clone().finalize().iter().map(|b| format!("{b:02x}")).collect();
+    }
+    Ok(())
+}
+
+pub(super) fn messages(turns: &[Turn]) -> impl Iterator<Item = &Message> {
+    turns.iter().flat_map(|t| t.messages.iter())
+}
+
+pub(super) fn render(turns: &[Turn], agent: &str) -> String {
+    let mut s = String::new();
+    for m in messages(turns) {
+        if !s.is_empty() {
+            s.push_str("\n\n")
+        }
+        s.push_str("── ");
+        s.push_str(if m.role == "user" { "你" } else { agent });
+        s.push_str(" ──\n");
+        s.push_str(m.text.trim_end());
+    }
+    s
+}
+
+// Stream even tool-heavy logs. Excess size, a partial record, or a
+// disappearing file must never produce an apparently complete transcript.
+pub(super) fn scan(path: &Path, mut take: impl FnMut(&Value) -> Result<(), String>) -> Result<(), String> {
+    let f = File::open(path).map_err(|_| INVALID)?;
+    let n = f.metadata().map_err(|_| INVALID)?.len();
+    if n > 512 << 20 {
+        return Err(TOO_LARGE.into());
+    }
+    let mut src = BufReader::new(f.take(n));
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if (&mut src)
+            .take(48 << 20)
+            .read_until(b'\n', &mut line)
+            .map_err(|_| INVALID)?
+            == 0
+        {
+            break;
+        }
+        if line.len() >= 48 << 20 {
+            return Err(TOO_LARGE.into());
+        }
+        if !line.iter().all(u8::is_ascii_whitespace) {
+            let v = serde_json::from_slice(&line).map_err(|_| INVALID)?;
+            take(&v)?;
+        }
+    }
+    if src.into_inner().limit() != 0 {
+        return Err(INVALID.into());
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct Entry {
+    id: String,
+    parent: Option<String>,
+    message: Option<Message>,
+    complete: bool,
+    tool: bool,
+    attachments: usize,
+    compacted: bool,
+}
+
+// Walk the active leaf only. Pi /tree and Claude rewind retain abandoned
+// siblings in the same file. Never concatenate them in timestamp order.
+pub(super) fn local(path: &Path, agent: &str, sid: &str, imported: bool) -> Result<Vec<Turn>, String> {
+    let mut entries = Vec::new();
+    let mut size = 0;
+    let mut ids = HashMap::new();
+    let mut leaf = None;
+    scan(path, |v| {
+        let kind = v["type"].as_str().unwrap_or_default();
+        let (id, parent) = match agent {
+            "pi" if kind != "session" => (&v["id"], &v["parentId"]),
+            "claude"
+                if v["isSidechain"] != true
+                    && v["sessionId"] == sid
+                    && (v.get("parentUuid").is_some() || matches!(kind, "user" | "assistant")) =>
+            {
+                (&v["uuid"], &v["parentUuid"])
+            }
+            "droid" if kind == "message" => (&v["id"], &Value::Null),
+            _ => return Ok(()),
+        };
+        let mut entry = Entry {
+            parent: parent.as_str().map(str::to_owned),
+            compacted: kind == "compaction" || v["subtype"] == "compact_boundary" || v["isCompactSummary"] == true,
+            ..Default::default()
+        };
+        entry.id = match id.as_str() {
+            Some(id) => id.to_owned(),
+            None if agent == "droid" => format!("line-{}", entries.len()),
+            None => return Err(INVALID.into()),
+        };
+        let m = &v["message"];
+        let parts = m["content"].as_array().map_or(&[][..], Vec::as_slice);
+        entry.attachments = parts
+            .iter()
+            .filter(|p| matches!(p["type"].as_str(), Some("image" | "document" | "audio")))
+            .count();
+        entry.tool = m["role"] == "toolResult"
+            || parts
+                .iter()
+                .any(|p| matches!(p["type"].as_str(), Some("tool_result" | "tool_use" | "toolCall")));
+        // A generated compression summary and an API failure are not user
+        // utterances. Keep their parent links and the compaction warning.
+        let visible = !entry.compacted && v["isApiErrorMessage"] != true;
+        if let Some((user, text)) = reader::message(agent, v).filter(|_| visible) {
+            entry.complete = !user
+                && !matches!(
+                    m["stop_reason"].as_str().or(m["stopReason"].as_str()),
+                    Some("tool_use" | "toolUse" | "error" | "aborted" | "max_tokens" | "length")
+                );
+            size += text.len();
+            entry.message = Some(Message::new(user, text));
+        }
+        if entries.len() >= 300000 || size > MAX_TEXT {
+            return Err(TOO_LARGE.into());
+        }
+        if ids.insert(entry.id.clone(), entries.len()).is_some() {
+            return Err(INVALID.into());
+        }
+        if entry.message.is_some() || entry.tool || entry.compacted || agent == "pi" {
+            leaf = Some(entries.len())
+        }
+        entries.push(entry);
+        Ok(())
+    })?;
+    let chain = if agent == "droid" {
+        (0..entries.len()).collect::<Vec<_>>()
+    } else {
+        let mut chain = vec![];
+        while let Some(i) = leaf {
+            chain.push(i);
+            let Some(parent) = entries[i].parent.as_ref() else {
+                break;
+            };
+            let Some(&p) = ids.get(parent) else {
+                return Err(INVALID.into());
+            };
+            if p >= i {
+                return Err(INVALID.into());
+            }
+            leaf = Some(p);
+        }
+        chain.reverse();
+        chain
+    };
+    let mut turns = Vec::<Turn>::new();
+    let mut compacted = false;
+    let mut marker = false;
+    for i in chain {
+        let e = &mut entries[i];
+        compacted |= e.compacted;
+        if imported && agent == "claude" {
+            if let Some(m) = &e.message {
+                if m.role == "user" && m.text == MARKER {
+                    marker = true;
+                    continue;
+                }
+                if marker && m.role == "assistant" && m.text == "No response requested." {
+                    marker = false;
+                    continue;
+                }
+                marker = false;
+            }
+        }
+        if e.message.as_ref().is_some_and(|m| m.role == "user") || (turns.is_empty() && e.message.is_some()) {
+            turns.push(Turn::default());
+        }
+        let Some(t) = turns.last_mut() else { continue };
+        if e.tool {
+            t.tools += 1;
+            t.complete = false
+        }
+        t.attachments += e.attachments;
+        if let Some(m) = e.message.take() {
+            t.compacted |= std::mem::take(&mut compacted);
+            t.id = e.id.clone();
+            t.complete = e.complete;
+            t.messages.push(m);
+        }
+    }
+    if let Some(t) = turns.last_mut() {
+        t.compacted |= compacted
+    }
+    Ok(turns)
+}

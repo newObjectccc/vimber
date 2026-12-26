@@ -14,9 +14,11 @@ import { drawEdges, flowBadge, flowPreview, flowSummary } from './plugins/canvas
 import { allCards, fixFocus, groupOf, isCover, isNote, members, reveal, visible } from './canvas.js';
 import { createSaver } from './saver.js';
 import { noteHtml } from './composer.js';
+import { createForks } from './fork.js';
+import { forkLabel } from './fork-model.js';
 import { createKeyboard } from './keyboard.js';
 import { isConsensus, consensusGraph, toLayout, fromLayout, pair, targets, connected, supported, setLinked,
-  delivery, connections, noteBody, port, linkMenu } from './consensus.js';
+  delivery, connections, linkPath, noteBody, port, linkMenu } from './consensus.js';
 import './consensus.css';
 
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
@@ -76,6 +78,9 @@ const kb = createKeyboard({ state, rt, cur, openWorkspace, statusOf, follow, fit
   confirm, persist, graph, openSession, stopCard, pick, refresh, statuses, snaps, openExternal, renderGuide, canArchive,
   sessionRule: c => plugins.session(c) });
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
+
+const forks = createForks({ state, rt, reader, keyboard: kb, agents: () => agents, render, persist, go: goto, tilde });
+const forkSource = () => rt.pane === 'side' ? findCard(rt.sideKey) : cur();
 
 const plugins = new PluginHost($('station'), {
   state, invoke, render, tilde, byId, agents: () => agents, status: statusOf, home: '',
@@ -478,6 +483,7 @@ function readKey(k) {
   const c = reader.card;
   rt.msg = '';
   if (k === 'q') return leaveReader(true);
+  if (k === 'F') return forks.open(c, [], reader.forkPoint());
   if (k === 'Escape') {
     if (rt.toks.length) rt.toks = [];
     else if (reader.query) reader.clearSearch();
@@ -544,6 +550,7 @@ async function openSession(id, tool = 'agent', from = null) {
   if (isNote(c)) return kb.edit([c]);
   if (isConsensus(c)) { tool = 'markdown'; from = null; }
   if (tool === 'agent' && explainBlockedSession(c)) return;
+  if (tool === 'agent' && c.planned && c.fork?.method === 'draft') return kb.send([c]);
   goto(c);
   Object.assign(rt, { mode: 'session', pane: 'canvas', toks: [], pop: '', msg: '', view: { id, tool, from }, ctrlBackslash: false });
   state.lastView = { id, tool };
@@ -811,7 +818,7 @@ function finishDrag() {
 $('world').addEventListener('pointerdown', e => {
   if (rt.help || rt.mode !== 'normal' || e.button !== 0 || dragLink || rt.creatingNote || rt.savingLinks) return;
   const source = byId(e.target.closest('.card')?.dataset.id);
-  if (!source || e.target.closest('[data-flow]')) return;
+  if (!source || e.target.closest('[data-flow],[data-origin]')) return;
   rt.pop = ''; rt.toks = [];
   if (e.target.closest('.md-port')) {
     const r = e.target.closest('.md-port').getBoundingClientRect();
@@ -996,6 +1003,8 @@ function runCommand(v) {
   let m;
   const c = cur();
   if (plugins.command(v)) return;
+  if ((m = v.match(/^fork(?:\s+(.+))?$/))) return forks.open(forkSource(), m[1]?.split(/[,\s]+/).filter(Boolean));
+  if (v === 'origin') return forks.origin(forkSource());
   if (v === 'ls') rt.pop = 'ls';
   else if (v === 'help') rt.help = true;
   else if (v === 'q') rt.pop = '';
@@ -1014,7 +1023,10 @@ function runCommand(v) {
   }
   else if ((m = v.match(/^b\s+(.+)$/))) {
     const list = allOrder();
-    const target = /^\d+$/.test(m[1]) ? list[m[1] - 1] : list.find(x => matches(x, m[1]));
+    // A nearby child can contain its parent's whole title. Prefer the
+    // exact name over a partial match in a sibling's title or draft.
+    const target = /^\d+$/.test(m[1]) ? list[m[1] - 1]
+      : list.find(x => x.title === m[1]) || list.find(x => matches(x, m[1]));
     if (target) { rt.pane = 'canvas'; jump(target.id, true); } else rt.msg = `找不到会话：${m[1]}`;
   }
   else if (v === 'shutdown') confirm('停止所有 tmux 终端？未保存的内容会丢失。工作台自动流程会继续，请在流程页单独停止', shutdown);
@@ -1042,6 +1054,7 @@ function runCommand(v) {
   else if (!c && /^(rename|resume|restart|kill)\b/.test(v)) rt.msg = '先选中一个会话';
   else if (c && ['resume','restart','kill'].includes(v) && explainBlockedSession(c)) return;
   else if (v === 'resume') {
+    if (c.planned && c.fork?.method === 'draft') return kb.send([c]);
     if (statusOf(c) !== 'planned' && !resumeCandidate(statusOf(c))) rt.msg = '这个会话已经在运行';
     else startAgent(c).then(render, err => { rt.msg = String(err); render(); });
   }
@@ -1111,6 +1124,7 @@ $('fps').addEventListener('click', () => { state.fps = !state.fps; render(); });
 /* ---------- normal mode keys ---------- */
 function leader(k) {
   rt.pop = '';
+  if (k === 'F') return forks.open(forkSource());
   if (plugins.key(k)) return;
   const c = cur();
   if (k === 'f') openCmd('/');
@@ -1163,6 +1177,7 @@ function parse(toks) {
   }
   if (a === '[' || a === ']') {
     if (!b) return 'wait';
+    if (b === 'f') return forks.family(forkSource(), a === '[');
     if (b !== 'a' && b !== 'd') return 'bad';
     rt.pane = 'canvas';
     const owed = b === 'a' ? attention : c => statusOf(c) === 'done' || (statusOf(c) === 'saved' && c.lastStatus === 'done');
@@ -1420,6 +1435,12 @@ $('side').addEventListener('click', e => {
   render();
 });
 $('canvas').addEventListener('click', e => {
+  const source = e.target.closest('[data-origin]');
+  if (source && rt.mode === 'normal' && !rt.help && !rt.savingLinks && !rt.creatingNote) {
+    const c = byId(source.dataset.origin);
+    if (c) { goto(c); forks.origin(c); }
+    return;
+  }
   const link = e.target.closest('[data-flow]');
   if (!rt.help && !rt.savingLinks && !rt.creatingNote && link && (rt.mode === 'normal' || rt.mode === 'session')) plugins.showRun(link.dataset.flow, true);
 });
@@ -1446,6 +1467,7 @@ const CANVAS_HELP = [
   ['H J K L   dd   u ⌃r', '移动 · 收起且保留进程 · 撤销 / 重做本地编辑'],
 ];
 const COMMAND_HELP = [
+  [':fork [pi,claude]   :origin', '预选分叉目标 / 查看原始分叉快照'],
   [':new codex 标题   :rename', '新建 / 改名'],
   [':resume [all]   :restart   :kill', '接回 / 重启 / 停止进程'],
   [':ls   :b 3   :w   :noh', '列表 / 跳转 / 保存布局 / 清除搜索'],
@@ -1518,7 +1540,10 @@ function cardContent(card, status, folded) {
   const preview = (card.preview || []).map(l => `<div class="ln">${ansiToHtml(l) || ' '}</div>`).join('');
   const text = card.deliveryPending ? '请按 i 核对原终端 · :checked 解除' : draft;
   const badge = text ? `<div class="draft-preview"><b>${card.deliveryPending ? '待核对' : '草稿'}</b> ${esc(text.slice(0, 500))}</div>` : '';
-  const fallback = !preview && flowPreview(plugins.bindings.get(card.id));
+  const origin = card.fork && !preview
+    ? `<div class="fork-empty"><b>${esc(card.fork.messages)} 条历史 · ${card.fork.branch ? '独立工作树' : '共享目录'}</b>
+      <span>Enter 看历史 · [f 回原卡 · :origin 快照</span><span>${draft ? 'Space s 预览发送' : 'i 接手 · cc 写草稿'}</span></div>` : '';
+  const fallback = origin || (!preview && flowPreview(plugins.bindings.get(card.id)));
   const empty = fallback || (status === 'planned' && !badge ? '<span class="dim">cc 写草稿 · i 启动会话</span>' : '');
   return `<div class="body${!preview ? ' no-output' : ''}">${preview}${empty}${badge}</div>`;
 }
@@ -1551,7 +1576,17 @@ function renderCards() {
   const world = $('world'), cam = rt.cam, r = view(), list = here();
   if (dragLink?.moved) return;
   world.className = cam.s < .75 ? 'lod-map' : 'lod-read';
-  const { paths, counts, hasNotes } = connections(inWs(state.ws), state.cur, list);
+  const { paths: notes, counts, hasNotes } = connections(inWs(state.ws), state.cur, list);
+  const visibleCards = new Map(list.map(c => [c.id, c]));
+  const children = new Map();
+  let paths = notes;
+  for (const c of list) {
+    const from = c.fork && visibleCards.get(c.fork.parent);
+    if (!from || isCover(state, from) || isCover(state, c)) continue;
+    const lit = state.cur === from.id || state.cur === c.id;
+    paths += `<path class="fork-edge${lit ? ' lit' : ''}" d="${esc(linkPath(from, c))}"/>`;
+    children.set(from.id, (children.get(from.id) || 0) + 1);
+  }
   world.classList.toggle('with-notes', hasNotes);
   if ($('edges').html !== paths) { $('edges').innerHTML = paths; $('edges').html = paths; }
   let hot;
@@ -1586,6 +1621,11 @@ function renderCards() {
     const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
     const before = status === 'saved' && ['working', 'waiting'].includes(card.lastStatus) ? ` · 停止前 ${card.lastStatus}` : '';
     const issue = warningOf(card);
+    const family = card.fork && !folded
+      ? `<button tabindex="-1" class="fork-lineage" data-origin="${esc(card.id)}" title="查看分叉快照 · :origin">${esc(forkLabel(card.fork))}</button>`
+      : '';
+    const offspring = children.get(card.id);
+    const lineage = (family ? ' · ' + family : '') + (offspring ? ` · ${offspring} 个分叉  ]f` : '');
     const badges = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
       + (marks.length ? `<span class="mk">'${esc(marks.join(" '"))}</span>` : '')
       + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
@@ -1595,7 +1635,8 @@ function renderCards() {
       : `<div class="head"><span class="title">${folded ? '▸ ' + esc(group.name) : esc(card.title)}</span>`
       + `<span class="st s-${status}">${folded ? stack.length + ' 张' + (waiting ? ' · ' + waiting + ' 待处理' : '') : badge(card, status)}</span></div>`
       + (folded ? '<div class="meta">Enter 展开 · V 选中整组</div>'
-        : `<div class="meta">${group ? '<span class="group-tag">' + esc(group.name) + '</span> · ' : ''}${isNote(card) ? 'Markdown' : esc(card.agent)}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${hasNotes && supported(card) ? port(count) : ''}</div>`)
+        : `<div class="meta">${group ? '<span class="group-tag">' + esc(group.name) + '</span> · ' : ''}${isNote(card) ? 'Markdown' : esc(card.agent)}${lineage}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${hasNotes && supported(card) ? port(count) : ''}</div>`)
+      + (family ? `<div class="fork-map">${family}</div>` : '')
       + (issue ? `<div class="agent-warning">${esc(issue)}</div>` : '')
       + cardContent(card, status, folded)
       + (folded ? '' : flowBadge(binding)));
@@ -1667,7 +1708,7 @@ function guideContext() {
   const card = reader.card || (rows.length ? rows[sideIndex(rows)]?.c : cur());
   return {
     cover: isCover(state, card), note: isNote(card), markdown: isConsensus(card), plan: !!card?.planned, macros: state.macros, external: state.external,
-    dialog: $('kb-layer').querySelector('.kb-review')?.dataset.phase || ($('kb-editor') ? 'composer' : ''),
+    dialog: $('kb-layer').querySelector('[data-phase]')?.dataset.phase || ($('kb-editor') ? 'composer' : ''),
     row: rows[sideIndex(rows)]?.type, hasCards: !!cur(), hasWorkspace: !!state.ws,
     log: reader.log, canLog: canReadLog(reader.card), hasPane: reader.snap?.exists, archived: reader.archived,
     finding: reader.finding, query: reader.query, copying: rt.copying.includes(term.target),

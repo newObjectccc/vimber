@@ -1,0 +1,439 @@
+/* Fork picker. Stable controls keep input selection and composition intact
+   while the left pane moves through the conversation. */
+#kb-layer .fork-paper {
+  width: min(1000px, calc(100vw - 58px));
+  height: min(736px, calc(100vh - 82px));
+  font-size: 13px;
+  outline: none;
+  --tint: color-mix(in srgb, var(--blue) 9%, transparent);
+}
+.fork-paper [hidden],
+#kb-layer .fork-paper [hidden] {
+  display: none !important;
+}
+#kb-layer .fork-paper header {
+  padding: 14px 19px;
+  border-bottom: 1px solid var(--line);
+}
+#kb-layer .fork-paper header strong {
+  flex: 0 0 auto;
+}
+.fork-paper .kb-type {
+  color: var(--magenta);
+}
+.fork-from {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: 12px;
+}
+.fork-grid {
+  display: grid;
+  grid-template-columns: minmax(215px, 34%) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+.fork-history,
+.fork-settings {
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow: auto;
+}
+.fork-history {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px 12px;
+  background: rgba(var(--bar), 0.54);
+  border-right: 1px solid var(--line);
+}
+.fork-settings {
+  scroll-padding: 16px;
+}
+.fork-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin: 16px 0 8px;
+  min-height: 20px;
+}
+.fork-heading:first-child {
+  margin-top: 0;
+}
+.fork-history .fork-heading {
+  padding: 0 6px;
+}
+.fork-heading span,
+.fork-help,
+.fork-none {
+  font-size: 12px;
+  color: var(--dim);
+}
+.fork-paper kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--dim);
+  line-height: 16px;
+}
+.fork-paper .fork-heading kbd,
+.fork-agents kbd,
+.fork-group kbd {
+  display: inline-block;
+  text-align: center;
+  min-width: 17px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  margin-right: 7px;
+}
+#kb-layer .fork-history input {
+  padding: 8px 10px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  margin: 0 3px;
+  width: calc(100% - 6px);
+}
+.fork-turns {
+  flex: 1;
+  overflow: auto;
+  min-height: 80px;
+  padding: 2px 3px;
+  margin: 10px -2px 6px;
+  scroll-padding: 4px;
+}
+.fork-none,
+.fork-help {
+  text-align: center;
+  padding-top: 7px;
+}
+#kb-layer .fork-turns button {
+  width: 100%;
+  text-align: left;
+  padding: 10px 7px;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 15px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  margin-bottom: 4px;
+}
+#kb-layer .fork-turns button:not(:disabled):hover,
+#kb-layer .fork-agents button:not(:disabled):hover,
+#kb-layer .fork-group button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.fork-turns b,
+.fork-turns small {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  line-height: 1.55;
+}
+.fork-turns b {
+  font-weight: 500;
+}
+.fork-index,
+.fork-turns small,
+.fork-agents small {
+  font-size: 11px;
+  color: var(--dim);
+}
+.fork-index {
+  align-self: start;
+  line-height: 20px;
+  text-align: center;
+}
+.fork-turns [aria-pressed='true'] .fork-index,
+.fork-tick,
+.fork-heading #fork-position {
+  color: var(--blue);
+}
+.fork-turns [aria-pressed='false']:not(:disabled) {
+  opacity: 0.7;
+}
+#kb-layer .fork-turns .current,
+#kb-layer .fork-agents [aria-pressed='true'] {
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--blue) 70%, transparent);
+  opacity: 1;
+}
+.fork-turns .limit b,
+.fork-turns .current b,
+.fork-agents [aria-pressed='true'] b,
+.fork-agents [aria-pressed='true'] kbd {
+  color: var(--blue);
+}
+.fork-agents,
+.fork-group {
+  display: flex;
+  gap: 7px;
+}
+#kb-layer .fork-agents button,
+#kb-layer .fork-group button {
+  flex: 1 1 0;
+  border: 1px solid var(--line);
+  padding: 8px 4px;
+  min-width: 0;
+}
+.fork-agents small {
+  display: block;
+  line-height: 16px;
+  margin-top: 4px;
+}
+.fork-agents b {
+  font-size: 12px;
+}
+#kb-layer .fork-group [aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--blue);
+  border-color: color-mix(in srgb, var(--blue) 45%, transparent);
+}
+#kb-layer .fork-heading button {
+  color: var(--blue);
+  font-size: 12px;
+}
+.fork-capture,
+.fork-cwd,
+.fork-warning {
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: var(--dim);
+  margin-top: 8px;
+}
+.fork-capture {
+  padding: 9px 12px;
+  background: rgba(var(--bar), 0.68);
+  border-radius: 6px;
+}
+#fork-count {
+  color: var(--fg);
+}
+.fork-teaser {
+  margin-top: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fork-methods {
+  margin-top: 8px;
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+#kb-layer .fork-methods button {
+  font-size: 12px;
+  color: var(--dim);
+}
+.fork-methods button:before {
+  content: '□';
+  margin-right: 6px;
+}
+#kb-layer .fork-methods [aria-pressed='true'] {
+  color: var(--blue);
+}
+.fork-methods [aria-pressed='true']:before {
+  content: '✓';
+}
+.fork-summary label {
+  display: block;
+  margin: 5px 0;
+}
+.fork-paper textarea,
+.fork-paper pre {
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.55;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+.fork-paper textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 50px;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  outline: none;
+}
+.fork-paper textarea:focus {
+  border-color: var(--blue);
+}
+.fork-paper input::placeholder,
+.fork-paper textarea::placeholder {
+  color: var(--dim);
+  opacity: 0.85;
+}
+.fork-paper footer,
+.fork-warning,
+.fork-details {
+  color: var(--dim);
+  font-size: 12px;
+}
+.fork-paper footer [role='status'] {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.fork-paper .problem,
+.fork-paper .caution {
+  color: var(--orange);
+}
+#kb-layer .fork-paper footer button:last-child kbd {
+  color: inherit;
+}
+.fork-inspect {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.fork-details {
+  padding: 11px 19px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.fork-details b {
+  color: var(--fg);
+}
+.fork-paper pre {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px;
+  background: rgba(var(--bar), 0.6);
+  outline: none;
+}
+.fork-archive header button {
+  margin-left: auto;
+}
+.fork-loading h3 {
+  color: var(--blue);
+  font-size: 15px;
+}
+.fork-loading p {
+  padding: 12px 0;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#kb-layer .fork-loading button {
+  align-self: flex-end;
+  color: var(--dim);
+  font-size: 12px;
+}
+#kb-layer .fork-heading #fork-recall:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+.fork-empty {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  padding-top: 9px;
+  color: var(--dim);
+  line-height: 1.5;
+}
+.fork-empty b {
+  color: var(--fg);
+  font-weight: 500;
+}
+@media (max-width: 850px) {
+  .fork-history,
+  .fork-settings {
+    padding: 11px 10px;
+  }
+  .fork-agents {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .fork-agents small {
+    display: inline;
+    margin-left: 7px;
+  }
+  .fork-heading {
+    margin-top: 12px;
+  }
+  #kb-layer .fork-paper footer [role='status'] {
+    width: 100%;
+  }
+}
+@media (max-width: 640px) {
+  .fork-grid {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .fork-history {
+    min-height: 220px;
+    height: 220px;
+    flex: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .fork-settings {
+    overflow: visible;
+    flex: none;
+  }
+  .fork-agents small {
+    display: block;
+    margin-left: 0;
+  }
+  .fork-paper .fork-heading span {
+    font-size: 11px;
+  }
+}
+.fork-edge {
+  fill: none;
+  stroke: var(--blue);
+  stroke-dasharray: 4 5;
+  stroke-linecap: round;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.46;
+}
+.fork-edge.lit {
+  stroke-width: 2.25;
+  opacity: 1;
+}
+.card .fork-lineage {
+  font: inherit;
+  color: var(--blue);
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  outline: none;
+}
+.card .fork-lineage:hover {
+  text-decoration: underline;
+}
+.fork-map {
+  display: none;
+}
+.lod-map .fork-map {
+  display: block;
+  font-size: 17px;
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.lod-map .card:has(.fork-map) .title {
+  max-height: 76px;
+}
