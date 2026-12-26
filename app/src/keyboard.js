@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { order, titleFrom } from './model.js';
+import { isConsensus, connected, setLinked } from './consensus.js';
 import { plain } from './ansi.js';
 import {
   EditHistory,
@@ -63,7 +64,15 @@ export function createKeyboard(api) {
   const send = (cards, options) =>
     reviewSender({ ...common, dialogs })(cards, options).catch((err) => dialogs.close(String(err)));
   dialogs = createEditors({ ...common, send });
-  const { prompt, edit, template, choose } = dialogs;
+  const { prompt, template, choose } = dialogs;
+  function edit(cards, ...args) {
+    if (cards.length === 1 && isConsensus(cards[0])) {
+      if (!state.cards.includes(cards[0])) return report('请先用 l 放回共识卡');
+      backToCanvas();
+      return api.openSession(cards[0].id);
+    }
+    return dialogs.edit(cards, ...args);
+  }
   const all = () => workspace(state);
   const here = () => visible(state);
   const byId = (id) => allCards(state).find((c) => c.id === id);
@@ -77,12 +86,41 @@ export function createKeyboard(api) {
     rt.last = null;
     follow();
   }
-  function history(redo) {
+  // The CLI reads the last committed layout on each prompt. Wait for the
+  // same save when toggling, shelving or undoing a link. On error, restore
+  // both the visible graph and the history cursor without rewinding agents.
+  async function saveLinks(rollback) {
+    rt.savingLinks = true;
+    render();
+    const ok = await api.persist(true);
+    if (!ok) {
+      rollback();
+      resetFocus();
+      rt.msg = '连线保存失败 · 已恢复原状，请检查磁盘后重试';
+    }
+    rt.savingLinks = false;
+    render();
+    return ok;
+  }
+  function changeLinks(title, fn) {
+    const before = edits.begin(state);
+    const undo = edits.undo.slice(), redo = edits.redo.slice();
+    fn();
+    if (!edits.commit(state, title, before, { linked: true })) return false;
+    return saveLinks(() => {
+      edits.apply(state, false, openWorkspace);
+      edits.undo = undo;
+      edits.redo = redo;
+    });
+  }
+  async function history(redo) {
     if (state.external) return report('先用 :draftedit 接回 Neovim 草稿再撤销');
     if (rt.starting.size) return report('请等会话启动后再撤销');
     backToCanvas();
+    const entry = (redo ? edits.redo : edits.undo).at(-1);
     const title = edits.apply(state, redo, openWorkspace);
     resetFocus();
+    if (entry?.linked && !(await saveLinks(() => edits.apply(state, !redo, openWorkspace)))) return;
     report(title ? (redo ? '重做 · ' : '撤销 · ') + title : redo ? '没有可重做的编辑' : '没有可撤销的编辑');
   }
 
@@ -129,6 +167,7 @@ export function createKeyboard(api) {
     edit([c]);
   }
   function clone(c) {
+    if (isConsensus(c)) return report('共识可连接多个会话 · Space l 管理连线');
     if (!c) return report('请先选卡');
     const copy = addCard(
       c.agent,
@@ -143,12 +182,14 @@ export function createKeyboard(api) {
     }
   }
   function handoff(c) {
+    if (isConsensus(c)) return report('先按 o 新建会话，再用 Space l 连线共识');
     if (!c) return report('请先选卡');
     const text = isNote(c) ? c.body : c.draft;
     if (!text?.trim()) return report('没有可交接的内容 · cc 编辑草稿');
     pick(undefined, { text, source: c.title, fromNote: isNote(c) });
   }
   function rename(c) {
+    if (isConsensus(c)) return report('共识取首行作为标题 · e 在 nvim 中编辑');
     if (!c) return report('请先选卡');
     prompt(
       '修改标题',
@@ -168,6 +209,23 @@ export function createKeyboard(api) {
     if (cards.some(c => !api.canArchive(c))) return report(rt.msg);
     if (cards.some((c) => state.external?.ids.includes(c.id))) return report('请先退出 Neovim 草稿');
     backToCanvas();
+    const edges = [];
+    const chosen = new Set(cards);
+    for (const c of cards) {
+      for (const other of connected(api.graph, c)) {
+        if (!isConsensus(c) || !chosen.has(other)) edges.push([c, other]);
+      }
+    }
+    if (edges.length || cards.some(isConsensus)) {
+      const cut = edges.length ? '并断开 ' + edges.length + ' 条共识连线' : '';
+      return confirm('收起 ' + cards.length + ' 张卡片' + cut + '？保留文件、历史及后台进程', () => {
+        changeLinks('收起卡片' + cut, () => {
+          for (const [c, other] of edges) setLinked(api.graph, c, other, false);
+          shelve(state, cards);
+          resetFocus();
+        }).then(ok => { if (ok) report('已收起 · u 恢复卡片和连线 · 侧栏 l 仅放回卡片'); });
+      });
+    }
     edits.edit(state, '收起卡片', () => shelve(state, cards));
     resetFocus();
     report(`已收起 ${cards.length} 张卡片 · 后台继续运行 · u 放回 · 侧栏 l 找回`);
@@ -184,6 +242,8 @@ export function createKeyboard(api) {
   function remove(c) {
     if (!c) return report('请先选卡');
     if (!api.canArchive(c)) return report(rt.msg);
+    if (isConsensus(c)) return report('共识用 dd 收起，保留原文件 · :mdpath 查看位置');
+    if (connected(api.graph, c).length) return report('请先用 Space l 断开共识，或用 dd 收起卡片');
     if (locked(c)) return report('请先退出 Neovim 草稿');
     if (rt.starting.has(c.id)) return report('正在启动，请稍后重试');
     confirm(`删除本地卡片「${c.title}」及草稿？相关进程将停止，原 CLI 历史保留。不可撤销`, async () => {
@@ -208,7 +268,7 @@ export function createKeyboard(api) {
     });
   }
   function stop(c) {
-    if (!c || isNote(c)) return report('请选择 Agent 会话');
+    if (!c || c.kind) return report('请选择 Agent 会话');
     const rule = api.sessionRule(c);
     if (rule.blocked) return report(rule.blocked);
     if (rt.starting.has(c.id)) return report('正在启动，请稍后重试');
@@ -391,7 +451,7 @@ export function createKeyboard(api) {
           )
         );
       case 'paste': {
-        if (locked(c)) return false;
+        if (locked(c) || isConsensus(c)) return false;
         const text = registers.get(op.reg);
         if (!text) return false;
         const key = isNote(c) ? 'body' : 'draft';
@@ -400,7 +460,7 @@ export function createKeyboard(api) {
       }
       case 'template': {
         const t = dialogs.templates().find((x) => x.name === op.name);
-        if (!t || isNote(c) || locked(c)) return false;
+        if (!t || c.kind || locked(c)) return false;
         c.draft = appendText(c.draft, interpolate(t.text, c));
         return true;
       }
@@ -449,6 +509,11 @@ export function createKeyboard(api) {
   function yank(cards, kind, reg = '"') {
     const seq = ++copySequence;
     async function copy(c) {
+      if (isConsensus(c)) {
+        const doc = await invoke('read_consensus', { note: { id: c.id, ws: c.ws } });
+        if (doc.partial) throw Error('共识过长，请在 nvim 中复制');
+        return doc.text;
+      }
       if (isNote(c)) return c.body;
       if (kind === 'd') return c.draft;
       if (kind === 'v') return (c.preview || []).map(plain).join('\n');
@@ -478,6 +543,7 @@ export function createKeyboard(api) {
   }
 
   async function paste(cards, reg = '"') {
+    if (cards.some(isConsensus)) return report('请用 e 在 nvim 中编辑共识');
     if (cards.some(locked)) return report('请先用 :draftedit 接回并退出 Neovim 草稿');
     const ws = state.ws,
       seq = copySequence;
@@ -516,6 +582,10 @@ export function createKeyboard(api) {
       v !== 'resume all'
     ) {
       report('请按 Enter 展开分组，再选择具体卡片');
+      return true;
+    }
+    if (isConsensus(c) && !cover && /^(rename|restart|resume)(?: |$)/.test(v) && v !== 'resume all') {
+      report('共识用 e 编辑，首行是标题 · Space l 管理连线');
       return true;
     }
     let m;
@@ -676,6 +746,7 @@ export function createKeyboard(api) {
   return {
     addCard,
     clearHistory: () => edits.clear(),
+    changeLinks,
     archive,
     reopen,
     send,

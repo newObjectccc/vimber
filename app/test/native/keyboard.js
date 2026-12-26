@@ -249,7 +249,7 @@
     await hit('v', 'l', ' ', 'g');
     await insert('账号与登录');
     await hit('Enter', 'z', 'c');
-    await check($('.folded')?.innerText.includes('waiting'), '分组折叠后保留等待数量');
+    await check($('.folded')?.innerText.includes('1 待处理'), '分组折叠后保留等待数量');
     await shot('folded');
     await hit(']', 'a');
     await check(state.cur === 'c2' && !$('.folded'), '跨折叠组定位等待会话');

@@ -1,0 +1,63 @@
+/* Shared Markdown lives in the same coordinate system as terminal cards. */
+#wires{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+#mini{pointer-events:none}
+#world.connecting ~ #mini{opacity:.14}
+.wire,#lead{fill:none;stroke:var(--magenta);stroke-width:2;vector-effect:non-scaling-stroke;opacity:.56;stroke-linecap:round}
+.wire.lit,#lead{opacity:1;stroke-width:2.6}
+#lead{stroke:var(--blue);stroke-dasharray:5 5}
+#lead.cut{stroke:var(--red)}
+.card.link-target,.card.drop-target{outline:2px dashed var(--magenta);outline-offset:4px}
+.card.drop-cut{outline-color:var(--red)}
+#world.connecting .card{cursor:crosshair}
+.card.markdown{background:linear-gradient(125deg,color-mix(in srgb,var(--magenta) 10%,transparent),transparent 72%),rgba(var(--panel),.95);border:1px solid color-mix(in srgb,var(--magenta) 52%,var(--line));padding:12px 14px}
+.markdown .head,.md-base,.links-head{display:flex;align-items:center;gap:8px}
+.markdown .title,.links-head h3{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.md-tag,.session-notes{color:var(--magenta);font-size:11px}
+.md-tag{padding:1px 4px;border-radius:4px;line-height:1.4;font-weight:700;background:color-mix(in srgb,var(--magenta) 14%,transparent)}
+.md-excerpt{margin:9px 0;line-height:19px;font-size:12px;overflow:hidden;height:114px}
+.md-base{position:absolute;bottom:9px;left:13px;right:13px;justify-content:space-between;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--magenta) 18%,transparent)}
+.md-location{cursor:pointer;border:0;background:none;font-family:inherit;font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
+.md-location:hover{color:var(--blue);text-decoration:underline}
+#md-path{background:var(--ink);color:var(--fg);font:inherit;max-width:100%;width:min(690px,80vw);border:1px solid var(--line);padding:6px 8px;margin:4px 0 10px;-webkit-user-select:text}
+.md-port,.md-edit,.new-note,.links-close,.link-row{font:inherit;color:inherit;cursor:pointer;border:none;background:transparent;border-radius:5px}
+.md-port,.md-edit,.new-note,.links-close{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;font-size:11px;white-space:nowrap}
+.md-port,.new-note{color:var(--magenta);font-weight:bold;background:color-mix(in srgb,var(--magenta) 12%,var(--ink))}
+.md-port{touch-action:none;cursor:crosshair}
+.md-port svg{stroke:currentColor;stroke-width:1.7;fill:none;pointer-events:none}
+.md-edit,.links-close{color:var(--blue)}
+.md-port:hover,.new-note:hover,.md-edit:hover,.links-close:hover{color:var(--ink);background:var(--magenta)}
+.with-notes .card .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:82px}
+.card .meta .md-port{position:absolute;right:9px;top:24px;padding:2px 6px}
+/* Keep both link endpoints usable in the zoomed-out overview. */
+.lod-map.with-notes .head{gap:6px;align-items:flex-start}
+.lod-map.with-notes .title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;word-break:break-word;flex:none;max-width:100%}
+.lod-map.with-notes .meta{display:block;font-size:0}
+.lod-map .md-excerpt,.lod-map .md-location{display:none}
+.lod-map .md-base{justify-content:flex-end;border:none}
+.lod-map .markdown .md-tag{font-size:19px}
+.lod-map .markdown .md-edit{position:absolute;right:12px;top:8px;font-size:18px}
+.lod-map .card .md-port{font-size:19px;line-height:1.4;padding:5px 12px}
+.lod-map .card .meta .md-port{top:auto;bottom:10px;right:12px}
+.lod-map .md-port svg{width:22px;height:20px}
+#winbar{max-width:calc(100% - 230px);overflow:hidden;text-overflow:ellipsis;line-height:21px}
+#winbar .ws-path{display:inline-block;max-width:25%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:middle}
+#winbar .new-note{margin-left:5px;line-height:1.3}
+#pop.md-links{width:460px;max-width:calc(100% - 32px);padding:14px;box-shadow:0 12px 35px #0004}
+#pop.md-links h3{margin:0}
+.md-links .link-list{margin:12px 0;max-height:40vh;overflow:auto}
+.md-links .link-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 9px;line-height:1.5}
+.md-links .link-row:disabled{cursor:default;opacity:.6}
+.md-links .link-row:hover{background:color-mix(in srgb,var(--magenta) 12%,transparent)}
+.md-links .link-row.sel{background:color-mix(in srgb,var(--blue) 16%,transparent);box-shadow:inset 2px 0 0 var(--blue)}
+.md-links .link-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md-links .tick{height:17px;line-height:15px;text-align:center;border-radius:4px;border:1px solid var(--dim);color:var(--dim)}
+.md-links .receipt{font-size:11px;color:var(--dim)}
+.md-links [aria-pressed=true] .tick{color:var(--ink);background:var(--magenta);border-color:var(--magenta)}
+.md-links [aria-pressed=true] .receipt{color:var(--magenta)}
+.md-links p{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;line-height:1.6;font-size:12px}
+#pop.md-links .keys{padding:0;margin-top:8px;color:var(--dim);font-size:11px}
+@media (max-width:1090px){#winbar .ws-path{display:none}#tabs .tab{padding:1px 5px}#tabs .path{max-width:26%}}
+@media (max-width:1160px),(max-height:760px){
+  .with-notes ~ #mini{width:100px;height:50px;top:29px}
+  .with-notes ~ #winbar{max-width:calc(100% - 140px)}
+}

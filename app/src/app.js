@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { W, H, STEP, OPP, nearest, order, bbox, previewLines, titleFrom } from './model.js';
+import { W, H, STEP, OPP, freeSpot, nearest, order, bbox, previewLines, titleFrom } from './model.js';
 import { ansiToHtml, plain, esc, setColors } from './ansi.js';
 import { agentState, asItem, singleFlight, needsAttention, resumeCandidate } from './agent-status.js';
 import { TerminalView } from './term.js';
@@ -15,12 +15,15 @@ import { allCards, fixFocus, groupOf, isCover, isNote, members, reveal, visible 
 import { createSaver } from './saver.js';
 import { noteHtml } from './composer.js';
 import { createKeyboard } from './keyboard.js';
+import { isConsensus, consensusGraph, toLayout, fromLayout, pair, targets, connected, supported, setLinked,
+  delivery, connections, noteBody, port, linkMenu } from './consensus.js';
+import './consensus.css';
 
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
 const ALPHAS = [.5, .3, .75, 1];
 const TOOLS = { i: 'agent', e: 'nvim', y: 'yazi' };
-const COLOR = { note: 'var(--magenta)', planned: 'var(--blue)', error: 'var(--orange)', blocked: 'var(--orange)', working: 'var(--yellow)', waiting: 'var(--red)', done: 'var(--green)', idle: '#727072', interrupted: 'var(--magenta)', exited: 'var(--orange)', saved: '#403e41', starting: 'var(--blue)' };
-const LABEL = { note: '◇ 便签', planned: '○ 待启动', error: '✕ 请求失败', blocked: '✕ 无法启动', working: '● working', waiting: '● waiting', done: '● 本轮结束', idle: '● idle', interrupted: '● interrupted', exited: '✕ 已退出', saved: '◌ 休眠', starting: '… 启动中' };
+const COLOR = { markdown: 'var(--magenta)', note: 'var(--magenta)', planned: 'var(--blue)', error: 'var(--orange)', blocked: 'var(--orange)', working: 'var(--yellow)', waiting: 'var(--red)', done: 'var(--green)', idle: '#727072', interrupted: 'var(--magenta)', exited: 'var(--orange)', saved: '#403e41', starting: 'var(--blue)' };
+const LABEL = { markdown: 'MD 共识', note: '◇ 便签', planned: '○ 待启动', error: '✕ 请求失败', blocked: '✕ 无法启动', working: '● working', waiting: '● waiting', done: '● 本轮结束', idle: '● idle', interrupted: '● interrupted', exited: '✕ 已退出', saved: '◌ 休眠', starting: '… 启动中' };
 
 const $ = id => document.getElementById(id);
 
@@ -31,8 +34,11 @@ const rt = {
   mode: 'normal', pane: 'canvas', sideKey: null, toks: [], msg: '', pop: '', search: '', flash: null,
   confirm: null, cmd: null, picker: null, view: null, dirs: null, ctrlBackslash: false,
   cam: { x: 0, y: 0, s: 1 }, back: [], fwd: [], visual: null, recording: null, guide: null, last: null, starting: new Map(),
+  links: null, savingLinks: false, creatingNote: false,
   config: {}, configRaw: '', overrides: {}, help: false, copying: [],
 };
+const files = new Map(); // saved Markdown previews, deliberately not in state.json
+const graph = consensusGraph(state);
 const snaps = new Map(), statuses = new Map(), nodes = new Map();
 const details = new Map(), launchErrors = new Map(), stopping = new Map();
 let resumeBatch = null, shuttingDown = false;
@@ -51,7 +57,8 @@ const all = () => allCards(state);
 const findCard = id => byId(id) || state.archive.find(c => c.id === id);
 const allOrder = () => state.workspaces.flatMap(w => order(inWs(w.path)));
 const wsOf = path => state.workspaces.find(w => w.path === path) || { path, name: path.split('/').pop(), color: WS_COLORS[0] };
-const statusOf = c => isNote(c) ? 'note' : rt.starting.has(c.id) ? 'starting' : launchErrors.has(c.id) ? 'blocked' :
+const kindOf = c => isConsensus(c) ? '共识' : isNote(c) ? '便签' : c.agent;
+const statusOf = c => isConsensus(c) ? 'markdown' : isNote(c) ? 'note' : rt.starting.has(c.id) ? 'starting' : launchErrors.has(c.id) ? 'blocked' :
   (!c.stationRun && !c.startedAt && !c.sid && !snaps.get(c.id)?.exists) ? 'planned' : plugins.statusFor(c, statuses.get(c.id) || 'saved');
 const unstarted = c => !!c.stationRun && !c.sid && !c.startedAt;
 const attention = c => needsAttention(statusOf(c), snaps.get(c.id)?.exitCode);
@@ -63,7 +70,7 @@ const badge = (c, status) => {
   return (text && ['waiting', 'error'].includes(status)) ? '● ' + esc(text) : LABEL[status];
 };
 const kb = createKeyboard({ state, rt, cur, openWorkspace, statusOf, follow, fitAll, move, render,
-  confirm, persist, stopCard, pick, refresh, statuses, snaps, openExternal, renderGuide, canArchive,
+  confirm, persist, graph, openSession, stopCard, pick, refresh, statuses, snaps, openExternal, renderGuide, canArchive,
   sessionRule: c => plugins.session(c) });
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
 
@@ -297,7 +304,7 @@ function cycle(dir, n, pred, none, list = order(here()), expand = false) {
   if (found && (found.id !== state.cur || (expand && isCover(state,found)))) jump(found.id, expand); else rt.msg = none;
 }
 
-const matches = (c, pat) => [c.title, c.body || '', c.draft || '', groupOf(state, c)?.name || '', wsOf(c.ws).name, c.agent, c.branch || '', statusOf(c), ...(c.preview || []).map(plain)]
+const matches = (c, pat) => [c.title, c.body || '', c.draft || '', groupOf(state, c)?.name || '', wsOf(c.ws).name, kindOf(c), c.branch || '', statusOf(c), ...(files.get(c.id)?.lines || []), ...(c.preview || []).map(plain)]
   .join(' ').toLowerCase().includes(pat.toLowerCase());
 
 function relLabels() {
@@ -322,12 +329,19 @@ function relLabels() {
 /* ---------- processes ---------- */
 function refresh() {
   polling ||= (async () => {
-    const items = all().filter(c => !isNote(c) && (!c.planned || c.deliveryPending)
+    const items = all().filter(c => !c.kind && (!c.planned || c.deliveryPending)
       && (!c.archivedAt || !snaps.has(c.id) || snaps.get(c.id).exists)).map(asItem);
-    const result = await invoke('poll_sessions', { items });
+    const notes = graph.notes.map(({ id, ws }) => ({ id, ws }));
+    const result = await invoke('poll_sessions', { items, notes });
     now = result.now;
     rt.copying = result.copying || [];
     result.items.forEach((s, i) => apply(s, items[i]));
+    for (const info of result.notes || []) {
+      const note = byId(info.id);
+      if (!isConsensus(note)) continue;
+      files.set(note.id, info);
+      if (!info.error) note.title = info.title || '未命名共识';
+    }
     return true;
   })().catch(err => { rt.msg = String(err); return false; }).finally(() => { polling = null; });
   return polling;
@@ -389,7 +403,7 @@ function startAgent(c, restart = false) {
 async function rememberIds(cards) {
   const pending = cards.filter(c => !c.sid && ['codex', 'droid'].includes(c.agent));
   if (!pending.length) return;
-  const observed = all().filter(c => !isNote(c));
+  const observed = all().filter(c => !c.kind);
   const { items } = await invoke('poll_sessions', { items: observed.map(asItem) });
   for (const c of pending) {
     const sid = items.find(s => s.id === c.id)?.sid;
@@ -468,7 +482,7 @@ function readKey(k) {
   else if (k === 'g') { rt.toks.push(k); return renderGuide(); }
   const n = Number(rt.toks.join('')) || 1;
   rt.toks = [];
-  if (k === 'i') {
+  if (k === 'i' || (k === 'e' && isConsensus(c))) {
     const archived = reader.archived;
     reader.close();
     if (archived) kb.reopen(c.id);
@@ -496,10 +510,10 @@ function readKey(k) {
 function renderReader() {
   const c = reader.card, list = readList(), status = statusOf(c);
   $('readTitle').textContent = c.title;
-  $('readAgent').textContent = c.agent;
+  $('readAgent').textContent = kindOf(c);
   $('readStatus').innerHTML = reader.archived ? '已收起' : badge(c, status);
   $('readStatus').className = 's-' + (reader.archived ? 'saved' : status);
-  $('readIndex').textContent = `${reader.archived ? '历史' : '会话'} ${list.indexOf(c) + 1} / ${list.length}`;
+  $('readIndex').textContent = `${reader.archived ? '历史' : '卡片'} ${list.indexOf(c) + 1} / ${list.length}`;
 }
 
 /* ---------- session view ---------- */
@@ -517,6 +531,7 @@ async function openSession(id, tool = 'agent', from = null) {
   const c = byId(id);
   if (!c) return;
   if (isNote(c)) return kb.edit([c]);
+  if (isConsensus(c)) { tool = 'markdown'; from = null; }
   if (tool === 'agent' && explainBlockedSession(c)) return;
   goto(c);
   Object.assign(rt, { mode: 'session', pane: 'canvas', toks: [], pop: '', msg: '', view: { id, tool, from }, ctrlBackslash: false });
@@ -526,7 +541,8 @@ async function openSession(id, tool = 'agent', from = null) {
   render();
   try {
     let target = `vc-${id}`;
-    if (tool === 'agent') await startAgent(c);
+    if (isConsensus(c)) target = await invoke('edit_consensus', { note: { id, ws: c.ws } });
+    else if (tool === 'agent') await startAgent(c);
     else {
       target = await invoke('spawn_tool', { id, tool, cwd: c.cwd || c.ws });
       c.toolOpened = true;
@@ -555,11 +571,13 @@ async function openExternal(target) {
 }
 
 function closeSession() {
+  const note = rt.view?.tool === 'markdown';
   term.close();
   rt.mode = 'normal'; rt.view = null; rt.ctrlBackslash = false; rt.help = false;
   document.activeElement?.blur();
   follow();
   render();
+  if (note) refresh().then(render);
 }
 
 function reopenLast() {
@@ -617,7 +635,10 @@ async function restart(id) {
 }
 
 /* ---------- cards ---------- */
-function confirm(title, run) { rt.mode = 'confirm'; rt.confirm = { title, run }; }
+function confirm(title, run, { background = false } = {}) {
+  rt.mode = 'confirm';
+  rt.confirm = { title, run, background };
+}
 
 /* ---------- agent picker ---------- */
 function pick(dy, plan = null) {
@@ -674,6 +695,156 @@ function removeWorkspace() {
   if (state.workspaces[0]) openWorkspace(state.workspaces[0].path);
   rt.msg = `已从侧栏移除 ${tilde(gone)}（目录没有改动，历史记录在重新 :add 后出现）`;
 }
+
+/* ---------- shared Markdown ---------- */
+async function newNote(title = '') {
+  if (!state.ws) { rt.msg = '先用 :add 添加一个项目目录'; return render(); }
+  if (rt.creatingNote) return;
+  const ws = state.ws, base = cur();
+  const origin = base ? { x: base.x - W - 80, y: base.y } : { x: rt.cam.x - W / 2, y: rt.cam.y - H / 2 };
+  rt.creatingNote = true; rt.msg = '正在创建共识 Markdown…';
+  try {
+    const info = await invoke('create_consensus', { ws, title });
+    const note = { id: info.id, kind: 'markdown', ws, title: info.title || '未命名共识',
+      ...freeSpot(inWs(ws), origin.x, origin.y, 1) };
+    files.set(note.id, info);
+    state.cards.push(note);
+    if (state.ws !== ws || rt.mode !== 'normal') {
+      rt.msg = '已在 ' + wsOf(ws).name + ' 创建共识，选中后按 e 编辑';
+      return;
+    }
+    goto(note);
+    if (base) fitAll();
+    if (!await persist()) { rt.msg = '画布保存失败，原文件保留在 ' + info.path; return; }
+    if (cur() === note && rt.mode === 'normal') await openSession(note.id);
+  } catch (err) { rt.msg = String(err); }
+  finally { rt.creatingNote = false; render(); }
+}
+
+function showPath(note) {
+  if (!isConsensus(note)) { rt.msg = '先选中一张共识卡'; return render(); }
+  const path = files.get(note.id)?.path;
+  if (!path) { rt.msg = '正在读取文件位置，请稍后重试'; return render(); }
+  rt.pop = 'mdpath'; rt.msg = tilde(path); rt.toks = [];
+  render();
+  $('md-path').focus();
+  $('md-path').select();
+}
+
+function showLinks(source, detachOnly = false) {
+  if (isCover(state, source)) { rt.msg = '先按 Enter 展开分组，再选择具体卡片'; return render(); }
+  if (!source || isNote(source)) { rt.msg = '先选中一张会话卡或共识卡'; return render(); }
+  goto(source);
+  const list = targets(graph, source, detachOnly);
+  rt.links = { source, detachOnly, index: Math.max(0, list.findIndex(x => pair(x, source).linked)) };
+  Object.assign(rt, { pane: 'canvas', mode: 'links', toks: [], pop: '', msg: '' });
+  render();
+}
+
+function closeLinks() {
+  rt.mode = 'normal'; rt.links = null; render();
+}
+
+async function toggleLink(a, b) {
+  const edge = pair(a, b);
+  if (!edge || rt.savingLinks) return;
+  const { card, note, linked } = edge;
+  if (!linked && !supported(card)) { rt.msg = '此 CLI 暂不支持共识'; return render(); }
+  const saved = await kb.changeLinks(linked ? '断开共识' : '连接共识', () => setLinked(graph, card, note, !linked));
+  if (!saved) return;
+  const status = delivery(card, note, files.get(note.id), snaps.get(card.id));
+  rt.msg = linked ? '已断开 · 后续提问不再附加，历史内容仍保留'
+    : '已连接「' + note.title + '」和「' + card.title + '」 · ' + status;
+  render();
+}
+
+function linkKey(k) {
+  const m = rt.links, list = targets(graph, m.source, m.detachOnly);
+  if (k === 'Escape' || k === 'q') return closeLinks();
+  if (!list.length) return;
+  if (k === 'j' || k === 'ArrowDown' || k === 'Tab') m.index = (m.index + 1) % list.length;
+  if (k === 'k' || k === 'ArrowUp') m.index = (m.index + list.length - 1) % list.length;
+  if (k === ' ' || k === 'Enter') return toggleLink(m.source, list[m.index]);
+  render();
+}
+
+$('pop').addEventListener('click', e => {
+  if (!rt.links || rt.savingLinks || rt.help) return;
+  if (e.target.closest('.links-close')) return closeLinks();
+  const row = e.target.closest('.link-row');
+  if (!row) return;
+  rt.links.index = Number(row.dataset.row);
+  linkKey('Enter');
+});
+
+$('winbar').addEventListener('click', e => {
+  if (rt.mode === 'normal' && !rt.help && !rt.savingLinks && e.target.closest('.new-note')) {
+    rt.pop = ''; rt.toks = []; newNote();
+  }
+});
+
+// Drag is optional. The same command is available from either endpoint.
+let dragLink = null;
+function pointerCard(e) {
+  const card = byId(document.elementFromPoint(e.clientX, e.clientY)?.closest('.card')?.dataset.id);
+  return isCover(state, card) ? null : card;
+}
+function finishDrag() {
+  const old = dragLink;
+  dragLink = null;
+  $('world').classList.remove('connecting');
+  $('lead').removeAttribute('d');
+  for (const el of nodes.values()) el.classList.remove('drop-target', 'drop-cut');
+  return old;
+}
+$('world').addEventListener('pointerdown', e => {
+  if (rt.help || rt.mode !== 'normal' || e.button !== 0 || dragLink || rt.creatingNote || rt.savingLinks) return;
+  const source = byId(e.target.closest('.card')?.dataset.id);
+  if (!source || e.target.closest('[data-flow]')) return;
+  rt.pop = ''; rt.toks = [];
+  if (e.target.closest('.md-port')) {
+    const r = e.target.closest('.md-port').getBoundingClientRect();
+    dragLink = { source, x: r.left + r.width / 2, y: r.top + r.height / 2, clientX: e.clientX, clientY: e.clientY, pid: e.pointerId };
+    $('world').setPointerCapture(e.pointerId);
+    e.preventDefault();
+  } else if (e.target.closest('.md-edit')) openSession(source.id);
+  else if (e.target.closest('.md-location')) { goto(source); showPath(source); }
+  else if (isConsensus(source) || graph.notes.some(n => n.ws === source.ws)) {
+    rt.pane = 'canvas'; jump(source.id); render();
+  }
+});
+$('world').addEventListener('pointermove', e => {
+  const d = dragLink;
+  if (!d || d.pid !== e.pointerId) return;
+  if (!d.moved && Math.hypot(e.clientX - d.clientX, e.clientY - d.clientY) < 5) return;
+  d.moved = true;
+  const target = pointerCard(e), edge = pair(d.source, target);
+  const rect = $('world').getBoundingClientRect(), scale = rt.cam.s;
+  const x = (d.x - rect.left) / scale, y = (d.y - rect.top) / scale;
+  const dx = (e.clientX - rect.left) / scale, dy = (e.clientY - rect.top) / scale;
+  $('world').classList.add('connecting');
+  $('lead').setAttribute('d', 'M ' + x + ' ' + y + ' C ' + (x + dx) / 2 + ' ' + y + ' ' + (x + dx) / 2 + ' ' + dy + ' ' + dx + ' ' + dy);
+  $('lead').classList.toggle('cut', !!edge?.linked);
+  for (const [id, el] of nodes) {
+    el.classList.toggle('drop-target', !!edge && id === target.id);
+    el.classList.toggle('drop-cut', !!edge?.linked && id === target.id);
+  }
+  $('cmdp').textContent = edge ? (edge.linked ? '松开断开连线 · 历史内容仍保留' : '松开连接 · 下次提问附加已保存的共识') : '拖到' + (isConsensus(d.source) ? '会话卡' : '共识卡') + ' · Esc 取消';
+});
+$('world').addEventListener('pointerup', e => {
+  if (!dragLink || e.pointerId !== dragLink.pid) return;
+  const { source, moved } = finishDrag(), target = pointerCard(e);
+  if (!moved) return showLinks(source);
+  if (pair(source, target)) return toggleLink(source, target);
+  rt.msg = '未改变连线 · 请在共识卡和会话卡之间拖动';
+  render();
+});
+$('world').addEventListener('lostpointercapture', () => { if (dragLink) { finishDrag(); render(); } });
+$('world').addEventListener('dblclick', e => {
+  if (rt.help || rt.mode !== 'normal' || rt.savingLinks || rt.creatingNote || e.target.closest('button')) return;
+  const note = byId(e.target.closest('.card')?.dataset.id);
+  if (isConsensus(note) && !isCover(state, note)) openSession(note.id);
+});
 
 /* ---------- sidebar ---------- */
 function sideRows() {
@@ -806,6 +977,9 @@ function dirsHtml() {
 }
 
 function runCommand(v) {
+  if (v === 'md' || v.startsWith('md ')) return newNote(v.slice(2).trim());
+  if (v === 'link' || v === 'unlink') return showLinks(cur(), v === 'unlink');
+  if (v === 'mdpath') return showPath(cur());
   if (kb.command(v)) return;
   let m;
   const c = cur();
@@ -831,8 +1005,9 @@ function runCommand(v) {
     const target = /^\d+$/.test(m[1]) ? list[m[1] - 1] : list.find(x => matches(x, m[1]));
     if (target) { rt.pane = 'canvas'; jump(target.id, true); } else rt.msg = `找不到会话：${m[1]}`;
   }
-  else if (v === 'shutdown') confirm('停止所有 tmux 终端？进行中的任务会中断。工作台自动流程请在流程页单独停止', shutdown);
+  else if (v === 'shutdown') confirm('停止所有 tmux 终端？未保存的内容会丢失。工作台自动流程会继续，请在流程页单独停止', shutdown);
   else if (v === 'resume all') {
+    if (resumeBatch) { rt.msg = '正在接回会话 · i 查看进度 · :shutdown 停止所有终端'; return; }
     const candidates = inWs(state.ws).filter(x => resumeCandidate(statusOf(x)));
     const asleep = candidates.filter(x => !plugins.session(x).blocked && (!plugins.bindings.has(x.id) || x.startedAt || x.sid));
     const skipped = candidates.length - asleep.length;
@@ -850,7 +1025,7 @@ function runCommand(v) {
       resumeBatch = null;
       rt.msg = failures.length ? `${failures.length} 个未恢复 · ${failures[0]}` : '已启动恢复，按 i 查看会话' + note;
       render();
-    });
+    }, { background: true }); // i can join an in-flight launch. :shutdown can cancel the queue.
   }
   else if (!c && /^(rename|resume|restart|kill)\b/.test(v)) rt.msg = '先选中一个会话';
   else if (c && ['resume','restart','kill'].includes(v) && explainBlockedSession(c)) return;
@@ -929,6 +1104,8 @@ function leader(k) {
   if (k === 'f') openCmd('/');
   else if (k === 'b') rt.pop = 'ls';
   else if (k === 'n') pick(H + STEP);
+  else if (k === 'd') newNote();
+  else if (k === 'l') showLinks(c);
   else if (k === 't') {
     state.alpha = (ALPHAS.indexOf(opacity()) + 1) % ALPHAS.length;
     const fixed = 'background_opacity' in rt.config;
@@ -966,6 +1143,7 @@ function parse(toks) {
   if (a === ':') return openCmd(':');
   if (a === 'g') {
     if (!b) return 'wait';
+    if (b === 'l') return showLinks(cur());
     if (b === 't' || b === 'T') return cycleWs(b === 't' ? n : -n);
     if (b !== 'g') return 'bad';
     if (rt.pane === 'side') return sideTo(0);
@@ -1074,7 +1252,11 @@ function handle(k) {
   clearTimeout(guideTimer);
   rt.guide = null;
   if (rt.mode === 'busy') return;
+  if (rt.creatingNote || rt.savingLinks) return;
+  if (dragLink) { if (k === 'Escape') { finishDrag(); render(); } return; }
   if (k === '?') return toggleHelp();
+  if (rt.mode === 'links') return linkKey(k);
+  if (rt.pop === 'mdpath') { rt.pop = ''; rt.msg = ''; return render(); }
   if (rt.mode === 'read') return readKey(k);
   if (rt.mode === 'visual') {
     kb.visualKey(k);
@@ -1083,15 +1265,15 @@ function handle(k) {
   }
   if (rt.mode === 'picker') return pickerKey(k);
   if (rt.mode === 'confirm') {
-    const { run } = rt.confirm;
+    const { run, background } = rt.confirm;
     rt.confirm = null; rt.mode = 'normal';
     if (k === 'y') {
       rt.msg = '';
       const task = run();
       if (task?.then) {
-        if (rt.mode === 'normal') rt.mode = 'busy';
+        if (!background && rt.mode === 'normal') rt.mode = 'busy';
         task.catch(err => { rt.msg = String(err); }).finally(() => {
-          if (rt.mode === 'busy') rt.mode = 'normal';
+          if (!background && rt.mode === 'busy') rt.mode = 'normal';
           render();
         });
       }
@@ -1163,7 +1345,7 @@ addEventListener('keydown', e => {
 addEventListener('keydown', e => {
   if (!initialized) return;
   const helpChord = e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Slash' || e.key === '/');
-  if (plugins.dialog.open) return;
+  if (plugins.dialog.open || rt.savingLinks || rt.creatingNote || dragLink) return;
   if (rt.help || (helpChord && !e.isComposing && e.keyCode !== 229 && rt.mode !== 'busy')) {
     e.preventDefault(); e.stopPropagation();
     const k = keyName(e);
@@ -1177,7 +1359,7 @@ addEventListener('keydown', e => {
   if (rt.mode === 'session') {
     const { id, tool } = rt.view;
     if (k === ';') closeSession();
-    else if (TOOLS[k] && !['config','draft'].includes(tool)) { if (TOOLS[k] !== tool) openSession(id, TOOLS[k], tool); else term.focus(); }
+    else if (TOOLS[k] && !['config','draft','markdown'].includes(tool)) { if (TOOLS[k] !== tool) openSession(id, TOOLS[k], tool); else term.focus(); }
     else if (k === 'u' && term.target) {
       const target = term.target;
       invoke('scroll_up', { target }).then(() => {
@@ -1203,12 +1385,12 @@ addEventListener('keydown', e => {
 
 /* Keyboard first: a click outside the terminal must not steal focus from it. */
 addEventListener('mousedown', e => {
-  if (!rt.help && $('kb-layer').contains(e.target)) return;
+  if (!rt.help && ($('kb-layer').contains(e.target) || e.target.id === 'md-path')) return;
   if (!rt.help && (rt.cmd ? e.target === $('cmdi') : $('station').contains(e.target) || $('term').contains(e.target) || $('readScroll').contains(e.target))) return;
   e.preventDefault();
 });
 $('side').addEventListener('click', e => {
-  if (rt.help || rt.cmd || plugins.dialog.open || !['normal', 'plugin', 'session', 'read'].includes(rt.mode)) return;
+  if (rt.help || rt.cmd || plugins.dialog.open || rt.savingLinks || rt.creatingNote || dragLink || !['normal', 'plugin', 'session', 'read'].includes(rt.mode)) return;
   if (e.target.closest('[data-manage]')) return plugins.manage();
   const row = e.target.closest('.row');
   if (!row) return;
@@ -1225,12 +1407,15 @@ $('side').addEventListener('click', e => {
 });
 $('canvas').addEventListener('click', e => {
   const link = e.target.closest('[data-flow]');
-  if (!rt.help && link && (rt.mode === 'normal' || rt.mode === 'session')) plugins.showRun(link.dataset.flow, true);
+  if (!rt.help && !rt.savingLinks && !rt.creatingNote && link && (rt.mode === 'normal' || rt.mode === 'session')) plugins.showRun(link.dataset.flow, true);
 });
 addEventListener('resize', () => { follow(); render(); });
 
 /* ---------- rendering ---------- */
 const CANVAS_HELP = [
+  ['Space d  :md [标题]', '新建共识 Markdown，直接进 nvim · e 再编辑 · :mdpath 查看位置'],
+  ['Space l  gl  :link', '管理连线 · j k 选目标 · Space 切换 · Esc 返回，也可拖动卡片上的连线按钮'],
+  ['共识生效范围', '同一工作区，已连线的会话下次提问时读取已保存内容。断开不清除历史'],
   ['⌃h   ⌃l', '项目栏 / 画布 · Space e 显示或隐藏侧栏'],
   ['侧栏 j k   h l   za', '选择 · 折叠 / 展开 · 切换折叠'],
   ['侧栏 Enter   i   l', '只读 · 进入交互 · 回画布或放回历史卡片'],
@@ -1284,6 +1469,7 @@ function renderSide() {
         + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span></div>`;
     }
     const c = r.c, old = r.type === 'old', status = statusOf(c);
+    if (isConsensus(c)) return `<div class="row${old ? ' old' : ''}${sel || (on && c.id === (reader.card?.id || state.cur) ? ' on' : '')}"><span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(c.title)}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span></div>`;
     return `<div class="row${old ? ' old' : ''}${sel || (on && c.id === (reader.card?.id || state.cur) ? ' on' : '')}"><span class="s-${status}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
       + `<span class="t">${esc(c.title)}</span>${c.deliveryPending ? '<em>核对</em>' : c.draft ? '<em>稿</em>' : ''}`
       + `<span class="a">${esc(old ? '收起 · ' + (['note','planned','saved'].includes(status) ? age(c.archivedAt) : status) : isNote(c) ? '便签' : c.agent)}</span></div>`;
@@ -1346,7 +1532,17 @@ function renderGroups(world, list) {
 
 function renderCards() {
   const world = $('world'), cam = rt.cam, r = view(), list = here();
+  if (dragLink?.moved) return;
   world.className = cam.s < .75 ? 'lod-map' : 'lod-read';
+  const { paths, counts, hasNotes } = connections(inWs(state.ws), state.cur, list);
+  world.classList.toggle('with-notes', hasNotes);
+  if ($('edges').html !== paths) { $('edges').innerHTML = paths; $('edges').html = paths; }
+  let hot;
+  if (rt.links) {
+    const m = rt.links, list = targets(graph, m.source, m.detachOnly);
+    m.index = Math.max(0, Math.min(m.index, list.length - 1));
+    hot = list[m.index]?.id;
+  }
   world.style.transform = `translate(${r.width / 2 - cam.x * cam.s}px,${r.height / 2 - cam.y * cam.s}px) scale(${cam.s})`;
   drawEdges(world, plugins.links(list));
   renderGroups(world,list);
@@ -1367,22 +1563,25 @@ function renderCards() {
       + (selected.has(card) ? ' picked' : '') + (folded ? ' folded' : '') + (card.deliveryPending ? ' needs-check' : '');
     el.setAttribute('aria-label', (folded ? group.name : card.title) + ' · ' + LABEL[status]);
     el.classList.toggle('linked', !!binding && !folded);
+    el.classList.toggle('link-target', card.id === hot);
     el.style.left = card.x + 'px'; el.style.top = card.y + 'px';
     el.style.setProperty('--pc', wsOf(card.ws).color);
     const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
     const before = status === 'saved' && ['working', 'waiting'].includes(card.lastStatus) ? ` · 停止前 ${card.lastStatus}` : '';
     const issue = warningOf(card);
-    const html = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
+    const badges = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
       + (marks.length ? `<span class="mk">'${esc(marks.join(" '"))}</span>` : '')
       + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
-      + (selected.has(card) ? '<span class="checkmark">✓</span>' : '')
-      + `<div class="head"><span class="title">${folded ? '▸ ' + esc(group.name) : esc(card.title)}</span>`
+      + (selected.has(card) ? '<span class="checkmark">✓</span>' : '');
+    const count = counts.get(card.id) || 0;
+    const html = badges + (!folded && isConsensus(card) ? noteBody(card, files.get(card.id), count)
+      : `<div class="head"><span class="title">${folded ? '▸ ' + esc(group.name) : esc(card.title)}</span>`
       + `<span class="st s-${status}">${folded ? stack.length + ' 张' + (waiting ? ' · ' + waiting + ' 待处理' : '') : badge(card, status)}</span></div>`
       + (folded ? '<div class="meta">Enter 展开 · V 选中整组</div>'
-        : `<div class="meta">${group ? '<span class="group-tag">' + esc(group.name) + '</span> · ' : ''}${isNote(card) ? 'Markdown' : esc(card.agent)}${card.branch ? ' · ' + esc(card.branch) : ''}${before}</div>`)
+        : `<div class="meta">${group ? '<span class="group-tag">' + esc(group.name) + '</span> · ' : ''}${isNote(card) ? 'Markdown' : esc(card.agent)}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${hasNotes && supported(card) ? port(count) : ''}</div>`)
       + (issue ? `<div class="agent-warning">${esc(issue)}</div>` : '')
       + cardContent(card, status, folded)
-      + (folded ? '' : flowBadge(binding));
+      + (folded ? '' : flowBadge(binding)));
     if (el.html !== html) { el.innerHTML = html; el.html = html; }
   }
 }
@@ -1407,10 +1606,13 @@ function renderWinbar() {
   const drafts = list.filter(c => unstarted(c) && statusOf(c) === 'saved').length;
   const sleeping = by('saved') - drafts;
   const w = state.ws && wsOf(state.ws);
-  $('winbar').innerHTML = w ? `<b style="color:${w.color}">${esc(w.name)}</b> <span class="dim">${esc(tilde(w.path))}</span>　${list.length} 张卡片`
+  const docs = by('markdown');
+  const html = w ? `<b style="color:${w.color}">${esc(w.name)}</b> <span class="dim ws-path">${esc(tilde(w.path))}</span>　${list.length} 张卡片`
+    + ` <button class="new-note" title="新建共识 Markdown · Space d">＋ 共识${docs ? ' ' + docs : ''}</button>`
     + ['planned', 'waiting', 'error', 'blocked', 'working', 'done', 'interrupted', 'idle', 'exited'].filter(by).map(s => `　<span class="s-${s}">● ${by(s)} ${s}</span>`).join('')
     + (sleeping ? `　<span class="s-saved">◌ ${sleeping} 休眠 · :resume all</span>` : '')
     + (drafts ? `　<span class="s-saved">◌ ${drafts} 未启动 · Enter 查看</span>` : '') : '';
+  if ($('winbar').html !== html) { $('winbar').innerHTML = html; $('winbar').html = html; }
 }
 
 function renderTabs() {
@@ -1423,9 +1625,21 @@ function renderTabs() {
     return;
   }
   const c = byId(rt.view.id), w = wsOf(c.ws);
+  if (isConsensus(c)) {
+    const file = files.get(c.id);
+    $('tabs').innerHTML = '<span class="md-tag">MD</span><span class="path">' + esc(c.title) +
+      '</span><span class="dim">' + esc(w.name) + ' · 共识 · 已连 ' + connected(graph, c).length +
+      ' 个会话</span><span class="spacer"></span><span class="tab">' + (file?.error ? '文件不可读' : ':w 保存') +
+      '</span><span class="tab">:wq 返回</span><span class="tab">⌘; 画布</span>';
+    return;
+  }
   const waiting = all().filter(x => x.id !== c.id && attention(x)).length;
   const status = statusOf(c);
+  const linked = connected(graph, c);
+  const states = linked.map(n => delivery(c, n, files.get(n.id), snaps.get(c.id)));
+  const receipt = states.find(label => !label.startsWith('已提供')) || states.find(label => label.includes('节选')) || states[0];
   $('tabs').innerHTML = `<span class="path" style="color:${w.color}">${esc(c.title)}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
+    + (linked.length ? `<span class="session-notes">共识 ${linked.length} · ${receipt}</span>` : '')
     + flowBadge(plugins.bindings.get(c.id))
     + [['agent', '⌘i ' + c.agent], ['nvim', '⌘e nvim'], ['yazi', '⌘y yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(label)}</span>`).join('')
     + (waiting ? `<span class="s-waiting">${waiting} 待处理</span>` : '') + '<span class="tab">⌘; 画布</span>';
@@ -1435,7 +1649,7 @@ function guideContext() {
   const rows = rt.pane === 'side' ? sideRows() : [];
   const card = reader.card || (rows.length ? rows[sideIndex(rows)]?.c : cur());
   return {
-    cover: isCover(state, card), note: isNote(card), plan: !!card?.planned, macros: state.macros, external: state.external,
+    cover: isCover(state, card), note: isNote(card), markdown: isConsensus(card), plan: !!card?.planned, macros: state.macros, external: state.external,
     dialog: $('kb-layer').querySelector('.kb-review')?.dataset.phase || ($('kb-editor') ? 'composer' : ''),
     row: rows[sideIndex(rows)]?.type, hasCards: !!cur(), hasWorkspace: !!state.ws,
     log: reader.log, canLog: canReadLog(reader.card), hasPane: reader.snap?.exists, archived: reader.archived,
@@ -1456,7 +1670,10 @@ function renderGuide() {
   const { name, color, keys } = currentGuide();
   $('mode').textContent = name;
   $('mode').style.background = `var(--${color})`;
-  const where = c ? `${wsOf(c.ws).name}  ${c.agent} · ${c.title} [${reader.archived && reader.card ? '历史' : statusOf(c)}]` : '';
+  const reviewing = rt.view?.tool === 'agent' && c?.agent === 'codex' &&
+    /Hooks need review|UserPromptSubmit hooks/.test(plain(snaps.get(c.id)?.screen || ''));
+  const where = reviewing ? '共识需要信任 vc-consensus.sh · 请核对 Review hooks，或稍后用 /hooks 设置'
+    : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${c.title} [${reader.archived && reader.card ? '历史' : statusOf(c)}]` : '';
   $('where').textContent = rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
     : plugins.visible ? (plugins.panel === 'manager' ? '插件管理' : plugins.spec?.view.title || '工作台') + ' · ' + plugins.help()
     : rt.msg || (rt.mode === 'busy' ? '正在处理…' : rt.view?.tool === 'config' ? tilde(configPath) : where);
@@ -1466,7 +1683,7 @@ function renderGuide() {
     + (rt.visual ? '已选 ' + kb.selected().length + ' 张　' : '') + rt.toks.join('').replace(' ', '<Space>');
   const waiting = all().filter(attention).length;
   $('waitn').innerHTML = waiting ? `<span class="s-waiting">${waiting} 待处理</span>${rt.mode === 'normal' && !rt.help && !rt.pop ? ' ]a' : ''}` : '<span class="s-done">暂无待处理</span>';
-  $('cmdp').textContent = rt.help ? '' : rt.cmd || '';
+  if (!dragLink?.moved) $('cmdp').textContent = rt.help ? '' : rt.cmd || '';
   $('cmdi').style.display = rt.cmd && !rt.help ? 'block' : 'none';
   const hints = $('hints');
   const html = keys.map(([key, label]) => `<span><kbd>${esc(key)}</kbd>${esc(label)}</span>`).join('');
@@ -1489,25 +1706,31 @@ function render() {
 
   const empty = $('empty');
   empty.style.display = !session && !reading && !plugins.visible && !here().length ? 'block' : 'none';
-  empty.textContent = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（边输边列出文件夹）' : 'o 新建会话　Space p 先写草稿　Space o 新建便签　? 查看按键';
+  empty.textContent = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（边输边列出文件夹）' : 'o 新建会话　Space p 先写草稿　Space o 新建便签　Space d 新建共识　? 查看按键';
   renderGuide();
 
   const pop = $('pop');
   let html = '';
   if (rt.help) html = helpHtml();
+  else if (rt.links) html = linkMenu(graph, rt.links.source, rt.links.index, files, snaps, rt.savingLinks, rt.links.detachOnly);
+  else if (rt.pop === 'mdpath') html = '<h3>共识文件位置</h3><input id="md-path" readonly aria-label="共识文件位置" value="' +
+    esc(files.get(state.cur)?.path || '') + '"><div class="keys">⌘C 复制完整路径　Esc 返回</div>';
   else if (rt.mode === 'picker') html = '<h3>' + (rt.picker.plan ? '选择 Agent · 先写草稿，不启动进程' : '新会话') + '</h3>' + table(agents.map(a => [a.key, a.id + (a.id === state.lastAgent ? '  ⏎' : ''), a.available ? '' : '未安装']));
   else if (rt.mode === 'confirm') html = '<h3>确认操作</h3><p>' + esc(rt.confirm.title) + '</p><div class="hint">y 确认　n 或 Esc 取消</div>';
   else if (rt.dirs) html = dirsHtml();
   else if (rt.guide) html = `<h3>${esc(rt.guide.title)}　<span class="dim">下一键 · Esc 取消</span></h3>` + table(rt.guide.rows);
-  else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, x.agent, x.title, statusOf(x)]));
+  else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), x.title, statusOf(x)]));
   else if (rt.pop === 'set') html = '<h3>:set</h3>' + settingsTable();
   pop.style.display = html ? 'block' : 'none';
-  pop.className = rt.help ? 'help' : rt.dirs ? 'dirs' : rt.guide ? 'guide' : rt.mode === 'confirm' ? 'confirm' : rt.pop;
+  pop.className = rt.help ? 'help' : rt.links ? 'md-links' : rt.dirs ? 'dirs' : rt.guide ? 'guide' : rt.mode === 'confirm' ? 'confirm' : rt.pop;
   /* Rebuilding unchanged rows would swallow a click in progress. */
-  if (pop.html !== html) { pop.innerHTML = html; pop.html = html; pop.scrollTop = 0; }
+  if (pop.html !== html) {
+    pop.innerHTML = html; pop.html = html; pop.scrollTop = 0;
+    pop.querySelector('.link-row.sel')?.scrollIntoView({ block: 'nearest' });
+  }
   showFps(!!state.fps);
 
-  persist();
+  if (!rt.savingLinks) persist();
 }
 
 let initialized = false;
@@ -1515,11 +1738,11 @@ const save = createSaver(state => invoke('save_state', { state }), err => {
   rt.msg = `保存失败：${err} · :w 重试`;
   if (rt.mode === 'normal') renderGuide();
 });
-function persist() {
+function persist(linkChange = false) {
   // Resize and configuration events can render before init finishes reading disk.
-  if (!initialized) return Promise.resolve(false);
+  if (!initialized || (rt.savingLinks && !linkChange)) return Promise.resolve(false);
   if (state.ws) state.cams[state.ws] = { ...rt.cam };
-  return save(state);
+  return save(toLayout(state));
 }
 
 /* ---------- start ---------- */
@@ -1528,7 +1751,7 @@ async function start() {
   await Promise.all(['"VC Narrow"', '"VC Narrow Nerd"'].map(f => document.fonts.load(`13px ${f}`, '…').catch(() => {})));
   const info = await invoke('init');
   agents = info.agents; userHome = info.userHome;
-  if (info.state) Object.assign(state, info.state);
+  if (info.state) Object.assign(state, fromLayout(info.state));
   fixFocus(state);
   configPath = await invoke('create_config', { text: TEMPLATE });
   await loadConfig();
@@ -1544,7 +1767,7 @@ async function start() {
   initialized = true;
   render();
   setInterval(() => Promise.all([refresh(), loadConfig(), plugins.tick()]).then(render), 1000);
-  if (info.e2e) window.__vc = { plugins, loadConfig, state, rt, snaps, statuses, term, reader, invoke, statusOf, byId, persist, refresh, ready: true };
+  if (info.e2e) window.__vc = { plugins, loadConfig, state, graph, rt, snaps, statuses, term, reader, invoke, statusOf, byId, persist, refresh, ready: true };
 }
 
 start().catch(err => { $('cmdp').textContent = String(err); });

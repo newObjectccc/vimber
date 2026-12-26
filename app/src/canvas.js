@@ -223,7 +223,7 @@ export const compositionId = (cards) =>
 export function draftList(state) {
   const byId = new Map(
     allCards(state)
-      .filter((c) => c.ws === state.ws && !isNote(c))
+      .filter((c) => c.ws === state.ws && !c.kind)
       .map((c) => [c.id, c])
   );
   const rows = [];
@@ -253,7 +253,7 @@ export const interpolate = (text, c) =>
   text.replace(/\{\{(项目|标题|agent)\}\}/g, (_, key) => ({ 项目: c.ws, 标题: c.title, agent: c.agent })[key]);
 export function distribute(cards, text) {
   if (!text.trim() || !cards.length) throw new Error('草稿为空');
-  if (cards.some(isNote)) throw new Error('请只选择会话，便签可通过 yy 复制');
+  if (cards.some(c => c.kind)) throw new Error('请只选择会话，便签与共识可通过 yy 复制');
   for (const card of cards) card.draft = appendText(card.draft, interpolate(text, card));
 }
 
@@ -303,7 +303,7 @@ export const listTasks = (text) => mapTasks(text, (_i, space, bullet, check) => 
 
 // Store only changed canvas fields. Rolling back a layout must never rewind a
 // session's native ID, process status, terminal contents, or unrelated drafts.
-const fields = ['x', 'y', 'title', 'named', 'draft', 'group', 'body', 'archivedAt'];
+const fields = ['x', 'y', 'title', 'named', 'draft', 'group', 'body', 'archivedAt', 'consensus', 'linkVersion'];
 const snapshot = (state) => ({
   ws: state.ws,
   cur: state.cur,
@@ -385,7 +385,7 @@ export class EditHistory {
   begin(state) {
     return snapshot(state);
   }
-  commit(state, title, before, { draftOnly = false } = {}) {
+  commit(state, title, before, { draftOnly = false, linked = false } = {}) {
     const after = snapshot(state);
     const patch = changes(before, after, draftOnly);
     if (!patch.length) return false;
@@ -394,7 +394,7 @@ export class EditHistory {
     for (const key of new Set([...Object.keys(before.batches), ...Object.keys(after.batches)])) {
       if (before.batches[key] !== after.batches[key]) key.split(':').forEach((id) => drafts.add(id));
     }
-    this.undo.push({ title, patch, drafts, ws: before.ws, ids: [null, before.cur, state.cur] });
+    this.undo.push({ title, patch, drafts, linked, ws: before.ws, ids: [null, before.cur, state.cur] });
     if (this.undo.length > 100) this.undo.shift();
     this.redo.length = 0;
     return true;

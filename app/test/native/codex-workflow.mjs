@@ -114,6 +114,9 @@ const quote = s => "'" + s.replaceAll("'", "'\\''") + "'";
 mkdirSync(home+'/bin');
 writeFileSync(home+'/bin/codex', `#!/bin/sh
 if test "$1" = exec; then exec ${quote(cli)} "$@"; fi
+if test "$1" = -c; then
+  case "$2" in hooks.UserPromptSubmit=*) shift 2;; *) exit 42;; esac
+fi
 test "$#" = 2 && test "$1" = resume || exit 42
 printf '%s\\n%s\\n' "$2" "$PWD" > "$HOME/resume-request"
 echo "RESUME_OK $2"

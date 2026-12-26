@@ -8,6 +8,7 @@ export function recipient(c, common = '') {
 }
 
 export function blockReason(c, status, text = c.draft) {
+  if (c.kind === 'markdown') return '共识不接收消息';
   if (isNote(c)) return '便签不接收消息';
   if (!text?.trim()) return '无草稿';
   if (c.deliveryPending) return '上次提交结果待核对，:checked 解除';
@@ -33,6 +34,7 @@ export function reviewSender({
   backToCanvas,
 }) {
   return async function send(cards, { common = '', pause } = {}) {
+    cards = cards.filter(c => c.kind !== 'markdown');
     if (!cards.length) return report('请选择会话');
     if (cards.some((c) => !state.cards.includes(c))) return report('请先从侧栏放回卡片');
     if (cards.some((c) => c.ws !== state.ws)) return report('一次只向当前工作区分发');

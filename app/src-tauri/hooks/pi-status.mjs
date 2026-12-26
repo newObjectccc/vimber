@@ -1,5 +1,7 @@
 import { existsSync, renameSync, writeFileSync } from 'node:fs';
 
+import { execFileSync } from 'node:child_process';
+
 export default function status(pi) {
   const { VC_STATUS_DIR: dir, VC_SESSION: id } = process.env;
   if (!dir || !id) return;
@@ -22,6 +24,17 @@ export default function status(pi) {
   pi.on('session_start', (_, ctx) => {
     error = undefined; active = waiting = false; last = 'SessionStart';
     report(ctx);
+  });
+  // Add to this run only. Never write a custom message to Pi's transcript.
+  pi.on("before_agent_start", (event) => {
+    if (event.messageType === "custom") return;
+    try {
+      const output = execFileSync(dir + "/../hooks/vc-consensus.sh", [], {
+        input: "", encoding: "utf8", timeout: 3000,
+      });
+      const text = output && JSON.parse(output).hookSpecificOutput?.additionalContext;
+      if (text) return { systemPrompt: event.systemPrompt + "\n\n" + text };
+    } catch {}
   });
   pi.on('input', (e, ctx) => write('UserPromptSubmit', ctx, { prompt: e.text?.slice(0, 512) }));
   pi.on('agent_start', (_, ctx) => {

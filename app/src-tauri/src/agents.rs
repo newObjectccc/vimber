@@ -129,13 +129,18 @@ pub struct Hooks {
     claude_basic: PathBuf,
     pub droid: PathBuf,
     pub pi: PathBuf,
+    pub consensus: PathBuf,
 }
 
 const HOOK_SCRIPT: &str = include_str!("../hooks/vc-hook.sh");
 const PI_EXTENSION: &str = include_str!("../hooks/pi-status.mjs");
 
+fn shell_path(path: &Path) -> String {
+    format!("'{}'", path.display().to_string().replace('\'', r"'\''"))
+}
+
 fn hook_settings(script: &Path, events: &[(&str, bool)]) -> Value {
-    let quoted = format!("'{}'", script.display().to_string().replace('\'', r"'\''"));
+    let quoted = shell_path(script);
     let mut hooks = serde_json::Map::new();
     for (event, matcher) in events {
         let mut entry = json!({ "hooks": [{ "type": "command", "command": format!("{quoted} {event}") }] });
@@ -179,7 +184,11 @@ pub fn write_hooks(home: &Path) -> std::io::Result<Hooks> {
         claude_basic: dir.join("claude-basic.json"),
         droid: dir.join("droid-settings.json"),
         pi: dir.join("pi-status.mjs"),
+        consensus: dir.join("vc-consensus.sh"),
     };
+    let exe = shell_path(&std::env::current_exe()?);
+    let worker = format!("#!/bin/sh\nif [ \"$#\" -eq 0 ] && [ ! -t 0 ]; then cat >/dev/null; fi\nexec {exe} --vc-consensus \"$@\"\n");
+    install(&hooks.consensus, worker.as_bytes(), 0o700)?;
     let settings = |path: &Path, events: &[(&str, bool)]| {
         install(
             path,
@@ -250,6 +259,12 @@ pub fn launch(
             if variant == Variant::CodexStandalone {
                 argv.push(s("--no-daemon"));
             }
+            // Keep VC_SESSION scoped to this pane. The shared daemon can
+            // otherwise run hooks with another client’s environment.
+            // Codex still requires the user to trust this command in /hooks.
+            let command = json!(shell_path(&hooks.consensus));
+            let hook = format!(r#"hooks.UserPromptSubmit=[{{hooks=[{{type="command",command={command},statusMessage="vim-canvas · 会话共识",timeout=5,additionalContextLimit=12000}}]}}]"#);
+            argv.extend([s("-c"), hook]);
             if let Some(id) = sid {
                 argv.extend([s("resume"), s(id)]);
             }

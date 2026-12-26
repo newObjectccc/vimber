@@ -56,8 +56,8 @@ export const VISUAL_HELP = [
 ];
 
 const GUIDES = {
-  ' ': [['o','新建便签'],['p','先写草稿'],['c','找回草稿'],['n','新建会话'],['a','交给新会话'],['D','复制配置'],['T','模板'],['s','预览发送'],['x','收起'],['e','侧栏'],['b','列表'],['f','搜索'],['t','透明度'],['m','小地图'],[',','配置'],['?','帮助']],
-  g: [['g','第一张'],['t','下个项目'],['T','上个项目']],
+  ' ': [['d','新建共识 Markdown'],['l','管理共识连线'],['o','新建便签'],['p','先写草稿'],['c','找回草稿'],['n','新建会话'],['a','交给新会话'],['D','复制配置'],['T','模板'],['s','预览发送'],['x','收起'],['e','侧栏'],['b','列表'],['f','搜索'],['t','透明度'],['m','小地图'],[',','配置'],['?','帮助']],
+  g: [['g','第一张'],['l','管理共识连线'],['t','下个项目'],['T','上个项目']],
   z: [['f','分组'],['c','折叠组'],['O','展开组'],['d','解散组'],['o','缩小'],['i','放大'],['a','适应画布'],['z','居中']],
   c: [['c','编辑草稿'],['i','选择范围']],
   y: [['y','复制回答或便签'],['v','复制卡片预览'],['d','复制草稿'],['i','选择范围']],
@@ -73,7 +73,7 @@ const GUIDES = {
   '@': [['a-z','运行宏'],['@','再次运行上个宏']],
 };
 
-export function prefixGuide(rt, { cover, macros = {}, hasCards = true, hasWorkspace = true } = {}) {
+export function prefixGuide(rt, { cover, markdown, note, macros = {}, hasCards = true, hasWorkspace = true } = {}) {
   const prefix = rt.toks.join('').replace(/^\d+/, '');
   if (!prefix) return null;
   if (rt.pane === 'side' && prefix === 'z') return { title:'侧栏', rows:[['a','展开 / 折叠项目']] };
@@ -82,9 +82,13 @@ export function prefixGuide(rt, { cover, macros = {}, hasCards = true, hasWorksp
   const key = reg ? prefix.slice(2) : prefix;
   let rows = Object.hasOwn(GUIDES, key) ? GUIDES[key] : null;
   if (key === ' ' && !hasCards) {
-    const allowed = hasWorkspace ? 'opcnetm,?' : 'etm,?';
+    const allowed = hasWorkspace ? 'dopcnetm,?' : 'etm,?';
     rows = rows.filter(([k]) => allowed.includes(k));
   }
+  if (key === ' ' && (markdown || note || cover)) {
+    rows = rows.filter(([k]) => !(cover || note ? 'l' : 'aDTs').includes(k));
+  }
+  if (key === 'g' && (!hasCards || cover || note)) rows = rows.filter(([k]) => k !== 'l');
   if (key==='g' && rt.pane==='side') rows = [['g','首行'], ...rows.slice(1)];
   if (key==='z' && cover) {
     rows=rows.map(row=>row[0]==='o'?['o','展开当前组']:row);
@@ -95,11 +99,14 @@ export function prefixGuide(rt, { cover, macros = {}, hasCards = true, hasWorksp
   return rows && {title:prefix.replace(' ','Space').replace('C-w','Ctrl+w'),rows};
 }
 
-export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, archived, finding, query, copying, cover, macros, note, external, dialog, plan }) {
+export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, archived, finding, query, copying, cover, macros, note, markdown, external, dialog, plan }) {
   const prefix = rt.toks.find(k => !/^\d$/.test(k));
   const side = rt.pane === 'side', tool = rt.view?.tool;
   const tips = (name, keys, color = 'blue') => ({ name, color, keys: [...keys, [['session','dialog'].includes(rt.mode) || rt.cmd ? '⌘/' : '?', '帮助']] });
   if (rt.help) return { name: 'HELP', color: 'blue', keys: [...SCROLL, ['q Esc', '关闭帮助']] };
+  if (rt.savingLinks || rt.creatingNote) return { name: 'BUSY', color: 'yellow', keys: [['…', rt.creatingNote ? '创建共识中' : '保存连线中']] };
+  if (rt.mode === 'links') return tips('LINK', [['j k', '选择'], ['Space Enter', rt.links.detachOnly ? '断开' : '连接 / 断开'], ['Esc', '完成']], 'magenta');
+  if (rt.pop === 'mdpath') return tips('PATH', [['⌘C', '复制路径'], ['Esc', '返回']]);
   if (rt.mode === 'busy') return { name:'BUSY', color:'yellow', keys:[['…','正在处理']] };
   if (rt.mode === 'dialog') {
     if (dialog === 'review-done') return tips('RESULT', [['j k','查看回执'],['⌘y','复制'],['Enter Esc','返回画布']], 'green');
@@ -115,6 +122,7 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
   if (rt.mode === 'session') {
     if (copying) return tips('HISTORY', [...COPY, BACK], 'magenta');
     if (rt.ctrlBackslash) return tips('AGENT', [['⌃n', '回画布'], BACK], 'green');
+    if (tool === 'markdown') return tips('NVIM', [['i','插入'], ['Esc','普通模式'], [':w','保存共识'], [':wq','保存退出'], ['⌘;','暂回画布']], 'green');
     if (tool === 'draft') return tips('DRAFT', [[':wq','写回草稿'],[':q!','放弃未保存修改'], HISTORY, ['⌘;','暂离']], 'green');
     if (tool === 'config') return tips('CONFIG', [...CONFIG, HISTORY, BACK], 'green');
     const local = tool === 'agent' ? AGENT : tool === 'nvim' ? NVIM : YAZI;
@@ -126,7 +134,7 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
     if (prefix === 'g') return tips('READ', [['g', '到首行'], EXIT], 'magenta');
     const keys = [['h l', '切会话'], ...SCROLL, SEARCH, ['n N', '匹配']];
     if (canLog) keys.push(['Tab', log ? (hasPane ? '终端' : '快照') : '对话']);
-    keys.push(note ? ['i', archived ? '放回并编辑' : '编辑便签'] : archived ? ['i', '放回并交互'] : EDIT, [query || rt.toks.length ? 'q' : 'q Esc', '画布']);
+    keys.push(markdown ? ['i e', '用 nvim 编辑'] : note ? ['i', archived ? '放回并编辑' : '编辑便签'] : archived ? ['i', '放回并交互'] : EDIT, [query || rt.toks.length ? 'q' : 'q Esc', '画布']);
     if (rt.toks.length) keys.push(EXIT);
     else if (query) keys.push(['Esc', '清除']);
     return tips('READ', keys, 'magenta');
@@ -137,7 +145,7 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
   }
   if (rt.pop === 'set' || rt.pop === 'ls') return tips(rt.pop === 'set' ? 'SET' : 'LIST',
     [...SCROLL, ...(rt.pop === 'ls' ? [[':b 编号', '跳转']] : [[':set', '修改']]), ['q Esc', '关闭']]);
-  const suggestion = prefixGuide(rt, { cover, macros, hasCards, hasWorkspace });
+  const suggestion = prefixGuide(rt, { cover, markdown, note, macros, hasCards, hasWorkspace });
   const brief = prefix === ' ' ? [['字母 / ,','选择功能']] : suggestion?.rows.slice(0, 5);
   if (rt.mode === 'visual') {
     const name = rt.visual?.style === 'block' ? 'V-BLOCK' : 'VISUAL';
@@ -153,7 +161,8 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
       : row === 'old' ? [READ, ['l', '放回画布'], ['h', '项目']] : [READ, note ? ['i','编辑'] : EDIT, ['h', '项目'], ['l', '到画布']];
     return tips('SIDEBAR', [['j k', '选择'], ['gg G', '首尾'], ...local, ['o', '新建'], ['q ⌃l', '画布']]);
   }
-  if (!hasCards) return tips('NORMAL', [['o', '新建会话'], ['Space p','先写草稿'],['Space o','便签'], ['⌃h', '项目栏'], ['{ }', '切项目'], [':add', '添加项目'], ['Space', '菜单']]);
+  if (!hasCards) return tips('NORMAL', [['o', '新建会话'], ['Space p','先写草稿'],['Space d','共识'], ['Space o','便签'], ['⌃h', '项目栏'], ['{ }', '切项目'], [':add', '添加项目'], ['Space', '菜单']]);
+  if (markdown && !cover) return tips('NORMAL', [['hjkl','移动'], READ, ['e','nvim 编辑'], ['Space l','连线'], [':mdpath','位置'], ['dd','收起'], ['Space','菜单']]);
   const local = cover ? [['Enter', '展开'], ['V','选整组']] : note
     ? [READ, ['cc','编辑便签'], ['Space a','交接']] : [READ, plan ? ['i','启动'] : EDIT, ['cc', '草稿']];
   const extra = rt.search ? [MATCH, ['Esc','清除']] : [['s','直达'], [']a','待处理']];

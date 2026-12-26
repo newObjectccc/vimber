@@ -1,6 +1,7 @@
 mod agents;
 mod codex;
 mod config;
+mod consensus;
 mod delivery;
 mod editing;
 mod env;
@@ -55,7 +56,7 @@ fn data_dir() -> PathBuf {
 }
 
 fn open_core() -> Result<Core, String> {
-    let home = data_dir();
+    let home = std::path::absolute(data_dir()).map_err(|e| e.to_string())?;
     fs::create_dir_all(home.join("status")).map_err(|e| format!("无法创建 {}：{e}", home.display()))?;
     let tmux = tmux::Tmux::new(&home);
     let hooks = agents::write_hooks(&home).map_err(|e| e.to_string())?;
@@ -98,10 +99,38 @@ fn save_state(app: State<'_, App>, state: Value) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn poll_sessions(app: State<'_, App>, items: Vec<poll::Item>) -> Result<poll::Poll, String> {
+fn poll_sessions(app: State<'_, App>, items: Vec<poll::Item>, notes: Option<Vec<consensus::Note>>) -> Result<poll::Poll, String> {
     let core = app.core()?;
     let mut monitor = core.monitor.lock().map_err(|e| e.to_string())?;
-    monitor.poll(&core.tmux, &core.status_dir(), items)
+    monitor.poll(&core.tmux, &core.home, items, notes.unwrap_or_default())
+}
+
+#[tauri::command(async)]
+fn create_consensus(app: State<'_, App>, ws: String, title: String) -> Result<consensus::Preview, String> {
+    let core = app.core()?;
+    store::resolve_dir(&ws)?;
+    consensus::create(&core.home, ws, title)
+}
+
+/// A document has its own editor so it never replaces a project's nvim buffer.
+#[tauri::command(async)]
+fn edit_consensus(app: State<'_, App>, note: consensus::Note) -> Result<String, String> {
+    let core = app.core()?;
+    let path = note.existing_file(&core.home)?;
+    let name = note.target();
+    if core.tmux.state(&name)? == tmux::PaneState::Live {
+        return Ok(name);
+    }
+    let editor = env::which("nvim").ok_or("找不到 nvim，请先安装 Neovim，再按 e 打开已创建的文件")?;
+    let argv = vec![editor.display().to_string(), "--".into(), path.display().to_string()];
+    core.tmux.kill(&name)?;
+    core.tmux.spawn(&name, &note.ws, &[], &argv, false)?;
+    Ok(name)
+}
+
+#[tauri::command(async)]
+fn read_consensus(app: State<'_, App>, note: consensus::Note) -> Result<reader::Reading, String> {
+    reader::markdown(&note.existing_file(&app.core()?.home)?)
 }
 
 #[tauri::command(async)]
@@ -415,6 +444,10 @@ unsafe fn keep_timers_running(prefs: &objc2::runtime::AnyObject) {
 }
 
 pub fn run() {
+    if std::env::args_os().nth(1).is_some_and(|s| s == "--vc-consensus") {
+        consensus::emit(std::env::args_os().nth(2).map(|s| s.to_string_lossy().into_owned()));
+        return;
+    }
     // Reading the login shell takes a moment; start before the window asks.
     std::thread::spawn(env::login_env);
 
@@ -438,7 +471,7 @@ pub fn run() {
     #[cfg(feature = "e2e")]
     let builder = builder
         .invoke_handler(tauri::generate_handler![
-            init, plugin_host, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+            init, plugin_host, save_state, poll_sessions, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
             editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
             editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
             delivery::review_delivery, delivery::deliver_draft,
@@ -454,7 +487,7 @@ pub fn run() {
 
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
-        init, plugin_host, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+        init, plugin_host, save_state, poll_sessions, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
         editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
         editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
         delivery::review_delivery, delivery::deliver_draft,

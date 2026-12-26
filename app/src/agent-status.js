@@ -52,6 +52,7 @@ export function agentState(card, snap, now, screenText, typed = {}) {
   const menu = MENU.test(tail);
   const busy = BUSY.test(tail);
   const startup = !event || ['SessionStart','SessionEnd'].includes(event);
+  if (codex && /Hooks need review/i.test(tail)) return result('waiting', '请核对 Hook');
   if (current.status === 'error') return current;
   if (UPDATES.test(tail) && (menu || /Update now|立即更新/i.test(tail))) return result('waiting', '版本提示');
   if (startup && LOGIN.test(tail)) return result('waiting', '等待登录');

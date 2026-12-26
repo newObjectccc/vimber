@@ -1,6 +1,6 @@
 # vim-canvas
 
-个人用的 agent 会话画布（macOS，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi 会话、待启动的任务或 Markdown 便签，全程键盘按 Vim 习惯操作。
+个人用的 agent 会话画布（macOS，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
 
 ## 构建和运行
 
@@ -24,6 +24,9 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 | `h j k l` / `Enter` / `i` | 切换卡片 / 只读浏览 / 进入交互 |
 | `Space w` / `:work` | 打开 Work Station，集中查看任务、派发和复审 |
 | `Space P` / `:plugins` | 管理插件、创建派生视图、生成个人配置、重新加载 |
+| `Space d` / `:md [标题]` | 新建会话共识 Markdown，自动用 nvim 打开 |
+| `Space l` / `gl` / `:link` | 从共识或会话两端管理连线，`:unlink` 只列出已连接项 |
+| `e` / `:mdpath` | 在共识卡上继续编辑 / 选中文件路径，按 ⌘C 复制 |
 | `⌘i` `⌘e` `⌘y` | 会话里切 agent / nvim / yazi |
 | `⌘;` | 回画布 |
 | `⇧Enter` | agent 输入框换行 |
@@ -123,6 +126,27 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 - 自动复审核对来源版本和冻结的代码差异。一轮结束、提示符或进程退出都不能单独算交付。原文变化、缺失、授权过期、差异过大或有异常时请查看暂停原因。复审需修改时可退回原开发卡片，只生成草稿。复审未通过时人工验收需写明依据。
 - `station.sqlite3` 在应用数据目录保存任务缓存、派发快照、验收记录和冻结差异，未加密。令牌默认只放内存，可选 macOS 钥匙串。断开连接清除该来源同步缓存和授权，历史派发记录和会话仍保留。不要同时运行共用同一数据目录的其他版本。用 `VIM_CANVAS_HOME` 和 `VIM_CANVAS_SOCKET` 隔离布局、任务库及 tmux 时，CLI 的账号和会话目录仍取决于登录环境。
 
+## 会话共识 Markdown
+
+`Space o` 创建的便签只在布局中保存，可用于临时记录。`Space d` 创建的共识有独立的 Markdown 文件。选中共识后按 `Enter` 只读查看已保存内容，`/` 搜索，`q` 返回，`e` 进入 nvim。两种卡都能移动和分组。共识卡不会作为 Agent 收到批量草稿。
+
+同一工作区内，一张共识卡可以连到多个会话，一个会话也可以连接多份共识。新建时没有任何连线。
+
+1. 在工作区点 **＋ 共识** 或按 `<Space>d`。应用在项目目录中启动你自己的 `nvim`，打开一份独立的 Markdown 文件，沿用你的配置和插件。也可以输入 `:md 订单约定` 预填第一行标题。
+2. 在 nvim 中用 `:w` 保存，`:wq` 退出。按 `⌘;` 可以暂回画布，稍后按 `e` 接回原缓冲区。画布取首个非空行作为标题，预览随后几行。只有保存过的内容会提供给会话。
+3. 把共识卡的 **连接会话** 拖到目标会话卡，或反向拖动。也可以点连线按钮、按 `<Space>l`，用 `j` / `k` 选目标，空格或 Enter 切换，Esc 返回。对已连接的两张卡再次拖线就会断开，拖动中按 Esc 可取消。
+4. 连线保存后，在会话里**下一次提问**时读取最新文件。编辑不打断当前任务，也不会自行发消息。连线面板和会话顶部会提示等待保存、首次信任、下次提问生效或已提供给 CLI。后者代表本地 hook 已输出该版本，无法保证模型一定会遵守。
+5. `dd` 收起卡片。若涉及共识，请先核对断开的连线数量，然后按 `y` 确认。收起共识会保留文件和已打开的 nvim。按 `u` 可连同原连线一起恢复，`⌃r` 重做。从侧栏历史手动放回后需要重新连接。停掉所有进程前请先保存草稿。
+
+文件默认保存在 `~/.vim-canvas/consensus/<工作区名>-<路径标识>/md-<UUID>.md`。设置了 `VIM_CANVAS_HOME` 时跟随应用数据目录。改标题或移动卡片不改文件名。点击卡片底部的保存状态或用 `:mdpath` 查看路径。找不到 nvim 时文件仍保留，安装后按 `e` 重试。文件丢失时，按提示把它恢复到原位置，也可以直接断开。应用不会向项目写入公共指令文件。
+
+**生效范围**
+
+- Claude Code、Droid、Codex 使用 `UserPromptSubmit`，Pi 使用 `before_agent_start`。连线绑定画布中的会话卡 ID，每次启动再核对当前进程。工作台自动执行的独立进程不读取画布连线。旧版已在运行的进程若显示 `需 :restart`，等手头任务完成后选中会话再重启。自定义 CLI 暂不支持。
+- Codex 启动时可能先显示 `Hooks need review`。选择 `Review hooks`，在 `UserPromptSubmit` 中核对应用数据目录下的 `hooks/vc-consensus.sh`，按 `t` 单独信任。也可稍后输入 `/hooks`。跳过或禁用 hook 时不会提供共识。应用不代为授信。
+- 每次最多直接附加 6,000 个正文字符，短文档剩余的额度由长文档使用。节选会带一个按当前连线重新校验的全文读取命令，执行还要遵循该 CLI 的工具权限。
+- 断开后，后续提问不再附加这份文件，原有全文命令也会失效。若所有共识都失效，曾收到共识的会话下次提问会收到一次不含文档内容的失效提示。CLI 仍可能保留或重发历史消息。连线只控制应用主动提供的上下文，无法阻止拥有本机文件权限的程序直接读取目录。
+
 ## 外观
 
 配置文件是 `~/.vim-canvas/config`，首次启动时生成（全部注释掉，外观不变）。`<Space>,` 用 nvim 打开它，`:wq` 保存后约 1 秒内生效，用别的编辑器保存也一样。写法和 kitty.conf 相同：
@@ -154,7 +178,7 @@ include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 | CLI | 恢复方式 | 状态来源 |
 |---|---|---|
 | Claude Code | `--resume ID` | 通过 `--settings` 加载进程级钩子。根据 `--version` 选择可用事件，版本不明时只用基础钩子 |
-| Codex | `resume ID` | 支持时使用 `--no-daemon`。按 tmux 进程或 npm 启动器的直属 Codex 进程打开的记录核对身份，再增量读取 JSONL |
+| Codex | `resume ID` | 支持时使用 `--no-daemon`。共识使用独立的提问 hook。按 tmux 进程或 npm 启动器的直属 Codex 进程打开的记录核对身份，再增量读取 JSONL |
 | Droid | `--resume ID` | 进程级 `--settings` 钩子。空闲通知不代表本轮成功 |
 | Pi | `--session 文件路径` | `--extension` 监听提问、重试、最终结果和取消。新建才用 `--session-id` |
 
@@ -181,6 +205,11 @@ npm test
 npm run build
 (cd src-tauri && cargo test --locked --features e2e)
 node plugins/check.mjs plugins/examples/triage.json plugins/examples/focus.json plugins/examples/personal.json --feed plugins/examples/triage.feed.json
+
+# macOS 原生验收，需要 Python 3、tmux 和 nvim。临时 HOME 与独立 socket，
+# 使用本机 nvim 和离线会话替身，不调用线上模型。测试构建只用于本机验证。
+(cd src-tauri && cargo build --release --features e2e,tauri/custom-protocol)
+python3 test/consensus_e2e.py
 ```
 
 在 `app/` 下运行接入测试，需要 macOS、tmux、Python 3.9+ 以及上述构建环境。使用临时 HOME、独立 tmux 服务、空白项目和带 `e2e` 功能的测试构建。

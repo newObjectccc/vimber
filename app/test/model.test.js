@@ -56,6 +56,7 @@ test('agents without hooks use screen activity', () => {
 });
 
 test('startup prompts count as waiting', () => {
+  assert.equal(status('codex', {}, {}, 'Hooks need review\n1 hook is new or changed.\n› 1. Review hooks'), 'waiting');
   assert.equal(status('droid', {}, {}, 'Trust this folder?\n> 1. Trust this folder\nEnter to confirm · Esc to exit\n\n'), 'waiting');
   assert.equal(status('codex', {}, {}, '› 1. Update now\n  2. Skip\n  enter continue · esc skip'), 'waiting');
   assert.equal(status('claude', { event: 'Stop' }, {}, 'Do you trust me?'), 'done');

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::tmux::Tmux;
-use crate::{codex, history, run::Run};
+use crate::{codex, consensus, history, run::Run};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,6 +39,8 @@ pub struct Snapshot {
     pub prompt: Option<String>,
     pub branch: Option<String>,
     pub warning: Option<String>,
+    pub context_ready: bool,
+    pub receipt: Option<consensus::Receipt>,
 }
 
 #[derive(Serialize)]
@@ -46,6 +48,7 @@ pub struct Poll {
     pub now: u64,
     pub items: Vec<Snapshot>,
     pub copying: Vec<String>,
+    pub notes: Vec<consensus::Preview>,
 }
 
 pub fn now_ms() -> u64 {
@@ -61,10 +64,11 @@ struct Pane {
     activity: u64,
     pid: u32,
     copying: bool,
+    context_ready: bool,
 }
 
 fn panes(tmux: &Tmux) -> Result<HashMap<String, Pane>, String> {
-    let format = "#{session_name}\t#{pane_dead}\t#{pane_dead_status}\t#{window_activity}\t#{pane_pid}\t#{pane_mode}";
+    let format = "#{session_name}\t#{pane_dead}\t#{pane_dead_status}\t#{window_activity}\t#{pane_pid}\t#{pane_mode}\t#{VC_CONTEXT_VERSION}";
     Ok(tmux
         .if_running(&["list-panes", "-a", "-F", format])?
         .lines()
@@ -77,6 +81,7 @@ fn panes(tmux: &Tmux) -> Result<HashMap<String, Pane>, String> {
                 activity: f.next()?.parse::<u64>().ok()? * 1000,
                 pid: f.next()?.parse().ok()?,
                 copying: f.next() == Some("copy-mode"),
+                context_ready: f.next() == Some("1"),
             };
             Some((name, pane))
         })
@@ -336,7 +341,8 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn poll(&mut self, tmux: &Tmux, status_dir: &Path, items: Vec<Item>) -> Result<Poll, String> {
+    pub fn poll(&mut self, tmux: &Tmux, home: &Path, items: Vec<Item>, notes: Vec<consensus::Note>) -> Result<Poll, String> {
+        let status_dir = &home.join("status");
         let panes = panes(tmux)?;
         let now = now_ms();
         let mut pids = vec![];
@@ -374,6 +380,10 @@ impl Monitor {
                 if let Some(p) = panes.get(&name) {
                     snap.exists = true;
                     snap.dead = p.dead;
+                    snap.context_ready = p.context_ready;
+                    if !notes.is_empty() && history::valid_card(&item.id) {
+                        snap.receipt = consensus::receipt(home, &item.id);
+                    }
                     snap.exit_code = p.exit_code;
                     snap.activity = p.activity;
                     snap.screen = screens.remove(&name).unwrap_or_default();
@@ -429,6 +439,10 @@ impl Monitor {
         Ok(Poll {
             now,
             items: bind(records, status_dir),
+            notes: notes.iter().map(|note| {
+                let live = panes.get(&note.target()).is_some_and(|pane| !pane.dead);
+                consensus::preview(home, note, live)
+            }).collect(),
             copying: panes
                 .into_iter()
                 .filter_map(|(name, p)| p.copying.then_some(name))

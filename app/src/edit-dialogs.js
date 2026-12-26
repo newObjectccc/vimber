@@ -178,6 +178,7 @@ export function createEditors({
     report(`已向 ${cards.length} 张卡片追加「${name}」，未发送`);
   }
   function template(cards, sub) {
+    if (cards.some(c => c.kind === 'markdown')) return report('共识请用 e 在 nvim 中编辑');
     const text = activeText(state, cards);
     if (sub.startsWith('save ')) return saveAs(sub.slice(5).trim(), text);
     if (sub.startsWith('remove ')) {
@@ -200,9 +201,10 @@ export function createEditors({
 
   function edit(cards, append = false, cursor) {
     if (!cards.length) return;
-    const skipped = cards.length > 1 ? cards.filter(isNote).length : 0;
-    if (skipped) cards = cards.filter((c) => !isNote(c));
-    if (!cards.length) return report('选区内只有便签 · cc 可编辑单张便签');
+    const skipped = cards.length > 1 ? cards.filter(c => c.kind).length : 0;
+    if (skipped) cards = cards.filter((c) => !c.kind);
+    if (cards[0]?.kind === 'markdown') return report('请用 e 在 nvim 中编辑共识');
+    if (!cards.length) return report('选区内没有会话 · cc 可编辑单张便签或共识');
     if (state.external && state.external.ids.some((id) => cards.some((c) => c.id === id))) return resumeExternal();
     const multi = cards.length > 1;
     backToCanvas();
@@ -289,7 +291,7 @@ export function createEditors({
       : (note ? 'Markdown 便签 · ⌘Enter 切换待办' : one.agent + ' · 只写草稿') + '　' + one.ws;
     active = modal.edit({
       title: multi ? '共同草稿 · ' + cards.length + ' 个会话' : one.title,
-      subtitle: (skipped ? `已略过 ${skipped} 张便签　` : '') + subtitle,
+      subtitle: (skipped ? `已略过 ${skipped} 张便签或共识　` : '') + subtitle,
       value,
       note,
       multi,

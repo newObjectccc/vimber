@@ -29,6 +29,7 @@ export function highlight(text, hits, length, active) {
 }
 
 function contentHtml(raw, source) {
+  if (source === 'markdown') return esc(raw);
   if (source !== 'log') return ansiToHtml(raw);
   return esc(raw).replace(/^── (你|codex|claude|droid|pi) ──$/gm,
     (line, speaker) => '<b class="speaker' + (speaker === '你' ? ' user' : '') + '">' + line + '</b>');
@@ -84,6 +85,8 @@ export class ReadView {
   }
 
   fallback() {
+    this.showingSummary = false;
+    if (this.card.kind === 'markdown') return '';
     if (this.card.kind === 'note') return this.card.body || '';
     if (this.card.planned) return this.card.draft || '';
     const preview = this.snap?.screen?.trim() ? this.snap.screen : (this.card.preview || []).join('\n');
@@ -111,28 +114,34 @@ export class ReadView {
 
   async load() {
     const { card, snap, log, generation } = this;
-    if (this.loading || (!log && !snap?.exists)) { this.progress(); return; }
+    const markdown = card.kind === 'markdown';
+    if (this.loading || (!markdown && !log && !snap?.exists)) { this.progress(); return; }
     this.loading = true;
     this.pending = false;
     this.note = '';
     this.progress();
     let result;
     try {
-      result = log
+      result = markdown ? await this.invoke('read_consensus', { note: { id: card.id, ws: card.ws } }) : log
         ? await this.invoke('read_conversation', { agent: card.agent, sid: card.sid })
         : await this.invoke('read_scrollback', { id: card.id });
-    } catch {
+    } catch (err) {
+      if (markdown && generation === this.generation) this.note = String(err);
       // The pane can disappear between the canvas poll and the capture.
     }
     if (generation !== this.generation) return;
     this.loading = false;
-    if (result?.text?.trim()) {
+    if (markdown && result) {
+      this.partial = result.partial;
+      this.setText(result.text, 'markdown');
+      if (!result.text.trim()) this.note = '空文件 · i 编辑';
+    } else if (result?.text?.trim()) {
       if (this.source === 'preview' || (this.follow && !this.finding && !this.query)) {
         this.partial = result.partial;
         this.setText(result.text, log ? 'log' : 'pane');
       } else this.pending = true;
     } else {
-      this.note = log ? '暂无可读对话' : '未取得滚动记录';
+      this.note ||= log ? '暂无可读对话' : '未取得滚动记录';
       if (this.source === 'preview' && this.follow) this.setText(this.fallback(), 'preview');
     }
     for (const [key, count] of this.earlyMoves.splice(0)) this.scroll(key, count);
@@ -145,7 +154,7 @@ export class ReadView {
     if (raw === this.raw && this.source === source) return;
     const top = this.body.scrollTop;
     this.raw = raw;
-    this.text = source === 'log' ? raw : plain(raw);
+    this.text = ['log', 'markdown'].includes(source) ? raw : plain(raw);
     this.source = source;
     this.output.classList.toggle('blank', !this.text.trim());
     if (this.query) this.search(this.query);
@@ -253,7 +262,7 @@ export class ReadView {
   progress() {
     if (!this.card) return;
     const live = this.snap?.exists && !this.snap.dead;
-    const source = this.card.kind === 'note' ? 'Markdown 便签' : this.card.planned ? '计划草稿'
+    const source = this.card.kind === 'markdown' ? '共识 · 已保存的 Markdown' : this.card.kind === 'note' ? 'Markdown 便签' : this.card.planned ? '计划草稿'
       : this.source === 'log' ? '本地对话'
       : this.source === 'pane' ? (this.snap?.exists ? '终端记录' : '最后记录')
       : this.showingSummary ? '任务快照'
@@ -261,7 +270,7 @@ export class ReadView {
     const state = this.loading ? '读取中…' : this.note || (this.pending ? '有更新 · G 刷新'
       : this.follow && live && !this.log ? '跟随输出'
       : !this.atEnd() ? 'G 到底部' : '');
-    this.meta.textContent = [source, this.partial && '仅最近内容', state].filter(Boolean).join(' · ');
+    this.meta.textContent = [source, this.partial && (this.card.kind === 'markdown' ? '仅显示开头' : '仅最近内容'), state].filter(Boolean).join(' · ');
     this.pos.classList.toggle('miss', !!this.query && !this.hits.length);
     this.pattern.textContent = this.query ? '/' + this.query : '';
     this.pos.textContent = this.query ? (this.hits.length ? (this.index + 1) + ' / ' + this.hits.length : '无匹配')

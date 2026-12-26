@@ -143,6 +143,7 @@ pub fn spawn(
     };
     let vars = [
         ("VC_SESSION", run.key.clone()),
+        ("VC_CONTEXT_VERSION", "1".into()),
         ("VC_CARD_ID", item.id.clone()),
         ("VC_AGENT", item.agent.clone()),
         ("VC_STATUS_DIR", dir.display().to_string()),
@@ -159,6 +160,7 @@ pub fn spawn(
         let _ = tmux.kill(&name);
         return Err(format!("无法保存会话关联：{e}"));
     }
+    crate::consensus::reset_delivery(home, &item.id);
     let old = previous.as_ref().map_or(item.id.as_str(), |r| &r.key);
     for suffix in ["", ".prompt", ".notice"] {
         let _ = fs::remove_file(dir.join(format!("{old}{suffix}")));

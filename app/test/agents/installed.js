@@ -5,6 +5,19 @@ async function run() {
   const prompt = i => 'Local test ' + agents[i] + ' ' + i;
   const text = () => term.text();
   const snap = card => snaps.get(card.id);
+  const codexReady = async card => {
+    // This lifecycle fixture has no linked documents. Exercise the optional
+    // review screen without granting trust to any hook.
+    const review = () => /Continue without trusting|Hooks need review/.test(text());
+    await until(() => review() || /Ask Codex|OpenAI Codex/.test(text()), 'Codex ready');
+    await wait(650);
+    if (review()) {
+      await expect(card, 'waiting');
+      term.send('\x1b');
+      await until(() => !review(), 'skip optional hooks');
+      await log('Codex', 'hook review skipped');
+    }
+  };
   const submit = async line => {
     // A burst of text and Enter is deliberately interpreted as a multiline
     // paste by some TUIs. Wait until the input has been committed.
@@ -78,7 +91,7 @@ async function run() {
           term.send('\r');
         }
       }
-      if (agent === 'codex') await until(() => /Ask Codex|OpenAI Codex/.test(text()), 'Codex ready');
+      if (agent === 'codex') await codexReady(c);
       else await until(() => snap(c)?.event === 'SessionStart', agent + ' hook');
       await wait(750);
       await reply(c, prompt(i));
@@ -104,6 +117,7 @@ async function run() {
       await cmd('b ' + (i + 1));
       await press('i');
       await attached();
+      if (c.agent === 'codex') await codexReady(c);
       await until(() => text().includes(prompt(i)) && text().includes('LOCAL_REPLY_OK'), 'original chat: ' + i, 30000);
       if (i < 2) assert(!text().includes(prompt(1 - i)), 'Codex switched history');
       await wait(850);

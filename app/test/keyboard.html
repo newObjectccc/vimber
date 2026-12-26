@@ -7,6 +7,8 @@
       // Vite-only keyboard fixture. No native requests or real agents.
       import shell from '../index.html?raw';
       import { mockIPC } from '@tauri-apps/api/mocks';
+      import station from '../plugins/work-station.json?raw';
+      import { emptyData } from '../src/plugins/inbox.js';
 
       const base = '/Projects/atlas',
         ws = { name: 'atlas', path: base, color: '#fc9867' };
@@ -43,13 +45,32 @@
       const storage = 'keyboard-fixture-' + location.search;
       const snapshot = JSON.parse(sessionStorage.getItem(storage) || 'null');
       const initial = snapshot || { workspaces: [ws], ws: base, cards, cur: 'c0', alpha: 3 };
+      const sample = new URLSearchParams(location.search).has('consensus');
+      const note = { id: 'md-test', kind: 'markdown', ws: base, x: -740, y: -224, title: '本次发布约定' };
+      const lines = ['- 接口保持向后兼容', '- 数据迁移保留回滚脚本', '- 合并前运行完整回归'];
+      if (sample && !snapshot) {
+        initial.notes = [note];
+        initial.cur = note.id;
+        initial.cams = { [base]: { x: -190, y: 0, s: 0.94 } };
+        cards[0].consensus = [note.id];
+        cards[2].consensus = [note.id];
+        cards.push({ id: 'scratch', kind: 'note', title: '个人备忘', body: '核对变更日志', x: -740, y: 20, ws: base });
+      }
       mockIPC((cmd, args) => {
         switch (cmd) {
           case 'init':
             // A native window can resize while the initial disk read is in flight.
             window.dispatchEvent(new Event('resize'));
             test.earlySave = Boolean(test.saved);
-            return { agents, userHome: '/Users/test', state: initial, e2e: true };
+            return { agents, userHome: '/Users/test', dataDir: '/tmp/fixture', state: initial, e2e: true };
+          case 'plugin_host':
+            if (args.request.op === 'catalog') {
+              return { files: [{ file: 'work-station.json', content: station, builtin: true }], switches: {} };
+            }
+            if (args.request.op === 'snapshot') return emptyData();
+            throw new Error('Unsupported plugin fixture operation ' + args.request.op);
+          case 'read_consensus':
+            return { text: ['# ' + note.title, '', ...lines].join('\n'), partial: false };
           case 'save_state':
             if (test.saveError) throw new Error('disk full');
             test.saved = args.state;
@@ -65,11 +86,13 @@
             if (test.pollError) throw new Error('故障模拟');
             return {
               now: Date.now(),
+              notes: (args.notes || []).map(({ id }) => ({ id, title: note.title, lines, path: '/tmp/test.md' })),
               items: args.items.map(({ id }) => {
                 const c = cards.find((x) => x.id === id);
                 return {
                   id,
                   exists: !!c && !test.stopped.includes(id),
+                  contextReady: true,
                   dead: false,
                   sid: c?.sid,
                   screen: c?.screen || '',

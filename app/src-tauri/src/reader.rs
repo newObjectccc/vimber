@@ -19,6 +19,23 @@ pub struct Reading {
     partial: bool,
 }
 
+pub fn markdown(path: &Path) -> Result<Reading, String> {
+    let mut bytes = Vec::new();
+    File::open(path).and_then(|f| f.take(VIEW_BYTES as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|e| e.to_string())?;
+    let partial = bytes.len() > VIEW_BYTES;
+    bytes.truncate(VIEW_BYTES);
+    if let Err(err) = std::str::from_utf8(&bytes) {
+        if !partial || err.error_len().is_some() {
+            return Err("请用 UTF-8 保存共识".into());
+        }
+        bytes.truncate(err.valid_up_to());
+    }
+    let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+    if text.contains('\0') { return Err("共识需要纯文本 Markdown".into()); }
+    Ok(Reading { text, partial })
+}
+
 fn tail(text: String, partial: bool) -> Reading {
     let cut = text.len().saturating_sub(VIEW_BYTES);
     if cut == 0 {

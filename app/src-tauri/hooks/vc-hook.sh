@@ -22,4 +22,7 @@ if [ "$1" = UserPromptSubmit ] && [ ! -e "$f.prompt" ]; then
   ln "$tmp" "$f.prompt" 2>/dev/null || :
 fi
 mv -f "$tmp" "$f" && trap - EXIT
+if [ "$1" = UserPromptSubmit ] && [ "$VC_CONTEXT_VERSION" = 1 ]; then
+  "$VC_STATUS_DIR/../hooks/vc-consensus.sh" </dev/null
+fi
 exit 0
