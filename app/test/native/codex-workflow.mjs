@@ -1,0 +1,168 @@
+// Optional macOS end-to-end test with the installed CLI. The only provider
+// lives on loopback. It supplies deterministic Responses events, never a real
+// model or paid credential. Start after building with --features e2e.
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, realpathSync, existsSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const app = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const binary = resolve(app, 'src-tauri/target/debug/vim-canvas');
+const out = resolve(process.argv[2] || process.env.TMPDIR || '/tmp');
+mkdirSync(out, { recursive:true });
+const home = realpathSync(mkdtempSync(out + '/vc-codex-'));
+const cwd = home + '/checkout';
+const station = home + '/canvas';
+const codexHome = home + '/.codex';
+for (const d of [cwd,station,codexHome]) mkdirSync(d);
+const which = cmd => execFileSync('/usr/bin/which',[cmd],{encoding:'utf8'}).trim();
+const cli = which('codex'), path = [dirname(cli),dirname(which('tmux')),'/usr/bin','/bin','/usr/sbin'].join(':');
+const env = { PATH:path, LANG:'en_US.UTF-8', HOME:home, SHELL:'/bin/zsh', TMPDIR:process.env.TMPDIR || '/tmp',
+  CODEX_HOME:codexHome, NO_PROXY:'127.0.0.1,localhost' };
+const git = (...args) => execFileSync('/usr/bin/git',args,{cwd,env,encoding:'utf8'}).trim();
+console.log(home);
+console.log(execFileSync(cli,['--version'],{env,encoding:'utf8'}).trim());
+git('init','-q','-b','fixture');
+writeFileSync(cwd + '/result.txt', 'before\n');
+git('add','result.txt');
+git('-c','user.name=Local Fixture','-c','user.email=test@example.invalid','commit','-qm','init');
+writeFileSync(station + '/state.json',JSON.stringify({alpha:3,workspaces:[{path:cwd,name:'checkout',color:'#78dce8'}],ws:cwd}));
+
+const calls = [];
+let issue;
+const server = createServer(async (req,res) => {
+  try {
+    assert.equal(req.method, 'POST');
+    assert.equal(req.url, '/v1/responses');
+    assert.equal(req.headers.authorization, undefined);
+    let text = '';
+    req.setEncoding('utf8');
+    for await (const part of req) text += part;
+    const request = JSON.parse(text);
+    assert.equal(request.text.format.type, 'json_schema');
+    const review = request.text.format.schema.properties.status.enum.includes('pass');
+    const messages = JSON.stringify(request.input);
+    assert.ok(messages.includes('STATION-248'));
+    const toolOutput = request.input.find(i => i.type === 'function_call_output');
+    assert.ok(request.tools.some(i => i.name === 'exec_command'), 'fixture requires local exec_command');
+    if (review) {
+      assert.ok(messages.includes('+handled once') && messages.includes('verification-248'));
+      assert.ok(!messages.includes('private developer statement'), 'review inherited earlier context');
+    }
+    const n = calls.length;
+    assert.ok(n < 4, 'duplicate call');
+    calls.push([review ? 'review' : 'implement', toolOutput ? 'receipt' : 'tool']);
+    console.log('local provider', ...calls[n]);
+    const cmd = review ? "cat result.txt" : "printf 'handled once\\n' > result.txt";
+    let item;
+    if (!toolOutput) {
+      item = {type:'function_call',name:'exec_command',arguments:JSON.stringify({cmd,login:false}),call_id:'call_'+n,id:'fc_'+n,status:'completed'};
+    } else {
+      assert.ok(toolOutput.output.includes('code 0'), 'tool did not complete');
+      if (review) assert.ok(toolOutput.output.includes('handled once'));
+      const receipt = review
+        ? {status:'pass',summary:'核对修改与验收条件一致',verification:'已检查 result.txt'}
+        : {status:'delivered',summary:'private developer statement',verification:'verification-248'};
+      item = {type:'message',id:'msg_'+n,role:'assistant',status:'completed',
+        content:[{type:'output_text',text:JSON.stringify(receipt),annotations:[]}]};
+    }
+    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache',Connection:'close'});
+    const response = {id:'resp_'+n,object:'response',model:request.model,status:'completed',created_at:Math.floor(Date.now()/1000),
+      output:[item],usage:{input_tokens:24,output_tokens:15,total_tokens:39}};
+    const frame = (type,data) => res.write('event: '+type+'\ndata: '+JSON.stringify({ type,...data })+'\n\n');
+    frame('response.created',{response:{...response,status:'in_progress',output:[]}});
+    frame('response.output_item.added',{item:toolOutput ? {...item,content:[],status:'in_progress'} : {...item,arguments:'',status:'in_progress'},output_index:0});
+    if (toolOutput) frame('response.output_text.delta',{item_id:item.id,content_index:0,output_index:0,delta:item.content[0].text});
+    frame('response.output_item.done',{item,output_index:0});
+    frame('response.completed',{response}); res.end();
+  } catch (e) {
+    issue = e;
+    console.error(e.message);
+    res.writeHead(400); res.end('{}');
+  }
+});
+await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+const port = server.address().port;
+writeFileSync(codexHome + '/config.toml',`model_provider = "station-fixture"
+model = "gpt-5"
+check_for_update_on_startup = false
+cli_auth_credentials_store = "file"
+[analytics]
+enabled = false
+[model_providers.station-fixture]
+name = "Local Work Station fixture"
+base_url = "http://127.0.0.1:${port}/v1"
+wire_api = "responses"
+requires_openai_auth = false
+supports_websockets = false
+request_max_retries = 0
+stream_max_retries = 0
+`);
+// The app builds agent environments from a login shell. Supply our own
+// isolated login environment, including a private CODEX_HOME and no secrets.
+const shell = home + '/fixture-shell';
+const quote = s => "'" + s.replaceAll("'", "'\\''") + "'";
+writeFileSync(shell, '#!/bin/sh\nexport PATH='+quote(path)+'\nexport CODEX_HOME="$HOME/.codex"\nexport NO_PROXY="127.0.0.1,localhost"\nexport SHELL=/bin/zsh\nexec /bin/sh -c "$2"\n', {mode:0o700});
+
+const driver = async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const until = async f => { for (let i=0;i<400;i++) { if (f()) return; await wait(100); } throw new Error('timeout'); };
+  const log = line => window.__TAURI_INTERNALS__.invoke('e2e_log',{line:String(line)});
+  const $ = s => document.querySelector(s);
+  try {
+    await until(() => window.__vc?.ready);
+    const {plugins:h,invoke,state} = window.__vc;
+    if (!h.host.home.includes('/vc-codex-') || h.real.runs.length) throw new Error('invalid fixture');
+    h.open(h.registry.byKey('w'),true);
+    await until(() => h.views);
+    await h.rpc('manual',{title:'STATION-248 · 修复重复回调',body:'把 result.txt 改为 handled once，并核对文件。',project:'PAY',url:''});
+    await h.refresh();
+    const toggle = $('[data-field=auto]');
+    if (!toggle) throw new Error('Codex option not available');
+    toggle.click();
+    await h.act('dispatch');
+    await until(() => $('dialog[open]') || !h.toast.hidden);
+    if (!$('dialog[open]')) throw new Error(h.toast.textContent);
+    $('dialog [name=confirm]').click(); $('dialog form').requestSubmit();
+    await until(() => h.run || $('.vc-dialog-error')?.innerText);
+    if (!h.run) throw new Error($('.vc-dialog-error').innerText);
+    await until(() => ['verdict','uncertain','paused','cancelled'].includes(h.run?.phase));
+    const r = h.run;
+    await log(JSON.stringify({phase:r.phase, steps:r.history.map(e => e.phase), files:r.evidence.files, message:r.message,
+      separate:!!r.sid && !!r.reviewSid && r.sid !== r.reviewSid, cards:state.cards.length}));
+    if (r.phase !== 'verdict' || !r.verdict.includes('核对修改') || !r.sid || !r.reviewSid || r.sid === r.reviewSid || state.cards.length!==2) {
+      throw new Error('missing independent review');
+    }
+    await wait(300);
+    await invoke('e2e_snapshot',{path:h.host.home+'/codex-verdict.png'});
+    await h.act('canvas'); await wait(450);
+    await invoke('e2e_snapshot',{path:h.host.home+'/codex-canvas.png'});
+    await log('PASS codex');
+  } catch (err) {
+    await log('FAIL '+err+' '+document.body.innerText.slice(-500));
+  }
+};
+const script = home + '/codex.js';
+writeFileSync(script,'('+driver.toString()+')()');
+const child = spawn(binary,[],{cwd,env:{...env, SHELL:shell, VIM_CANVAS_E2E:script, VIM_CANVAS_HOME:station, VIM_CANVAS_SOCKET:'station-'+home.split('/').at(-1)},stdio:'ignore'});
+let result = '';
+try {
+  for (let i=0;i<300;i++) {
+    if (existsSync(station+'/e2e.log')) result = readFileSync(station+'/e2e.log','utf8');
+    if (/^(FAIL|PASS)/m.test(result) || child.exitCode !== null) break;
+    await delay(200);
+  }
+  console.log(result.trim());
+  if (issue) throw issue;
+  assert.match(result,/^PASS codex/m);
+  assert.deepEqual(calls,[['implement','tool'],['implement','receipt'],['review','tool'],['review','receipt']]);
+  assert.equal(git('diff','--name-only'), 'result.txt');
+  assert.equal(readFileSync(cwd+'/result.txt','utf8'), 'handled once\n');
+  console.log('PASS local-only provider, four requests, two real CLI sessions, one patch');
+} finally {
+  child.kill();
+  server.close();
+}

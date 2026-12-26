@@ -78,6 +78,10 @@ enum Operation {
         id: String,
         review: bool,
     },
+    CopyPrompt {
+        id: String,
+        review: bool,
+    },
     Preflight {
         workspace: String,
     },
@@ -177,6 +181,21 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
         Dispatch { plan } => return Ok(json!(workflow::dispatch(home, plan)?)),
         Action { action } => return Ok(json!(workflow::action(home, action)?)),
         Prompt { id, review } => return Ok(json!(workflow::prompt(&conn, &id, review)?)),
+        CopyPrompt { id, review } => {
+            use std::io::Write;
+            use std::process::{Command, Stdio};
+            let text = workflow::prompt(&conn, &id, review)?;
+            let err = "无法复制，请查看草稿并手动复制";
+            let mut child = Command::new("/usr/bin/pbcopy")
+                .env("LC_CTYPE", "UTF-8")
+                .stdin(Stdio::piped())
+                .spawn()
+                .map_err(|_| err)?;
+            let wrote = child.stdin.take().ok_or(err)?.write_all(text.as_bytes());
+            if !child.wait().map_err(|_| err)?.success() || wrote.is_err() {
+                return Err(err.into());
+            }
+        }
         Preflight { workspace } => return Ok(json!(git::baseline(&workspace)?)),
     }
     Ok(Value::Null)

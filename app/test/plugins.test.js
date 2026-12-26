@@ -17,7 +17,7 @@ test('the bundled and third-party extensions share commands, keys and versioned 
   assert.equal(p.opts.agent, 'codex');
   assert.equal(p.opts.workspaceByProject.PAY, 'checkout');
   assert.equal(p.opts.workflow, 'implement-then-review');
-  assert.deepEqual(p.opts.sources, ['linear.mine', 'outlook.flagged', 'feishu.my_tasks', 'file.triage']);
+  assert.deepEqual(p.opts.sources, ['linear.mine', 'outlook.flagged', 'feishu.my_tasks']);
   assert.equal(registry.byKey('r'), registry.byCommand('triage'));
   assert.equal(registry.byKey('w'), p);
   assert.equal(registry.byKey('r').view.title, 'Team Triage');
