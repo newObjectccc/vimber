@@ -103,7 +103,7 @@ export function sideSelection(side, content, selected, current) {
 
 // Defer the sole layout-dependent operation until all DOM writes are done.
 export function revealSide(side, visible, station) {
-  const row = visible && (side.selected || (station ? side.querySelector('.vc-entry.on') : side.current));
+  const row = visible && (side.selected || (station ? side.querySelector('[aria-current="page"]') : side.current));
   if (side.scrolled === row) return;
   if (row) row.scrollIntoView({ block: 'nearest' });
   side.scrolled = row;

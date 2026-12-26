@@ -139,7 +139,9 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 5. 默认「保存草稿并关联」。点「复制并打开会话」前先确认允许替换剪贴板。确认终端适合输入再粘贴，自己发送。点终端顶部的流程标签回到工作台，选「我已发送」。完成后填写实际交付与验证结果。复审同样由你发送、记录结论。忙碌或等待授权的会话不会被自动输入。
 6. 要自动跑两段，选新建 Codex 会话，启用「使用 Codex 自动执行」，保留独立复审。先核对发送内容、Git 版本、目录与费用提示，再授权。建议勾选独立工作树，尤其当原目录已有改动时。复审完成后由你验收或退回修改。
 
-使用 `Space P` 可直接创建一个独立的派生插件，或试用从本地文件取任务的 Team Triage。详见 [插件与数据源开发指南](plugins/README.md)。
+按 `Space P` 或从 macOS「插件」菜单打开管理页，点击「创建派生插件」。先看预览里的图标、命令、按键、来源和复审方式。默认沿用基础插件的来源，想只看一部分可选「单独选择来源」。创建后，原生菜单、侧栏、`?` 和命令行会一起更新。详见 [插件与数据源开发指南](plugins/README.md)。
+
+在插件里，`Space t` 切换窗口透明度，`Space e` 开关侧栏，`Space ,` 编辑外观配置，`:set` 在原页试用设置。输入框内可以正常输入空格。按 `Esc` 返回上一层，`⌘;` 回到画布。从插件打开配置后，在编辑器里按 `⌘;` 会回到原插件。
 
 在画布按 `Enter` 可只读查看派发卡片。尚未启动的会话显示任务快照，已有记录时优先显示终端或本地对话。按 `q` 返回，按 `i` 请求交互。自动执行中或原会话身份对不上时会打开流程说明，不会另开一个会话。
 
@@ -191,6 +193,7 @@ include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 
 - 想和 kitty 完全一致，只写一行 `include ~/.config/kitty/kitty.conf` 即可，之后改 kitty 配置这里也跟着变。
 - 颜色项：`foreground`、`background`、`cursor`、`cursor_text_color`、`selection_background`、`color0` 到 `color15`。界面跟着主题走，强调色取 `color6`。
+- 内置和派生视图共用画布的透明窗口、模糊、字体、选区和配色，表单跟随背景的深浅。进入视图、按钮和对话框的过渡也遵循 `motion`，在插件内可以直接用 `:set motion=off` 关闭。界面基准字号在 12–18 px 内变化，配置的插件内容留白在 8–40 px 内变化，小窗口的详情栏进一步收紧。终端继续使用原配置。
 - `include` 的主题文件里，本应用没有的设置直接忽略；自己写错的行会提示文件和行号，并沿用原值。
 - `:set opacity=0.8`（别名 `opacity` `blur` `font` `size` `padding`，或用全名）只在本次运行有效；`:set` 查看当前值，`:set opacity&` 回到配置值。
 - `<Space>t` 照旧在几档透明度间切换并记住；配置文件里写了 `background_opacity` 时，重启后以配置为准。
@@ -258,6 +261,7 @@ npm run test:agents -- --installed  # 额外调用 PATH 中的 claude、codex、
 npm run tauri build -- --debug --features e2e --no-bundle
 node test/reader.e2e.mjs src-tauri/target/debug/vim-canvas ../.e2e/runs/reader
 bash test/native/work-station.sh ../.e2e/runs
+node test/native/plugin-shell.mjs ../.e2e/runs
 node test/native/today.mjs ../.e2e/runs
 node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 node test/native/codex-workflow.mjs ../.e2e/runs

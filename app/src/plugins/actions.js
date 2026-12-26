@@ -1,6 +1,6 @@
 import { esc } from '../ansi.js';
 import { plan, inbox, ref, reviewing, sourceName, worker, closed, reviewConcern, reviewBasis, hasNewerInput } from './inbox.js';
-import { previewFields, manualFields, connectionFields, deriveFields } from './panels.js';
+import { previewFields, manualFields, connectionFields, deriveFields, previewDerived } from './panels.js';
 import { sandbox } from './demo.js';
 import { check, provider } from './ui.js';
 import { routeChoice, targetFor, resolvePlugins } from './registry.js';
@@ -32,9 +32,11 @@ function manual(h, old) {
 
 function derive(h) {
   h.ask('创建派生插件', deriveFields(h), '创建并加载', async v => {
-    const sources = v.getAll('sources'), feed = v.get('feed').trim();
-    if (feed) sources.push('file.' + feed);
-    const draft = { parent:v.get('parent'), id:v.get('id').trim(), title:v.get('title').trim(), key:v.get('key').trim(), sources };
+    const draft = { parent:v.get('parent'), id:v.get('id').trim(), title:v.get('title').trim(), key:v.get('key').trim() };
+    if (v.has('custom')) {
+      const feeds = v.get('feed').split(/[\s,，]+/).filter(Boolean);
+      draft.sources = [...v.getAll('sources'),...feeds.map(name=>'file.'+name)];
+    }
     const candidate = await h.rpc('derive', { draft, save:false });
     const { files, switches } = await h.rpc('catalog');
     if (files.length > 64) throw new Error('插件目录已满，请先整理配置文件');
@@ -50,6 +52,7 @@ function derive(h) {
     const p = h.registry.plugins.find(q => q.id === draft.id);
     h.notice(p?.enabled ? '已创建 ' + p.view.title + ' · :' + p.command + (p.keys.open ? ' · Space ' + draft.key : '') : '文件已保存，请在插件管理检查启用状态');
   });
+  previewDerived(h.dialog.querySelector('form'),h.registry);
 }
 
 async function dispatch(h) {
