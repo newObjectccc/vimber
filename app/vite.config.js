@@ -2,6 +2,8 @@ export default {
   oxc: { jsx: { importSource: 'preact' } },
   clearScreen: false,
   server: { port: 1420, strictPort: true },
+  // Avoid scanning generated Pocket previews and Tauri's embedded HTML as source.
+  optimizeDeps: { entries: ['index.html', 'test/keyboard.html'] },
   build: {
     target: 'safari16',
     outDir: 'dist',
