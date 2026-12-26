@@ -1,0 +1,545 @@
+//! Explicit, previewed delivery. A planned card starts its own agent. A live
+//! one has to be the very same waiting-for-text pane shown in the preview.
+//! Never type into a shell, a permission menu, a busy agent, or an unknown UI.
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::io::Write;
+use std::process::Stdio;
+use std::thread;
+use std::time::Duration;
+
+use crate::{agents, env, store, tmux::Tmux, App, Core};
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+#[derive(Deserialize)]
+pub struct Recipient {
+    id: String,
+    agent: String,
+    cwd: String,
+    sid: Option<String>,
+    fresh: bool,
+    text: String,
+}
+
+#[derive(Serialize)]
+pub struct Receipt {
+    pub sid: Option<String>,
+    pub launched: bool,
+}
+
+fn valid(r: &Recipient) -> Result<(), String> {
+    if r.id.len() < 2 || r.id.len() > 80 || !r.id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err("无效卡片".into());
+    }
+    if !agents::BUILTIN.iter().any(|(name, _)| *name == r.agent) {
+        return Err("自定义 agent 请在原终端发送".into());
+    }
+    let text = r.text.trim();
+    if text.is_empty() || r.text.len() > 65536 {
+        return Err("草稿为空或超过 64 KiB".into());
+    }
+    if text.starts_with(['/', '!', '@', '>'])
+        || (text.starts_with('-') && !text.starts_with("- "))
+        || r.text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+    {
+        return Err("含命令前缀或控制字符，请在原终端确认".into());
+    }
+    if r.fresh && r.sid.is_some() {
+        return Err("这张卡已有会话，请先接回".into());
+    }
+    Ok(())
+}
+
+#[derive(PartialEq, Eq, Hash, Debug)]
+struct Pane {
+    identity: String,
+    pane: String,
+    y: usize,
+    x: usize,
+    screen: String,
+    hint: bool,
+    hook: Option<String>,
+}
+
+fn meta(tm: &Tmux, name: &str, cwd: &str) -> Result<(String, String, usize, usize), String> {
+    let line = tm.run(&[
+        "display-message",
+        "-p",
+        "-t",
+        &format!("={name}:"),
+        concat!(
+            "#{pane_id}|#{pane_pid}|#{session_created}|#{pane_current_command}|",
+            "#{pane_dead}|#{pane_in_mode}|#{bracket_paste_flag}|#{cursor_y}|#{cursor_x}|",
+            "#{session_attached}|#{session_windows}|#{window_panes}|#{pane_start_path}"
+        ),
+    ])?;
+    let v = line.trim_end_matches('\n').splitn(13, '|').collect::<Vec<_>>();
+    if v.len() != 13 || v[4..7] != ["0", "0", "1"] || v[9..12] != ["0", "1", "1"] {
+        return Err("终端正被使用、已退出或不支持安全粘贴".into());
+    }
+    if v[12] != cwd {
+        return Err("终端的原始工作目录与卡片不同".into());
+    }
+    Ok((
+        v[..4].join("|"),
+        v[0].into(),
+        v[7].parse().map_err(|_| "未知光标位置")?,
+        v[8].parse().map_err(|_| "未知光标位置")?,
+    ))
+}
+
+fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
+    let tm = &core.tmux;
+    let name = format!("vc-{}", r.id);
+    let (identity, pane, y, x) = meta(tm, &name, &r.cwd)?;
+    let command = identity.split('|').next_back().unwrap_or("").to_ascii_lowercase();
+    let program = match r.agent.as_str() {
+        "pi" => matches!(command.as_str(), "pi" | "node" | "bun"),
+        "codex" => matches!(command.as_str(), "codex" | "codex-aarch64-apple-darwin" | "node"),
+        "claude" => command.starts_with("claude") || command == "node",
+        "droid" => command == "droid",
+        _ => false,
+    };
+    if !program {
+        return Err("前台进程与 Agent 不符，请进入终端检查".into());
+    }
+    let env = tm.run(&["show-environment", "-t", &format!("={name}"), "VC_SESSION"])?;
+    if env.trim() != format!("VC_SESSION={}", r.id) {
+        return Err("会话身份不符".into());
+    }
+    if let Ok(agent) = tm.run(&["show-environment", "-t", &format!("={name}"), "VC_AGENT"]) {
+        if agent.trim() != format!("VC_AGENT={}", r.agent) {
+            return Err("会话 Agent 已变化".into());
+        }
+    }
+    let hook = std::fs::read_to_string(core.status_dir().join(&r.id)).ok();
+    if r.agent != "codex" && !hook.as_deref().is_some_and(|h| h.contains('\n')) {
+        return Err("尚无可信的空闲事件，请在原终端操作".into());
+    }
+    if let Some((event, raw)) = hook.as_deref().and_then(|h| h.split_once('\n')) {
+        let data: serde_json::Value = serde_json::from_str(raw).map_err(|_| "会话事件不完整")?;
+        if let (Some(old), Some(new)) = (r.sid.as_deref(), data["session_id"].as_str()) {
+            if old != new {
+                return Err("会话 ID 已变化，已跳过".into());
+            }
+        }
+        if !(matches!(event, "SessionStart" | "Stop" | "Interrupted")
+            || (event == "Notification" && data["notification_type"] == "idle_prompt"))
+        {
+            return Err("当前事件不是空闲或已回复，已跳过".into());
+        }
+    }
+    if r.agent == "codex"
+        && r.sid
+            .as_deref()
+            .is_some_and(|id| crate::codex::state(id).event.as_deref() == Some("task_started"))
+    {
+        return Err("当前 Codex 任务尚未结束".into());
+    }
+    let screen = tm.run(&["capture-pane", "-p", "-t", &pane])?;
+    // The cursor can be at the start of a real, unfinished message. Text
+    // alone (e.g. "Implement …") is not evidence of an empty input.
+    let hint = prompt_line(&r.agent, &screen.lines().collect::<Vec<_>>(), y)
+        .map(str::trim)
+        .filter(|text| x <= 5 && placeholder(&r.agent, text))
+        .is_some_and(|text| {
+            tm.run(&["capture-pane", "-p", "-e", "-t", &pane])
+                .ok()
+                .is_some_and(|styled| styled.lines().nth(y).is_some_and(|line| dim_hint(line, text)))
+        });
+    if (identity.clone(), pane.clone(), y, x) != meta(tm, &name, &r.cwd)? {
+        return Err("终端正在变化".into());
+    }
+    Ok(Pane {
+        identity,
+        pane,
+        y,
+        x,
+        screen,
+        hint,
+        hook,
+    })
+}
+
+fn blocked(screen: &str) -> bool {
+    let lower = screen.to_lowercase();
+    [
+        "would you like to",
+        "do you want to",
+        "do you trust",
+        "trust this folder",
+        "allow command",
+        "press enter to confirm",
+        "enter to confirm",
+        "enter select",
+        "enter continue",
+        "(y/n)",
+        "[y/n]",
+        "1. yes",
+        "1. allow",
+        "permission required",
+        "approval required",
+        "waiting for approval",
+        "esc to interrupt",
+        "esc to stop",
+        "press esc to cancel",
+        "esc cancel",
+        "sign in to",
+        "please log in",
+        "是否允许",
+        "是否确认",
+        "等待授权",
+        "需要批准",
+        "信任此目录",
+        "确认执行",
+        "是否继续",
+        "是否信任",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+}
+
+fn prompt_line<'a>(agent: &str, lines: &[&'a str], y: usize) -> Option<&'a str> {
+    let line = lines.get(y)?.trim_start();
+    match agent {
+        "codex" => line.strip_prefix('›'),
+        "claude" => line.strip_prefix('❯').or_else(|| line.strip_prefix('>')),
+        "droid" => line.strip_prefix('>').or_else(|| line.strip_prefix('❯')),
+        "pi" => {
+            if let Some(rest) = line.strip_prefix('>') {
+                return Some(rest);
+            }
+            let prev = lines.get(y.checked_sub(1)?)?.trim_start();
+            if prev.starts_with("━━") || prev.starts_with("──") || prev.starts_with("╭─") {
+                Some(line)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+// A cursor at the beginning of a multiline input is not an empty prompt.
+// Require a blank row or a known input frame/footer immediately below it.
+fn ends_at_cursor(lines: &[&str], y: usize) -> bool {
+    let Some(next) = lines.get(y + 1).map(|s| s.trim()) else {
+        return true;
+    };
+    next.is_empty()
+        || ["──", "━━", "╰─", "? for shortcuts", "? for help"]
+            .iter()
+            .any(|prefix| next.starts_with(prefix))
+}
+
+fn placeholder(agent: &str, text: &str) -> bool {
+    let hints: &[&str] = match agent {
+        "codex" => &[
+            "Ask Codex",
+            "Explain this codebase",
+            "Implement ",
+            "Find and fix a bug",
+            "Run /review",
+            "Write tests ",
+            "Use /",
+        ],
+        "claude" => &["Try \"", "Try “"],
+        "droid" => &["Ask Droid", "Type a message"],
+        _ => &[],
+    };
+    hints.iter().any(|h| text.starts_with(h))
+}
+
+// Accept only a single visibly muted completion hint. A normal input, split
+// style span or unrecognized presentation is left for manual confirmation.
+fn dim_hint(line: &str, text: &str) -> bool {
+    line.split("\x1b[").skip(1).any(|span| {
+        let Some((style, content)) = span.split_once('m') else {
+            return false;
+        };
+        (style == "2" || style.starts_with("2;") || style == "90" || style == "38;5;8") && content.trim() == text
+    })
+}
+
+fn empty_input(agent: &str, pane: &Pane) -> bool {
+    let lines: Vec<_> = pane.screen.lines().collect();
+    if !ends_at_cursor(&lines, pane.y)
+        || pane.y + 12 < lines.len()
+        || blocked(&lines[lines.len().saturating_sub(14)..].join("\n"))
+    {
+        return false;
+    }
+    let Some(line) = prompt_line(agent, &lines, pane.y) else {
+        return false;
+    };
+    pane.x <= 5 && (line.trim().is_empty() || pane.hint)
+}
+
+// Match the complete, visible input through the cursor. When a CLI compresses
+// a paste, masks the input or wraps it ambiguously, leave Enter to the user.
+fn echo_matches(agent: &str, pane: &Pane, text: &str) -> bool {
+    let lines: Vec<_> = pane.screen.lines().collect();
+    if pane.hint
+        || pane.y + 12 < lines.len()
+        || pane.y >= lines.len()
+        || !ends_at_cursor(&lines, pane.y)
+        || blocked(&lines[lines.len().saturating_sub(14)..].join("\n"))
+    {
+        return false;
+    }
+    let rows: Vec<_> = text.split('\n').collect();
+    let Some(first) = (pane.y + 1).checked_sub(rows.len()) else {
+        return false;
+    };
+    let Some(echo) = prompt_line(agent, &lines, first) else {
+        return false;
+    };
+    echo.trim() == rows[0].trim()
+        && rows
+            .iter()
+            .enumerate()
+            .skip(1)
+            .all(|(i, s)| lines[first + i].trim() == s.trim())
+}
+
+fn prepare(core: &Core, r: &Recipient) -> Result<(String, Option<Pane>), String> {
+    valid(r)?;
+    if !agents::list(&core.home)
+        .iter()
+        .any(|def| def.id == r.agent && def.command.is_empty())
+    {
+        return Err("自定义 Agent 请在原终端发送".into());
+    }
+    let mut sum = DefaultHasher::new();
+    (&r.id, &r.agent, &r.sid, &r.text, &r.cwd, r.fresh).hash(&mut sum);
+    let snap = if r.fresh {
+        if core.tmux.has(&format!("vc-{}", r.id)) {
+            return Err("已有进程，请重新预览".into());
+        }
+        store::resolve_dir(&r.cwd)?;
+        env::which(&r.agent)
+            .ok_or_else(|| format!("找不到 {}", r.agent))?
+            .hash(&mut sum);
+        None
+    } else {
+        let p = snapshot(core, r)?;
+        if !empty_input(&r.agent, &p) {
+            return Err("未识别到空输入框，可能有草稿或正在等待确认".into());
+        }
+        p.hash(&mut sum);
+        Some(p)
+    };
+    Ok((format!("{:x}", sum.finish()), snap))
+}
+
+#[tauri::command(async)]
+pub fn review_delivery(app: State<'_, App>, target: Recipient) -> Result<String, String> {
+    Ok(prepare(app.core()?, &target)?.0)
+}
+
+// After bytes have left the process, a missing acknowledgement is not proof
+// of failure. Make that distinction explicit, independent of translated text.
+#[derive(Debug, Serialize)]
+pub struct DeliveryError {
+    message: String,
+    uncertain: bool,
+}
+
+impl DeliveryError {
+    fn uncertain(message: &str) -> Self {
+        Self {
+            message: message.into(),
+            uncertain: true,
+        }
+    }
+}
+
+impl From<String> for DeliveryError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            uncertain: false,
+        }
+    }
+}
+
+impl From<&str> for DeliveryError {
+    fn from(message: &str) -> Self {
+        message.to_owned().into()
+    }
+}
+
+fn stage(core: &Core, r: &Recipient, original: &Pane) -> Result<(), DeliveryError> {
+    let tm = &core.tmux;
+    let pane = &original.pane;
+    let text = &r.text;
+    let buffer = format!("vc-{}", uuid::Uuid::new_v4());
+    let mut proc = tm
+        .command()?
+        .args(["load-buffer", "-b", &buffer, "-"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let written = proc.stdin.take().ok_or("粘贴不可用")?.write_all(text.as_bytes());
+    if !proc.wait().map_err(|e| e.to_string())?.success() || written.is_err() {
+        let _ = tm.run(&["delete-buffer", "-b", &buffer]);
+        return Err("准备文本失败".into());
+    }
+    if snapshot(core, r).as_ref() != Ok(original) {
+        let _ = tm.run(&["delete-buffer", "-b", &buffer]);
+        return Err("粘贴前终端已变化，未发送".into());
+    }
+    let pasted = tm.run(&["paste-buffer", "-p", "-r", "-d", "-b", &buffer, "-t", pane]);
+    if pasted.is_err() {
+        let _ = tm.run(&["delete-buffer", "-b", &buffer]);
+    }
+    pasted
+        .map(|_| ())
+        .map_err(|_| DeliveryError::uncertain("粘贴结果未知，请在原终端核对"))
+}
+
+fn submit(core: &Core, r: &Recipient, expected: &str) -> Result<Receipt, DeliveryError> {
+    let (token, pane) = prepare(core, r)?;
+    if token != expected {
+        return Err("预览后状态有变化，未发送".into());
+    }
+    let name = format!("vc-{}", r.id);
+    let Some(pane) = pane else {
+        let def = agents::list(&core.home)
+            .into_iter()
+            .find(|a| a.id == r.agent)
+            .ok_or("Agent 不存在")?;
+        if !def.command.is_empty() {
+            return Err("自定义 Agent 请在原终端发送".into());
+        }
+        let (mut argv, sid) = agents::launch(&def, None, &core.hooks);
+        argv[0] = env::which(&argv[0]).ok_or("找不到 Agent")?.display().to_string();
+        // End CLI options before the single prompt argument. tmux consumes a
+        // trailing ';' as a command separator, even in a separate argv element.
+        argv.push("--".into());
+        argv.push(match r.text.strip_suffix(';') {
+            Some(s) => format!("{s}\\;"),
+            None => r.text.clone(),
+        });
+        let vars = [
+            ("VC_SESSION", r.id.clone()),
+            ("VC_AGENT", r.agent.clone()),
+            ("VC_STATUS_DIR", core.status_dir().display().to_string()),
+        ];
+        core.tmux.spawn(&name, &r.cwd, &vars, &argv, true)?;
+        thread::sleep(Duration::from_millis(180));
+        if !core.tmux.has(&name) || core.tmux.is_dead(&name) {
+            return Err(DeliveryError::uncertain("进程启动后已退出，结果未知，请核对原终端"));
+        }
+        return Ok(Receipt { sid, launched: true });
+    };
+    let tm = &core.tmux;
+    stage(core, r, &pane)?;
+    // Check the echo. If a TUI folded a large paste, or changed mode, the user
+    // can inspect the input in the original pane. Never retry or hit Enter blindly.
+    for _ in 0..8 {
+        thread::sleep(Duration::from_millis(90));
+        let Ok(current) = snapshot(core, r) else { break };
+        if current.identity != pane.identity || current.hook != pane.hook {
+            break;
+        }
+        if !echo_matches(&r.agent, &current, &r.text) {
+            continue;
+        }
+        let second = snapshot(core, r).map_err(|_| DeliveryError::uncertain("已粘贴未回车，请核对原终端"))?;
+        if second != current {
+            break;
+        }
+        tm.run(&["send-keys", "-t", &pane.pane, "Enter"])
+            .map_err(|_| DeliveryError::uncertain("回车结果未知，请核对原终端"))?;
+        return Ok(Receipt {
+            sid: r.sid.clone(),
+            launched: false,
+        });
+    }
+    Err(DeliveryError::uncertain("已粘贴未回车，请在原终端核对后提交"))
+}
+
+#[tauri::command(async)]
+pub fn deliver_draft(app: State<'_, App>, target: Recipient, token: String) -> Result<Receipt, DeliveryError> {
+    submit(app.core()?, &target, &token)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample(text: &str) -> Pane {
+        Pane {
+            screen: format!("output\n{text}\n"),
+            x: 2,
+            y: 1,
+            pane: "%1".into(),
+            identity: "x".into(),
+            hint: false,
+            hook: None,
+        }
+    }
+    #[test]
+    fn ambiguous_or_busy_never_receives_text() {
+        assert!(empty_input("codex", &sample("› ")));
+        assert!(empty_input("claude", &sample("❯ ")));
+        assert!(empty_input("droid", &sample("> ")));
+        assert!(empty_input("pi", &sample("> ")));
+        for s in [
+            "› 1. Yes",
+            "› existing draft",
+            "› Implement the previous discussion",
+            "› Ask Codex if this will work",
+            "› \n  unsent second line",
+            "› \nWould you like to run this?",
+            "› \n是否允许执行？",
+            "› \nesc to interrupt",
+            "$",
+            "",
+        ] {
+            assert!(!empty_input("codex", &sample(s)), "{s}");
+        }
+    }
+    #[test]
+    fn a_placeholder_requires_both_muted_styling_and_a_known_hint() {
+        let text = "Implement {feature}";
+        assert!(placeholder("codex", text));
+        assert!(!placeholder("pi", text));
+        assert!(dim_hint("› \x1b[2mImplement {feature}\x1b[0m", text));
+        assert!(!dim_hint("› Implement {feature}", text));
+        assert!(!dim_hint("\x1b[2m› \x1b[0mImplement {feature}", text));
+        let mut p = sample("› Implement {feature}");
+        assert!(!empty_input("codex", &p));
+        p.hint = true;
+        assert!(empty_input("codex", &p));
+        assert!(!echo_matches("codex", &p, text));
+    }
+    #[test]
+    fn echo_requires_every_line_and_stays_out_of_menus() {
+        let mut p = sample("❯ 一段说明\n  继续验证");
+        p.y = 2;
+        assert!(echo_matches("claude", &p, "一段说明\n继续验证"));
+        assert!(!echo_matches("claude", &p, "一段说明"));
+        assert!(!echo_matches("claude", &p, "一段说明\n其他"));
+        p.screen.push_str("Enter to confirm\n");
+        assert!(!echo_matches("claude", &p, "一段说明\n继续验证"));
+        assert!(!echo_matches("codex", &sample("› [Pasted 50 lines]"), "提问"));
+    }
+    #[test]
+    fn text_does_not_double_as_commands_or_keys() {
+        let mut r = Recipient {
+            id: "c123".into(),
+            agent: "pi".into(),
+            sid: None,
+            cwd: "/tmp".into(),
+            fresh: true,
+            text: "一个\n问题".into(),
+        };
+        assert!(valid(&r).is_ok());
+        for s in ["", " /exit", "!pwd", "-x", "@test", "test\r", "a\u{1b}[201~", "ok\u{0}"] {
+            r.text = s.to_string();
+            assert!(valid(&r).is_err());
+        }
+    }
+}

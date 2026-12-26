@@ -187,7 +187,11 @@ async function drive(evidence) {
     keys('M-;');
     await log('OK i attaches correct live agent, explicit input, copy-mode hints, i resumes selected sleeper');
     keys('s'); hints('FLASH', '取消'); keys('Escape', 'o'); hints('NEW', '选择 Agent');
-    keys('Escape', 'd', 'd'); hints('CONFIRM', '取消'); keys('n');
+    keys('Escape', 'd', 'd');
+    check(state.archive[0].id === 'c3' && mode() === 'NORMAL', 'dd shelves without stopping');
+    keys('u', ':'); type('stop'); keys('Enter');
+    await until(() => mode() === 'CONFIRM', 'stop confirmation');
+    hints('CONFIRM', '取消'); keys('n');
     keys(':'); hints('COMMAND', '执行'); keys('Escape');
     keys(' '); hints('NORMAL', '选择功能'); keys('Escape');
     await log('OK flash, picker, confirmation, command, leader hints');

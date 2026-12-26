@@ -1,6 +1,8 @@
 mod agents;
 mod codex;
 mod config;
+mod delivery;
+mod editing;
 mod env;
 mod poll;
 mod pty;
@@ -77,7 +79,7 @@ fn init(app: State<'_, App>) -> Result<Init, String> {
     Ok(Init {
         user_home: env::home_dir().display().to_string(),
         data_dir: core.home.display().to_string(),
-        state: store::load(&core.home),
+        state: store::load(&core.home)?,
         agents: agents::list(&core.home),
         problem: tmux::Tmux::bin().err(),
         e2e: cfg!(feature = "e2e"),
@@ -132,7 +134,11 @@ fn spawn_agent(app: State<'_, App>, id: String, agent: String, cwd: String, sid:
 
     core.tmux.kill(&name);
     core.forget_status(&id);
-    let vars = [("VC_SESSION", id.clone()), ("VC_STATUS_DIR", core.status_dir().display().to_string())];
+    let vars = [
+        ("VC_SESSION", id.clone()),
+        ("VC_AGENT", agent.clone()),
+        ("VC_STATUS_DIR", core.status_dir().display().to_string()),
+    ];
     core.tmux.spawn(&name, &cwd, &vars, &argv, true)?;
     Ok(Spawned { running: false, sid })
 }
@@ -166,6 +172,9 @@ fn kill_card(app: State<'_, App>, id: String) -> Result<(), String> {
     let core = app.core()?;
     for name in [format!("vc-{id}"), format!("vc-{id}-nvim"), format!("vc-{id}-yazi")] {
         core.tmux.kill(&name);
+        if core.tmux.has(&name) {
+            return Err(format!("未能停止 {name}，请检查终端"));
+        }
     }
     core.forget_status(&id);
     Ok(())
@@ -448,6 +457,9 @@ pub fn run() {
     let builder = builder
         .invoke_handler(tauri::generate_handler![
             init, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+            editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
+            editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
+            delivery::review_delivery, delivery::deliver_draft,
             pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
         .on_page_load(|webview, payload| {
@@ -461,6 +473,9 @@ pub fn run() {
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         init, save_state, poll_sessions, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+        editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
+        editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
+        delivery::review_delivery, delivery::deliver_draft,
         pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur
     ]);
 

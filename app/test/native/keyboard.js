@@ -1,0 +1,355 @@
+(async () => {
+  const stage = Number('FIXTURE_STAGE'),
+    home = 'FIXTURE_HOME';
+  const pause = (n) => new Promise((resolve) => setTimeout(resolve, n));
+  async function wait(test, what, timeout = 12500) {
+    const end = Date.now() + timeout;
+    while (!test()) {
+      if (Date.now() > end) throw Error('timeout ' + what);
+      await pause(45);
+    }
+  }
+  try {
+    await wait(() => window.__vc?.ready, 'app init', 18000);
+  } catch (e) {
+    let reason = document.querySelector('#cmdp')?.textContent || String(e);
+    const entry = document.querySelector('script[type=module][src]');
+    if (entry) {
+      try {
+        await import(entry.src);
+      } catch (error) {
+        reason = String(error) + ' ' + error.stack;
+      }
+    }
+    await window.__TAURI_INTERNALS__.invoke('e2e_log', { line: 'FAIL startup ' + reason });
+    return;
+  }
+  const { invoke, state, rt, term, snaps, statusOf, byId, persist, refresh } = __vc;
+  const log = (line) => invoke('e2e_log', { line });
+  const shot = async (name) => {
+    await pause(225);
+    await invoke('e2e_snapshot', { path: home + '/canvas/' + name + '.png' });
+  };
+  const card = (id) => state.cards.find((c) => c.id === id);
+  const $ = (q) => document.querySelector(q);
+  const text = () => $('#kb-layer').innerText;
+  const check = async (cond, label) => {
+    if (!cond) throw Error(label);
+    await log('PASS ' + label);
+  };
+  function key(k) {
+    const a = k.split('+'),
+      key = a.pop(),
+      ctrlKey = a.includes('C'),
+      metaKey = a.includes('M'),
+      shiftKey = a.includes('S') || (key.toLowerCase() !== key && key.length === 1);
+    const code = /^[a-z]$/i.test(key)
+      ? 'Key' + key.toUpperCase()
+      : /^\d$/.test(key)
+        ? 'Digit' + key
+        : key === ' '
+          ? 'Space'
+          : key === ';'
+            ? 'Semicolon'
+            : key;
+    for (const type of ['keydown', 'keyup'])
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent(type, {
+          key,
+          code,
+          keyCode: { Escape: 27, Enter: 13, Tab: 9 }[key] || key.toUpperCase().charCodeAt(0),
+          bubbles: true,
+          cancelable: true,
+          ctrlKey,
+          metaKey,
+          shiftKey,
+        })
+      );
+  }
+  const hit = async (...keys) => {
+    for (const k of keys) {
+      key(k);
+      await pause(15);
+    }
+  };
+  const insert = async (t) => {
+    if (!document.execCommand('insertText', false, t)) throw Error('Could not insert ' + t);
+    await pause(80);
+  };
+  const cmd = async (t) => {
+    await hit(':');
+    await insert(t);
+    await hit('Enter');
+  };
+  const ready = () => wait(() => $('#kb-confirm') && !text().includes('检查中'), 'review');
+  const complete = () => wait(() => $('#kb-confirm')?.textContent.includes('完成'), 'receipts', 20000);
+  const errors = [];
+  addEventListener('error', (e) => errors.push(e.message));
+  addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+  try {
+    const info = await invoke('init');
+    if (info.userHome !== home || info.dataDir !== home + '/canvas' || !info.e2e) throw Error('fixture home');
+    await log('START ' + stage + ' WKWebView ' + innerWidth + '×' + innerHeight);
+    if (stage === 2) {
+      await check(
+        card('c2').draft === '梳理表单状态。' && card('c5').draft === '汇报慢查询。',
+        '重启后两份被拦截草稿保留'
+      );
+      await check(card('c1').draft === '折叠验证' && card('c1').deliveryPending, '结果不明标记与原草稿保留');
+      await check(statusOf(card('c1')) === 'done' && statusOf(card('c2')) === 'waiting', '重启后接回原进程');
+      await check(state.groups.length === 1 && Object.keys(state.macros).length > 0, '分组和宏持久化');
+      await hit('g', 'g', ' ', 's');
+      await ready();
+      await check($('#kb-confirm').disabled && text().includes('待核对'), '避免重复提交');
+      await hit('Escape');
+      await cmd('checked');
+      await hit('y');
+      await check(!card('c1').deliveryPending && card('c1').draft === '折叠验证', '核对后仍保留原文');
+      await cmd('stop');
+      await hit('n');
+      await check(statusOf(card('c1')) === 'done', '取消停止无副作用');
+      await cmd('stop');
+      await hit('y');
+      await wait(() => statusOf(card('c1')) === 'saved', 'process stopped');
+      await check(
+        card('c1').sid === '00000000-0000-4000-8000-000000000001' && card('c1').draft === '折叠验证',
+        '停止后保留卡、会话 ID 和草稿'
+      );
+      await cmd('delete');
+      await hit('n');
+      await check(!!card('c1'), '拒绝删除保留本地记录');
+      await cmd('delete');
+      await hit('y');
+      await wait(() => !card('c1'), 'removed');
+      await check(!state.archive.some((c) => c.id === 'c1'), '明确确认后本地卡片删除');
+      await persist();
+      await log('DONE 2');
+      return;
+    }
+    for (const c of state.cards.filter((c) => c.kind !== 'note')) {
+      await invoke('spawn_agent', { id: c.id, agent: c.agent, cwd: c.ws, sid: c.sid, restart: false });
+    }
+    await wait(
+      () =>
+        state.cards
+          .slice(0, 5)
+          .every(
+            (c) =>
+              snaps.get(c.id)?.screen?.includes('>') ||
+              snaps.get(c.id)?.screen?.includes('›') ||
+              snaps.get(c.id)?.screen?.includes('❯')
+          ),
+      'mock terminals',
+      20000
+    );
+    await refresh();
+    await pause(150);
+    await log(JSON.stringify(state.cards.map((c) => [c.id, c.sid, statusOf(c)])));
+    await check(
+      ['done', 'waiting', 'done', 'done', 'working', 'note'].every((s, i) => statusOf(state.cards[i]) === s),
+      '五个隔离 TUI 和一张 Markdown 便签'
+    );
+    for (const c of state.cards.slice(0, 4)) {
+      const answer = await invoke('latest_reply', { agent: c.agent, sid: c.sid });
+      await check(answer === c.agent + ' 最新回答', c.agent + ' 按精确 ID 读取本地样例回答');
+    }
+    await hit('e');
+    await wait(() => term.client != null && term.target === 'vc-c1-nvim', 'nvim client');
+    await hit('M+;', '-');
+    await wait(() => term.client != null && term.target === 'vc-c1-yazi', 'yazi client');
+    await hit('M+;', 'd', 'd');
+    await refresh();
+    await check(state.archive[0].id === 'c1' && snaps.get('c1')?.exists, 'dd 收起时原 tmux 存活');
+    await hit('u', 'C-r', 'u');
+    await check(state.cur === 'c1' && snaps.get('c1').exists, '反复撤销与重做均无进程重启');
+    const target = {
+      id: 'c1',
+      agent: 'droid',
+      cwd: state.ws,
+      sid: '00000000-0000-4000-8000-000000000001',
+      text: '只测试预览状态',
+      fresh: false,
+    };
+    const ticket = await invoke('review_delivery', { target });
+    const reject = async (command, args) => {
+      try {
+        await invoke(command, args);
+        return false;
+      } catch (err) {
+        return true;
+      }
+    };
+    await check(
+      await reject('deliver_draft', { target: { ...target, text: '修改后的消息' }, token: ticket }),
+      '预览后修改载荷被拒绝'
+    );
+    await check(await reject('review_delivery', { target: { ...target, cwd: home } }), '不允许工作目录错配');
+    await check(await reject('review_delivery', { target: { ...target, sid: 'mismatched' } }), '不允许会话 ID 错配');
+    await check(
+      await reject('review_delivery', {
+        target: { ...target, id: 'c2', agent: 'claude', sid: '00000000-0000-4000-8000-000000000002' },
+      }),
+      '原生层拦截等待权限确认的终端'
+    );
+    const typed = { id: 'typed', agent: 'codex', cwd: state.ws, sid: null };
+    await invoke('spawn_agent', { ...typed, restart: false });
+    await pause(200);
+    const oldMessage = await invoke('read_scrollback', { id: typed.id });
+    await check(
+      JSON.stringify(oldMessage).includes('Implement {feature}') &&
+        (await reject('review_delivery', { target: { ...typed, text: '不得粘贴', fresh: false } })),
+      '行首光标与占位提示相同的手写输入仍然受保护'
+    );
+    await invoke('kill_card', { id: typed.id });
+    await check(
+      !!(await invoke('review_delivery', { target: { ...target, id: 'c4', agent: 'codex', sid: card('c4').sid } })),
+      '真实 tmux 的灰色占位提示可识别'
+    );
+    await hit('i');
+    await wait(() => term.client != null && term.text().includes('24 个用例'), 'attach terminal');
+    await check(await reject('deliver_draft', { target, token: ticket }), '预览后已有人接入，禁止写入');
+    await hit('M+;');
+    await check(rt.mode === 'normal', 'i 接入原终端，⌘; 返回画布');
+    await hit('c', 'c');
+    await wait(() => $('#kb-mode')?.textContent === 'INSERT', 'insert');
+    await hit('Escape', '0', 'v', 'l');
+    await check($('#kb-mode')?.textContent === 'VISUAL', 'Vim INSERT / NORMAL / VISUAL');
+    await hit('Escape', 'A');
+    await insert('额外要求');
+    await wait(() => card('c1').draft.includes('额外要求'), 'inserted');
+    await shot('composer');
+    await hit('M+e');
+    await wait(() => term.client != null && term.text().includes('额外要求'), 'real nvim');
+    await shot('neovim');
+    await hit('M+;');
+    await check(!!state.external && rt.mode === 'normal', 'Neovim 暂离时保留编辑引用');
+    await hit('y', 'd', 'p');
+    await check(rt.msg.includes('draftedit'), '暂离时拦截同卡粘贴');
+    await hit('M+;');
+    await wait(() => term.client != null && term.text().includes('额外要求'), 'reattach nvim');
+    term.send("\u001b:call setline(1, [g:vc_fixture, '中文回写']) | wq\r");
+    await wait(() => !!$('#kb-mode') && !state.external, 'draft saved by nvim');
+    await check(card('c1').draft === '已加载个人配置\n中文回写', '真实 Neovim 加载个人配置并 :wq 写回');
+    await hit('M+p');
+    await wait(() => text().includes('src/'), 'path choices');
+    await hit('Tab');
+    await wait(() => text().includes('entry.js'), 'subdirectory');
+    await hit('Enter');
+    await wait(() => !!$('#kb-mode'), 'editor restored');
+    await check(card('c1').draft.endsWith('`src/entry.js`'), '⌘P 插入项目内相对路径');
+    await hit('Escape', 'Escape');
+    await check(rt.mode === 'normal', 'Esc 从 INSERT 返回 NORMAL 再收起，焦点留在原卡');
+    await hit('"', 'a', 'y', 'y', 'j', '"', 'a', 'p');
+    await wait(() => card('c4').draft.includes('droid 最新回答'), 'actual local transcript');
+    await check(!card('c4').draft.includes('24 个用例'), 'yy 取真实会话记录，区分屏幕预览');
+    await hit('u', 'g', 'g', 'c', 'c', 'Escape', 'g', 'g', 'd', 'G', 'i');
+    await insert('第一行\n第二行。');
+    await hit('M+s');
+    await check(card('c1').draft === '第一行\n第二行。', 'Vim gg dG 后中文多行草稿');
+    await hit('v', 'l', ' ', 'g');
+    await insert('账号与登录');
+    await hit('Enter', 'z', 'c');
+    await check($('.folded')?.innerText.includes('waiting'), '分组折叠后保留等待数量');
+    await shot('folded');
+    await hit(']', 'a');
+    await check(state.cur === 'c2' && !$('.folded'), '跨折叠组定位等待会话');
+    await hit('g', 'g', 'q', 'a', 'H', 'q', '@', 'a', 'u', 'u');
+    await check(card('c1').x === -550 && state.macros.a.length === 1, '本地宏可回放并一次撤销');
+    await hit(' ');
+    await wait(() => $('#pop')?.className === 'guide', 'which key');
+    await shot('guide');
+    await hit('Escape', 'C-v', 'l', 'j');
+    await check(document.querySelectorAll('.picked').length === 4, '矩形框选四张卡片');
+    await shot('visual');
+    await hit('?', 'Escape');
+    await check(rt.mode === 'visual' && document.querySelectorAll('.picked').length === 4, '选区帮助不丢选择');
+    await hit('c');
+    await insert('检查 {{agent}} · {{标题}}');
+    await hit('M+Enter');
+    await ready();
+    await check(
+      text().includes('检查 droid · 接口兼容性') && !card('c1').draft.includes('检查 droid'),
+      '批量模板在预览展开，尚未覆盖原草稿'
+    );
+    await shot('batch');
+    await hit('Escape');
+    await check(!!$('#kb-mode') && text().includes('检查 {{agent}}'), '取消预览返回原稿');
+    await hit('Escape', 'Escape');
+    await hit('v', 'a', 'S');
+    await ready();
+    await log('REVIEW ' + text().split('\n').join(' '));
+    await shot('review');
+    await check(
+      document.querySelectorAll('#kb-layer [aria-pressed=true]').length === 3,
+      '仅空闲且目标可信的三张卡片可发'
+    );
+    await hit('Enter');
+    await check(card('c1').draft !== '' && text().includes('确认发送 3 份'), '普通 Enter 不提交');
+    await hit('M+Enter');
+    await complete();
+    await log('RESULT ' + text().split('\n').join(' '));
+    await shot('result');
+    await check(
+      ['c1', 'c3', 'c4'].every((id) => card(id).draft === '') && card('c2').draft && card('c5').draft,
+      '三份已投递，等待审批与忙碌草稿保留'
+    );
+    await hit('Escape', ' ', 'p', 'd');
+    await insert('- [ ] 新会话\n确认末尾分号;');
+    const next = state.cur;
+    await check(statusOf(card(next)) === 'planned', '计划卡不提前启动进程');
+    await hit('M+Enter');
+    await ready();
+    await hit('M+Enter');
+    await complete();
+    await check(!card(next).draft && card(next).startedAt, '新会话收到独立启动参数');
+    await hit('Escape', 'g', 'g', 'c', 'c');
+    await insert('折叠验证');
+    await hit('M+Enter');
+    await ready();
+    await hit('M+Enter');
+    await complete();
+    await check(text().includes('已粘贴未回车') && card('c1').deliveryPending, '回显被折叠时拒绝自动回车');
+    await hit('Escape');
+    for (const agent of ['claude', 'pi', 'codex']) {
+      const target = {
+        id: 'fresh' + agent,
+        agent,
+        cwd: state.ws,
+        sid: null,
+        fresh: true,
+        text: '独立启动 ' + agent + '\n中文正文;',
+      };
+      const token = await invoke('review_delivery', { target });
+      const out = await invoke('deliver_draft', { target, token });
+      await check(out.launched, agent + ' 单独启动并投递首条草稿');
+      if (agent === 'claude') {
+        const followUp = { ...target, sid: out.sid, fresh: false, text: '空闲会话的下一条' };
+        const nextToken = await invoke('review_delivery', { target: followUp });
+        const response = await invoke('deliver_draft', { target: followUp, token: nextToken });
+        await check(!response.launched && response.sid === out.sid, 'Claude 空闲状态可继续投递到原会话');
+        await pause(150);
+      }
+      await invoke('kill_card', { id: target.id });
+    }
+    await check(errors.length === 0, '无未捕获的前端异常');
+    await persist();
+    await log('DONE 1');
+  } catch (e) {
+    await log(
+      'DETAIL ' +
+        JSON.stringify([
+          Array.from(snaps.values()).map((s) => [s.id, s.dead, s.screen.trim().slice(-350), s.event]),
+          e?.stack,
+          rt.mode,
+          rt.msg,
+          state.cur,
+          text(),
+          errors,
+          term.text().slice(-450),
+          state.cards.map((c) => [c.id, c.draft]),
+        ])
+    );
+    await shot('failure').catch(() => {});
+    await log('FAIL ' + e);
+  }
+})();
