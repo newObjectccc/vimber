@@ -98,7 +98,7 @@ function targets(h) {
   const hasProject = project && !h.demo && !['__proto__', 'constructor', 'prototype'].includes(project);
   const cards = choices(state, h.data, f.workspace), fresh = f.target === 'new';
   const card = !fresh && cards.find(c => c.id === f.card);
-  const label = c => (statusLabel[h.status(c)] || '休眠') + ' · ' + c.agent + ' · ' + c.title;
+  const label = c => (statusLabel[h.status(c)] || '休眠') + (c.draft ? ' · 有草稿' : '') + ' · ' + c.agent + ' · ' + c.title;
   const busy = card && ['working', 'starting', 'waiting'].includes(h.status(card));
   const workspace = `<div class="vc-inline">
     <select data-field="workspace" aria-label="工作区" title="${esc(f.workspace)}">${opt('', '选择工作区', f.workspace, true)}
@@ -137,7 +137,7 @@ function materials(h,row,other) {
         <div class="vc-copyable">${esc(i.body || '暂无补充描述')}</div>
       </div>
       <div class="vc-row vc-extra">
-        ${other.length ? button('related', f.related.length ? '已关联 ' + f.related.length + ' 条' : '关联资料', 'link', 'quiet tight') : ''}
+        ${other.length || f.related.length ? button('related', f.related.length ? '已关联 ' + f.related.length + ' 条' : '关联资料', 'link', 'quiet tight') : ''}
         ${button('notes', f.notes ? '已补充验收条件' : '补充验收条件', 'edit', 'quiet tight')}
         <span class="vc-spacer"></span>${!h.demo ? small('hide', '本地归档，保留来源原文', 'archive') : ''}
       </div>`;
@@ -153,7 +153,7 @@ function handoffInputs(h,row,other) {
   return `<h2>${esc(row.item.title)}</h2>
     <div class="vc-row vc-wrap db-handoff-links">
       ${all.filter(Boolean).map(i => provider(i.source)).join('')}
-      ${other.length ? button('related','选择关联资料','link','quiet tight') : ''}
+      ${other.length || f.related.length ? button('related','选择关联资料','link','quiet tight') : ''}
       ${row.prior ? button('compare-accepted','对照上次验收','doc','quiet tight') : ''}
       <span class="vc-spacer"></span>${button('notes',f.notes ? '编辑说明' : '补充说明','edit','quiet tight')}
     </div>
@@ -168,11 +168,14 @@ function editor(h, row) {
   const f = h.form, i = row.item;
   const fresh = f.target === 'new', automatic = f.agent === 'codex' && fresh;
   const other = inbox(h.data, h.spec).pending.filter(t => t.id !== i.id);
-  const allowed = !!f.workspace && (fresh ? h.agents.some(a => a.available && a.id === f.agent) : !!f.card) &&
-    f.related.every(link => other.some(o => sameVersion(o.item,link)));
+  const stale = f.related.some(link => !other.some(o => sameVersion(o.item,link)));
+  const lostTarget = !fresh && f.card && !choices(h.state,h.data,f.workspace).some(c => c.id === f.card);
+  const allowed = !!f.workspace && (fresh ? h.agents.some(a => a.available && a.id === f.agent) : !!f.card) && !stale && !lostTarget;
   const label = h.demo ? '模拟派发' : f.auto ? '预览自动派发' : '预览派发';
   return `<div class="vc-editor">
     <div class="vc-detail-body" data-scroll="detail">
+      ${stale ? '<p class="vc-note warning">关联资料已更新或移除，请重新选择关联资料后再派发。</p>' : ''}
+      ${lostTarget ? '<p class="vc-note warning">原会话已不可接续，请重新选择目标。</p>' : ''}
       ${h.panel === 'handoff' ? handoffInputs(h,row,other) : materials(h,row,other)}
       ${targets(h)}
       <div class="vc-settings">

@@ -1,6 +1,6 @@
 import { esc } from '../ansi.js';
 import { chooseDay } from './brief.js';
-import { ref } from './inbox.js';
+import { ref, sourceName } from './inbox.js';
 import { clock } from './deadlines.js';
 import { evidence, question } from './day-view.js';
 import { organize, cancelBrief } from './organize.js';
@@ -107,15 +107,15 @@ function readSignal(h,s) {
 }
 
 export async function dayAction(h,op,id) {
-  const d = h.day, t = d.all.find(t => t.id === id), s = [...d.waiting,...d.running].find(s => s.id === id);
+  const d = h.day, t = d.all.find(t => t.id === id), s = [...d.checks,...d.waiting,...d.running].find(s => s.id === id);
   if (id) h.cursor = id;
   switch (op) {
     case 'library': h.resetFilter(); h.panel = 'inbox'; break;
     case 'risks': h.onlyRisk = !h.onlyRisk; h.expanded = ''; break;
-    case 'jump-later': case 'jump-wait':
+    case 'jump-later': case 'jump-wait': case 'jump-check':
       h.onlyRisk = false; h.paint();
-      h.page.querySelector(op === 'jump-wait' ? '.db-wait' : '[data-later]')?.scrollIntoView({block:'center'});
-      h.cursor = op === 'jump-wait' ? d.waiting[0]?.id : d.later[0]?.id;
+      h.cursor = (op === 'jump-wait' ? d.waiting : op === 'jump-check' ? d.checks : d.later)[0]?.id;
+      cursors(h).find(el=>el.dataset.cursor === h.cursor)?.scrollIntoView({block:'center'});
       h.keyboardDay = true; setCursor(h); return;
     case 'signal': return readSignal(h,s);
     case 'signal-material': return h.ask('相关资料',evidence(s.linked?.items || s.related,d.now,h.demo));
@@ -130,12 +130,17 @@ export async function dayAction(h,op,id) {
     case 'rest': h.showRest = !(h.showRest ?? !d.today.length); break;
     case 'rest-more': h.restLimit += 16; break;
     case 'pin': case 'later': case 'unmark': return mark(h,t,op === 'unmark' ? t.until ? 'pin' : null : op);
-    case 'handled':
-      if (h.demo || !t || t.items.length !== 1) return;
-      return h.ask('在本地标记为已处理？',`<p class="vc-text">${esc(t.item.title)} 会移至「全部资料」的归档中。不会更改来源状态，归档中可以恢复。</p>`,
-        '已处理',async () => {
-          await h.rpc('hide',{...ref(t.item),hidden:true}); h.expanded = ''; await h.refresh();
+    case 'handled': {
+      if (h.demo || !t) return;
+      const items = t.items.map(ref);
+      const list = t.items.map(i => `<p class="vc-copyable">${esc(sourceName(i.source))} · ${esc(i.title)}</p>`).join('');
+      return h.ask('在本地标记为已处理？',`<p class="vc-text">将以下 ${items.length} 条资料一起归档，所有本地视图都会同步。可以在「全部资料」的归档中逐条恢复。来源状态不变。</p>${list}`,
+        '确认已处理',async () => {
+          if (!h.dayFor(h.spec).all.some(a => a.stamp === t.stamp && !a.busy)) throw new Error('资料或会话有变化，请重新核对。');
+          await h.rpc('archiveBrief',{items}); h.expanded = ''; await h.refresh();
+          h.notice('已在本地归档，可从「全部资料」恢复。');
         });
+    }
     case 'arrange': return organize(h);
     case 'one': return organize(h,null,id);
     case 'next-batch': return organize(h,'more');

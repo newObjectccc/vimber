@@ -79,6 +79,7 @@ const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.l
 
 const plugins = new PluginHost($('station'), {
   state, invoke, render, tilde, byId, agents: () => agents, status: statusOf, home: '',
+  detail(c) { return details.get(c.id) || ''; },
   notice(text) { rt.msg = text; render(); },
   enter() {
     rt.briefReader = false;
@@ -1463,7 +1464,10 @@ function helpHtml() {
   else groups.splice(1, 0, ['编辑与分发', KEY_HELP]);
   if (rt.mode === 'visual') groups.unshift(['选区操作', VISUAL_HELP]);
   const extensionKeys = [...plugins.registry.active.map(p => [':' + p.command + '  ' + (p.keys.open || ''), p.view.title]),
-    [':plugins  Space P', '插件管理 · 创建派生插件或重新加载'], ['工作台 j k / Enter ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
+    [':plugins  Space P', '插件管理 · 创建派生插件或重新加载'],
+    ['今天  j k  Enter  l', '选择 · 进入下一步 · 展开依据或查看会话'],
+    ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
+    ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
   groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', extensionKeys]);
   const { name, keys } = currentGuide(false);
   if (name !== 'NORMAL' && name !== 'READ') groups.unshift(['当前模式 · ' + name, keys]);
@@ -1697,7 +1701,11 @@ function renderGuide() {
   $('showcmd').textContent = (rt.recording ? '● REC @' + rt.recording.name + '  ' : '')
     + (rt.visual ? '已选 ' + kb.selected().length + ' 张　' : '') + rt.toks.join('').replace(' ', '<Space>');
   const waiting = all().filter(attention).length;
-  $('waitn').innerHTML = waiting ? `<span class="s-waiting">${waiting} 待处理</span>${rt.mode === 'normal' && !rt.help && !rt.pop ? ' ]a' : ''}` : '<span class="s-done">暂无待处理</span>';
+  // The daily brief counts decisions and workflow signals, while this
+  // indicator only reflects live terminals on the real canvas.
+  $('waitn').innerHTML = plugins.visible
+    ? (waiting ? `<span class="s-waiting">画布 · ${waiting} 个会话待处理</span>` : '')
+    : waiting ? `<span class="s-waiting">${waiting} 待处理</span>${rt.mode === 'normal' && !rt.help && !rt.pop ? ' ]a' : ''}` : '<span class="s-done">暂无待处理</span>';
   if (!dragLink?.moved) $('cmdp').textContent = rt.help ? '' : rt.cmd || '';
   $('cmdi').style.display = rt.cmd && !rt.help ? 'block' : 'none';
   const hints = $('hints');

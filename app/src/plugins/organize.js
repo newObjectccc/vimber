@@ -56,7 +56,7 @@ function scope(group,n) {
     ${block('核对 ' + group.items.length + ' 条摘要',materials)}</div>`;
 }
 
-const prompts = ['我只有两小时，先看上线风险。','优先处理别人等我回复的事。','找出可以立刻交给 Agent 的工作。'];
+const prompts = ['我只有 15 分钟，先处理能立刻解除阻塞的沟通，准备回复草稿。','优先处理别人等我回复的事。','找出可以立刻交给 Agent 的工作。'];
 
 export async function organize(h,mode,id) {
   if (h.demo) return sample(h);
@@ -69,7 +69,7 @@ export async function organize(h,mode,id) {
   h.ask('让 Codex 安排今天',
     `<label>今天要优先考虑什么？<textarea name="goal" maxlength="400" rows="2"
       placeholder="可以直接说明时间、优先级或担心的风险。">${esc(goal)}</textarea></label>
-      <div class="vc-actions db-quick">${['只有两小时','有人等我','适合委派'].map((label,i) =>
+      <div class="vc-actions db-quick">${['只有 15 分钟','有人等我','适合委派'].map((label,i) =>
         `<button type="button" data-fill="${prompts[i]}">${label}</button>`).join('')}</div>
       <div class="db-send-info">${icon('spark',17)}
         <p>本机 Codex CLI 会把勾选的摘要和你的要求交给模型，可能消耗额度。使用默认登录，跳过自定义配置。只给建议和草稿。</p></div>

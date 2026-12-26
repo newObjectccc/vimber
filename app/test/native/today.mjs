@@ -54,6 +54,23 @@ async function drive() {
     await until(()=>!$('.db-wait') && h.day.running.length===1,'live session update');
     ok(h.day.count===0,'working agent counted as a decision');
     await log('PASS session without accounts, read-only pane and q return, prompt to working');
+    // A lost send receipt is not an invitation to continue the card.
+    const original = state.cards[0];
+    original.deliveryPending = true;
+    original.draft = 'fixture draft must stay private';
+    h.updateDay();
+    ok(h.day.checks.length===1 && !h.day.waiting.length && !h.day.running.length &&
+      h.day.risks.length===1 && !$('.db-first').innerText.includes('fixture draft'),'pending receipt classification');
+    await h.act('jump-check');
+    ok(h.cursor===original.id,'jump to uncertain receipt');
+    await snap('pending');
+    await h.act('signal',{id:original.id});
+    await until(()=>rt.mode==='read' && !reader.loading,'read uncertain input');
+    key('q');
+    ok(!term.target && original.deliveryPending && original.draft==='fixture draft must stay private','inspection modified the draft');
+    delete original.deliveryPending; delete original.draft;
+    h.updateDay();
+    await log('PASS uncertain send is a separate risk, read only with the draft intact');
     h.command('personal');
     await until(()=>h.spec.id==='personal' && !h.syncing && h.day.all.length===3,'file load');
     ok(h.day.rest.length===2 && h.day.today.length===1,'due and unscheduled');
@@ -86,6 +103,22 @@ async function drive() {
     await snap('recovered');
     ok(state.cards.length===1 && !h.real.runs.length && !term.target,'preview launched a task');
     await log('PASS file + manual exact match, no double count, cache warning, semantic update invalidates snooze');
+    const group = h.day.today[0];
+    await h.act('handled',{id:group.id});
+    ok($('dialog[open]')?.innerText.includes('2 条资料') && !h.real.hidden.length,'local confirmation');
+    $('dialog form').requestSubmit();
+    await until(()=>!h.dialog.open && h.real.hidden.length===2,'archive both');
+    ok(!h.day.today.length && h.day.rest.length===2,'group remained in brief');
+    await h.act('library');
+    await h.act('tab',{tab:'history'});
+    ok(h.tab==='history','missing local history');
+    await h.act('restore');
+    await until(()=>h.real.hidden.length===1,'restore one');
+    await h.act('restore');
+    await until(()=>h.real.hidden.length===0,'restore both');
+    await h.act('back');
+    ok(h.day.today[0]?.items.length===2,'restore did not restore grouping');
+    await log('PASS confirmed local group archive, restored each source and recovered one decision');
     await log('PASS today');
   } catch(e) { await log('FAIL '+e+' '+document.body.innerText.slice(-650)); }
 }

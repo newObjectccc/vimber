@@ -24,7 +24,7 @@ const layout = (cards=[]) => ({ws:'/pay',cards,workspaces:[{path:'/pay',name:'pa
 function view(items,options={}) {
   const data = {...emptyData(),items,...options.data};
   const state = options.state || layout();
-  return briefing({data,now,state,spec:options.spec || spec,status:c => c.status,insights:options.insights,...(options.now?{now:options.now}:{})});
+  return briefing({data,now,state,spec:options.spec || spec,status:c => c.status,detail:c => c.detail,insights:options.insights,...(options.now?{now:options.now}:{})});
 }
 const props = (d,extra={}) => ({spec,day:d,demo:false,feeds:[],syncErrors:new Map(),state:layout(),insights:new Map(),...extra});
 
@@ -115,6 +115,38 @@ test('ambiguous references, partial identifiers, duplicate authorities and multi
   assert.equal(view([primary],{state:layout([card('q','waiting',{ws:'/app'})])}).all[0].match,null);
   const distinct = view([mail(2,{title:'PAY-1',due:at(10)}),mail(3,{title:'PAY-1',due:at(12)})],{state:layout([card('x','working')])});
   assert.equal(distinct.today.length,2);
+});
+
+test('notes, Markdown, unstarted plans and drafts never become the automatic continuation', () => {
+  const cards = [{kind:'note'},{kind:'markdown'},{planned:true},{draft:'private draft'},{deliveryPending:true}];
+  for (const extra of cards) {
+    const d = view([ticket(1,{priority:1})],{state:layout([card('other','idle',extra)])});
+    assert.equal(d.today[0].match,null);
+    assert.equal(d.checks.length,extra.deliveryPending ? 1 : 0);
+  }
+  const state = layout([card('a','saved'),card('b','planned'),card('note','working',{kind:'note'})]);
+  const d = view([ticket(1,{priority:1})],{state});
+  assert.equal(d.today[0].match.id,'a');
+  assert.deepEqual(d.running,[]);
+});
+
+test('authentication, failed requests, blocked sessions and uncertain input stay visible, a clean exit stays quiet', () => {
+  const state = layout([card('a','error',{detail:'请检查登录或密钥'}),card('b','blocked'),
+    card('c','exited',{detail:'退出码 1'}),card('d','exited'),card('e','waiting',{detail:'目录信任'}),
+    card('f','working',{deliveryPending:true,planned:true,draft:'do not include secret text'})]);
+  const d = view([],{state});
+  assert.deepEqual(d.running,[]);
+  assert.equal(d.waiting.length,4);
+  assert.equal(d.count,5);
+  assert.equal(d.risks.length,4);
+  assert.equal(d.checks.find(x=>x.id==='f').prompt,'核对上次发送');
+  const html = daily(props(d,{state}),d);
+  for (const text of ['请检查登录或密钥','无法启动','退出码 1','目录信任','核对上次发送']) assert.ok(html.includes(text),text);
+  assert.ok(!html.includes('secret text'));
+  const linked = view([ticket(1,{priority:1})],{state:layout([state.cards[0]])});
+  assert.equal(linked.count,1);
+  assert.equal(linked.waiting[0].linked.id,'1');
+  assert.equal(linked.risks.length,1);
 });
 
 test('a mail thread is scoped to an account and does not merge unrelated conversations', () => {

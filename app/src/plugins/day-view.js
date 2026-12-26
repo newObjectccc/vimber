@@ -56,11 +56,12 @@ function toolbar(h) {
 }
 
 function summary(h, day) {
-  const { today, waiting, risks, running } = day;
+  const { today, waiting, checks, risks, running } = day;
   const pieces = [];
   if (today.length) pieces.push(`<span class="db-total"><b>${today.length}</b> 件要处理</span>`);
   if (risks.length) pieces.push(`<button class="db-risk-link" data-op="risks" aria-pressed="${!!h.onlyRisk}">${icon('alert',14)} ${risks.length} 件有风险</button>`);
   if (waiting.length) pieces.push(`<button class="db-jump" data-op="jump-wait">${waiting.length} 个会话等你</button>`);
+  if (checks.length) pieces.push(`<button class="db-jump" data-op="jump-check">${checks.length} 次发送待核对</button>`);
   if (!pieces.length && running.length) pieces.push(`${running.length} 个会话在推进`);
   if (day.later.length) pieces.push(`<button class="db-jump" data-op="jump-later">${day.later.length} 件稍后看</button>`);
   return pieces.length ? `<div class="db-overview">${pieces.join('<span>·</span>')}</div>` : '';
@@ -96,7 +97,7 @@ function context(h, t, compact = false) {
       ${!h.demo && !t.until && !h.organizing ? opt('one',t,'只整理这件','spark') : ''}
       ${canPin ? opt(t.pinned ? 'unmark' : 'pin',t,t.pinned ? '取消今天处理' : '今天处理','pin') : ''}
       ${compact ? snooze(t,h.day.now,true) : ''}
-      ${!h.demo && t.items.length === 1 ? opt('handled',t,'我已处理','check') : ''}
+      ${!h.demo ? opt('handled',t,'我已处理','check') : ''}
       <span class="vc-spacer"></span>${opt('evidence',t,'收起','down')}
     </div></div>`;
 }
@@ -165,9 +166,11 @@ function row(h,t) {
 function spotlight(h,s) {
   const sample = s.state === 'waiting' && question(s.card);
   const where = h.state.workspaces.find(w => w.path === s.ws)?.name;
-  const task = s.run ? s.prompt : s.state === 'interrupted' ? '核对中断原因' : '等你回应';
+  const task = s.prompt || '等你回应';
   const label = s.run ? '查看流程' : '只读查看会话';
-  const description = sample ? s.title : s.run?.message || '先查看会话上下文，按 i 接回终端，按 q 回到今天。';
+  const description = sample ? s.title : s.run?.message || (s.state === 'verify'
+    ? '先查看终端是否收到上次输入，避免重复发送。核对后可在画布用 :checked 解除。'
+    : '先查看会话上下文，按 i 接回终端，按 q 回到今天。');
   return `<article data-cursor="${esc(s.id)}" class="db-first db-spot db-wait${s.risk ? ' db-at-risk' : ''}">
     <div class="db-meta"><b>${esc(task)}</b>${s.risk && s.risk !== task ? badge(s.risk,'warn') : ''}
       ${s.date ? `<time>${esc(s.date.label)}</time>` : ''}
@@ -233,7 +236,8 @@ function pipeline(r) {
 function signal(h,s) {
   const ws = h.state.workspaces.find(w => w.path === s.ws)?.name;
   const detail = s.state === 'waiting' ? question(s.card) : '';
-  const action = s.run ? s.prompt || progress(s.run) : s.waiting ? '查看会话' : '运行中';
+  const action = s.run ? s.prompt || progress(s.run) : s.state === 'verify' ? '只读核对' :
+    s.state === 'waiting' && s.prompt !== '等你回应' ? s.prompt : '查看会话';
   const risk = s.risk ? badge(s.risk,'warn') : '';
   const context = s.linked?.items || s.related;
   return `<div class="db-agent db-selectable${s.waiting ? ' db-wait' : ''}" data-cursor="${esc(s.id)}">
@@ -250,7 +254,7 @@ function signal(h,s) {
 }
 
 function rail(h,d,spot) {
-  const pending = d.waiting.filter(t => t !== spot && (!h.onlyRisk || t.risk)), busy = d.running.filter(t => !h.onlyRisk || t.risk);
+  const pending = [...d.checks,...d.waiting].filter(t => t !== spot && (!h.onlyRisk || t.risk)), busy = d.running.filter(t => !h.onlyRisk || t.risk);
   return `<aside class="db-rail">
     ${pending.length || !spot ? heading(spot ? '还在等你' : '等你处理',pending.length) : ''}
     ${pending.map(s => signal(h,s)).join('') || (!spot ? '<p class="db-muted">暂无需要回应的会话</p>' : '')}
@@ -263,7 +267,8 @@ export function daily(h,d) {
   const date = new Date(d.now).toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'}).replace('周',' · 周');
   const { buttonText, warning } = health(h,d);
   const loading = h.organizing;
-  const spot = h.onlyRisk ? !d.risks.some(t => t.items) && d.waiting.find(t=>t.risk) : !d.today.length && d.waiting[0];
+  const spot = h.onlyRisk ? !d.risks.some(t => t.items) && (d.checks[0] || d.waiting.find(t=>t.risk)) :
+    !d.today.length && (d.checks[0] || d.waiting[0]);
   const eligible = d.all.filter(t => !t.busy && !t.until);
   const arranged = eligible.filter(t => t.suggestion).length;
   const used = h.insights?.get(h.spec.id)?.goal;
