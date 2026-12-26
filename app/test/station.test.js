@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolvePlugins } from '../src/plugins/registry.js';
-import { inbox, plan, defaults, matching, stages, statusLabel, ref, choices, emptyData } from '../src/plugins/inbox.js';
+import { inbox, plan, defaults, matching, stages, statusLabel, ref, choices, emptyData, progress, badge } from '../src/plugins/inbox.js';
 import { projectRuns, pairs, policy, effectiveStatus } from '../src/plugins/canvas.js';
 import { sandbox } from '../src/plugins/demo.js';
-import { graph, list, detail } from '../src/plugins/views.js';
+import { graph, list, detail, actions } from '../src/plugins/views.js';
 
 const content = readFileSync(new URL('../plugins/work-station.json', import.meta.url), 'utf8');
 const spec = resolvePlugins([{ file: 'builtin', content, builtin: true }]).byKey('w');
@@ -103,6 +103,24 @@ test('shared claims hide tasks in other views, with no fuzzy matching of identic
   assert.equal(matching(group.all,'outlook').length,1);
   assert.equal(matching(group.all,'PAY').length,2);
   assert.equal(matching(group.all,'unrelated').length,0);
+});
+
+test('unresolved verdicts are distinct from a pass and archive hides duplicate records', () => {
+  for (const [status, title] of [['changes','需修改'],['blocked','复审受阻']]) {
+    const flagged = {...run,phase:'verdict',reviewStatus:status,verdict:'check this'};
+    assert.equal(progress(flagged),title);
+    assert.equal(badge(flagged),'alert');
+    assert.equal(stages(flagged)[2].tone,'alert');
+    assert.match(actions({demo:false},flagged),/primary.*sendBack/);
+  }
+  const data = {...emptyData(),hidden:[item],runs:[{...run,phase:'accepted'}]};
+  assert.equal(inbox(data,spec).history.length,1);
+  assert.match(actions({data},data.runs[0]),/reopen/);
+  data.runs[0].phase = 'returned';
+  data.hidden = [];
+  data.items = [item];
+  assert.equal(inbox(data,spec).pending.length,1);
+  assert.equal(pairs([{id:run.card}],data.runs).length,0);
 });
 
 test('task, agent, project, revision and source strings are treated as text, never HTML', () => {

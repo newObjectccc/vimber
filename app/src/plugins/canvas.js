@@ -1,6 +1,6 @@
 import { W, H, freeSpot } from '../model.js';
 import { esc } from '../ansi.js';
-import { brief, phaseName, closed, worker, badge, halted } from './inbox.js';
+import { brief, progress, closed, worker, badge, halted, reviewConcern, reviewLabel } from './inbox.js';
 
 const planned = (cards, from) => freeSpot(cards, from.x + W + 124, from.y, 1);
 
@@ -63,7 +63,7 @@ export function flowBadge(binding) {
   if (!binding) return '';
   const { run, review } = binding;
   const label = review ? '复审' : '开发';
-  return `<button class="flow-badge ${badge(run)}" data-flow="${esc(run.id)}" title="查看派发记录与流程图">${label} · ${phaseName[run.phase]} ↗</button>`;
+  return `<button class="flow-badge ${badge(run)}" data-flow="${esc(run.id)}" title="查看派发记录与流程图">${label} · ${progress(run)} ↗</button>`;
 }
 
 export function flowPreview(binding) {
@@ -77,7 +77,7 @@ export function flowPreview(binding) {
 export function pairs(cards, runs) {
   const occupied = [...cards], result = [];
   for (const run of runs) {
-    if (!run.review || run.phase === 'cancelled') continue;
+    if (!run.review || ['cancelled','returned'].includes(run.phase)) continue;
     const from = cards.find(c => c.id === run.card);
     if (!from) continue;
     let to = cards.find(c => c.id === run.reviewCard);
@@ -112,11 +112,13 @@ export function drawEdges(world, links) {
   }
   let svg = '', content = '';
   for (const { from, to, run, ghost } of links) {
-    const tone = halted(run) ? 'alert' : ghost ? 'dim' : run.verdict ? 'good' : 'live';
+    const concern = reviewConcern(run);
+    const tone = halted(run) || concern ? 'alert' : ghost ? 'dim' : run.verdict ? 'good' : 'live';
     svg += `<path class="${tone}" d="${curve(from, to)}" ${ghost ? 'stroke-dasharray="6 6"' : ''} marker-end="url(#vc-arrow)"/>`;
     const gap = Math.abs(from.x - to.x) - W;
     if (gap >= 70) {
-      content += `<button data-flow="${esc(run.id)}" class="edge-tag ${tone}" style="left:${(from.x+to.x+W)/2}px;top:${(from.y+to.y+H)/2-16}px">${halted(run) ? '暂停' : ghost ? '等交付' : '复审'}</button>`;
+      const label = halted(run) ? '暂停' : ghost ? '等交付' : concern ? reviewLabel(run) : '复审';
+      content += `<button data-flow="${esc(run.id)}" class="edge-tag ${tone}" style="left:${(from.x+to.x+W)/2}px;top:${(from.y+to.y+H)/2-16}px">${label}</button>`;
     }
     if (ghost) {
       content += `<button data-flow="${esc(run.id)}" class="flow-ghost ${tone}" style="left:${to.x}px;top:${to.y}px">

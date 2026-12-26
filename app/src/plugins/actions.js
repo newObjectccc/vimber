@@ -1,5 +1,5 @@
 import { esc } from '../ansi.js';
-import { plan, inbox, ref, reviewing, sourceName, worker } from './inbox.js';
+import { plan, inbox, ref, reviewing, sourceName, worker, closed, reviewConcern } from './inbox.js';
 import { previewFields, manualFields, connectionFields } from './panels.js';
 import { sandbox } from './demo.js';
 import { check, provider } from './ui.js';
@@ -43,7 +43,7 @@ async function dispatch(h) {
 
 function hasOtherWriter(h, path) {
   return h.state.cards.some(c => (c.cwd || c.ws) === path && ['working', 'waiting', 'starting'].includes(h.status(c))) ||
-    h.real.runs.some(r => (r.worktree || r.workspace) === path && !['accepted', 'cancelled'].includes(r.phase));
+    h.real.runs.some(r => (r.worktree || r.workspace) === path && !closed(r));
 }
 
 function related(h, f) {
@@ -65,6 +65,7 @@ async function saveRoute(h, row, f, forget) {
   // Don't silently redirect a pending dispatch, an attachment or a manual
   // workspace choice when updating defaults for the next task.
   const route = targetFor(h.routing, project, state.workspaces, state.ws);
+  if (!f.workspace) Object.assign(f, { workspace: route.path, warning: route.warning });
   for (const item of h.real.items.filter(i => i.project === project)) {
     const other = h.forms.get([spec.id, false, item.id].join('/'));
     if (!other || other === f || other.picked || other.target !== 'new' || other.auto) continue;
@@ -131,14 +132,31 @@ async function flow(h, op) {
         explain(r.review ? '确认后重读所有来源，核对版本并为新会话准备独立复审材料。' : '确认后进入验收。'),
       '确认交付', v => changeRun(h, r, op, Object.fromEntries(v))); return;
     case 'reviewed':
-      h.ask('记录独立复审结论', textField('复审结论', 'summary', 6, 8000, '逐条核对验收条件和实际改动，标明需修改的地方与遗漏。'),
+      h.ask('记录独立复审结论', `<label>复审结果<select name="reviewStatus" required><option value="" disabled selected>选择结论</option>
+          <option value="pass">通过</option><option value="changes">需修改</option><option value="blocked">受阻</option></select></label>` +
+        textField('复审结论', 'summary', 6, 8000, '逐条核对验收条件和实际改动，标明需修改的地方与遗漏。'),
         '保存结论', v => changeRun(h, r, op, Object.fromEntries(v))); return;
+    case 'previous': h.showRun(r.origin, h.fromCanvas, h.fromManager); return;
+    case 'sendBack':
+      h.ask('退回原会话修改？', explain('本轮记录会保留。把复审意见和原任务放到原开发会话的下一份草稿里，由你确认发送。交付后另开复审会话，后续步骤由你手动确认。'),
+        '生成修改草稿', async () => {
+          await h.host.flush();
+          const draft = await h.rpc('action', { action: { id:r.id, seq:r.seq, kind:op } });
+          await h.refresh(); h.showRun(draft.id,h.fromCanvas,h.fromManager);
+        }); return;
+    case 'reopen':
+      await h.rpc('hide', { id:r.inputs[0].id, hidden:false });
+      await h.refresh(); h.notice('已把主任务移回待派发，原验收记录保留。'); return;
     case 'takeOver':
       h.ask('转为人工处理？', explain('请先确认原进程已停止，检查已有改动和会话。此后不会自动重发，交付与复审由你确认。'),
         '转为人工', () => changeRun(h, r, op)); return;
-    case 'accept':
-      h.ask('确认验收？', explain('确认已核对修改和验证结果。关联任务将一起在本地归档，不会向外部来源回写。'),
-        '验收并归档', () => changeRun(h, r, op)); return;
+    case 'accept': {
+      const concern = reviewConcern(r);
+      h.ask(concern ? '复审未通过，仍要验收？' : '确认验收？',
+        explain('确认已核对修改和验证结果。关联任务将一起在本地归档，不会向外部来源回写。') +
+        (concern ? textField('人工验收依据', 'summary', 4, 500, '请说明如何核实并解决复审中的问题。') : ''),
+        '验收并归档', v => changeRun(h, r, op, Object.fromEntries(v)), concern); return;
+    }
     case 'useNew':
       h.ask('按更新后的原文复审？', explain('首次派发的原文仍会保留。复审使用刚才核对的版本，若再次发生变动会继续暂停。'),
         '继续复审', () => changeRun(h, r, op)); return;

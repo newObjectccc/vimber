@@ -19,6 +19,8 @@ pub struct Action {
     summary: String,
     #[serde(default)]
     verification: String,
+    #[serde(default)]
+    review_status: String,
 }
 
 #[derive(Deserialize)]
@@ -27,6 +29,7 @@ enum Kind {
     Sent,
     Deliver,
     Reviewed,
+    SendBack,
     Accept,
     Cancel,
     Recheck,
@@ -125,11 +128,7 @@ pub fn prompt(conn: &Connection, id: &str, review: bool) -> Result<String, Strin
 pub fn dispatch(home: &Path, p: Dispatch) -> Result<Run, String> {
     let mut conn = db::open(home)?;
     if let Some(run) = db::find(&conn, &p.id)? {
-        if run.plugin != p.plugin
-            || run.workspace != p.workspace
-            || run.agent != p.agent
-            || !run.inputs.iter().map(|x| &x.id).eq(p.items.iter().map(|x| &x.id))
-        {
+        if run.intent != p.fingerprint() {
             return Err("派发 ID 已被另一条任务占用".into());
         }
         return Ok(run);
@@ -184,6 +183,71 @@ fn nonempty(text: &str, max: usize, error: &str) -> Result<String, String> {
     }
 }
 
+/// Returning a review explicitly transfers the claims to a *draft* on the
+/// original card. There is no loop, terminal input or automatic model call.
+fn send_back(home: &Path, conn: &mut Connection, previous: &mut Run) -> Result<Run, String> {
+    let state = store::load(home).ok_or("请先保存画布")?;
+    let card = state["cards"]
+        .as_array()
+        .and_then(|cards| cards.iter().find(|c| c["id"] == previous.card))
+        .ok_or("请从侧栏恢复原开发卡片，再退回修改")?;
+    let sid = card["sid"].as_str().map(String::from);
+    if previous.sid.is_some() && previous.sid != sid {
+        return Err("原开发会话 ID 已变化，未创建修改草稿".into());
+    }
+    let material = if previous.review_inputs.is_empty() {
+        &previous.inputs
+    } else {
+        &previous.review_inputs
+    };
+    let plan = Dispatch {
+        id: uid(),
+        plugin: previous.plugin.clone(),
+        items: material
+            .iter()
+            .map(|i| Ref {
+                id: i.id.clone(),
+                version: i.version.clone(),
+            })
+            .collect(),
+        workspace: previous.workspace.clone(),
+        agent: previous.agent.clone(),
+        card: Some(previous.card.clone()),
+        sid,
+        notes: previous.notes.clone(),
+        review: true,
+        auto: false,
+        isolated: false,
+        expected_cwd: previous.worktree.clone(),
+        expected_branch: None,
+        expected_base: None,
+    };
+    let cwd = validate_target(home, &plan)?;
+    let mut draft = Run::new(plan, material.clone());
+    draft.origin = Some(previous.id.clone());
+    draft.worktree = cwd;
+    draft.feedback = previous.verdict.clone();
+    draft.evidence = Evidence {
+        base: previous.evidence.base.clone(),
+        branch: previous.evidence.branch.clone(),
+        ..Evidence::default()
+    };
+    draft.transition(Draft, "已准备修改草稿，保留原开发会话和上一轮意见。请核对后手动发送");
+    let seq = previous.seq;
+    previous.transition(Returned, "已退回原开发会话，新的修改草稿尚未发送");
+    db::write(conn, |c| {
+        for (i, old) in draft.inputs.iter().zip(&previous.inputs) {
+            let current = db::item(c, &i.id)?;
+            if current.version != i.version && current.version != old.version {
+                return Err("原任务已有新版，请先核对并重新派发".into());
+            }
+        }
+        db::save(c, previous, seq)?;
+        db::insert(c, &draft)
+    })?;
+    Ok(draft)
+}
+
 pub fn action(home: &Path, a: Action) -> Result<Run, String> {
     let mut conn = db::open(home)?;
     let mut r = db::get(&conn, &a.id, a.seq)?;
@@ -207,14 +271,24 @@ pub fn action(home: &Path, a: Action) -> Result<Run, String> {
             }
         }
         Kind::Reviewed if r.phase == ReviewLive => {
+            if !matches!(a.review_status.as_str(), "pass" | "changes" | "blocked") {
+                return Err("请选择复审结果".into());
+            }
+            r.review_status = a.review_status;
             r.verdict = nonempty(&a.summary, 8000, "请填写复审结论和仍需处理的问题")?;
             r.transition(Verdict, "已记录复审结论，等待你验收");
         }
+        Kind::SendBack if r.phase == Verdict && !r.verdict.is_empty() => return send_back(home, &mut conn, &mut r),
         Kind::Accept if r.phase == Verdict => {
             if r.auto && !r.evidence.digest.is_empty() {
                 git::verify(r.cwd(), &r.evidence)?;
             }
-            r.transition(Accepted, "已由你验收，仅在本地归档");
+            if matches!(r.review_status.as_str(), "changes" | "blocked") {
+                let reason = nonempty(&a.summary, 500, "复审未通过，请填写人工验收依据")?;
+                r.transition(Accepted, &format!("人工验收依据 · {reason}"));
+            } else {
+                r.transition(Accepted, "已由你验收，仅在本地归档");
+            }
         }
         Kind::UseNew if r.phase == Paused && !r.changed.is_empty() && r.review_card.is_none() => {
             job = Some(files::lock(home, &r.id)?);
@@ -272,12 +346,7 @@ fn execute(
     runtime: &Runtime,
     review: bool,
 ) -> Result<super::runner::Receipt, String> {
-    let mut text = prompt(conn, &run.id, review)?;
-    text.push_str(if review {
-        "\n使用结构化回执。status 为 pass（通过）、changes（需要修改）或 blocked（无法判断）。summary 给出独立结论，verification 说明实测和未覆盖范围。"
-    } else {
-        "\n使用结构化回执。只有完成修改并实际验证后才返回 delivered。未完成返回 blocked 或 failed。summary 说明交付内容，verification 记录实际验证命令、结果和未覆盖范围。不要创建提交或切换分支。"
-    });
+    let text = prompt(conn, &run.id, review)?;
     let cwd = run.cwd().to_string();
     runtime.run(home, &cwd, review, text, |sid| {
         db::get(conn, &run.id, run.seq)?;
@@ -389,6 +458,7 @@ fn stages(home: &Path, c: &mut Connection, r: &mut Run, runtime: Option<&Runtime
         "changes" => "需修改",
         _ => "受阻",
     };
+    r.review_status = result.status;
     r.verdict = format!("{verdict} · {}\n\n核验\n{}", result.summary, result.verification);
     if let Err(e) = git::verify(r.cwd(), &r.evidence) {
         return advance(c, r, Paused, &format!("{e}。复审结果仅供参考"));
