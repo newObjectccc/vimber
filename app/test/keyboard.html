@@ -56,6 +56,12 @@
       const storage = 'keyboard-fixture-' + location.search;
       const snapshot = JSON.parse(sessionStorage.getItem(storage) || 'null');
       const initial = snapshot || { workspaces: [ws], ws: base, cards, cur: 'c0', alpha: 3 };
+      if (new URLSearchParams(location.search).has('projects')) {
+        const path = '/Projects/orbit';
+        if (!snapshot) initial.workspaces.push({ path, name: 'orbit', color: '#a9dc76' });
+        cards.push(...cards.slice(0, 2).map((c, i) => ({ ...c, id: 'orbit' + i, ws: path,
+          sid: 'orbit-s' + i, title: ['同步进度', '本地队列'][i], x: -170, y: -224 + i * 244 })));
+      }
       const sample = new URLSearchParams(location.search).has('consensus');
       const note = { id: 'md-test', kind: 'markdown', ws: base, x: -740, y: -224, title: '本次发布约定' };
       const lines = ['- 接口保持向后兼容', '- 数据迁移保留回滚脚本', '- 合并前运行完整回归'];

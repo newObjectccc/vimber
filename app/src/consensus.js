@@ -110,7 +110,7 @@ export function linkPath(from, to) {
 }
 
 export function connections(list, focus, visible = list) {
-  const shown = new Set(visible);
+  const shown = new Map(visible.map(c => [c.id, c]));
   const notes = new Map(list.filter(isConsensus).map(n => [n.id, n]));
   const counts = new Map();
   let html = '';
@@ -121,9 +121,9 @@ export function connections(list, focus, visible = list) {
       if (!note || note.ws !== card.ws) continue;
       counts.set(id, (counts.get(id) || 0) + 1);
       counts.set(card.id, (counts.get(card.id) || 0) + 1);
-      if (!shown.has(note) || !shown.has(card)) continue;
+      if (!shown.has(id) || !shown.has(card.id)) continue;
       const active = focus === note.id || focus === card.id;
-      html += '<path class="wire' + (active ? ' lit' : '') + '" d="' + linkPath(note, card) + '"/>';
+      html += '<path class="wire' + (active ? ' lit' : '') + '" d="' + linkPath(shown.get(id), shown.get(card.id)) + '"/>';
     }
   }
   return { paths: html, counts, hasNotes: notes.size > 0 };
