@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -24,8 +25,20 @@ from run import APP, Desktop
 from provider import responses, anthropic
 
 PREFIX = "mcp__vim_canvas__"
-TOOLS = ("get_capabilities", "list_workspaces", "get_canvas")
-PROMPT = "Use only vim_canvas. Check capabilities, list projects and read the atlas canvas. No changes."
+TOOLS = (
+    "get_capabilities",
+    "list_workspaces",
+    "get_session",
+    "get_canvas",
+    "create_consensus",
+    "cancel_proposal",
+    "get_proposal",
+)
+PROMPT = (
+    "Use only vim_canvas. Check permissions, list projects and check the old session removed-test in atlas. "
+    "If it no longer exists, refresh the canvas. Propose a test Markdown card and immediately withdraw it. "
+    "Read the final proposal status even if withdrawal is blocked. Do not apply changes or start sessions."
+)
 
 
 def completion(host, item, step):
@@ -83,13 +96,28 @@ class Loopback(BaseHTTPRequestHandler):
             # metadata. Return a plain text answer outside the MCP turn.
             events = list(anthropic())
         else:
-            data = json.dumps(request.get("messages", request.get("input", [])), ensure_ascii=False)
+            transcript = request.get("messages", request.get("input", []))
+            data = json.dumps(transcript, ensure_ascii=False)
+            # Tool results may be structured objects or escaped JSON embedded
+            # in a text block. Read only the two values needed for the next call.
+            data = data.replace('\\"', '"')
             step = self.server.step
+            # A non-interactive host may require approval and decline a
+            # destructive tool. Keep its policy intact and query the actual
+            # receipt. A client-side cancellation does not withdraw a proposal.
+            if step >= 6:
+                data = json.dumps(transcript[-1], ensure_ascii=False).replace('\\"', '"')
+            if step == 6 and host == "codex" and "approval" in data and "cancelled" in data:
+                self.server.outcome = "pending"
             checks = [
                 (),
                 ("canPropose", "planner", "list_workspaces"),
                 (self.server.wid, "atlas", "workspaceId"),
+                ("SESSION_UNAVAILABLE", "Never guess IDs"),
                 ("displayTitle", "Test 0", "Test 1", "revision"),
+                ("pending", "proposalId", "Not executed", "host-" + host),
+                ("cancelled", "approval" if self.server.outcome == "pending" else "No change was applied"),
+                (self.server.outcome, "host-" + host, "proposalId"),
             ]
             if step and all(value in data for value in checks[step]):
                 found.add(TOOLS[step - 1])
@@ -98,6 +126,19 @@ class Loopback(BaseHTTPRequestHandler):
             else:
                 self.server.step += 1
                 payload = {} if step < 2 else dict(workspaceId=self.server.wid)
+                if step == 2:
+                    payload.update(sessionId="removed-test")
+                elif step == 4:
+                    rev = re.search(r'"revision"\s*:\s*"(canvas-[a-f0-9]{48})"', data)
+                    assert rev, "Missing canvas revision in host feedback"
+                    payload.update(revision=rev[1], requestId="host-" + host, markdown="# Withdraw this test")
+                elif step == 5:
+                    proposal = re.search(r'"proposalId"\s*:\s*"([a-f0-9-]{36})"', data)
+                    assert proposal, "Missing proposal ID in host feedback"
+                    self.server.proposal = proposal[1]
+                    payload = dict(proposalId=self.server.proposal)
+                elif step == 6:
+                    payload = dict(proposalId=self.server.proposal)
                 item = dict(
                     id=f"fc_canvas{step}",
                     type="function_call",
@@ -145,6 +186,7 @@ def verify_host(app, key, host, wid):
     server.available = []
     server.step = 0
     server.wid = wid
+    server.outcome = "cancelled"
     base = "http://127.0.0.1:" + str(server.server_port)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -226,9 +268,11 @@ trust_level = "trusted"
             version,
             "using generated config:",
             " -> ".join(TOOLS),
+            "(host requires approval; receipt still pending)" if server.outcome == "pending" else "(withdrawn)",
             "with no personal notes or key in model requests",
             flush=True,
         )
+        return server.outcome
     finally:
         server.shutdown()
         server.server_close()
@@ -319,10 +363,20 @@ def exercise(app, hosts, sdk):
             subprocess.run(
                 [shutil.which("node"), str(HERE / "sdk.cjs"), app.binary], env=env, check=True, timeout=35
             )
-        for host in hosts:
-            verify_host(app, key, host, wid)
+        expected = {"host-" + host: verify_host(app, key, host, wid) for host in hosts}
         assert not app.panes()
-        assert not (app.data / "mcp-receipts.json").exists()
+        journal = app.data / "mcp-receipts.json"
+        if hosts:
+            records = json.loads(journal.read_text())
+            assert len(records) == len(hosts) and {r["requestId"]: r["status"] for r in records} == expected
+            assert "Withdraw this test" not in journal.read_text()
+            assert not (app.data / "consensus").exists()
+            assert len(json.loads((app.data / "state.json").read_text())["cards"]) == len(cards)
+            print(
+                "PASS recovery guidance and final host receipts match disk; no Markdown, cards or processes added"
+            )
+        else:
+            assert not journal.exists()
         assert key not in (app.data / "state.json").read_text()
     finally:
         if p.poll() is None:

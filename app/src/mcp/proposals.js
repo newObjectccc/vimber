@@ -21,7 +21,7 @@ export function publicReceipt({ profile, fingerprint, ...visible }) {
 export function receiptNext(record) {
   switch (record.status) {
     case 'pending':
-      return 'Not executed. Ask the user to review in Vim Canvas :mcp. Check get_proposal later; do not resubmit.';
+      return 'Not executed. Ask the user to review in Vim Canvas :mcp. If the host blocks withdrawal, check get_proposal and ask the user to reject the pending proposal there. Do not resubmit.';
     case 'applying':
       return 'Approval is being processed. Check get_proposal again. Do not submit another action.';
     case 'applied':

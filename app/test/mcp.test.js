@@ -197,6 +197,23 @@ test('MCP catalog: every schema compiles, validates responses, documents next st
   }
 });
 
+test('host-side cancellation leaves the desktop proposal pending until its own receipt changes', async () => {
+  const { call, write, state, changes } = fixture();
+  const initial = structuredClone(state);
+  const tool = catalog.find((t) => t.name === 'cancel_proposal');
+  assert.ok(tool.annotations.destructiveHint && !tool.annotations.readOnlyHint);
+  assert.match(tool.description, /get_proposal/);
+  const pending = await call('create_consensus', write('create_consensus'));
+  assert.equal(pending.data.status, 'pending');
+  assert.match(pending.next, /reject/);
+  const id = { proposalId: pending.data.proposalId };
+  assert.equal((await call('get_proposal', id)).data.status, 'pending');
+  assert.equal((await call('cancel_proposal', id)).data.status, 'cancelled');
+  assert.equal((await call('get_proposal', id)).data.status, 'cancelled');
+  assert.deepEqual(state, initial);
+  assert.deepEqual(changes, []);
+});
+
 test('MCP queries paginate, restrict history and omit private notes, drafts, cli ids, terminal contents and other projects', async () => {
   const { call, state } = fixture();
   state.cards[0].draft = 'private draft';

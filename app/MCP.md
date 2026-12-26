@@ -88,6 +88,7 @@
 | 结果或问题 | 接下来做什么 |
 |---|---|
 | `pending` / `applying` | 待人审阅或正在应用。等待并查询原回执。 |
+| 宿主取消调用或要求批准 `cancel_proposal` | 先用 `get_proposal` 查询。只有回执为 `cancelled` 才代表撤回成功。仍是 `pending` 时，在桌面 `:mcp` →「待审阅」点「拒绝」。 |
 | `applied` | 读取新画布。`draft_only` 表示未启动，`launched` 表示以首条内容创建了进程，`submitted` 表示已向已有 CLI 提交。核对任务结果仍需实际证据。 |
 | `staged` | 卡片已经保存，发送失败。检查原卡草稿，避免再新建一张。 |
 | `uncertain` | 先核对原终端、文件和画布，禁止自动重发。确认终端状态后可在桌面用 `:checked` 解除待核对标记。 |
@@ -132,6 +133,6 @@ NODE_PATH="$sdk_dir/node_modules" python3 -B test/mcp/hosts.py \
   --binary "$PWD/src-tauri/target/release/vim-canvas" --hosts codex claude --sdk
 ```
 
-`hosts.py` 使用一次性 HOME、合成项目和回环地址上的模拟模型。它检查实际客户端是否能发现工具、读取权限、列出项目并返回授权画布，同时检查模型请求中没有私人便签和授权密钥。仅需验证一种客户端时，把 `--hosts` 后的名称减为一个。不会调用付费模型或修改日常客户端配置。
+`hosts.py` 使用一次性 HOME、合成项目和回环地址上的模拟模型。它验证实际客户端发现工具、读取权限、列出项目、收到会话失效提示、返回授权画布、提议新建共识、请求撤回并核对回执。还会确认没有实际创建卡片或文件，模型请求中没有私人便签和授权密钥。仅需验证一种客户端时，把 `--hosts` 后的名称减为一个。不会调用付费模型或修改日常客户端配置。
 
 接口实现见 [catalog.js](src/mcp/catalog.js)、[service.js](src/mcp/service.js) 和 [stdio.rs](src-tauri/src/mcp/stdio.rs)。协议参考 [MCP 工具](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) 和 [版本协商](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)。
