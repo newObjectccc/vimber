@@ -149,6 +149,10 @@
 #station .vc-field .square { border-color:var(--vc-border); width:36px; height:38px; }
 #station .vc-sub { color:var(--vc-muted); font-size:12px; line-height:1.6; margin-top:9px; overflow-wrap:anywhere; }
 #station .vc-path { display:flex; align-items:center; gap:6px; font:11px/1.6 var(--mono); }
+#station .vc-route { margin-top:5px; font-size:12px; color:var(--vc-muted); }
+#station .vc-route .vc-trunc { max-width:50%; }
+#station .vc-managed-run { font-size:13px; margin-top:12px; }
+#station .vc-managed-run .vc-button { flex:none; }
 #station .vc-settings { border-top:1px solid var(--line); padding-top:3px; margin-top:21px; }
 #station .vc-settings p { margin:4px 0 0 25px; color:var(--vc-muted); font-size:13px; }
 #station .vc-settings .vc-check { margin-top:16px; }

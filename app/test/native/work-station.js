@@ -51,6 +51,7 @@
       assert(state.cards.length === 2 && h.real.runs.length === 2, 'projected cards duplicated on restart');
       assert(h.registry.byKey('r') && !h.registry.byKey('w'), 'plugin switches not restored');
       assert(h.real.runs.some(r => r.phase === 'draft' && r.attached), 'missing attached draft on restart');
+      assert(state.pluginRoutes?.['work-station']?.PAY === state.workspaces[1].path, 'local route lost');
       key(' '); key('r');
       await until(() => h.panel === 'inbox' && h.spec.id === 'triage', 'external on restart');
       await log('PASS restart');
@@ -75,6 +76,13 @@
     await doIt('sources'); await snap('sources'); await doIt('close');
     await doIt('add');
     await form({ title:'退款回调需要保证幂等', body:'并发回调时只允许一次退款，覆盖超时重试、重复通知与失败恢复。', project:'PAY' });
+    await doIt('remember-route');
+    await until(() => $(op('forget-route')), 'saved local route');
+    await doIt('forget-route');
+    await until(() => $(op('remember-route')), 'reset local route');
+    set('[data-field=workspace]', state.workspaces[1].path);
+    await doIt('remember-route');
+    await until(() => h.routing.opts.workspaceByProject.PAY === state.workspaces[1].path, 'updated route');
     set('[data-field=agent]', 'fixture');
     await doIt('notes'); await form({notes:'在独立会话复核测试结果。'});
     await snap('manual');
@@ -111,6 +119,7 @@
     key('Escape'); command('work');
     await until(() => h.panel === 'inbox', ':work');
     await doIt('add'); await form({title:'增加回归覆盖',body:'<img src=x onerror="window.injected=true">',project:'PAY'});
+    assert(h.form.workspace === state.workspaces[1].path && h.form.mapped, 'second task missed saved route');
     assert(!window.injected && !$('#station img'), 'unescaped data');
     await doIt('existing'); set('[data-field=card]', first.card); set('[data-field=review]', false);
     await doIt('dispatch'); await form(); await phase('draft');
@@ -126,6 +135,11 @@
     await snap('manager');
     await click('[data-op=toggle][data-id=work-station]');
     await until(() => !h.registry.byCommand('work'), 'disable');
+    await doIt('manage-run'); await phase('draft');
+    assert(h.run.attached && $(op('cancel')), 'disabled plugin hid active task');
+    await doIt('back');
+    await until(() => h.panel === 'manager', 'return to plugin manager');
+    await log('route saved, reset and reapplied, pending run reachable after disable');
     await click('[data-op=open-plugin][data-id=triage]');
     await until(() => h.real.items.filter(i => i.source === 'file.triage').length === 2, 'file source');
     await snap('third-party');

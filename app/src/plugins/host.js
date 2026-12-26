@@ -1,5 +1,5 @@
 import { esc } from '../ansi.js';
-import { resolvePlugins, SERVICES } from './registry.js';
+import { resolvePlugins, SERVICES, localRouting } from './registry.js';
 import { inbox, defaults, emptyData, matching, worker, closed, phaseName, sourceName } from './inbox.js';
 import { sandbox } from './demo.js';
 import { projectRuns, policy, effectiveStatus, pairs } from './canvas.js';
@@ -54,7 +54,8 @@ export class PluginHost {
   get data() { return this.demo ? this.sample.data : this.real; }
   get state() { return this.demo ? this.sample.state : this.host.state; }
   get routing() {
-    return this.demo ? { ...this.spec, opts: { ...this.spec.opts, workspaceByProject: { PAY: 'checkout', WEB: 'storefront' } } } : this.spec;
+    return this.demo ? { ...this.spec, opts: { ...this.spec.opts, workspaceByProject: { PAY: 'checkout', WEB: 'storefront' } } }
+      : localRouting(this.spec, this.host.state);
   }
   get agents() { return this.host.agents().map(a => this.demo ? { ...a, available: true } : a); }
   status(c) { return this.demo ? c.status : this.host.status(c); }
@@ -145,15 +146,15 @@ export class PluginHost {
     this.returnPanel = this.panel;
     this.panel = 'manager'; this.enter();
   }
-  showRun(id, fromCanvas = false) {
-    const run = (fromCanvas ? this.real : this.data).runs.find(r => r.id === id);
+  showRun(id, fromCanvas = false, fromManager = false) {
+    const run = (fromCanvas || fromManager ? this.real : this.data).runs.find(r => r.id === id);
     if (!run) return this.notice('找不到这次派发记录', true);
-    if (fromCanvas) {
-      const spec = this.registry.plugins.find(p => p.id === run.plugin) || this.registry.active[0];
-      if (!spec) return this.manage();
-      this.spec = spec; this.demo = false;
+    if (fromCanvas || fromManager) {
+      this.spec = this.registry.plugins.find(p => p.id === run.plugin) ||
+        { id: run.plugin, enabled: false, view: { title: '流程记录' }, opts: { sources: [] } };
+      this.demo = false;
     }
-    this.runId = id; this.panel = 'flow'; this.fromCanvas = fromCanvas;
+    this.runId = id; this.panel = 'flow'; this.fromCanvas = fromCanvas; this.fromManager = fromManager;
     this.enter();
   }
   enter() {
@@ -172,6 +173,7 @@ export class PluginHost {
       return;
     }
     if (this.panel === 'flow') {
+      if (this.fromManager) { this.panel = 'manager'; this.returnPanel = ''; this.enter(); return; }
       if (this.fromCanvas || !this.spec.enabled) { this.exit(); return; }
       this.tab = 'all'; this.selected = closed(this.run) ? '' : this.runId;
       this.search = ''; this.searching = false;
@@ -251,7 +253,7 @@ export class PluginHost {
     if (!['workspace', 'card', 'agent', 'review', 'auto', 'isolated'].includes(k)) return;
     const f = this.form;
     f[k] = input.type === 'checkbox' ? input.checked : input.value;
-    if (k === 'workspace') Object.assign(f, { card: '', mapped: false, auto: false, warning: '' });
+    if (k === 'workspace') Object.assign(f, { card: '', mapped: false, auto: false, warning: '', picked: true });
     if (k === 'agent') f.auto = false;
     if (!f.auto) f.isolated = false;
     this.paint();
@@ -270,6 +272,7 @@ export class PluginHost {
   ask(title, body, ok, onSubmit, destructive = false) {
     if (this.dialog.open) return;
     this.onSubmit = onSubmit;
+    this.dialog.setAttribute('aria-label', title);
     this.dialog.innerHTML = `<form><div class="vc-row vc-dialog-top"><h2>${esc(title)}</h2><span class="vc-spacer"></span>${small('dismiss', '关闭', 'x')}</div>
       <div class="vc-dialog-body">${body}<div class="vc-dialog-error"></div></div><div class="vc-actions vc-dialog-foot">
       ${button('dismiss', ok ? '取消' : '关闭', '', 'quiet')}

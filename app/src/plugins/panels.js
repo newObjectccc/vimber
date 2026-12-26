@@ -1,6 +1,6 @@
 import { esc } from '../ansi.js';
-import { SERVICES } from './registry.js';
-import { sourceName, closed } from './inbox.js';
+import { SERVICES, localRouting } from './registry.js';
+import { sourceName, closed, phaseName, badge } from './inbox.js';
 import { icon, button, provider, small, check, time, block, errorBox, key } from './ui.js';
 
 const information = {
@@ -27,12 +27,17 @@ const pageTop = (title, glyph, sub, buttons) => `<header class="vc-head">
 
 export function manager(h) {
   const { plugins, issues } = h.registry;
+  const pending = h.real.runs.filter(r => !closed(r) && !h.registry.active.some(p => p.id === r.plugin));
   const top = pageTop('插件管理', 'plugin', 'API v1',
     button('folder', '插件目录', 'folder', 'quiet', 'data-folder="plugins"') + button('reload', '重新加载', 'sync', 'outline'));
   return top + `<main class="vc-page-body" data-scroll="manager"><div class="vc-content">
     <p class="vc-text">加载 ${esc(h.host.tilde(h.host.home))}/plugins/ 下的 JSON 文件。停用只隐藏入口，已派任务与会话会保留。</p>
     ${h.error ? errorBox(h.error) : ''}
     ${issues.map(i => errorBox(i.file + ' · ' + i.message)).join('')}
+    ${pending.length ? `<section class="vc-panel"><h2>停用或移除后仍在进行的流程</h2>
+      ${pending.map(r => `<div class="vc-row vc-managed-run"><span class="vc-status ${badge(r)}">${phaseName[r.phase]}</span>
+        <span class="vc-trunc">${esc(r.inputs[0].title)}</span><span class="vc-spacer"></span>
+        ${button('manage-run', '查看流程', 'flow', 'outline tight', `data-id="${esc(r.id)}"`)}</div>`).join('')}</section>` : ''}
     ${plugins.map(p => {
       const attr = `data-id="${esc(p.id)}"`;
       const runs = h.real.runs.filter(r => r.plugin === p.id && !closed(r));
@@ -49,7 +54,7 @@ export function manager(h) {
           <span class="vc-spacer"></span>${Object.hasOwn(h.switches, p.id) ? button('reset-switch', '跟随配置', 'sync', 'quiet tight', attr) : ''}
         </div>
         ${runs.length ? `<p class="vc-sub">${runs.length} 条未结束流程。停用不会停止后台任务，请先在流程中明确停止。</p>` : ''}
-        ${block('有效配置', `<pre class="vc-code">${esc(JSON.stringify({ ...p.spec, enabled: p.enabled }, null, 2))}</pre>`)}
+        ${block('有效配置', `<pre class="vc-code">${esc(JSON.stringify({ ...p.spec, opts: localRouting(p, h.host.state).opts, enabled: p.enabled }, null, 2))}</pre>`)}
       </section>`;
     }).join('')}
     <section class="vc-panel"><h2>写自己的插件</h2>
