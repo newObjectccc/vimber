@@ -345,7 +345,7 @@ function changes(before, after, draftOnly) {
       s[list] = orders[side].concat(other);
       if (list === 'cards' && side === 1) {
         for (const c of orders[2])
-          if (!before.cards.has(c.id) && (c.startedAt || c.sid || c.toolOpened)) {
+          if (!before.cards.has(c.id) && (c.startedAt || c.sid || c.toolOpened || c.fork)) {
             // Undoing creation of a card which has since become live shelves it.
             if (!s.archive.includes(c)) s.archive.unshift(c);
           }

@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { order, titleFrom } from './model.js';
+import { forkPositions } from './fork-model.js';
 import { isConsensus, connected, setLinked } from './consensus.js';
 import { plain } from './ansi.js';
 import {
@@ -132,6 +133,26 @@ export function createKeyboard(api) {
     resetFocus();
     return c;
   }
+  function addForks(source, children) {
+    const cards = [];
+    backToCanvas();
+    openWorkspace(source.ws);
+    edits.edit(state, '分叉会话', () => {
+      const slots = forkPositions(source, all(), children.length);
+      const titles = new Set(all().map((c) => c.title));
+      for (const child of children) {
+        const pos = slots[cards.length];
+        const base = child.agent + ' · ' + source.title;
+        let title = base;
+        for (let n = 2; titles.has(title); n++) title = base + ' · ' + n;
+        titles.add(title);
+        cards.push(makeCard(state, rt.cam, child.agent, title, undefined, { ...child, ...pos, planned: true }));
+      }
+      state.cur = cards[0].id;
+    });
+    resetFocus();
+    return cards;
+  }
   function drafts() {
     const rows = draftList(state);
     if (!rows.length) return report('本项目还没有草稿 · cc 编辑本卡 · Space p 新建任务');
@@ -173,7 +194,7 @@ export function createKeyboard(api) {
       c.agent,
       c.title + ' · 副本',
       undefined,
-      isNote(c) ? { kind: 'note', body: c.body } : { planned: true }
+      isNote(c) ? { kind: 'note', body: c.body } : { planned: true, ...(c.cwd && { cwd: c.cwd }) }
     );
     if (isNote(copy)) report('已复制便签');
     else {
@@ -246,7 +267,7 @@ export function createKeyboard(api) {
     if (connected(api.graph, c).length) return report('请先用 Space l 断开共识，或用 dd 收起卡片');
     if (locked(c)) return report('请先退出 Neovim 草稿');
     if (rt.starting.has(c.id)) return report('正在启动，请稍后重试');
-    confirm(`删除本地卡片「${c.title}」及草稿？相关进程将停止，原 CLI 历史保留。不可撤销`, async () => {
+    confirm(`删除本地卡片「${c.title}」及草稿${c.fork ? '和分叉快照' : ''}？相关进程将停止，原 CLI 历史保留。不可撤销`, async () => {
       try {
         if (!isNote(c)) await stopCard(c);
         state.cards = state.cards.filter((x) => x !== c);
@@ -261,7 +282,11 @@ export function createKeyboard(api) {
         edits.clear();
         backToCanvas();
         resetFocus();
-        report('本地卡片已删除，原 CLI 的历史记录未改动');
+        if (c.fork) {
+          if (!(await api.persist())) return report('布局写盘失败，保留分叉快照 · :w 重试');
+          await invoke('forget_fork', { id: c.id });
+        }
+        report(c.fork ? '分叉卡已删除，CLI 历史与工作树保留' : '本地卡片已删除，原 CLI 的历史记录未改动');
       } catch (err) {
         report(err);
       }
@@ -745,6 +770,7 @@ export function createKeyboard(api) {
 
   return {
     addCard,
+    addForks,
     clearHistory: () => edits.clear(),
     changeLinks,
     archive,

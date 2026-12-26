@@ -31,6 +31,12 @@ export const KEY_HELP = [
   ['yy / yv / yd / p', '复制回答或便签 / 预览 / 草稿 / 追加到草稿'],
   ['"ayy · "ap · "+yy · "+p', '使用 a-z 命名寄存器或 + 系统剪贴板'],
   ['<Space>o / <Space>a', '新建 Markdown 便签 / 将便签或草稿交给新会话'],
+  ['<Space>F / :fork pi,claude', '分叉当前会话 / 指定一个或多个目标'],
+  ['[f / ]f / :origin', '回到原卡 / 跳到子卡 / 查看分叉时的文字快照'],
+  ['分叉 j k / g G / v', '选择截止位置 / 首尾 / 查看带走的文字'],
+  ['分叉 x p c d / w / i', '切换目标 / 工作目录 / 编辑后续指令'],
+  ['分叉 1 2 3 / 空格', '全部对话、自选或摘要 / 在自选中切换回合'],
+  ['分叉 ⌘Enter / ⇧⌘Enter', '只保存分叉 / 保存后进入发送预览'],
   ['<Space>D / <Space>p', '复制会话配置 / 先建卡写草稿，不启动进程'],
   [':check 2 / :group 名称', '切换第 2 个待办 / 创建或重命名分组'],
   ['<Space>c / :drafts', '找回本项目的单卡和共同草稿，包含收起项'],
@@ -56,7 +62,7 @@ export const VISUAL_HELP = [
 ];
 
 const GUIDES = {
-  ' ': [['d','新建共识 Markdown'],['l','管理共识连线'],['o','新建便签'],['p','先写草稿'],['c','找回草稿'],['n','新建会话'],['a','交给新会话'],['D','复制配置'],['T','模板'],['s','预览发送'],['x','收起'],['e','侧栏'],['b','列表'],['f','搜索'],['t','透明度'],['m','小地图'],[',','配置'],['?','帮助']],
+  ' ': [['d','新建共识 Markdown'],['l','管理共识连线'],['o','新建便签'],['p','先写草稿'],['c','找回草稿'],['n','新建会话'],['F','分叉会话'],['a','交给新会话'],['D','复制配置'],['T','模板'],['s','预览发送'],['x','收起'],['e','侧栏'],['b','列表'],['f','搜索'],['t','透明度'],['m','小地图'],[',','配置'],['?','帮助']],
   g: [['g','第一张'],['l','管理共识连线'],['t','下个项目'],['T','上个项目']],
   z: [['f','分组'],['c','折叠组'],['O','展开组'],['d','解散组'],['o','缩小'],['i','放大'],['a','适应画布'],['z','居中']],
   c: [['c','编辑草稿'],['i','选择范围']],
@@ -64,8 +70,8 @@ const GUIDES = {
   d: [['d','收起，后台继续'],['i','选择范围']],
   '=': [['=','吸附到空位'],['a','排列全部']],
   'C-w': [['H J K L','与相邻卡片交换位置']],
-  ']': [['a','下一个待处理'],['d','下一条回复']],
-  '[': [['a','上一个待处理'],['d','上一条回复']],
+  ']': [['a','下一个待处理'],['d','下一条回复'],['f','选择子卡']],
+  '[': [['a','上一个待处理'],['d','上一条回复'],['f','回原卡']],
   m: [['a-z','本工作区标记'],['A-Z','跨工作区标记']],
   "'": [['a-z','跳到本工作区标记'],['A-Z','跳到跨工作区标记']],
   '"': [['a-z','选择命名寄存器'],['+','系统剪贴板']],
@@ -109,6 +115,9 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
   if (rt.pop === 'mdpath') return tips('PATH', [['⌘C', '复制路径'], ['Esc', '返回']]);
   if (rt.mode === 'busy') return { name:'BUSY', color:'yellow', keys:[['…','正在处理']] };
   if (rt.mode === 'dialog') {
+    if (dialog === 'fork-loading') return tips('FORK', [['…','读取历史'],EXIT], 'magenta');
+    if (dialog === 'fork') return tips('FORK', [['j k','截止回合'],['/','搜索'],['x p c d','目标'],['1 2 3','范围'],['v','预览'],['⌘Enter','保存'],EXIT], 'magenta');
+    if (dialog === 'origin') return tips('HISTORY', [...SCROLL, ['Esc','返回']], 'magenta');
     if (dialog === 'review-done') return tips('RESULT', [['j k','查看回执'],['⌘y','复制'],['Enter Esc','返回画布']], 'green');
     if (dialog === 'review-busy') return tips('REVIEW', [['…','按顺序提交中'],['j k','查看']], 'yellow');
     if (dialog === 'review-locked') return tips('REVIEW', [['j k','查看'],['⌘y','复制'],['Esc','返回']], 'yellow');
@@ -133,6 +142,7 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
     if (finding) return tips('SEARCH', [['Enter', '定位'], ['Esc', '取消搜索']], 'yellow');
     if (prefix === 'g') return tips('READ', [['g', '到首行'], EXIT], 'magenta');
     const keys = [['h l', '切会话'], ...SCROLL, SEARCH, ['n N', '匹配']];
+    if (canLog) keys.push(['F', '分叉']);
     if (canLog) keys.push(['Tab', log ? (hasPane ? '终端' : '快照') : '对话']);
     keys.push(markdown ? ['i e', '用 nvim 编辑'] : note ? ['i', archived ? '放回并编辑' : '编辑便签'] : archived ? ['i', '放回并交互'] : EDIT, [query || rt.toks.length ? 'q' : 'q Esc', '画布']);
     if (rt.toks.length) keys.push(EXIT);
@@ -177,6 +187,7 @@ export const READ_HELP = [
   ['gg   G', '回到顶部 / 清除搜索并刷新到底部，跟随终端输出'],
   ['/   Enter   n N', '在当前内容中查找字面文字 · 确认 · 下一处 / 上一处'],
   ['Esc', '取消搜索或清除高亮，再按返回画布'],
+  ['F', '从搜索命中或正在阅读的回合分叉，确认截止位置后保存'],
   ['Tab', '切换本地对话与终端或快照，支持的会话会显示提示'],
   ['i', '进入交互，休眠时接回，历史卡片先放回画布'],
   ['q   ⌘;', '回画布，停在当前卡片，历史卡片保持收起'],

@@ -3,7 +3,7 @@
 mod briefing;
 mod db;
 mod files;
-mod git;
+pub(crate) mod git;
 mod model;
 mod runner;
 mod sources;

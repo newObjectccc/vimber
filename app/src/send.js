@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
+import { forkLabel } from './fork-model.js';
 import { appendText, compositionId, interpolate, isNote } from './canvas.js';
 
 export function recipient(c, common = '') {
@@ -145,7 +146,12 @@ export function reviewSender({
           })
       );
       list.children[index]?.scrollIntoView({ block: 'nearest' });
-      const text = rows[index].target.text || '（草稿为空）';
+      const active = rows[index];
+      const origin = active.c.fork;
+      const sub = root.querySelector('.kb-sub');
+      sub.textContent = (origin ? forkLabel(origin) + ' · ' + origin.messages + ' 条历史 · ' : '') + active.target.cwd;
+      sub.title = sub.textContent;
+      const text = active.target.text || '（草稿为空）';
       if (body.textContent !== text) {
         body.textContent = text;
         body.scrollTop = 0;
@@ -178,7 +184,7 @@ export function reviewSender({
       try {
         r.token = await invoke('review_delivery', { target: r.target });
         r.selected = true;
-        r.note = r.target.fresh ? '启动新会话' : '原会话 · 输入为空';
+        r.note = !r.target.fresh ? '原会话 · 输入为空' : r.c.fork ? forkLabel(r.c.fork) : '启动新会话';
       } catch (err) {
         r.note = String(err);
       }
