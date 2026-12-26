@@ -59,12 +59,13 @@ struct Pane {
     pane: String,
     y: usize,
     x: usize,
+    hidden_cursor: bool,
     screen: String,
     hint: bool,
     hook: Option<String>,
 }
 
-fn meta(tm: &Tmux, name: &str, cwd: &str) -> Result<(String, String, usize, usize), String> {
+fn meta(tm: &Tmux, name: &str, cwd: &str) -> Result<(String, String, usize, usize, bool), String> {
     let line = tm.run(&[
         "display-message",
         "-p",
@@ -73,14 +74,14 @@ fn meta(tm: &Tmux, name: &str, cwd: &str) -> Result<(String, String, usize, usiz
         concat!(
             "#{pane_id}|#{pane_pid}|#{session_created}|#{pane_current_command}|",
             "#{pane_dead}|#{pane_in_mode}|#{bracket_paste_flag}|#{cursor_y}|#{cursor_x}|",
-            "#{session_attached}|#{session_windows}|#{window_panes}|#{pane_start_path}"
+            "#{session_attached}|#{session_windows}|#{window_panes}|#{cursor_flag}|#{pane_start_path}"
         ),
     ])?;
-    let v = line.trim_end_matches('\n').splitn(13, '|').collect::<Vec<_>>();
-    if v.len() != 13 || v[4..7] != ["0", "0", "1"] || v[9..12] != ["0", "1", "1"] {
+    let v = line.trim_end_matches('\n').splitn(14, '|').collect::<Vec<_>>();
+    if v.len() != 14 || v[4..7] != ["0", "0", "1"] || v[9..12] != ["0", "1", "1"] {
         return Err("终端正被使用、已退出或不支持安全粘贴".into());
     }
-    if v[12] != cwd {
+    if v[13] != cwd {
         return Err("终端的原始工作目录与卡片不同".into());
     }
     Ok((
@@ -88,13 +89,14 @@ fn meta(tm: &Tmux, name: &str, cwd: &str) -> Result<(String, String, usize, usiz
         v[0].into(),
         v[7].parse().map_err(|_| "未知光标位置")?,
         v[8].parse().map_err(|_| "未知光标位置")?,
+        v[12] == "0",
     ))
 }
 
 fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
     let tm = &core.tmux;
     let name = format!("vc-{}", r.id);
-    let (identity, pane, y, x) = meta(tm, &name, &r.cwd)?;
+    let (identity, pane, y, x, hidden_cursor) = meta(tm, &name, &r.cwd)?;
     let command = identity.split('|').next_back().unwrap_or("").to_ascii_lowercase();
     let program = match r.agent.as_str() {
         "pi" => matches!(command.as_str(), "pi" | "node" | "bun"),
@@ -159,7 +161,7 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
                 .ok()
                 .is_some_and(|styled| styled.lines().nth(y).is_some_and(|line| dim_hint(line, text)))
         });
-    if (identity.clone(), pane.clone(), y, x) != meta(tm, &name, &r.cwd)? {
+    if (identity.clone(), pane.clone(), y, x, hidden_cursor) != meta(tm, &name, &r.cwd)? {
         return Err("终端正在变化".into());
     }
     Ok(Pane {
@@ -167,6 +169,7 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
         pane,
         y,
         x,
+        hidden_cursor,
         screen,
         hint,
         hook,
@@ -273,8 +276,45 @@ fn dim_hint(line: &str, text: &str) -> bool {
     })
 }
 
+// Claude Code 2.0 parks a hidden cursor just below its framed input, even
+// halfway down a tall pane. Only accept this exact final frame. Never scan
+// backwards for a prompt in the conversation or treat a draft as a hint.
+fn classic_claude_input(pane: &Pane, lines: &[&str], expected: Option<&str>) -> bool {
+    if !pane.hidden_cursor || pane.x != 0 || pane.y >= lines.len()
+        || lines[pane.y..].iter().any(|s| !s.is_empty())
+        || blocked(&lines[pane.y.saturating_sub(14)..pane.y].join("\n"))
+    {
+        return false;
+    }
+    let visible = &lines[..pane.y];
+    let frame = match (expected, visible.split_last()) {
+        (None, Some((footer, rest))) if footer.trim() == "? for shortcuts" => rest,
+        (Some(_), Some((footer, rest))) if footer.trim() == "ctrl+g to edit in Vim" => rest,
+        (Some(_), _) => visible,
+        _ => return false,
+    };
+    let Some((bottom, body)) = frame.split_last() else { return false };
+    let rows = expected.unwrap_or("").split('\n');
+    let Some(first) = body.len().checked_sub(rows.clone().count()) else { return false };
+    if first == 0 || body[first - 1] != *bottom || bottom.chars().count() < 12
+        || !bottom.chars().all(|c| c == '─')
+    {
+        return false;
+    }
+    if expected.is_none() {
+        return body[first] == ">";
+    }
+    rows.enumerate().all(|(i, row)| {
+        let prefix = if i == 0 { ">\u{a0}" } else { "  " };
+        body[first + i].strip_prefix(prefix) == Some(row)
+    })
+}
+
 fn empty_input(agent: &str, pane: &Pane) -> bool {
     let lines: Vec<_> = pane.screen.lines().collect();
+    if agent == "claude" && classic_claude_input(pane, &lines, None) {
+        return true;
+    }
     if !ends_at_cursor(&lines, pane.y)
         || pane.y + 12 < lines.len()
         || blocked(&lines[lines.len().saturating_sub(14)..].join("\n"))
@@ -291,6 +331,9 @@ fn empty_input(agent: &str, pane: &Pane) -> bool {
 // a paste, masks the input or wraps it ambiguously, leave Enter to the user.
 fn echo_matches(agent: &str, pane: &Pane, text: &str) -> bool {
     let lines: Vec<_> = pane.screen.lines().collect();
+    if agent == "claude" && classic_claude_input(pane, &lines, Some(text)) {
+        return true;
+    }
     if pane.hint
         || pane.y + 12 < lines.len()
         || pane.y >= lines.len()
@@ -489,6 +532,7 @@ mod tests {
             screen: format!("output\n{text}\n"),
             x: 2,
             y: 1,
+            hidden_cursor: false,
             pane: "%1".into(),
             identity: "x".into(),
             hint: false,
@@ -515,6 +559,41 @@ mod tests {
         ] {
             assert!(!empty_input("codex", &sample(s)), "{s}");
         }
+    }
+    #[test]
+    fn classic_claude_uses_only_the_complete_frame_above_the_parked_cursor() {
+        let framed = |input: &str, footer: &str| {
+            let border = "─".repeat(60);
+            let mut p = sample("");
+            p.screen = format!("answer\n{border}\n{input}\n{border}\n{footer}");
+            p.y = p.screen.lines().count();
+            p.screen.push_str(&"\n".repeat(24));
+            p.x = 0;
+            p.hidden_cursor = true;
+            p
+        };
+        let footer = "  ? for shortcuts\n";
+        let mut p = framed(">", footer);
+        assert!(empty_input("claude", &p));
+        assert!(!empty_input("droid", &p));
+        p.hidden_cursor = false;
+        assert!(!empty_input("claude", &p));
+        p.hidden_cursor = true;
+        p.screen.push_str("continued input\n");
+        assert!(!empty_input("claude", &p));
+        for input in [">\u{a0}draft", ">\n  second line", "> Try \"hint\"", "1. Yes"] {
+            assert!(!empty_input("claude", &framed(input, footer)));
+        }
+        for menu in ["", "  enter to confirm\n", "  ? for shortcuts\nother\n"] {
+            assert!(!empty_input("claude", &framed(">", menu)));
+        }
+        let p = framed(">\u{a0}Pocket claude", "");
+        assert!(!empty_input("claude", &p));
+        assert!(echo_matches("claude", &p, "Pocket claude"));
+        assert!(!echo_matches("claude", &p, "Pocket"));
+        let multi = framed(">\u{a0}hello\n  next", "  ctrl+g to edit in Vim\n");
+        assert!(echo_matches("claude", &multi, "hello\nnext"));
+        assert!(!echo_matches("claude", &multi, "hello"));
     }
     #[test]
     fn a_placeholder_requires_both_muted_styling_and_a_known_hint() {
