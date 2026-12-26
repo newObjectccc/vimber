@@ -1,4 +1,4 @@
-:root{--fg:#ddd;--dim:#939293;--blue:#78dce8;--green:#a9dc76;--yellow:#ffd866;--red:#ff6188;--magenta:#ab9df2;--orange:#fc9867;--ink:#1b1a1d;--line:#3a393d}
+:root{--fg:#ddd;--dim:#939293;--blue:#78dce8;--green:#a9dc76;--yellow:#ffd866;--red:#ff6188;--magenta:#ab9df2;--orange:#fc9867;--ink:#1b1a1d;--line:#3a393d;--panel:34,31,34;--bar:27,26,29;--term-margin:10px 14px}
 *{box-sizing:border-box;margin:0;padding:0}
 /*
  * The Nerd build of Sarasa is one 283 MB file, and WebKit lays out Chinese with
@@ -16,12 +16,12 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #drag{position:absolute;left:0;right:0;top:0;height:28px;z-index:40}
 #canvas{position:absolute;inset:0 0 52px 250px;overflow:hidden}
 #world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transition:transform .16s ease}
-.card{position:absolute;width:340px;height:204px;padding:8px 10px;border-radius:10px;background:rgba(34,31,34,.82);border:1px solid rgba(255,255,255,.1);border-left:3px solid var(--pc);transition:left .12s,top .12s}
+.card{position:absolute;width:340px;height:204px;padding:8px 10px;border-radius:10px;background:rgba(var(--panel),.82);border:1px solid var(--card-line,rgba(255,255,255,.1));border-left:3px solid var(--pc);transition:left .12s,top .12s}
 .card.waiting{border-color:var(--red)}
 .card.hit{outline:2px dashed var(--yellow);outline-offset:3px}
-.card.cur{z-index:5;box-shadow:0 0 0 2px var(--blue),0 10px 34px rgba(120,220,232,.35)}
-.card.saved{border-style:dashed;background:rgba(34,31,34,.5)}
-.card.saved.cur{background:rgba(34,31,34,.82)}
+.card.cur{z-index:5;box-shadow:0 0 0 2px var(--blue),0 10px 34px color-mix(in srgb,var(--blue) 35%,transparent)}
+.card.saved{border-style:dashed;background:rgba(var(--panel),.5)}
+.card.saved.cur{background:rgba(var(--panel),.82)}
 .rel,.mk{position:absolute;top:-11px;padding:0 6px;border-radius:5px;background:var(--ink);border:1px solid var(--line);font-size:11px;font-weight:700;white-space:nowrap}
 .rel{left:-8px;color:var(--yellow)}
 .mk{right:-6px;color:var(--magenta)}
@@ -39,11 +39,11 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .lod-map .title{font-size:30px;line-height:1.25;white-space:normal}
 .lod-map .st{font-size:26px}
 .lod-map .rel,.lod-map .mk{font-size:20px;top:-18px}
-#winbar{position:absolute;left:12px;top:34px;padding:3px 10px;border-radius:7px;background:rgba(27,26,29,.85);z-index:9;white-space:nowrap}
+#winbar{position:absolute;left:12px;top:34px;padding:3px 10px;border-radius:7px;background:rgba(var(--bar),.85);z-index:9;white-space:nowrap}
 #winbar:empty{display:none}
 #empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--dim);display:none}
-#mini{position:absolute;right:12px;top:34px;width:190px;height:120px;border:1px solid var(--line);border-radius:8px;background:rgba(27,26,29,.85);z-index:10}
-#side{position:absolute;left:0;top:0;bottom:52px;width:250px;overflow:auto;padding:30px 0 10px;background:rgba(27,26,29,.55);border-right:1px solid var(--line);white-space:nowrap}
+#mini{position:absolute;right:12px;top:34px;width:190px;height:120px;border:1px solid var(--line);border-radius:8px;background:rgba(var(--bar),.85);z-index:10}
+#side{position:absolute;left:0;top:0;bottom:52px;width:250px;overflow:auto;padding:30px 0 10px;background:rgba(var(--bar),.55);border-right:1px solid var(--line);white-space:nowrap}
 #side.active{border-right-color:var(--blue)}
 #win.noside #side{display:none}
 #win.noside #canvas{left:0}
@@ -51,8 +51,8 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .row .t{flex:1;overflow:hidden;text-overflow:ellipsis}
 .row .a{color:var(--dim);font-size:11px}
 .row.ws{padding-left:10px;margin-top:8px;font-weight:800}
-.row.on{background:rgba(120,220,232,.12)}
-.row.old .t{color:#6c6a6c}
+.row.on{background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.row.old .t{color:var(--old,#6c6a6c)}
 .row.hint{color:var(--dim);padding-left:10px}
 #side.active .row.sel{background:var(--blue);color:var(--ink)}
 #side.active .row.sel *{color:var(--ink)!important}
@@ -60,27 +60,27 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #session{position:absolute;inset:30px 8px 8px;display:none;flex-direction:column;border:1px solid var(--blue);border-radius:10px;overflow:hidden;z-index:20}
 #win.session #session{display:flex}
 #win.session #world,#win.session #winbar,#win.session #mini{display:none}
-#tabs{flex:none;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;background:rgba(27,26,29,.9);white-space:nowrap;overflow:hidden}
+#tabs{flex:none;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;background:rgba(var(--bar),.9);white-space:nowrap;overflow:hidden}
 #tabs .path{font-weight:700;overflow:hidden;text-overflow:ellipsis;max-width:40%}
 #tabs .spacer{flex:1}
 .tab{padding:1px 10px;border-radius:6px;color:var(--dim)}
 .tab.on{background:var(--blue);color:var(--ink);font-weight:800}
 /* kitty-like window padding around the terminal */
-#term{flex:1;min-height:0;margin:10px 14px;-webkit-user-select:text}
+#term{flex:1;min-height:0;margin:var(--term-margin);-webkit-user-select:text}
 #term .xterm{height:100%}
 /* xterm.css forces overflow-y:scroll here, which macOS can paint as a white native scrollbar; history lives in tmux. */
 #term .xterm-viewport{background-color:transparent!important;overflow:hidden!important}
 
-#bar{position:absolute;left:0;right:0;bottom:26px;height:26px;display:flex;align-items:center;gap:14px;background:rgba(34,31,34,.92);white-space:nowrap;overflow:hidden}
+#bar{position:absolute;left:0;right:0;bottom:26px;height:26px;display:flex;align-items:center;gap:14px;background:rgba(var(--panel),.92);white-space:nowrap;overflow:hidden}
 #mode{align-self:stretch;padding:0 14px;line-height:26px;font-weight:800;color:var(--ink)}
 #where{flex:1;overflow:hidden;text-overflow:ellipsis}
 #showcmd{min-width:64px;color:var(--yellow)}
 #waitn{padding-right:12px}
 #fps{padding:0 8px;border:1px solid var(--line);border-radius:5px;font-size:11px;color:var(--dim);cursor:pointer}
 #fps.on{color:var(--green);border-color:var(--green);min-width:150px;text-align:center}
-#cmdline{position:absolute;left:0;right:0;bottom:0;height:26px;display:flex;align-items:center;gap:6px;padding:0 10px;background:rgba(27,26,29,.95);white-space:nowrap}
+#cmdline{position:absolute;left:0;right:0;bottom:0;height:26px;display:flex;align-items:center;gap:6px;padding:0 10px;background:rgba(var(--bar),.95);white-space:nowrap}
 #cmdi{flex:1;background:transparent;border:0;outline:0;color:var(--fg);font:inherit;display:none;-webkit-user-select:text}
-#pop{position:absolute;right:16px;bottom:66px;max-width:min(760px,90vw);max-height:76vh;overflow:auto;display:none;padding:12px 16px;border:1px solid var(--blue);border-radius:10px;background:rgba(27,26,29,.97);z-index:30}
+#pop{position:absolute;right:16px;bottom:66px;max-width:min(760px,90vw);max-height:76vh;overflow:auto;display:none;padding:12px 16px;border:1px solid var(--blue);border-radius:10px;background:rgba(var(--bar),.97);z-index:30}
 #pop h3{font-size:13px;color:var(--blue);margin-bottom:6px}
 #pop table{border-collapse:collapse}
 #pop td{padding:1px 14px 1px 0;vertical-align:top}

@@ -1,8 +1,15 @@
 // SGR colors of a tmux screen capture, turned into HTML for card previews.
 
 // Monokai Pro, as in the user's kitty.conf.
-export const PALETTE = ['#403e41', '#ff6188', '#a9dc76', '#ffd866', '#fc9867', '#ab9df2', '#78dce8', '#fcfcfa',
-  '#727072', '#ff6188', '#a9dc76', '#ffd866', '#fc9867', '#ab9df2', '#78dce8', '#fcfcfa'];
+export const DEFAULT_PALETTE = Object.freeze(['#403e41', '#ff6188', '#a9dc76', '#ffd866', '#fc9867', '#ab9df2', '#78dce8', '#fcfcfa',
+  '#727072', '#ff6188', '#a9dc76', '#ffd866', '#fc9867', '#ab9df2', '#78dce8', '#fcfcfa']);
+export const PALETTE = [...DEFAULT_PALETTE];
+const inverse = { fg: '#000', bg: '#ddd' };
+
+export function setColors(values) {
+  DEFAULT_PALETTE.forEach((c, i) => { PALETTE[i] = values[`color${i}`] || c; });
+  Object.assign(inverse, { fg: values.background || '#000', bg: values.foreground || '#ddd' });
+}
 
 export const esc = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 
@@ -42,7 +49,7 @@ function apply(style, codes) {
 function span(style, text) {
   if (!text) return '';
   let { fg, bg } = style;
-  if (style.inverse) [fg, bg] = [bg || '#000', fg || '#ddd'];
+  if (style.inverse) [fg, bg] = [bg || inverse.fg, fg || inverse.bg];
   const css = [fg && `color:${fg}`, bg && `background:${bg}`, style.bold && 'font-weight:700', style.dim && 'opacity:.6'].filter(Boolean).join(';');
   return css ? `<span style="${css}">${esc(text)}</span>` : esc(text);
 }

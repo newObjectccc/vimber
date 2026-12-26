@@ -1,14 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import { W, H, STEP, OPP, center, nearest, order, bbox, freeSpot, deriveStatus, previewLines, titleFrom } from './model.js';
-import { ansiToHtml, plain, esc } from './ansi.js';
+import { ansiToHtml, plain, esc, setColors } from './ansi.js';
 import { TerminalView } from './term.js';
 import { fpsMeter } from './fps.js';
+import { KEYS, TEMPLATE, keyOf, parseValue, parseConfig, themeVars, windowColor, fontChain } from './config.js';
 import './style.css';
 
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
 const ALPHAS = [.5, .3, .75, 1];
 const TOOLS = { i: 'agent', e: 'nvim', y: 'yazi' };
-const COLOR = { working: '#ffd866', waiting: '#ff6188', done: '#a9dc76', idle: '#727072', interrupted: '#ab9df2', exited: '#fc9867', saved: '#403e41', starting: '#78dce8' };
+const COLOR = { working: 'var(--yellow)', waiting: 'var(--red)', done: 'var(--green)', idle: '#727072', interrupted: 'var(--magenta)', exited: 'var(--orange)', saved: '#403e41', starting: 'var(--blue)' };
 const LABEL = { working: '● working', waiting: '● waiting', done: '● done', idle: '● idle', interrupted: '● interrupted', exited: '✕ 已退出', saved: '◌ 休眠', starting: '… 启动中' };
 
 const $ = id => document.getElementById(id);
@@ -20,9 +21,10 @@ const rt = {
   mode: 'normal', pane: 'canvas', sideKey: null, toks: [], msg: '', pop: '', search: '', flash: null,
   confirm: null, cmd: null, picker: null, view: null, dirs: null, ctrlBackslash: false,
   cam: { x: 0, y: 0, s: 1 }, back: [], fwd: [], undo: [], redo: [], last: null, starting: new Set(),
+  config: {}, configRaw: '', overrides: {},
 };
 const snaps = new Map(), statuses = new Map(), nodes = new Map();
-let agents = [], userHome = '', now = Date.now(), lastSaved = '', saveChain = Promise.resolve(), saveTimer, polling = null, dirSeq = 0, dirsReady = null;
+let agents = [], userHome = '', configPath = '', themed = [], blur = null, loadingConfig = null, now = Date.now(), lastSaved = '', saveChain = Promise.resolve(), saveTimer, polling = null, dirSeq = 0, dirsReady = null;
 
 const term = new TerminalView($('term'), { key: sessionKey, typed, exit: onExit });
 const showFps = fpsMeter($('fps'));
@@ -36,6 +38,79 @@ const allOrder = () => state.workspaces.flatMap(w => order(inWs(w.path)));
 const wsOf = path => state.workspaces.find(w => w.path === path) || { path, name: path.split('/').pop(), color: WS_COLORS[0] };
 const statusOf = c => rt.starting.has(c.id) ? 'starting' : statuses.get(c.id) || 'saved';
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
+
+/* ---------- appearance ---------- */
+/* The step picked with <Space>t is remembered; the config file overrides it. */
+const look = () => ({ ...(state.alpha && { background_opacity: ALPHAS[state.alpha] }), ...rt.config, ...rt.overrides });
+const opacity = () => look().background_opacity ?? ALPHAS[0];
+
+async function applyAppearance() {
+  const v = look(), root = document.documentElement.style;
+  const vars = themeVars(v);
+  themed.forEach(name => root.removeProperty(name));
+  themed = Object.keys(vars);
+  themed.forEach(name => root.setProperty(name, vars[name]));
+  setColors(v);
+  if (v.window_padding_width === undefined) root.removeProperty('--term-margin');
+  else root.setProperty('--term-margin', `${v.window_padding_width}px`);
+  root.removeProperty('--mono');
+  if (v.font_family) root.setProperty('--mono', fontChain(v.font_family, getComputedStyle(document.documentElement).getPropertyValue('--mono')));
+  term.appearance(v);
+  const radius = v.background_blur ?? null;
+  if (radius !== blur) { blur = radius; await invoke('set_blur', { radius }); }
+}
+
+function loadConfig() {
+  loadingConfig ||= (async () => {
+    const lines = await invoke('read_config');
+    const raw = JSON.stringify(lines);
+    if (raw === rt.configRaw) return;
+    const previous = rt.config, { values, errors } = parseConfig(lines, previous);
+    /* A saved change to a setting wins over an earlier :set. */
+    for (const key of Object.keys(rt.overrides)) if (values[key] !== previous[key]) delete rt.overrides[key];
+    rt.configRaw = raw; rt.config = values;
+    if (errors.length) rt.msg = errors.length > 1 ? `${errors[0]}（共 ${errors.length} 处）` : errors[0];
+    await applyAppearance();
+  })().catch(err => { rt.msg = `配置：${err}`; }).finally(() => { loadingConfig = null; });
+  return loadingConfig;
+}
+
+/* `:set key=value`, `:set key?`, `:set key&` (back to the file's value). */
+function setCommand(arg) {
+  if (!arg) { rt.pop = 'set'; return; }
+  const m = /^([a-z0-9_]+)\s*(?:([?&])|[=\s]\s*(.*))?$/i.exec(arg);
+  const key = m && keyOf(m[1]);
+  if (!m || !Object.hasOwn(KEYS, key)) { rt.msg = `E518: 未知设置: ${m ? m[1] : arg}（:set 查看全部）`; return; }
+  if (m[2] === '&') delete rt.overrides[key];
+  else if (m[3] === undefined) { rt.msg = `${key}=${look()[key] ?? '默认'}`; return; }
+  else {
+    const { value, error } = parseValue(key, m[3]);
+    if (error) { rt.msg = `${m[1]} ${error}`; return; }
+    rt.overrides[key] = value;
+  }
+  rt.msg = `${key}=${look()[key] ?? '默认'}`;
+  applyAppearance().then(render, err => { rt.msg = String(err); render(); });
+}
+
+const settingsTable = () => table(Object.keys(KEYS).filter(k => !/^color\d/.test(k) || look()[k]).map(k =>
+  [k, String(look()[k] ?? '默认'), k in rt.overrides ? ':set' : k in rt.config ? '配置文件' : k in look() ? '<Space>t' : '']));
+
+/* The config file in nvim; :q goes back to the canvas. */
+async function editConfig() {
+  Object.assign(rt, { mode: 'session', pane: 'canvas', toks: [], pop: '', msg: '', view: { id: 'config', tool: 'config' }, ctrlBackslash: false });
+  const opened = rt.view;
+  term.close();
+  render();
+  try {
+    const target = await invoke('edit_config');
+    if (rt.view !== opened) return;
+    await term.open(target);
+  } catch (err) {
+    if (rt.view === opened) closeSession();
+    rt.msg = String(err);
+  }
+  render();
+}
 
 /* ---------- camera ---------- */
 const view = () => $('canvas').getBoundingClientRect();
@@ -513,6 +588,7 @@ function runCommand(v) {
   else if (v === 'w') { persist(); rt.msg = '已保存'; }
   else if (v === 'noh') rt.search = '';
   else if (v === 'fps') state.fps = !state.fps;
+  else if ((m = v.match(/^set(?:\s+(.*))?$/))) setCommand(m[1]?.trim());
   else if ((m = v.match(/^add\s+(.+)$/) || v.match(/^([~/].*)$/))) addWorkspace(m[1]);
   else if (v === 'rm') removeWorkspace();
   else if ((m = v.match(/^new(?:\s+(\S+))?(?:\s+(.+))?$/))) {
@@ -607,7 +683,14 @@ function leader(k) {
   if (k === 'f') openCmd('/');
   else if (k === 'b') rt.pop = 'ls';
   else if (k === 'n') pick(H + STEP);
-  else if (k === 't') { state.alpha = (state.alpha + 1) % ALPHAS.length; rt.msg = `背景不透明度 ${Math.round(ALPHAS[state.alpha] * 100)}%`; }
+  else if (k === 't') {
+    state.alpha = (ALPHAS.indexOf(opacity()) + 1) % ALPHAS.length;
+    const fixed = 'background_opacity' in rt.config;
+    delete rt.overrides.background_opacity;
+    if (fixed) rt.overrides.background_opacity = ALPHAS[state.alpha];
+    rt.msg = `背景不透明度 ${Math.round(ALPHAS[state.alpha] * 100)}%${fixed ? '（重启后以配置文件为准）' : ''}`;
+  }
+  else if (k === ',') editConfig();
   else if (k === 'm') state.mini = !state.mini;
   else if (k === 'x' && c) askArchive(c);
   else if (k === 'e') { if (state.sideHidden) focusSide(); else { state.sideHidden = true; rt.pane = 'canvas'; } }
@@ -717,7 +800,7 @@ function handle(k) {
     if (id) jump(id);
     return render();
   }
-  if (rt.pop === 'help') { rt.pop = ''; return render(); }
+  if (rt.pop === 'help' || rt.pop === 'set') { rt.pop = ''; return render(); }
   if (rt.pop === 'ls') { rt.pop = ''; if (k === 'Escape' || k === 'q') return render(); }
   rt.msg = '';
   if (k === 'Escape') {
@@ -764,7 +847,7 @@ addEventListener('keydown', e => {
   if (rt.mode === 'session') {
     const { id, tool } = rt.view;
     if (k === ';') closeSession();
-    else if (TOOLS[k]) { if (TOOLS[k] !== tool) openSession(id, TOOLS[k], tool); else term.focus(); }
+    else if (TOOLS[k] && tool !== 'config') { if (TOOLS[k] !== tool) openSession(id, TOOLS[k], tool); else term.focus(); }
     else if (k === 'u' && term.target) invoke('scroll_up', { target: term.target }).catch(() => {});
     else if (k === 'r' && tool === 'agent') restart(id);
     else return;
@@ -786,6 +869,7 @@ const HELP = [
   ['⌘u', '会话内向上翻历史（vi 按键，q 退出）'], ['⌘r', '重启 agent 进程（接回同一对话）'], ['⇧Enter', 'agent 里换行'],
   ['zi zo zz za', '放大 / 缩小 / 居中 / 看全部'], ['H J K L', '移动卡片（可加次数）'], ['dd', '收起（停进程，记录留在侧栏）'], ['u <C-r>', '撤销 / 重做移动和收起'],
   [':new codex 标题  :rename', '新建 / 改名'], [':resume [all]  :restart  :kill', '接回 / 重启 / 停掉进程'], [':ls  :b 3', '列表 / 跳转'], [':shutdown', '停掉所有托管进程（等同关机）'], ['<Space>t <Space>m', '透明度 / 小地图'], [':fps', '帧率显示开关（状态栏 FPS 按钮同效）'],
+  ['<Space>,', '用 nvim 编辑外观配置（保存即生效）'], [':set opacity=0.7  :set  :set blur&', '临时改外观 · 查看当前值 · 恢复配置值'],
 ];
 const table = rows => '<table>' + rows.map(r => '<tr>' + r.map(x => `<td>${esc(x)}</td>`).join('') + '</tr>').join('') + '</table>';
 
@@ -845,8 +929,8 @@ function renderMini() {
   if (!shown) return;
   const b = bbox(list), vw = r.width / cam.s, vh = r.height / cam.s;
   mini.setAttribute('viewBox', `${b.x1 - 200} ${b.y1 - 200} ${b.x2 - b.x1 + 400} ${b.y2 - b.y1 + 400}`);
-  mini.innerHTML = list.map(c => `<rect x="${c.x}" y="${c.y}" width="${W}" height="${H}" rx="30" fill="${COLOR[statusOf(c)]}" opacity="${c.id === state.cur ? 1 : .55}" ${c.id === state.cur ? 'stroke="#fff" stroke-width="30"' : ''}/>`).join('')
-    + `<rect x="${cam.x - vw / 2}" y="${cam.y - vh / 2}" width="${vw}" height="${vh}" fill="none" stroke="#78dce8" stroke-width="14"/>`;
+  mini.innerHTML = list.map(c => `<rect x="${c.x}" y="${c.y}" width="${W}" height="${H}" rx="30" style="fill:${COLOR[statusOf(c)]}" opacity="${c.id === state.cur ? 1 : .55}" ${c.id === state.cur ? 'stroke="#fff" stroke-width="30"' : ''}/>`).join('')
+    + `<rect x="${cam.x - vw / 2}" y="${cam.y - vh / 2}" width="${vw}" height="${vh}" fill="none" style="stroke:var(--blue)" stroke-width="14"/>`;
 }
 
 function renderWinbar() {
@@ -858,6 +942,10 @@ function renderWinbar() {
 }
 
 function renderTabs() {
+  if (rt.view.tool === 'config') {
+    $('tabs').innerHTML = `<span class="path">${esc(tilde(configPath))}</span><span class="dim">保存即生效</span><span class="spacer"></span><span class="tab">⌘; 画布</span>`;
+    return;
+  }
   const c = byId(rt.view.id), w = wsOf(c.ws);
   const waiting = state.cards.filter(x => x.id !== c.id && statusOf(x) === 'waiting').length;
   const status = statusOf(c);
@@ -870,7 +958,7 @@ function render() {
   const session = rt.mode === 'session';
   $('win').classList.toggle('noside', state.sideHidden);
   $('win').classList.toggle('session', session);
-  $('win').style.background = `rgba(0,0,0,${ALPHAS[state.alpha]})`;
+  $('win').style.background = windowColor(look(), opacity());
   renderSide();
   if (session) renderTabs();
   else { renderWinbar(); renderCards(); }
@@ -884,7 +972,7 @@ function render() {
   const inSide = rt.mode === 'normal' && rt.pane === 'side';
   const mode = session ? rt.view.tool.toUpperCase() : inSide ? 'SIDEBAR' : { normal: 'NORMAL', cmd: 'COMMAND', confirm: 'CONFIRM', flash: 'FLASH', picker: 'NEW' }[rt.mode];
   $('mode').textContent = mode;
-  $('mode').style.background = { session: '#a9dc76', cmd: '#ffd866', confirm: '#ff6188', flash: '#ffd866', picker: '#ab9df2' }[rt.mode] || '#78dce8';
+  $('mode').style.background = `var(--${{ session: 'green', cmd: 'yellow', confirm: 'red', flash: 'yellow', picker: 'magenta' }[rt.mode] || 'blue'})`;
   $('where').textContent = c ? `${wsOf(c.ws).name}  ${c.agent} · ${c.title} [${statusOf(c)}]` : '';
   $('showcmd').textContent = rt.toks.join('').replace(' ', '<Space>');
   const waiting = state.cards.filter(x => statusOf(x) === 'waiting').length;
@@ -900,9 +988,10 @@ function render() {
   let html = '';
   if (rt.mode === 'picker') html = '<h3>新会话</h3>' + table(agents.map(a => [a.key, a.id + (a.id === state.lastAgent ? '  ⏎' : ''), a.available ? '' : '未安装']));
   else if (rt.dirs) html = dirsHtml();
-  else if (rt.pop === 'leader') html = '<h3>&lt;Space&gt;</h3>' + table([['e', 'workspace 栏'], ['f', '搜索'], ['b', '会话列表'], ['n', '新会话'], ['t', '透明度'], ['m', '小地图'], ['x', '收起当前'], ['?', '帮助']]);
+  else if (rt.pop === 'leader') html = '<h3>&lt;Space&gt;</h3>' + table([['e', 'workspace 栏'], ['f', '搜索'], ['b', '会话列表'], ['n', '新会话'], ['t', '透明度'], [',', '外观配置'], ['m', '小地图'], ['x', '收起当前'], ['?', '帮助']]);
   else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, x.agent, x.title, statusOf(x)]));
   else if (rt.pop === 'help') html = '<h3>按键（任意键关闭）</h3>' + table(HELP);
+  else if (rt.pop === 'set') html = '<h3>:set（任意键关闭）</h3>' + settingsTable();
   pop.style.display = html ? 'block' : 'none';
   pop.className = rt.dirs ? 'dirs' : '';
   /* Rebuilding unchanged rows would swallow a click in progress. */
@@ -928,6 +1017,8 @@ async function start() {
   const info = await invoke('init');
   agents = info.agents; userHome = info.userHome;
   if (info.state) Object.assign(state, info.state);
+  configPath = await invoke('create_config', { text: TEMPLATE });
+  await loadConfig();
   if (state.ws) rt.cam = state.cams[state.ws] ? { ...state.cams[state.ws] } : homeCam();
   await refresh();
   follow();
@@ -935,8 +1026,8 @@ async function start() {
   if (info.problem) rt.msg = info.problem;
   else if (asleep) rt.msg = `已恢复布局和记录；${asleep} 个会话没有进程：i 进入即接回对话，:resume all 恢复本 workspace`;
   render();
-  setInterval(() => refresh().then(render), 1000);
-  if (info.e2e) window.__vc = { state, rt, snaps, statuses, term, invoke, statusOf, byId, ready: true };
+  setInterval(() => Promise.all([refresh(), loadConfig()]).then(render), 1000);
+  if (info.e2e) window.__vc = { loadConfig, state, rt, snaps, statuses, term, invoke, statusOf, byId, ready: true };
 }
 
 start().catch(err => { $('cmdp').textContent = String(err); });

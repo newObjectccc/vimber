@@ -1,5 +1,6 @@
 mod agents;
 mod codex;
+mod config;
 mod env;
 mod poll;
 mod pty;
@@ -201,6 +202,76 @@ fn resolve_dir(input: String) -> Result<String, String> {
     store::resolve_dir(&input)
 }
 
+/// The appearance file, created with `text` on first use. Returns its path.
+#[tauri::command(async)]
+fn create_config(app: State<'_, App>, text: String) -> Result<String, String> {
+    let path = config::path(&app.core()?.home);
+    config::create(&path, &text)?;
+    Ok(path.display().to_string())
+}
+
+#[tauri::command(async)]
+fn read_config(app: State<'_, App>) -> Result<Vec<config::Line>, String> {
+    Ok(config::read(&config::path(&app.core()?.home)))
+}
+
+/// The config file in nvim, in its own tmux session.
+#[tauri::command(async)]
+fn edit_config(app: State<'_, App>) -> Result<String, String> {
+    let core = app.core()?;
+    let name = "vc-config-nvim".to_string();
+    if core.tmux.has(&name) && !core.tmux.is_dead(&name) {
+        return Ok(name);
+    }
+    core.tmux.kill(&name);
+    let program = env::which("nvim").ok_or("PATH 里找不到 nvim")?;
+    let argv = [program.display().to_string(), config::path(&core.home).display().to_string()];
+    core.tmux.spawn(&name, &core.home.display().to_string(), &[], &argv, false)?;
+    Ok(name)
+}
+
+/// `None` is the system's frosted material. A radius replaces it with a plain
+/// blur of that strength, like kitty's `background_blur`; 0 is no blur.
+#[tauri::command]
+fn set_blur(window: tauri::WebviewWindow, radius: Option<i32>) -> Result<(), String> {
+    use tauri::window::{Effect, EffectState, EffectsBuilder};
+
+    let material = radius.is_none().then(|| EffectsBuilder::new().effect(Effect::HudWindow).state(EffectState::Active).build());
+    window.set_effects(material).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    if !set_window_blur_radius(&window, radius.unwrap_or(0)) {
+        return Err("这个系统版本调不了模糊半径".into());
+    }
+    Ok(())
+}
+
+/// Private CoreGraphics call, looked up at run time so that its removal would
+/// only disable the setting.
+#[cfg(target_os = "macos")]
+fn set_window_blur_radius(window: &tauri::WebviewWindow, radius: i32) -> bool {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    use std::ffi::{c_char, c_void};
+
+    extern "C" {
+        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    }
+    const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
+
+    let Ok(ns_window) = window.ns_window() else { return false };
+    unsafe {
+        let connection = dlsym(RTLD_DEFAULT, c"CGSMainConnectionID".as_ptr());
+        let set = dlsym(RTLD_DEFAULT, c"CGSSetWindowBackgroundBlurRadius".as_ptr());
+        if connection.is_null() || set.is_null() {
+            return false;
+        }
+        let connection: unsafe extern "C" fn() -> i32 = std::mem::transmute(connection);
+        let set: unsafe extern "C" fn(i32, isize, i32) -> i32 = std::mem::transmute(set);
+        let number: isize = msg_send![&*(ns_window as *const AnyObject), windowNumber];
+        set(connection(), number, radius) == 0
+    }
+}
+
 #[cfg(feature = "e2e")]
 #[tauri::command(async)]
 fn e2e_log(app: State<'_, App>, line: String) -> Result<(), String> {
@@ -358,7 +429,7 @@ pub fn run() {
     let builder = builder
         .invoke_handler(tauri::generate_handler![
             init, save_state, poll_sessions, spawn_agent, spawn_tool, kill_card, kill_server, attach,
-            pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, e2e_log, e2e_snapshot
+            pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
@@ -371,7 +442,7 @@ pub fn run() {
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         init, save_state, poll_sessions, spawn_agent, spawn_tool, kill_card, kill_server, attach,
-        pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir
+        pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur
     ]);
 
     builder

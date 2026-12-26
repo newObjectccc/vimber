@@ -8,12 +8,14 @@ import { PALETTE } from './ansi.js';
 import '@xterm/xterm/css/xterm.css';
 
 const NAMES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
-const theme = {
-  background: 'rgba(0,0,0,0)', foreground: '#dddddd', cursor: '#fcfcfa', cursorAccent: '#403e41',
-  selectionBackground: 'rgba(252,252,250,.28)',
+/* The window behind paints the background, so the terminal's stays clear. */
+const theme = values => ({
+  background: 'rgba(0,0,0,0)', foreground: values.foreground || '#dddddd',
+  cursor: values.cursor || '#fcfcfa', cursorAccent: values.cursor_text_color || values.background || '#403e41',
+  selectionBackground: values.selection_background ? values.selection_background + '80' : 'rgba(252,252,250,.28)',
   ...Object.fromEntries(NAMES.map((n, i) => [n, PALETTE[i]])),
   ...Object.fromEntries(NAMES.map((n, i) => ['bright' + n[0].toUpperCase() + n.slice(1), PALETTE[i + 8]])),
-};
+});
 
 /*
  * WebKit's OffscreenCanvas and detached canvases cannot see user-installed
@@ -34,14 +36,27 @@ export class TerminalView {
     this.generation = 0;
     this.term = null;
     this.client = null;
+    this.values = {};
     new ResizeObserver(() => this.fit()).observe(host);
+  }
+
+  /** Font and colors from the appearance settings; applies to the open terminal too. */
+  appearance(values) {
+    this.values = values;
+    if (!this.term) return;
+    Object.assign(this.term.options, this.look());
+    this.fit();
+  }
+
+  look() {
+    return { theme: theme(this.values), fontFamily: getComputedStyle(this.host).getPropertyValue('--mono'), fontSize: this.values.font_size || 13 };
   }
 
   async open(target) {
     const generation = ++this.generation;
     this.dispose();
     const term = new Terminal({
-      theme, fontFamily: getComputedStyle(this.host).getPropertyValue('--mono'), fontSize: 13, allowTransparency: true, allowProposedApi: true,
+      ...this.look(), allowTransparency: true, allowProposedApi: true,
       cursorBlink: true, macOptionIsMeta: true, macOptionClickForcesSelection: true, scrollback: 0,
     });
     const fit = new FitAddon();
