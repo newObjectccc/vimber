@@ -106,7 +106,22 @@ class Loopback(BaseHTTPRequestHandler):
             # destructive tool. Keep its policy intact and query the actual
             # receipt. A client-side cancellation does not withdraw a proposal.
             if step >= 6:
-                data = json.dumps(transcript[-1], ensure_ascii=False).replace('\\"', '"')
+                result = transcript[-1]
+                if host == "claude":
+                    # Claude Code can append a system message after the result.
+                    # Only the reply to this call proves the final disposition.
+                    result = next(
+                        (
+                            block
+                            for message in reversed(transcript)
+                            for block in message.get("content", [])
+                            if isinstance(block, dict)
+                            and block.get("type") == "tool_result"
+                            and block.get("tool_use_id") == self.server.last_tool_id
+                        ),
+                        None,
+                    )
+                data = json.dumps(result, ensure_ascii=False).replace('\\"', '"')
             if step == 6 and host == "codex" and "approval" in data and "cancelled" in data:
                 self.server.outcome = "pending"
             checks = [
@@ -150,6 +165,8 @@ class Loopback(BaseHTTPRequestHandler):
                 if namespace:
                     item.update(namespace=namespace, name=TOOLS[step])
                 events = completion(host, item, step)
+                if host == "claude":
+                    self.server.last_tool_id = events[1]["content_block"]["id"]
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
