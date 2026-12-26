@@ -1,0 +1,147 @@
+// Real desktop coordinator, mobile clients and loopback transport. Only the
+// native CLI calls and device vaults are replaced with in-memory fixtures.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { WebSocket } from 'ws';
+import { createRelay } from '../server.mjs';
+import { createClient } from '../../app/pocket/src/client.js';
+import { host } from '../../app/src/mobile/host.js';
+import { link } from '../../app/src/mobile/link.js';
+import { newId } from '../../app/src/mobile/wire.js';
+
+async function until(check) {
+  const limit = Date.now() + 7000;
+  while (!check()) {
+    if (Date.now() > limit) throw Error('Timed out waiting for ' + check);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+async function setup(t, tabletPermissions = {}) {
+  const hostKey = newId(), relay = createRelay({ hostKey });
+  relay.server.listen(0, '127.0.0.1');
+  await once(relay.server, 'listening');
+  const address = 'ws://127.0.0.1:' + relay.server.address().port + '/v1';
+  const scope = '/shared', socket = url => new WebSocket(url);
+  const devices = ['Android 手机', 'iPad'].map(name => ({
+    name, room: newId(), secret: newId(), scope, reply: true, approve: true,
+  }));
+  Object.assign(devices[1], tabletPermissions);
+  const snap = { exists: true, sid: 'session', eventAt: 1 };
+  const history = [{ user: false, text: '原始回复' }];
+  const replies = [], decisions = [];
+  let request;
+  const context = {
+    local: true, rt: {}, snaps: new Map([['card', snap]]),
+    state: { workspaces: [{ path: scope, name: '共享工程' }],
+      cards: [{ id: 'card', agent: 'claude', ws: scope, sid: snap.sid, startedAt: 1, title: '原会话' }] },
+    statusOf: () => request ? 'waiting' : 'done',
+    refresh: async () => {},
+    async invoke(name, args) {
+      switch (name) {
+        case 'pocket_history':
+          return { revision: String(snap.eventAt), messages: history };
+        case 'pocket_reply':
+          replies.push(args);
+          history.push({ user: true, text: args.text });
+          snap.eventAt++;
+          return;
+        case 'pocket_requests':
+          return request ? [request] : [];
+        case 'pocket_decide':
+          decisions.push(args);
+          request = null;
+          return;
+        default: throw Error('Unexpected native call ' + name);
+      }
+    },
+  };
+  const desktop = host(context, { name: 'Mac', relay: address, hostKey, devices },
+    () => {}, options => link({ ...options, socket }));
+  const clients = devices.map(({ name, room, secret }) => {
+    let value = JSON.stringify({ room, secret, relay: address });
+    return createClient({ deviceName: name, socket, local: true,
+      vault: { async load() { return value; }, async save(next) { value = next; } } });
+  });
+  t.after(async () => {
+    for (const client of clients) client.close();
+    for (const device of devices) desktop.remove(device);
+    await relay.close();
+  });
+  const connection = device => desktop.connections.get(device.room)?.conn;
+  await until(() => devices.every(d => connection(d).status === 'waiting'));
+  await Promise.all(clients.map(c => c.start()));
+  await until(() => clients.every(c => c.state.cards.length === 1));
+  for (const client of clients) client.select('card');
+  await until(() => clients.every(c => c.state.revision === '1'));
+  const ask = async () => {
+    request = { id: 'card', token: newId(), command: 'npm test', remaining: 25 };
+    await desktop.tick();
+    return request.token;
+  };
+  return { clients, desktop, connection, devices, replies, decisions, ask };
+}
+
+test('phone and tablet replying to one revision produce one CLI turn, preserving the other draft', async t => {
+  const { clients, replies } = await setup(t);
+  clients.forEach((c, i) => c.draft('回复 ' + i));
+  for (const client of clients) assert(client.send());
+  await until(() => clients.every(c => !c.state.pending && c.state.revision === '2'));
+  assert.equal(replies.length, 1);
+  const winner = clients.findIndex(c => !c.state.issues.card);
+  assert.notEqual(winner, -1);
+  assert.equal(replies[0].text, '回复 ' + winner);
+  const other = clients[1 - winner];
+  assert(other.state.issues.card?.message);
+  assert.equal(other.state.drafts.card, '回复 ' + (1 - winner));
+  for (const c of clients) {
+    assert.equal(c.state.messages.length, 2);
+    assert.equal(c.state.messages[1].text, replies[0].text);
+  }
+});
+
+test('two devices answering the same permission prompt reach the CLI only once', async t => {
+  const { clients, decisions, ask } = await setup(t);
+  const token = await ask();
+  await until(() => clients.every(c => c.state.request?.token === token));
+  assert(clients[0].decide(token, true));
+  assert(clients[1].decide(token, false));
+  await until(() => clients.every(c => !c.state.request && !c.state.pending));
+  assert.equal(decisions.length, 1);
+  assert.equal(decisions[0].token, token);
+  const winner = decisions[0].allow ? 0 : 1;
+  assert(clients[winner].state.notice);
+  assert(clients[1 - winner].state.issues.card?.message);
+});
+
+test('revoking an offline read-only tablet leaves the phone connected and hides future turns', async t => {
+  const { clients: [phone, tablet], devices, desktop, connection, replies, ask } =
+    await setup(t, { reply: false, approve: false });
+  tablet.draft('只读');
+  assert(!tablet.send());
+  const token = await ask();
+  await until(() => phone.state.request?.token === token && tablet.state.cards[0].status === 'waiting');
+  assert(!tablet.state.request);
+  assert(!tablet.decide(token, true));
+  tablet.close();
+  await until(() => connection(devices[1]).status === 'waiting');
+  desktop.remove(devices[1]);
+  assert.equal(desktop.connections.size, 1);
+  assert(phone.decide(token, false));
+  await until(() => !phone.state.pending && !phone.state.cards[0].reason);
+  phone.draft('撤销后的新回复');
+  assert(phone.send());
+  await until(() => phone.state.revision === '2' && !phone.state.pending);
+  assert.equal(replies.length, 1);
+  assert.equal(phone.state.messages.at(-1).text, '撤销后的新回复');
+  // No revocation frame could reach the tablet. Let it reopen using its old
+  // local record, and observe the relay rejecting that channel twice.
+  await tablet.start();
+  await until(() => tablet.state.network === 'offline');
+  tablet.retry();
+  await until(() => tablet.state.network === 'offline');
+  assert.deepEqual(tablet.state.cards, []);
+  assert.deepEqual(tablet.state.messages, []);
+  assert.equal(phone.state.network, 'online');
+});
