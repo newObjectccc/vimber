@@ -20,6 +20,8 @@ import { closed } from './plugins/inbox.js';
 import { drawEdges, flowBadge, flowPreview, flowSummary } from './plugins/canvas.js';
 import { allCards, cardTitles, fixFocus, groupOf, isCover, isNote, members, reveal, visible } from './canvas.js';
 import { createSaver } from './saver.js';
+import { eyeButton, shownPaths, restoreFilter, projectScene, selection, workspaceHint } from './visibility.js';
+import './visibility.css';
 import { noteHtml } from './composer.js';
 import { createForks } from './fork.js';
 import { forkLabel } from './fork-model.js';
@@ -60,15 +62,16 @@ const reader = new ReadView($('reader'), invoke);
 const showFps = fpsMeter($('fps'));
 const motion = createMotion(document);
 const previews = previewCache();
-let mobile;
-const mobilePanel = $('mobile-panel');
-const mobileOpen = () => mobilePanel.open;
+let mobile, mcp;
+const mobilePanel = $('mobile-panel'), mcpPanel = $('mcp-panel');
+const panelOpen = () => mobilePanel.open || mcpPanel.open;
 
 /* ---------- lookup ---------- */
 const byId = id => state.cards.find(c => c.id === id);
 const cur = () => { const c = byId(state.cur); return c && c.ws === state.ws ? c : null; };
 const inWs = ws => state.cards.filter(c => c.ws === ws);
 const here = () => visible(state);
+const scene = () => projectScene(state, ws => visible(state, ws), cards => plugins.links(cards));
 const all = () => allCards(state);
 const findCard = id => byId(id) || state.archive.find(c => c.id === id);
 const allOrder = () => state.workspaces.flatMap(w => order(inWs(w.path)));
@@ -151,12 +154,13 @@ const plugins = new PluginHost($('station'), {
 });
 
 // Native menu and sidebar share active ids and navigation guards. Never
-// take focus away from a confirmation, a command, or the mobile dialog.
+// take focus away from session search, a confirmation, command or client settings.
 let syncPluginMenu;
 const finder = $('session-finder');
 function menuAvailable() {
-  return initialized && !rt.help && !rt.cmd && !finder.open && !plugins.dialog.open && !mobileOpen() && !rt.savingLinks &&
-    !rt.creatingNote && !dragLink && ['normal','plugin','session','read'].includes(rt.mode);
+  return initialized && !rt.help && !rt.cmd && !finder.open && !plugins.dialog.open && !panelOpen() &&
+    !rt.savingLinks && !rt.mcpBusy && !rt.creatingNote && !dragLink &&
+    ['normal','plugin','session','read'].includes(rt.mode);
 }
 function updatePluginMenu(force = false) {
   const active = plugins.panel === 'manager' ? MANAGE : plugins.visible ? plugins.spec?.id : null;
@@ -193,6 +197,8 @@ const switcher = createSessionSwitcher($('session-strip'), finder, {
     state.sideHidden = !state.sideHidden;
     rt.pane = 'canvas';
     render();
+    // An occluded WebView can defer ResizeObserver until the window is visible.
+    if (rt.mode === 'session') term.fit();
   },
   visit(row, locate) {
     const c = findCard(row.id);
@@ -313,10 +319,10 @@ const topGutter = 86, bottomGutter = 32;
 function follow(centered) {
   const c = cur(); if (!c) return;
   const r = view(), cam = rt.cam, s = cam.s;
-  if (centered) { cam.x = c.x + W / 2; cam.y = c.y + H / 2; return; }
+  if (centered) { delete cam.fit; cam.x = c.x + W / 2; cam.y = c.y + H / 2; return; }
   // When every card already fits, following an edge card must not push
   // the opposite edge back out of view.
-  const bounds = bbox(here()), spare = r.width - (bounds.x2 - bounds.x1) * s;
+  const bounds = bbox(shownPaths(state).length > 1 ? scene().points : here()), spare = r.width - (bounds.x2 - bounds.x1) * s;
   const mx = Math.min(68, r.width * .08, spare >= 32 ? spare / 2 : Infinity);
   const left = (c.x - cam.x) * s + r.width / 2, top = (c.y - cam.y) * s + r.height / 2;
   if (left < mx) cam.x -= (mx - left) / s; else if (left + W * s > r.width - mx) cam.x += (left + W * s - r.width + mx) / s;
@@ -331,37 +337,61 @@ function homeCam() {
 }
 
 function fitAll() {
-  if (!here().length) return;
-  fitCards([...here(), ...plugins.links(here()).filter(l => l.ghost).map(l => l.to)]);
+  const { points, groups } = scene();
+  if (points.length) fitCards(points, view(), groups.length > 1);
 }
 
-function fitCards(list) {
-  const b = bbox(list), r = view();
+function fitCards(list, r = view(), fit = false) {
+  const b = bbox(list);
   const s = Math.max(.01, Math.min(1, (r.width - 66) / (b.x2 - b.x1), (r.height - topGutter - bottomGutter) / (b.y2 - b.y1)));
   rt.cam = { x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2 - (topGutter - bottomGutter) / (2 * s), s };
+  if (fit) rt.cam.fit = true;
 }
 
 function setScale(s) {
+  delete rt.cam.fit;
   rt.cam.s = s;
-  if (!here().length) return;
-  const b = bbox(here()), r = view();
+  const points = scene().points;
+  if (!points.length) return;
+  const b = bbox(points), r = view();
   if (s < .75 && (b.x2 - b.x1) * s < r.width && (b.y2 - b.y1) * s < r.height) { rt.cam.x = (b.x1 + b.x2) / 2; rt.cam.y = (b.y1 + b.y2) / 2; } else follow(true);
 }
 
 /* ---------- workspaces and cursor ---------- */
-function openWorkspace(ws) {
-  if (ws === state.ws) return;
-  if (state.ws) { state.cams[state.ws] = rt.cam; state.curByWs[state.ws] = state.cur; }
+function openWorkspace(ws, paths = null) {
+  if (ws === state.ws && !paths) return;
+  const before = shownPaths(state);
+  const sameBoard = before.length > 1 && !paths && before.includes(ws);
+  const offset = sameBoard && scene().groups.find(g => g.ws === ws);
+  if (state.ws) {
+    if (before.length === 1) state.cams[state.ws] = { ...rt.cam };
+    state.curByWs[state.ws] = state.cur;
+  }
+  if (paths) state.shownWorkspaces = paths;
+  else if (state.shownWorkspaces && !before.includes(ws)) state.shownWorkspaces = selection(state, ws, 'show');
   state.ws = ws; rt.last = null;
+  if (before.some(path => !shownPaths(state).includes(path))) mcp?.then(panel => panel.tick()).catch(() => {});
   const kept = byId(state.curByWs[ws]);
   state.cur = kept && kept.ws === ws ? kept.id : order(here())[0]?.id ?? null;
   fixFocus(state);
-  rt.cam = state.cams[ws] ? { ...state.cams[ws] } : homeCam();
+  if (offset) rt.cam = { ...rt.cam, x: rt.cam.x - offset.dx, y: rt.cam.y - offset.dy };
+  else if (shownPaths(state).length > 1) fitAll();
+  else rt.cam = state.cams[ws] ? { ...state.cams[ws] } : homeCam();
   follow();
 }
 
+function showProjects(ws, mode) {
+  const paths = selection(state, ws, mode);
+  const focus = paths.includes(state.ws) ? state.ws : paths[0] ?? null;
+  openWorkspace(focus, paths);
+  rt.toks = []; rt.pop = '';
+  rt.msg = paths.length ? `已显示 ${paths.length} / ${state.workspaces.length} 个项目 · 当前编辑 ${wsOf(focus).name}`
+    : '项目已隐藏，后台会话继续运行 · :showall 恢复';
+  render();
+}
+
 function cycleWs(n) {
-  const list = state.workspaces;
+  const list = state.workspaces.filter(w => !state.shownWorkspaces || shownPaths(state).includes(w.path));
   if (!list.length) return;
   const i = list.findIndex(w => w.path === state.ws);
   openWorkspace(list[((i + n) % list.length + list.length) % list.length].path);
@@ -782,7 +812,7 @@ function confirm(title, run, { background = false } = {}) {
 
 /* ---------- agent picker ---------- */
 function pick(dy, plan = null) {
-  if (!state.ws) { rt.msg = '先用 :add 添加一个项目目录'; return; }
+  if (!state.ws) { rt.msg = workspaceHint(state); return; }
   rt.mode = 'picker'; rt.picker = { dy, plan };
 }
 
@@ -817,7 +847,7 @@ async function addWorkspace(input) {
   try {
     const path = await registerWorkspace(input);
     rt.pane = 'canvas'; openWorkspace(path);
-    rt.msg = `workspace ${tilde(path)}（o 新建会话）`;
+    rt.msg = `项目 ${tilde(path)}（o 新建会话）`;
   } catch (err) { rt.msg = String(err); }
   render();
 }
@@ -831,14 +861,14 @@ function removeWorkspace() {
   }
   kb.clearHistory();
   state.workspaces = state.workspaces.filter(w => w.path !== gone);
-  state.ws = null; state.cur = null;
-  if (state.workspaces[0]) openWorkspace(state.workspaces[0].path);
+  const paths = state.shownWorkspaces?.filter(ws => ws !== gone);
+  openWorkspace(paths ? paths[0] ?? null : state.workspaces[0]?.path ?? null, paths);
   rt.msg = `已从侧栏移除 ${tilde(gone)}（目录没有改动，历史记录在重新 :add 后出现）`;
 }
 
 /* ---------- shared Markdown ---------- */
 async function newNote(title = '') {
-  if (!state.ws) { rt.msg = '先用 :add 添加一个项目目录'; return render(); }
+  if (!state.ws) { rt.msg = workspaceHint(state); return render(); }
   if (rt.creatingNote) return;
   const ws = state.ws, base = cur();
   const origin = base ? { x: base.x - W - 80, y: base.y } : { x: rt.cam.x - W / 2, y: rt.cam.y - H / 2 };
@@ -890,6 +920,9 @@ async function toggleLink(a, b) {
   if (!edge || rt.savingLinks) return;
   const { card, note, linked } = edge;
   if (!linked && !supported(card)) { rt.msg = '此 CLI 暂不支持共识'; return render(); }
+  // A drag can start on a second visible project. Bind undo and focus to
+  // that project only once the pointer has landed on a valid target.
+  if (a.ws !== state.ws) { rt.pane = 'canvas'; goto(a); }
   const saved = await kb.changeLinks(linked ? '断开共识' : '连接共识', () => setLinked(graph, card, note, !linked));
   if (!saved) return;
   const status = delivery(card, note, files.get(note.id), snaps.get(card.id));
@@ -976,7 +1009,9 @@ $('world').addEventListener('pointerup', e => {
   const { source, moved } = finishDrag(), target = pointerCard(e);
   if (!moved) return showLinks(source);
   if (pair(source, target)) return toggleLink(source, target);
-  rt.msg = '未改变连线 · 请在共识卡和会话卡之间拖动';
+  rt.msg = target && source.ws !== target.ws
+    ? '未改变连线 · 共识和会话需要在同一项目内'
+    : '未改变连线 · 请在共识卡和会话卡之间拖动';
   render();
 });
 $('world').addEventListener('lostpointercapture', () => { if (dragLink) { finishDrag(); render(); } });
@@ -1006,16 +1041,17 @@ const sideIndex = rows => {
 };
 
 /* The canvas follows whatever the sidebar cursor is on. */
-function sideTo(i) {
+function sideTo(i, explicit = false) {
   const rows = sideRows(), row = rows[Math.max(0, Math.min(rows.length - 1, i))];
   if (!row) return;
   rt.sideKey = row.key;
   if (row.type === 'plugin') return;
+  if (!explicit && state.shownWorkspaces && !shownPaths(state).includes(row.ws)) return;
   openWorkspace(row.ws);
   if (row.type === 'open') goto(row.c);
 }
 
-function focusSide() { state.sideHidden = false; rt.pane = 'side'; rt.sideKey = state.cur || 'ws:' + state.ws; }
+function focusSide() { state.sideHidden = false; rt.pane = 'side'; rt.sideKey = state.cur || 'ws:' + (state.ws || state.workspaces[0]?.path); }
 
 function sideKeys(a, b, n) {
   const rows = sideRows(), i = sideIndex(rows), row = rows[i];
@@ -1028,12 +1064,14 @@ function sideKeys(a, b, n) {
     if (a === 'q' || a === 'h') { rt.pane = 'canvas'; return; }
     return 'bad';
   }
+  if (a === 'x' || a === 'X') return showProjects(row.ws, a === 'X' ? 'only' : 'toggle');
   if (a === 'z') {
     if (!b) return 'wait';
     if (b !== 'a') return 'bad';
     state.folded[row.ws] = !state.folded[row.ws]; rt.sideKey = 'ws:' + row.ws; return;
   }
   if (a === 'h') { if (row.type === 'ws') state.folded[row.ws] = true; else rt.sideKey = 'ws:' + row.ws; return; }
+  if (['Enter', 'i', 'l'].includes(a)) sideTo(i, true);
   if (a === 'Enter' && row.c) return openReader(row.c, row.type === 'old');
   if (a === 'i' && row.type === 'open') return openSession(row.c.id);
   if (a === 'l' || a === 'Enter') {
@@ -1134,6 +1172,9 @@ function runCommand(v) {
     }
     if (!['fps','w','mobile'].includes(v)) plugins.exit();
   }
+  if (v === 'mcp') { mcp?.then(panel => panel.open()); return; }
+  if (v === 'showall' || v === 'hideall') return showProjects(null, v === 'showall' ? 'all' : 'none');
+  if (v === 'only' && state.ws) return showProjects(state.ws, 'only');
   if (v === 'md' || v.startsWith('md ')) return newNote(v.slice(2).trim());
   if (v === 'link' || v === 'unlink') return showLinks(cur(), v === 'unlink');
   if (v === 'mdpath') return showPath(cur());
@@ -1153,7 +1194,7 @@ function runCommand(v) {
   else if ((m = v.match(/^add\s+(.+)$/) || v.match(/^([~/].*)$/))) addWorkspace(m[1]);
   else if (v === 'rm') removeWorkspace();
   else if ((m = v.match(/^new(?:\s+(\S+))?(?:\s+(.+))?$/))) {
-    if (!state.ws) rt.msg = '先用 :add 添加一个项目目录';
+    if (!state.ws) rt.msg = workspaceHint(state);
     else if (!m[1]) pick(H + STEP);
     else if (agents.some(a => a.id === m[1] && !a.available)) rt.msg = `找不到可执行的 ${m[1]}，请检查 PATH`;
     else if (!agents.some(a => a.id === m[1])) rt.msg = `未知的 agent：${m[1]}（${agents.map(a => a.id).join(' ')}）`;
@@ -1487,7 +1528,10 @@ function handle(k) {
     else if (k === 'C-o') { rt.pane = 'canvas'; hop(rt.back, rt.fwd); }
     else if (k === 'C-i') hop(rt.fwd, rt.back);
     else if (k === 'C-r') kb.history(true);
-    else if (k === 'C-d' || k === 'C-u') rt.cam.y += (k === 'C-d' ? 1 : -1) * half;
+    else if (k === 'C-d' || k === 'C-u') {
+      delete rt.cam.fit;
+      rt.cam.y += (k === 'C-d' ? 1 : -1) * half;
+    }
     return render();
   }
   rt.toks.push(k);
@@ -1510,7 +1554,7 @@ function keyName(e) {
 }
 
 addEventListener('keydown', e => {
-  if (mobileOpen()) return;
+  if (panelOpen()) return;
   if (plugins.visible) {
     if (rt.cmd || e.target === $('cmdi') || e.isComposing || e.keyCode === 229) return;
     if (rt.pop === 'set') {
@@ -1534,7 +1578,7 @@ addEventListener('keydown', e => {
 
 /* ⌘ chords never reach a terminal program, so they are safe to claim for switching. */
 addEventListener('keydown', e => {
-  if (mobileOpen()) return;
+  if (panelOpen()) return;
   if (!initialized) return;
   if (switcher.keydown(e)) return;
   const helpChord = e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Slash' || e.key === '/');
@@ -1581,6 +1625,7 @@ addEventListener('keydown', e => {
 
 /* Keyboard first: a click outside the terminal must not steal focus from it. */
 addEventListener('mousedown', e => {
+  if (panelOpen()) return;
   if (!rt.help && ($('kb-layer').contains(e.target) || e.target.id === 'md-path')) return;
   if (!rt.help && (rt.cmd ? e.target === $('cmdi') : $('station').contains(e.target) || $('term').contains(e.target) || $('readScroll').contains(e.target))) return;
   e.preventDefault();
@@ -1588,20 +1633,34 @@ addEventListener('mousedown', e => {
 $('side').addEventListener('click', e => {
   if (!menuAvailable()) return;
   if (e.target.closest('[data-manage]')) return plugins.manage();
+  const action = e.target.closest('[data-projects]')?.dataset.projects;
   const row = e.target.closest('.row');
-  if (!row) return;
+  if (!row && !action) return;
   const i = [...$('side').querySelectorAll('.row')].indexOf(row);
   const target = sideRows()[i];
-  if (!target) return;
-  if (target.type === 'plugin') return plugins.open(target.plugin);
+  if (!target && !action) return;
+  if (target?.type === 'plugin') return plugins.open(target.plugin);
   if (rt.mode === 'session') closeSession();
   if (rt.mode === 'read') leaveReader();
   if (plugins.visible) plugins.exit();
-  sideTo(i); rt.pane = 'canvas';
+  if (action) return showProjects(state.ws, action);
+  if (e.target.closest('.vc-eye')) {
+    rt.sideKey = target.key;
+    return showProjects(target.ws, e.altKey ? 'only' : 'toggle');
+  }
+  if (e.target.closest('.project-fold')) {
+    state.folded[target.ws] = !state.folded[target.ws]; rt.sideKey = target.key; return render();
+  }
+  sideTo(i, true); rt.pane = 'canvas';
   if (target.type === 'old') kb.reopen(target.c.id);
   render();
 });
 $('canvas').addEventListener('click', e => {
+  const label = e.target.closest('[data-layer]');
+  if (rt.mode === 'normal' && !rt.help && !rt.cmd && !rt.savingLinks && !rt.creatingNote) {
+    if (e.target.closest('[data-projects="all"]')) return showProjects(null, 'all');
+    if (label) { openWorkspace(label.dataset.layer); rt.pane = 'canvas'; return render(); }
+  }
   const source = e.target.closest('[data-origin]');
   if (source && rt.mode === 'normal' && !rt.help && !rt.savingLinks && !rt.creatingNote) {
     const c = byId(source.dataset.origin);
@@ -1620,6 +1679,8 @@ const CANVAS_HELP = [
   ['共识生效范围', '同一工作区，已连线的会话下次提问时读取已保存内容。断开不清除历史'],
   ['⌃h   ⌃l', '项目栏 / 画布 · Space e 显示或隐藏侧栏'],
   ['侧栏 j k   h l   za', '选择 · 折叠 / 展开 · 切换折叠'],
+  ['侧栏 x / X', '切换项目显隐 / 只看该项目 · 点击眼睛或按住 ⌥ 点击'],
+  [':showall  :only  :hideall', '同时显示全部项目 / 只看当前 / 隐藏全部。隐藏保留后台会话和连线'],
   ['侧栏 Enter   i   l', '只读 · 进入交互 · 回画布或放回历史卡片'],
   [':add ~/路径   :rm', '添加 / 移除项目'],
   ['Tab   ⌃w   ⌃n ⌃p   Enter', '进入目录 · 上一级 · 选择 · 添加'],
@@ -1635,6 +1696,7 @@ const CANVAS_HELP = [
   ['H J K L   dd   u ⌃r', '移动 · 收起且保留进程 · 撤销 / 重做本地编辑'],
 ];
 const COMMAND_HELP = [
+  [':mcp', '配置本机客户端、审阅 AI 提案、核对权限和最近调用'],
   [':fork [pi,claude]   :origin', '预选分叉目标 / 查看原始分叉快照'],
   [':new codex 标题   :rename', '新建 / 改名'],
   [':resume [all]   :restart   :kill', '接回 / 重启 / 停止进程'],
@@ -1675,13 +1737,19 @@ function renderSide(navigating) {
   if (navigating) return sideSelection(side, side.html, -1, side.cardRows.get(current));
   const rows = sideRows(), active = rt.pane === 'side' && rt.mode !== 'session';
   classes(side, active ? 'active' : '');
+  const paths = shownPaths(state);
+  let heading = state.workspaces.length ? `<div class="project-toolbar"><b>项目 <small>${paths.length} / ${state.workspaces.length}</small></b>
+    <button data-projects="all" title="显示全部项目 · :showall">全显</button>
+    <button data-projects="only" title="只看当前项目 · :only" ${state.ws ? '' : 'disabled'}>只看当前</button></div>` : '';
   let html = plugins.manageEntry() + rows.map(r => {
     if (r.type === 'plugin') return plugins.sidebar(r, false);
     const w = wsOf(r.ws), on = !plugins.visible && r.ws === state.ws;
     if (r.type === 'ws') {
       const waiting = all().filter(c => c.ws === r.ws && attention(c)).length;
-      return `<div class="row ws${on ? ' on' : ''}">${state.folded[r.ws] ? '▸' : '▾'}<span class="t workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</span>`
-        + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span></div>`;
+      const head = heading; heading = '';
+      const shown = paths.includes(r.ws), folded = !!state.folded[r.ws];
+      return head + `<div class="row ws${on ? ' on' : ''}${shown ? '' : ' layer-off'}" title="${esc(tilde(w.path))}"><button class="project-fold" title="${folded ? '展开' : '折叠'}项目列表 · za" aria-expanded="${!folded}">${folded ? '▸' : '▾'}</button><span class="t workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</span>`
+        + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span>${eyeButton(esc(w.name), shown)}</div>`;
     }
     const c = r.c, old = r.type === 'old', status = statusOf(c);
     if (isConsensus(c)) return `<div class="row${old ? ' old' : ''}"><span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(titleOf(c))}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span></div>`;
@@ -1730,8 +1798,8 @@ const frames = new Map();
 function renderGroups(world, list) {
   const live = new Set();
   for (const group of state.groups) {
-    if (group.ws !== state.ws || group.folded) continue;
-    const items = list.filter(c => c.group === group.id);
+    if (group.folded) continue;
+    const items = list.filter(c => c.ws === group.ws && c.group === group.id);
     if (items.length < 2) continue;
     const { x1, y1, x2, y2 } = bbox(items);
     // A group may be discontiguous. Don't draw a frame around unrelated cards.
@@ -1750,14 +1818,27 @@ function renderGroups(world, list) {
   for (const [id,frame] of frames) if (!live.has(id)) { frame.remove(); frames.delete(id); }
 }
 
-function renderCards(list, r, navigating) {
+function renderCards(board, r, navigating) {
+  const list = board.cards;
   const world = $('world'), cam = rt.cam;
   if (dragLink?.moved) return;
   const focus = cur();
-  motion.canvas(state.ws, cam, r, focus);
-  const { paths: notes, counts, hasNotes } = connections(inWs(state.ws), state.cur, list);
+  const surface = JSON.stringify([state.ws, shownPaths(state)]);
+  motion.canvas(surface, cam, r, focus);
+  const shown = new Set(shownPaths(state));
+  const layers = state.cards.filter(c => shown.has(c.ws));
+  const { paths: notes, counts, hasNotes } = connections(layers, state.cur, list);
+  const projectsWithNotes = new Set(layers.filter(isConsensus).map(c => c.ws));
+  const originals = navigating ? null : new Map(layers.map(c => [c.id, c]));
+  const labelScale = Math.max(1, Math.min(1.85, .88 / cam.s));
+  const labels = board.labels.map(({ ws, x, y, count }) => {
+    const w = wsOf(ws);
+    const name = esc(w.name), detail = (count ? count + ' 张' : '空项目') + (state.ws === ws ? ' · 当前' : '');
+    return `<button data-layer="${esc(ws)}" title="${esc(tilde(ws))}" aria-label="选择项目 ${name} · ${detail}" aria-pressed="${state.ws === ws}" style="left:${x}px;top:${y}px;--pc:${w.color};--label-scale:${labelScale}"><b>${name}</b>${detail}</button>`;
+  }).join('');
+  setHtml($('project-labels'), labels);
   const visibleCards = new Map(list.map(c => [c.id, c]));
-  directions($('directions'), relLabels(list, visibleCards), focus);
+  directions($('directions'), relLabels(board.groups.find(g => g.ws === state.ws)?.cards || [], visibleCards), focus);
   const children = new Map();
   let paths = notes;
   for (const c of list) {
@@ -1779,7 +1860,7 @@ function renderCards(list, r, navigating) {
     world.current?.classList.remove('cur');
     nodes.get(state.cur)?.classList.add('cur');
   } else {
-    drawEdges(world, plugins.links(list));
+    drawEdges(world, board.links);
     renderGroups(world, list);
     for (const [id, el] of nodes) if (!visibleCards.has(id)) { el.remove(); nodes.delete(id); }
   }
@@ -1800,7 +1881,7 @@ function renderCards(list, r, navigating) {
     classes(el, `card ${status}` + (card.id === state.cur ? ' cur' : '') + (rt.search && matches(card, rt.search) ? ' hit' : '')
       + (selected.has(card) ? ' picked' : '') + (folded ? ' folded' : '') + (card.deliveryPending ? ' needs-check' : '')
       + (binding && !folded ? ' linked' : '') + (card.id === hot ? ' link-target' : ''));
-    const title = folded ? group.name : titleOf(card);
+    const title = folded ? group.name : titleOf(originals.get(card.id));
     const session = !folded && !isNote(card) && !isConsensus(card);
     const label = title + (session ? ' · ' + card.agent : '') + ' · ' + LABEL[status];
     if (el.label !== label) { el.label = label; el.setAttribute('aria-label', label); }
@@ -1821,11 +1902,11 @@ function renderCards(list, r, navigating) {
       : `<div class="head card-head${session ? ' session-head' : ''}"><span class="title">${folded ? '▸ ' : ''}${esc(title)}</span>`
       + `<span class="st s-${status}">${folded ? stack.length + ' 张' + (waiting ? ' · ' + waiting + ' 待处理' : '') : badge(card, status)}</span>`
       + (folded ? '<div class="meta">Enter 展开 · V 选中整组</div>'
-        : `<div class="meta">${isNote(card) ? 'Markdown' : agentName(card)}${lineage}${group ? ' · <span class="group-tag">' + esc(group.name) + '</span>' : ''}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${hasNotes && supported(card) ? port(count) : ''}</div>`)
+        : `<div class="meta">${isNote(card) ? 'Markdown' : agentName(card)}${lineage}${group ? ' · <span class="group-tag">' + esc(group.name) + '</span>' : ''}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${projectsWithNotes.has(card.ws) && supported(card) ? port(count) : ''}</div>`)
       + '</div>'
       + (family ? `<div class="fork-map">${family}</div>` : '')
       + (issue ? `<div class="agent-warning">${esc(issue)}</div>` : '')
-      + cardContent(card, status, folded)
+      + cardContent(originals.get(card.id), status, folded)
       + (folded ? '' : flowBadge(binding)));
     cardBody(el, html, badges);
   }
@@ -1837,7 +1918,10 @@ function renderMini(list, r, navigating) {
   const shown = !!(state.mini && list.length);
   $('canvas').classList.toggle('no-map', !shown);
   mini.style.display = shown ? '' : 'none';
-  if (!shown) return;
+  if (!shown) {
+    if (!list.length && mini.markers) { mini.replaceChildren(); mini.markers = mini.viewport = mini.marker = null; }
+    return;
+  }
   const compact = list.some(c => (c.x + W - cam.x) * cam.s + r.width / 2 > r.width - 216
     && (c.y - cam.y) * cam.s + r.height / 2 < 174);
   $('canvas').classList.toggle('compact-map', compact);
@@ -1935,7 +2019,8 @@ function renderGuide() {
 
 function render(reason) {
   const session = rt.mode === 'session', reading = rt.mode === 'read';
-  const list = session || reading || plugins.visible ? [] : here();
+  const board = session || reading || plugins.visible ? { cards: [] } : scene();
+  const list = board.cards;
   const navigating = reason === 'navigate' && list.length === nodes.size && list.length > 0 &&
     list.every(c => nodes.has(c.id));
   $('win').classList.toggle('noside', state.sideHidden);
@@ -1951,15 +2036,21 @@ function render(reason) {
   else if (reading) renderReader();
   else if (!plugins.visible) {
     const size = view();
+    // The sidebar, the window and the saved window size can all change
+    // independently. Reuse this frame's projection until the user pans or zooms.
+    if (board.groups.length > 1 && rt.cam.fit && size.width && size.height) fitCards(board.points, size, true);
     if (!navigating) renderWinbar();
-    renderCards(list, size, navigating);
+    renderCards(board, size, navigating);
     renderMini(list, size, navigating);
   }
   if (rt.mode === 'dialog') kb.dialogs.updateStatus();
 
   const empty = $('empty');
   empty.style.display = !session && !reading && !plugins.visible && !list.length ? 'block' : 'none';
-  setText(empty, !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（边输边列出文件夹）' : 'o 新建会话　Space p 先写草稿　Space o 新建便签　Space d 新建共识　? 查看按键');
+  const hint = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个项目（边输边列出文件夹）'
+    : !state.ws ? '<b>项目已全部隐藏</b><p>会话仍在后台运行，可在左栏点击眼睛恢复。</p><button data-projects="all">显示全部项目　:showall</button>'
+    : 'o 新建会话　Space p 先写草稿　Space o 新建便签　Space d 新建共识　? 查看按键';
+  setHtml(empty, hint);
   renderGuide();
 
   const pop = $('pop');
@@ -1984,7 +2075,7 @@ function render(reason) {
   showFps(!!state.fps);
   revealSide($('side'), !state.sideHidden, plugins.visible);
 
-  if (rt.savingLinks) return;
+  if (rt.savingLinks || rt.mcpBusy) return;
   if (navigating) {
     // Don't serialize and send every preview over IPC on every key repeat.
     // A full render (including the regular poll) always saves immediately.
@@ -2008,7 +2099,8 @@ function persist(linkChange = false) {
   if (!initialized || (rt.savingLinks && !linkChange)) return Promise.resolve(false);
   clearTimeout(navigationSave);
   navigationSave = null;
-  if (state.ws) state.cams[state.ws] = { ...rt.cam };
+  if (shownPaths(state).length > 1) state.boardCam = { ...rt.cam, fit: !!rt.cam.fit };
+  else if (state.ws) state.cams[state.ws] = { ...rt.cam };
   return save(toLayout(state));
 }
 
@@ -2019,10 +2111,12 @@ async function start() {
   const info = await invoke('init');
   agents = info.agents; userHome = info.userHome;
   if (info.state) Object.assign(state, fromLayout(info.state));
+  restoreFilter(state);
   fixFocus(state);
   configPath = await invoke('create_config', { text: TEMPLATE });
   await loadConfig();
-  if (state.ws) rt.cam = state.cams[state.ws] ? { ...state.cams[state.ws] } : homeCam();
+  if (shownPaths(state).length > 1) rt.cam = { ...rt.cam, fit: true, ...state.boardCam };
+  else if (state.ws) rt.cam = state.cams[state.ws] ? { ...state.cams[state.ws] } : homeCam();
   plugins.host.home = info.dataDir;
   await plugins.start();
   await refresh();
@@ -2034,15 +2128,44 @@ async function start() {
   mobile = import('./mobile/desktop.jsx').then(({ attachMobile }) => attachMobile({
     state, snaps, statusOf, rt, invoke, refresh, tilde, local: info.e2e,
   }));
+  mcp = import('./mcp/desktop.jsx').then(({ attachMcp }) => attachMcp({
+    state, rt, invoke, snaps, files, statusOf, tilde, persist, edits: kb.edits,
+    agents: () => agents, sessionRule: c => plugins.session(c),
+    focusWorkspace: openWorkspace, position() { fixFocus(state); rt.last = null; fitAll(); },
+    canOpen: () => menuAvailable() && rt.mode !== 'plugin',
+    async approval(apply) {
+      if (rt.mode !== 'normal' || rt.recording || rt.savingLinks || rt.creatingNote || rt.starting.size ||
+        shuttingDown || resumeBatch || stopping.size || rt.mcpBusy) throw 'DESKTOP_BUSY';
+      rt.mcpBusy = true;
+      try {
+        if (!await refresh()) throw 'DESKTOP_BUSY';
+        if (!await persist()) throw 'SAVE_FAILED';
+        return await apply();
+      } finally {
+        rt.mcpBusy = false;
+        render();
+      }
+    },
+  }));
+  $('mcp-button').onclick = () => {
+    if (!menuAvailable() || plugins.acting || plugins.submitting) return;
+    if (plugins.visible) plugins.exit();
+    mcp.then(panel => panel.open());
+  };
   initialized = true;
   motion.snap();
   if (info.pluginMenu) await startPluginMenu();
   render();
-  setInterval(() => Promise.all([refresh(), loadConfig(), plugins.tick()]).then(() => {
-    plugins.updateDay(); render();
-    mobile.then(m => m.tick()).catch(() => {});
-  }), 1000);
-  if (info.e2e) window.__vc = { plugins, loadConfig, state, graph, rt, snaps, statuses, term, reader, invoke, statusOf, byId, persist, refresh, ready: true };
+  setInterval(() => {
+    if (rt.mcpBusy) return;
+    Promise.all([refresh(), loadConfig(), plugins.tick()]).then(() => {
+      if (rt.mcpBusy) return;
+      plugins.updateDay(); render();
+      mobile.then(m => m.tick()).catch(() => {});
+      mcp.then(panel => panel.tick()).catch(() => {});
+    });
+  }, 1000);
+  if (info.e2e) window.__vc = { plugins, mcp, loadConfig, state, graph, rt, snaps, statuses, term, reader, invoke, statusOf, byId, persist, refresh, ready: true };
 }
 
 start().catch(err => { $('cmdp').textContent = String(err); });

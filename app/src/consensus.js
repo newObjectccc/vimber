@@ -73,19 +73,25 @@ export function setLinked(state, a, b, on) {
   return true;
 }
 
-export function delivery(card, note, info, snap) {
-  if (!supported(card)) return '此 CLI 暂不支持';
-  if (!card.consensus?.includes(note.id)) return '未连接';
-  if (info?.error) return '文件不可读';
-  if (!info?.title && !info?.lines?.length) return '等待保存';
-  if (!snap?.exists || snap.dead) return '接回后生效';
-  if (!snap.contextReady) return '旧进程 · 需 :restart';
+const deliveryNames = {
+  unsupported:'此 CLI 暂不支持', unlinked:'未连接', unavailable:'文件不可读',
+  empty:'等待保存', inactive:'接回后生效', restart_required:'旧进程 · 需 :restart',
+  excerpt:'已提供 · 含节选', supplied:'已提供给 CLI', check_hooks:'首次需 /hooks 信任', next_prompt:'下次提问生效',
+};
+export function deliveryState(card, note, info, snap) {
+  if (!supported(card)) return 'unsupported';
+  if (!card.consensus?.includes(note.id)) return 'unlinked';
+  if (info?.error) return 'unavailable';
+  if (!info?.title && !info?.lines?.length) return 'empty';
+  if (!snap?.exists || snap.dead) return 'inactive';
+  if (!snap.contextReady) return 'restart_required';
   if (card.linkVersion && info.revision && snap.receipt?.version === card.linkVersion && snap.receipt.files?.[note.id] === info.revision) {
-    return snap.receipt.shortened?.includes(note.id) ? '已提供 · 含节选' : '已提供给 CLI';
+    return snap.receipt.shortened?.includes(note.id) ? 'excerpt' : 'supplied';
   }
-  if (card.agent === 'codex' && !snap.receipt) return '首次需 /hooks 信任';
-  return '下次提问生效';
+  if (card.agent === 'codex' && !snap.receipt) return 'check_hooks';
+  return 'next_prompt';
 }
+export const delivery = (...args) => deliveryNames[deliveryState(...args)];
 
 // Connect the nearest pair of edges. For aligned, distant cards, bend out
 // into the gutter instead of running underneath all intermediate cards.
@@ -110,7 +116,7 @@ export function linkPath(from, to) {
 }
 
 export function connections(list, focus, visible = list) {
-  const shown = new Set(visible);
+  const shown = new Map(visible.map(c => [c.id, c]));
   const notes = new Map(list.filter(isConsensus).map(n => [n.id, n]));
   const counts = new Map();
   let html = '';
@@ -121,9 +127,9 @@ export function connections(list, focus, visible = list) {
       if (!note || note.ws !== card.ws) continue;
       counts.set(id, (counts.get(id) || 0) + 1);
       counts.set(card.id, (counts.get(card.id) || 0) + 1);
-      if (!shown.has(note) || !shown.has(card)) continue;
+      if (!shown.has(id) || !shown.has(card.id)) continue;
       const active = focus === note.id || focus === card.id;
-      html += '<path class="wire' + (active ? ' lit' : '') + '" d="' + linkPath(note, card) + '"/>';
+      html += '<path class="wire' + (active ? ' lit' : '') + '" d="' + linkPath(shown.get(id), shown.get(card.id)) + '"/>';
     }
   }
   return { paths: html, counts, hasNotes: notes.size > 0 };

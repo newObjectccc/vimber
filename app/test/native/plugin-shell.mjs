@@ -152,6 +152,16 @@ async function drive() {
     await until(async()=> (await entries()).every(x=>x.enabled),'enable menu');
     await snap('light');
     await log('PASS included theme changed during modal, draft and focus preserved, protected menu');
+    await cmd('mcp');
+    await until(()=>$('#mcp-panel').open,'MCP command from a plugin');
+    await until(async()=> (await entries()).every(x=>!x.enabled),'native menu during MCP review');
+    await menu(1);
+    ok($('#mcp-panel').open && !h.visible && rt.mode==='normal','MCP focus protected');
+    ok(css('#mcp-panel').colorScheme==='light' && css('#mcp-panel').color===css('#station').color,'MCP light appearance');
+    await snap('light-mcp');
+    $('#mcp-panel').close();
+    await until(async()=> (await entries()).every(x=>x.enabled),'menu restored after MCP');
+    await log('PASS plugin command opens the shared MCP panel, light theme and modal menu isolation');
     chord('i');await active('My Focus');
     await until(()=>h.panel==='today' && h.spec.id==='focus','child daily');
     await snap('focus');

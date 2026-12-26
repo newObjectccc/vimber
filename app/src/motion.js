@@ -92,7 +92,11 @@ export function createMotion(doc) {
   }
 
   function position(el, card) {
-    const ms = el.destination && previous ? (card.id === previous.id ? moveTime : 136) : 0;
+    // Changing the focused project rebases every visible layer at once.
+    // Move cards in lockstep with the camera on that coordinate change.
+    const ms = el.destination && previous && el.surface === previous.ws
+      ? (card.id === previous.id ? moveTime : 136) : 0;
+    el.surface = previous?.ws;
     place(el, 'translate(' + card.x + 'px,' + card.y + 'px)', ms);
   }
 

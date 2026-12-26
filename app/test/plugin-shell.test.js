@@ -48,7 +48,7 @@ test('the wizard uses author defaults, reserves disabled bindings, and separates
 test('reserved commands and leader shortcuts stay aligned with the manifest schema and prefix guide', () => {
   const props = JSON.parse(read('manifest.schema.json')).properties;
   const commands = props.command.not.enum;
-  for (const command of ['mobile','fork','origin','set','plugins','group','draftedit','mdpath','link']) {
+  for (const command of ['mobile','mcp','showall','hideall','only','fork','origin','set','plugins','group','draftedit','mdpath','link']) {
     assert.ok(commands.includes(command),command);
   }
   for (const command of commands) {

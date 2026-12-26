@@ -117,7 +117,7 @@ impl Note {
         Ok(folder)
     }
 
-    fn file(&self, home: &Path) -> Result<PathBuf, String> {
+    pub(crate) fn file(&self, home: &Path) -> Result<PathBuf, String> {
         Ok(self.folder(home)?.join(format!("{}.md", self.id)))
     }
 

@@ -17,6 +17,7 @@
       <div id="world">
         <svg id="wires" aria-hidden="true"><g id="edges"></g><path id="lead"/></svg>
         <div id="cursor" aria-hidden="true" hidden><i></i></div>
+        <div class="project-labels" id="project-labels"></div>
         <div id="directions" aria-hidden="true"></div>
       </div>
       <div id="winbar"></div>
@@ -32,10 +33,11 @@
     </div>
     <div id="pop"></div>
   </div>
-  <div id="bar"><span id="mode"></span><span id="where"></span><span id="showcmd"></span><button type="button" id="mobile-button" title="配对手机与平板（:mobile）">移动端</button><span id="fps" title="帧率显示（:fps）">FPS</span><span id="waitn"></span></div>
+  <div id="bar"><span id="mode"></span><span id="where"></span><span id="showcmd"></span><button type="button" id="mcp-button" title="本机 MCP 客户端与提案（:mcp）">MCP</button><button type="button" id="mobile-button" title="配对手机与平板（:mobile）">移动端</button><span id="fps" title="帧率显示（:fps）">FPS</span><span id="waitn"></span></div>
   <div id="cmdline"><span id="cmdp"></span><input id="cmdi" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" tabindex="-1"><div id="hints" aria-label="常用按键"></div></div>
 </div>
 <dialog id="mobile-panel" aria-label="移动设备"></dialog>
+<dialog id="mcp-panel" aria-label="画布 MCP"></dialog>
 <script type="module" src="/src/app.js"></script>
 </body>
 </html>

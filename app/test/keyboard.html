@@ -54,8 +54,18 @@
       window.addEventListener('error', (e) => test.errors.push(e.message));
       window.addEventListener('unhandledrejection', (e) => test.errors.push(String(e.reason)));
       const storage = 'keyboard-fixture-' + location.search;
+      const savedClients = () => JSON.parse(sessionStorage.getItem(storage+'-clients') || '{"profiles":[],"paused":false}');
+      const settings = () => ({...savedClients(),home:'/Users/test/.vim-canvas',command:'/Applications/vim-canvas.app/Contents/MacOS/vim-canvas',
+        listening:!!savedClients().profiles.length && !savedClients().paused});
+      const markdown = new Map();
       const snapshot = JSON.parse(sessionStorage.getItem(storage) || 'null');
       const initial = snapshot || { workspaces: [ws], ws: base, cards, cur: 'c0', alpha: 3 };
+      if (new URLSearchParams(location.search).has('projects')) {
+        const path = '/Projects/orbit';
+        if (!snapshot) initial.workspaces.push({ path, name: 'orbit', color: '#a9dc76' });
+        cards.push(...cards.slice(0, 2).map((c, i) => ({ ...c, id: 'orbit' + i, ws: path,
+          sid: 'orbit-s' + i, title: ['同步进度', '本地队列'][i], x: -170, y: -224 + i * 244 })));
+      }
       const sample = new URLSearchParams(location.search).has('consensus');
       const note = { id: 'md-test', kind: 'markdown', ws: base, x: -740, y: -224, title: '本次发布约定' };
       const lines = ['- 接口保持向后兼容', '- 数据迁移保留回滚脚本', '- 合并前运行完整回归'];
@@ -91,6 +101,35 @@
             return [];
           case 'pocket_load':
             return null;
+          case 'mcp_receipts':
+            if (args.records) sessionStorage.setItem(storage+'-receipts',JSON.stringify(args.records));
+            return JSON.parse(sessionStorage.getItem(storage+'-receipts') || '[]');
+          case 'mcp_open':
+            return settings();
+          case 'mcp_control': {
+            const next=savedClients(), {type,...change}=args.change;
+            let issued;
+            if(type==='create'){
+              const id=crypto.randomUUID();
+              next.profiles.push({...change,id});
+              issued={id,key:'fixture-only'};
+            } else if(type==='revoke')next.profiles=next.profiles.filter(p=>p.id!==change.id);
+            else next.paused=change.paused;
+            sessionStorage.setItem(storage+'-clients',JSON.stringify(next));
+            return {...settings(),issued};
+          }
+          case 'mcp_document':
+            return {revision:'fixture-v1',markdown:markdown.get(args.note.id)||['# '+note.title,'',...lines].join('\n')};
+          case 'mcp_commit':
+            if(test.saveError)throw 'SAVE_FAILED';
+            sessionStorage.setItem(storage,JSON.stringify(args.state));
+            return args.documents.map(({note,content})=>{
+              markdown.set(note.id,content);
+              return {id:note.id,title:content.split('\n')[0].replace(/^# /,''),lines:content.split('\n').slice(1)};
+            });
+          case 'mcp_replace':
+            markdown.set(args.note.id,args.content);
+            return {id:args.note.id,title:args.content.split('\n')[0].replace(/^# /,''),lines:args.content.split('\n').slice(1)};
           case 'create_config':
             return '/tmp/config';
           case 'set_blur':
@@ -99,7 +138,7 @@
             if (test.pollError) throw new Error('故障模拟');
             return {
               now: Date.now(),
-              notes: (args.notes || []).map(({ id }) => ({ id, title: note.title, lines, path: '/tmp/test.md' })),
+              notes: (args.notes || []).map(({ id }) => ({ id, title: markdown.get(id)?.split('\n')[0].replace(/^# /,'') || note.title, lines:markdown.get(id)?.split('\n').slice(1) || lines, path: '/tmp/test.md' })),
               items: args.items.map(({ id }) => {
                 const c = cards.find((x) => x.id === id);
                 return {
@@ -167,7 +206,7 @@
         }
       });
       const host = new DOMParser().parseFromString(shell, 'text/html');
-      document.body.replaceChildren(...host.querySelectorAll('#win, #mobile-panel'));
+      document.body.replaceChildren(...host.querySelectorAll('#win, #mobile-panel, #mcp-panel'));
       await import('../src/app.js');
     </script>
   </body>

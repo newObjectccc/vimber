@@ -61,6 +61,26 @@ async function drive() {
 
     await until(()=>count('pending')===2 && count('running')===1 && statusOf(byId('one'))==='idle','two questions one worker');
     ok(count('all')===5,'only sessions and shelf');
+    for (const panel of ['mobile','mcp']) {
+      const settings=$('#'+panel+'-panel');
+      $('#'+panel+'-button').click();
+      await until(()=>settings.open,panel+' settings');
+      await until(async()=> (await menu()).every(i=>!i.enabled),panel+' menu disabled');
+      search();
+      ok(settings.open && !dialog.open && state.cur==='one',panel+' yielded focus to session search');
+      settings.close();
+      await until(async()=> (await menu()).every(i=>i.enabled),panel+' menu restored');
+    }
+    $('#side [data-projects=all]').click();
+    ok(state.shownWorkspaces?.length===2,'multi-project view');
+    search();
+    ok(dialog.open && document.activeElement===input,'search after settings');
+    $('#mcp-button').click();
+    await window.__vc.mcp;
+    ok(!$('#mcp-panel').open && dialog.open,'MCP took over session search');
+    key('Escape');
+    await log('PASS mobile and MCP dialogs keep keyboard focus, Mac menu and session search recover');
+
     key('i');
     await until(()=>term.target==='vc-one' && term.client!==null,'attached terminal');
     await geometry();
@@ -108,6 +128,7 @@ async function drive() {
     key('Enter');
     await until(()=>rt.mode==='read' && reader.card?.id==='other' && !reader.loading,'read different project');
     ok(!term.target && reader.text.includes('灰度范围') && state.ws.endsWith('/storefront'),'lost requested read pane');
+    ok(state.shownWorkspaces.length===2,'cross-project read hid another project');
     await snap('read');
     await log('PASS live pending → running, stale Enter ignored, explicit selection opened read-only across projects');
     key('q');
@@ -124,6 +145,7 @@ async function drive() {
     ok(selected()==='one','multi-term search');
     key('Enter',{metaKey:true});
     ok(rt.mode==='normal' && state.cur==='one' && !term.target && state.ws.endsWith('/checkout'),'canvas locate');
+    ok(state.shownWorkspaces.length===2,'locating the session lost the multi-project view');
     await log('PASS archived read without reopening, metadata query and canvas locate without attaching');
 
     key(':'); search();
