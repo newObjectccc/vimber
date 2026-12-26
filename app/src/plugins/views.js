@@ -47,6 +47,7 @@ function listRow(h, row) {
 export function list(h) {
   const group = inbox(h.data, h.spec);
   const rows = matching(group[h.tab], h.search);
+  const stale = !h.demo && (h.spec.opts.sources.some(s => h.syncErrors?.has(s)) || h.feeds.some(f => !f.connected));
   return `<section class="vc-list">
     <div class="vc-titlebar"><h2>今日任务</h2><span>${group.pending.length} 待派发</span>
       <span class="vc-spacer"></span>${small('search', '搜索任务 · /', 'search')}</div>
@@ -56,7 +57,9 @@ export function list(h) {
     <div class="vc-rows" data-scroll="rows">${rows.map(row => listRow(h, row)).join('') || `<div class="vc-list-empty">${h.search ? '没有匹配项' : h.tab === 'history' ? '暂无归档' : h.tab === 'active' ? '还没有派发流程' : '暂无待处理任务'}</div>`}</div>
     <div class="vc-feed-summary">
       ${h.demo ? `${icon('play', 14)} 仅演示，不发送或写入项目` : h.syncing ? `${icon('sync', 14)} 正在同步…` :
-        `${icon('layers', 14)} ${h.feeds.filter(f => f.connected).length} 个来源已连接<span class="vc-spacer"></span>${button('sources', '管理', '', 'quiet tight')}`}
+        `${stale ? '<span class="alert">部分来源需检查 · 显示缓存</span>' :
+          icon('layers', 14) + ' ' + h.feeds.filter(f => f.connected).length + ' 个来源已连接'}
+          <span class="vc-spacer"></span>${button('sources', '管理', '', 'quiet tight')}`}
     </div>
   </section>`;
 }
@@ -84,6 +87,10 @@ const step = (label, body) => `<div class="vc-field"><span class="vc-label">${la
 
 function targets(h) {
   const f = h.form, state = h.state, current = state.workspaces.find(w => w.path === f.workspace);
+  const project = h.selectedRow().item.project;
+  const saved = state.pluginRoutes?.[h.spec.id];
+  const chosen = saved && Object.hasOwn(saved, project) ? saved[project] : null;
+  const hasProject = project && !h.demo && !['__proto__', 'constructor', 'prototype'].includes(project);
   const cards = choices(state, h.data, f.workspace), fresh = f.target === 'new';
   const card = !fresh && cards.find(c => c.id === f.card);
   const label = c => (statusLabel[h.status(c)] || '休眠') + ' · ' + c.agent + ' · ' + c.title;
@@ -104,6 +111,12 @@ function targets(h) {
     ${!current && !h.demo ? `<div class="vc-note warning">${esc(f.warning || '先添加或选择一个项目目录。')} ${button('new-workspace', '添加目录', 'plus', 'tight')}</div>` : ''}
     ${fresh ? agent : choose}
     ${current ? `<div class="vc-sub vc-path">${icon('folder', 13)}${esc(h.demo ? current.name : h.host.tilde(card?.cwd || f.workspace))}</div>` : ''}
+    ${hasProject && (chosen || current) ? `<div class="vc-route vc-row vc-wrap"><span class="vc-trunc" title="${esc(project)}">项目 · ${esc(project)}</span>
+      ${chosen === f.workspace && current ? '<span class="good">已记住</span>' : ''}
+      <span class="vc-spacer"></span>
+      ${chosen ? button('forget-route', '忘记匹配', '', 'quiet tight') : ''}
+      ${current && chosen !== f.workspace ? button('remember-route', chosen ? '更新默认目录' : '记住此项目的目录', 'link', 'quiet tight') : ''}
+      </div>` : ''}
     ${!fresh ? `<div class="vc-sub ${busy ? 'alert' : ''}">${!cards.length ? '该工作区没有空闲的会话卡，试试新会话。' : busy ? '会话忙碌或等待授权。先保留草稿，空闲后再发送。' : '保留原会话上下文。接续失败会保留草稿，不会自动新建。'}</div>` : ''}`;
 }
 
@@ -209,7 +222,7 @@ export function pipeline(h, r) {
   return `<div class="vc-run">
     <div class="vc-run-top"><div><div class="vc-row">${icon('flow')} ${esc(work?.name || r.workspace)} / ${esc(itemCode(r.inputs[0]))}
       · ${h.demo ? '示例' : r.auto ? 'Codex 自动执行' : '人工确认'}</div><h2>${esc(r.inputs[0].title)}</h2></div>
-      <span class="vc-spacer"></span>${button('back', '工作台', 'back', 'outline')}</div>
+      <span class="vc-spacer"></span>${button('back', h.fromManager ? '插件管理' : h.fromCanvas ? '回画布' : '工作台', 'back', 'outline')}</div>
     <div class="vc-run-main" data-scroll="pipeline">${graph(r)}
       <div class="vc-run-note ${status}">
         <div class="vc-row">${icon(halted(r) ? 'alert' : r.phase === 'accepted' ? 'check' : 'clock', 18)}

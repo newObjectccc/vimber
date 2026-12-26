@@ -41,7 +41,7 @@ function validate(spec) {
   required(['inbox', 'layers', 'bookmark'].includes(view.icon), '未知的图标');
   required(text(command, 40) && name.test(command) && !hostCommands.has(command), '命令无效或与应用冲突');
   fields(keys, ['open'], 'keys');
-  required(!keys.open || (typeof keys.open === 'string' && /^<Space>[a-z]$/.test(keys.open) && !hostKeys.has(keys.open.at(-1))), '快捷键无效或与应用冲突');
+  required(keys.open == null || (typeof keys.open === 'string' && /^<Space>[a-z]$/.test(keys.open) && !hostKeys.has(keys.open.at(-1))), '快捷键无效或与应用冲突');
   fields(opts, ['sources', 'workspaceByProject', 'agent', 'workflow'], 'opts');
   required(Array.isArray(opts.sources) && opts.sources.length <= 16 && new Set(opts.sources).size === opts.sources.length, '请检查来源列表或移除重复来源');
   for (const s of opts.sources) required(typeof s === 'string' && (Object.hasOwn(SERVICES, s) || feed.test(s)), '未知来源 ' + String(s).slice(0, 50));
@@ -110,4 +110,24 @@ export function targetFor(spec, project, workspaces, current) {
   const found = workspaces.filter(w => w.path === target || w.name === target);
   if (found.length === 1) return { path: found[0].path, mapped: true };
   return { path: '', warning: `${project} 映射到「${target}」，${found.length ? '有多个同名项目' : '尚未找到此项目'}，请选择目录。` };
+}
+
+// An explicit local choice is per view. No configuration file is rewritten.
+// Fresh objects also let us roll the choice back if the layout save fails.
+export function localRouting(spec, state) {
+  const local = state.pluginRoutes?.[spec.id];
+  if (!local) return spec;
+  const workspaceByProject = { ...spec.opts.workspaceByProject, ...local };
+  return { ...spec, opts: { ...spec.opts, workspaceByProject } };
+}
+
+export function routeChoice(spec, state, project, path) {
+  required(!reserved(project) && text(project, 100), '请先核对项目代号');
+  const values = { ...state.pluginRoutes?.[spec.id] };
+  if (path === null) delete values[project];
+  else {
+    required(state.workspaces.some(w => w.path === path), '请先选择一个现有工作区');
+    values[project] = path;
+  }
+  return { ...state.pluginRoutes, [spec.id]: values };
 }

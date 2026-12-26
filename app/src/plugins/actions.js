@@ -3,6 +3,7 @@ import { plan, inbox, ref, reviewing, sourceName, worker } from './inbox.js';
 import { previewFields, manualFields, connectionFields } from './panels.js';
 import { sandbox } from './demo.js';
 import { check, provider } from './ui.js';
+import { routeChoice, targetFor } from './registry.js';
 
 const textField = (title, name, rows, max, hint, value = '') => `<label>${esc(title)}<textarea required name="${name}" rows="${rows}" maxlength="${max}" placeholder="${esc(hint)}">${esc(value)}</textarea></label>`;
 const explain = text => `<p class="vc-text">${esc(text)}</p>`;
@@ -53,6 +54,25 @@ function related(h, f) {
     if (ids.length > 5) throw new Error('最多附加 5 条资料');
     f.related = others.filter(r => ids.includes(r.id)).map(r => ref(r.item)); h.paint();
   });
+}
+
+async function saveRoute(h, row, f, forget) {
+  if (h.demo || !row?.item.project || !f) return;
+  const { state, spec } = h, before = state.pluginRoutes, project = row.item.project;
+  state.pluginRoutes = routeChoice(spec, state, project, forget ? null : f.workspace);
+  try { await h.host.flush(); }
+  catch (error) { state.pluginRoutes = before; throw error; }
+  // Don't silently redirect a pending dispatch, an attachment or a manual
+  // workspace choice when updating defaults for the next task.
+  const route = targetFor(h.routing, project, state.workspaces, state.ws);
+  for (const item of h.real.items.filter(i => i.project === project)) {
+    const other = h.forms.get([spec.id, false, item.id].join('/'));
+    if (!other || other === f || other.picked || other.target !== 'new' || other.auto) continue;
+    Object.assign(other, { workspace: route.path, warning: route.warning, mapped: route.mapped });
+  }
+  f.mapped = route.mapped && route.path === f.workspace;
+  h.paint();
+  h.notice(forget ? '已清除本机选择，后续任务按插件配置匹配。' : '已记住 ' + project + ' 的工作区，仅在此插件生效。');
 }
 
 async function changeRun(h, run, kind, values = {}) {
@@ -131,6 +151,8 @@ export async function operate(h, op, { id, tab, source, folder, example }) {
   switch (op) {
     case 'close': case 'back': h.back(); return;
     case 'manager': h.manage(); return;
+    case 'manage-run': h.showRun(id, false, true); return;
+    case 'remember-route': case 'forget-route': return saveRoute(h, row, f, op === 'forget-route');
     case 'sources':
       if (h.demo) h.setEnvironment(false);
       h.panel = 'sources'; h.paint(); h.host.render(); return;
@@ -166,7 +188,7 @@ export async function operate(h, op, { id, tab, source, folder, example }) {
       h.ask('添加工作区', `<label>本机项目目录<input name="path" placeholder="~/Projects/my-app" required></label>` +
         explain('选择已有目录。此操作只把它添加到画布，不改动目录里的文件。'), '添加并选择', async v => {
         const workspace = await h.host.addWorkspace(v.get('path').trim());
-        Object.assign(f, { workspace, warning: '', mapped: false, card: '', auto: false, isolated: false }); h.paint();
+        Object.assign(f, { workspace, warning: '', mapped: false, picked: true, card: '', auto: false, isolated: false }); h.paint();
       }); return;
     case 'all': case 'clear-search': h.resetFilter(); break;
     case 'tab': h.tab = tab; h.selected = ''; break;

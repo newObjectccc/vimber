@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolvePlugins, targetFor } from '../src/plugins/registry.js';
+import { resolvePlugins, targetFor, localRouting, routeChoice } from '../src/plugins/registry.js';
 
 const read = f => ({ file: f, content: readFileSync(new URL('../plugins/' + f, import.meta.url), 'utf8') });
 const builtin = { ...read('work-station.json'), builtin: true }, external = read('examples/triage.json');
@@ -37,7 +37,8 @@ test('a disabled view relinquishes both key and command, reset recovers file def
 test('bad versions, fields, paths, scripts and conflicts cannot break working registrations', () => {
   for (const p of [
     { extends: 'work-station@latest' }, { view: { slot: 'canvas.rawHtml' } }, { enabled: 'yes' },
-    { keys: { open: '<Space>e' } }, { keys: { open: '<Space>r' } }, { command: 'triage' }, { command: 'rm' },
+    { keys: { open: '<Space>e' } }, { keys: { open: '<Space>r' } }, { keys: { open: false } },
+    { keys: { open: '' } }, { command: 'triage' }, { command: 'rm' },
     { opts: { sources: ['file.../outside'] } }, { opts: { sources: ['file.a', 'file.a'] } },
     { opts: { script: 'alert()' } }, { view: { icon: '<img>' } },
     { opts: { workspaceByProject: JSON.parse('{"__proto__":{"pwned":true}}') } },
@@ -61,4 +62,20 @@ test('project routing never guesses among ambiguous names or absent targets', ()
   assert.equal(targetFor(p, 'other', ws, '/app').path, '/app');
   assert.equal(targetFor(p, 'WEB', [], '/app').path, '');
   assert.ok(targetFor(p, 'WEB', [...ws, { path: '/other', name: 'site' }], '/app').warning);
+});
+
+test('local routing is per plugin and reset recovers inherited settings without mutating the manifest', () => {
+  const reg = resolvePlugins([builtin,external,patch({opts:{workspaceByProject:{PAY:'checkout'}},keys:{open:null}})]);
+  const p = reg.byCommand('work'), q = reg.byCommand('triage');
+  assert.equal(reg.byKey('w'),undefined);
+  const state = {workspaces:[{path:'/app',name:'checkout'},{path:'/other',name:'checkout'}]};
+  state.pluginRoutes = routeChoice(p,state,'PAY','/other');
+  assert.equal(targetFor(localRouting(p,state),'PAY',state.workspaces,'/app').path,'/other');
+  assert.equal(localRouting(q,state).opts.workspaceByProject.PAY,undefined);
+  assert.equal(p.opts.workspaceByProject.PAY,'checkout');
+  assert.throws(() => routeChoice(p,state,'PAY','/missing'));
+  assert.throws(() => routeChoice(p,state,'__proto__','/app'));
+  assert.equal(targetFor(localRouting(p,state),'PAY',state.workspaces.slice(0,1),'/app').path,'');
+  state.pluginRoutes = routeChoice(p,state,'PAY',null);
+  assert.equal(localRouting(p,state).opts.workspaceByProject.PAY,'checkout');
 });
