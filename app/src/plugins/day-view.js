@@ -1,4 +1,6 @@
 import { esc, plain } from '../ansi.js';
+import { cardTitles } from '../canvas.js';
+import { agentName } from '../canvas-dom.js';
 import { icon, button, small, provider, disable } from './ui.js';
 import { reviewing, progress, sourceName } from './inbox.js';
 import { clock, deadline } from './deadlines.js';
@@ -86,7 +88,7 @@ export function evidence(items, now, demo, suggestion) {
 function context(h, t, compact = false) {
   if (h.expanded !== t.id) return '';
   const canPin = !t.due && !t.risk;
-  const explanation = t.match ? `<p>${icon('terminal',14)} ${esc(name(t.match.agent) + ' · ' + t.match.title)} · 编号相同，接续前请核对。</p>` : '';
+  const explanation = t.match ? `<p>${icon('terminal',14)} ${agentName(t.match)} · ${esc(cardTitles(h.state.cards)(t.match))} · 编号相同，接续前请核对。</p>` : '';
   return `<div class="db-evidence">
     ${compact && t.suggestion ? `<p>${icon('spark',14)} ${esc(t.suggestion.why)}</p>` : ''}
     ${t.items.length > 1 ? `<p>${icon('link',14)} ${t.key ? '共同提及 ' + esc(t.key) : '同一封邮件的往来'} · 按最早的已知截止时间排列</p>` : ''}
@@ -163,19 +165,29 @@ function row(h,t) {
     ${context(h,t,true)}</article>`;
 }
 
-function spotlight(h,s) {
+// Keep the source title intact. When two canvas cards have the same name,
+// show the same number here as in the reader and the handoff confirmation.
+function signalTitle(s, titleOf) {
+  if (!s.card) return s.title;
+  const display = titleOf(s.card);
+  if (display === s.card.title) return s.title;
+  return s.title === s.card.title ? display : display + ' · ' + s.title;
+}
+
+function spotlight(h,s,titleOf) {
+  const title = signalTitle(s,titleOf);
   const sample = s.state === 'waiting' && question(s.card);
   const where = h.state.workspaces.find(w => w.path === s.ws)?.name;
   const task = s.prompt || '等你回应';
   const label = s.run ? '查看流程' : '只读查看会话';
-  const description = sample ? s.title : s.run?.message || (s.state === 'verify'
+  const description = sample ? title : s.run?.message || (s.state === 'verify'
     ? '先查看终端是否收到上次输入，避免重复发送。核对后可在画布用 :checked 解除。'
     : '先查看会话上下文，按 i 接回终端，按 q 回到今天。');
   return `<article data-cursor="${esc(s.id)}" class="db-first db-spot db-wait${s.risk ? ' db-at-risk' : ''}">
     <div class="db-meta"><b>${esc(task)}</b>${s.risk && s.risk !== task ? badge(s.risk,'warn') : ''}
       ${s.date ? `<time>${esc(s.date.label)}</time>` : ''}
-      <span class="vc-spacer"></span>${icon('terminal',15)}${esc([name(s.agent),where].filter(Boolean).join(' · '))}</div>
-    <h2>${esc(sample || s.title)}</h2>
+      <span class="vc-spacer"></span>${icon('terminal',15)}${agentName(s)}${where ? `<span class="vc-trunc">· ${esc(where)}</span>` : ''}</div>
+    <h2>${esc(sample || title)}</h2>
     <p class="db-why">${esc(description)}</p>
     <div class="vc-actions">${opt('signal',s,label,'right','primary arrow')}
       ${s.linked?.items?.length || s.related?.length ? opt('signal-material',s,'看相关资料','link') : ''}</div>
@@ -203,14 +215,14 @@ function heading(text, count, action='') {
   return `<div class="db-heading"><h3>${esc(text)}</h3><span>${count}</span><span class="vc-spacer"></span>${action}</div>`;
 }
 
-function work(h,d,spot) {
+function work(h,d,spot,titleOf) {
   const plan = h.onlyRisk ? d.risks.filter(t => t.items) : d.today;
   const [lead, ...others] = plan;
   const more = others.length > 4 && !h.showMore;
   const rest = !h.onlyRisk && d.rest.length;
   const expanded = h.showRest ?? !lead;
   return `<section class="db-plan">
-    ${lead ? first(h,lead) : spot ? spotlight(h,spot) : d.later.length && !h.onlyRisk ? '' : noFocus(h,d)}
+    ${lead ? first(h,lead) : spot ? spotlight(h,spot,titleOf) : d.later.length && !h.onlyRisk ? '' : noFocus(h,d)}
     ${others.length ? heading(h.onlyRisk ? '还需留意' : '接下来',others.length) + others.slice(0,more ? 4 : undefined).map(t => row(h,t)).join('') : ''}
     ${more ? button('more','展开另外 ' + (others.length - 4) + ' 件','down','quiet') : ''}
     ${!h.onlyRisk && d.later.length ? `<section data-later>${heading('稍后再看',d.later.length)}${d.later.map(t => row(h,t)).join('')}</section>` : ''}
@@ -233,7 +245,8 @@ function pipeline(r) {
     <i></i><span class="${r.phase === 'verdict' ? 'live' : ''}">验收</span></div>`;
 }
 
-function signal(h,s) {
+function signal(h,s,titleOf) {
+  const title = signalTitle(s,titleOf);
   const ws = h.state.workspaces.find(w => w.path === s.ws)?.name;
   const detail = s.state === 'waiting' ? question(s.card) : '';
   const action = s.run ? s.prompt || progress(s.run) : s.state === 'verify' ? '只读核对' :
@@ -242,10 +255,10 @@ function signal(h,s) {
   const context = s.linked?.items || s.related;
   return `<div class="db-agent db-selectable${s.waiting ? ' db-wait' : ''}" data-cursor="${esc(s.id)}">
     <button data-op="signal" ${idOf(s)} class="db-agent-open">
-      <span class="vc-row db-agent-meta"><i></i><b>${esc(name(s.agent))}</b>
-        <span class="vc-trunc">${esc(ws || '')}</span><span class="vc-spacer"></span>${risk || icon('chevron',14)}</span>
-      <strong>${esc(detail || s.title)}</strong>
-      ${detail ? `<span class="db-agent-note">${esc(s.title)}</span>` : ''}
+      <span class="vc-row db-agent-meta"><i></i>${agentName(s)}
+        <span class="vc-trunc" title="${esc(s.ws || ws || '')}">${esc(ws || '')}</span><span class="vc-spacer"></span>${risk || icon('chevron',14)}</span>
+      <strong>${esc(detail || title)}</strong>
+      ${detail ? `<span class="db-agent-note">${esc(title)}</span>` : ''}
       ${s.date ? `<span class="db-agent-note">${esc(s.date.label)}</span>` : ''}
       ${s.run ? pipeline(s.run) : ''}
       ${s.waiting ? `<span class="db-agent-go">${esc(action)} ${icon('right',14)}</span>` : ''}
@@ -253,17 +266,18 @@ function signal(h,s) {
     ${context?.length ? opt('signal-material',s,'查看相关资料 · ' + context.length,'link') : ''}</div>`;
 }
 
-function rail(h,d,spot) {
+function rail(h,d,spot,titleOf) {
   const pending = [...d.checks,...d.waiting].filter(t => t !== spot && (!h.onlyRisk || t.risk)), busy = d.running.filter(t => !h.onlyRisk || t.risk);
   return `<aside class="db-rail">
     ${pending.length || !spot ? heading(spot ? '还在等你' : '等你处理',pending.length) : ''}
-    ${pending.map(s => signal(h,s)).join('') || (!spot ? '<p class="db-muted">暂无需要回应的会话</p>' : '')}
+    ${pending.map(s => signal(h,s,titleOf)).join('') || (!spot ? '<p class="db-muted">暂无需要回应的会话</p>' : '')}
     ${heading(h.onlyRisk ? '仍需留意' : 'Agent 进行中',busy.length)}
-    ${busy.map(s => signal(h,s)).join('') || '<p class="db-muted">暂无进行中的会话</p>'}
+    ${busy.map(s => signal(h,s,titleOf)).join('') || '<p class="db-muted">暂无进行中的会话</p>'}
   </aside>`;
 }
 
 export function daily(h,d) {
+  const titleOf = cardTitles(h.state.cards);
   const date = new Date(d.now).toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'}).replace('周',' · 周');
   const { buttonText, warning } = health(h,d);
   const loading = h.organizing;
@@ -288,7 +302,7 @@ export function daily(h,d) {
     </div><div class="db-top-actions">${ai}${buttonText}</div></div>
     ${warning}${focus}${h.onlyRisk ? `<div class="db-warn">只看风险 ${button('risks','显示全部','x','quiet tight')}</div>` : ''}
     ${h.briefError && !h.demo ? `<div class="db-warn">${icon('alert')}${esc(h.briefError)} ${button('arrange','重试','spark','quiet tight')}</div>` : ''}
-    <div class="db-columns">${work(h,d,spot)}${rail(h,d,spot)}</div>
+    <div class="db-columns">${work(h,d,spot,titleOf)}${rail(h,d,spot,titleOf)}</div>
   </div></main>`;
 }
 

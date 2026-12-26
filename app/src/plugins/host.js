@@ -4,6 +4,7 @@ import { inbox, pendingCounter, defaults, emptyData, matching, worker, closed, p
 import { sandbox } from './demo.js';
 import { briefing, showInBrief } from './brief.js';
 import { dayKey } from './deadlines.js';
+import { MANAGE } from './menu.js';
 import { projectRuns, policy, effectiveStatus, pairs } from './canvas.js';
 import { icon, button, small, errorBox } from './ui.js';
 import './station.css';
@@ -33,7 +34,11 @@ export class PluginHost {
     this.dialog = root.querySelector('dialog');
     this.toast = root.querySelector('.vc-toast');
     this.page.addEventListener('click', e => {
+      this.cancelLeader();
       const el = e.target.closest('[data-op]');
+      // A pointer click should not capture the next Space leader. Tabbing
+      // between buttons retains the platform's Space activation.
+      if (e.detail && el && document.activeElement === el) el.blur();
       if (el && !el.disabled) this.act(el.dataset.op, el.dataset);
     });
     this.page.addEventListener('change', e => this.change(e.target));
@@ -130,7 +135,9 @@ export class PluginHost {
       state, spec: demo ? this.routing : localRouting(spec, state), status, detail:demo ? undefined : this.host.detail, now, insights });
     if (demo) return build();
     const stamp = JSON.stringify([Math.floor(now / 60000), new Date(now).getTimezoneOffset(), state.ws,
-      state.workspaces.map(w => [w.name,w.path]),state.cards.filter(showInBrief).map(c => {
+      state.workspaces.map(w => [w.name,w.path]),state.cards.filter(c => !c.kind).map(c => {
+        // A planned namesake can change a visible session's canvas number.
+        if (c.planned && !c.deliveryPending) return [c.id,c.title,c.ws,c.agent];
         const s = status(c);
         return [c.id,c.title,c.ws,c.agent,c.kind,c.planned,!!c.deliveryPending,!!c.draft,c.stationRun,
           s,this.host.detail?.(c),s === 'waiting' ? c.preview : null];
@@ -163,14 +170,18 @@ export class PluginHost {
     const daily = p.view.kind === 'dailyBrief';
     const count = daily ? this.dayFor(p, active && this.demo).count :
       active && this.demo ? inbox(this.data, p).pending.length : this.pendingCount(p);
-    const caption = daily && count ? ' · ' + count + ' 件待办和待回应会话' : '';
-    return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}" title=":${p.command}${caption}">
+    const caption = count ? ` · ${count} 件待办${daily ? '和待回应会话' : ''}` : '';
+    const label = esc(`${p.view.title} · :${p.command}${p.keys.open ? ' · Space ' + p.keys.open.at(-1) : ''}${caption}`);
+    return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}"
+      ${active ? 'aria-current="page"' : ''} aria-label="${label}" title="${label}">
       ${icon(p.view.icon, 17)}<span class="t">${esc(p.view.title)}</span>
       ${count ? `<span class="vc-count">${count}</span>` : `<span class="a">${p.keys.open ? '␣ ' + p.keys.open.at(-1) : ':' + p.command}</span>`}
     </button>`;
   }
   manageEntry() {
-    return `<button type="button" tabindex="-1" class="vc-manage${this.panel === 'manager' ? ' on' : ''}" data-manage title="管理插件 · Space P">${icon('plugin', 14)}
+    const active = this.panel === 'manager';
+    return `<button type="button" tabindex="-1" class="vc-manage${active ? ' on' : ''}" data-manage
+      ${active ? 'aria-current="page"' : ''} aria-label="管理插件 · :plugins · Space P" title="管理插件 · :plugins · Space P">${icon('plugin', 14)}
       插件${this.registry.issues.length || this.error ? ' · 检查配置' : ''}<span>␣ P</span></button>`;
   }
   command(name) {
@@ -186,6 +197,22 @@ export class PluginHost {
     if (!spec) return false;
     this.open(spec);
     return true;
+  }
+
+  menuSelect(id) {
+    this.cancelLeader();
+    if (id === MANAGE) {
+      if (this.panel !== 'manager') this.manage();
+      return;
+    }
+    const spec = this.registry.active.find(p => p.id === id);
+    if (spec && !(this.panel === this.home && this.spec === spec)) this.open(spec);
+  }
+
+  cancelLeader() {
+    if (!this.pendingKey) return;
+    this.pendingKey = false;
+    this.host.leader?.('Escape');
   }
 
   open(spec, live = false) {
@@ -222,9 +249,11 @@ export class PluginHost {
     this.enter();
   }
   enter() {
+    this.cancelLeader();
     this.host.enter(); this.paint();
   }
   exit() {
+    this.cancelLeader();
     this.panel = ''; this.pendingKey = false;
     this.toast.hidden = true; this.page.innerHTML = '';
     this.host.exit();
@@ -456,6 +485,13 @@ export class PluginHost {
       e.preventDefault(); this.page.querySelector('[data-op="dispatch"],[data-op="pipeline"]')?.click(); return;
     }
     if (e.metaKey || e.altKey) return;
+    if (this.pendingKey) {
+      if (['Shift','Control','CapsLock'].includes(e.key)) return;
+      e.preventDefault();
+      this.cancelLeader();
+      if (!input && !e.ctrlKey && !this.key(e.key)) this.host.leader?.(e.key);
+      return;
+    }
     if (e.key === 'Escape' || (e.ctrlKey && e.key === '[')) {
       e.preventDefault(); this.pendingKey = false;
       if (input && input.dataset.field !== 'search') { input.blur(); return; }
@@ -468,10 +504,11 @@ export class PluginHost {
     if (e.ctrlKey && e.key === 'h') { e.preventDefault(); this.exit(); this.host.side(); return; }
     if (e.ctrlKey) return;
     const k = e.key;
-    if (this.pendingKey) { this.pendingKey = false; e.preventDefault(); this.key(k); return; }
-    if (k === ' ' && e.target.tagName !== 'BUTTON') { this.pendingKey = true; e.preventDefault(); return; }
+    if (k === ' ' && e.target.tagName !== 'BUTTON') {
+      this.pendingKey = true; e.preventDefault(); this.host.leader?.(' '); return;
+    }
     if (k === 'q') { e.preventDefault(); this.back(); return; }
-    if (k === ':') { e.preventDefault(); this.exit(); this.host.command(); return; }
+    if (k === ':') { e.preventDefault(); this.host.command(); return; }
     if (this.panel === 'today') { this.views?.dayKeydown(this,e); return; }
     if (this.panel !== 'inbox') return;
     if (k === '/') { e.preventDefault(); this.act('search'); return; }

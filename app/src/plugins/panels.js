@@ -1,4 +1,6 @@
 import { esc } from '../ansi.js';
+import { cardTitles } from '../canvas.js';
+import { agentName } from '../canvas-dom.js';
 import { SERVICES, localRouting } from './registry.js';
 import { sourceName, closed, phaseName, badge } from './inbox.js';
 import { icon, button, provider, small, check, time, block, errorBox, key } from './ui.js';
@@ -29,10 +31,12 @@ export function manager(h) {
   const { plugins, issues } = h.registry;
   const pending = h.real.runs.filter(r => !closed(r) && !h.registry.active.some(p => p.id === r.plugin));
   const top = pageTop('插件管理', 'plugin', 'API v1',
-    button('folder', '插件目录', 'folder', 'quiet', 'data-folder="plugins"') + button('reload', '重新加载', 'sync', 'outline'));
+    button('folder', '插件目录', 'folder', 'quiet', 'data-folder="plugins"') + button('reload', '重新加载', 'sync', 'outline') +
+    (plugins.some(p=>!p.parent) ? button('derive', '创建派生插件', 'plus', 'primary') : ''));
   return top + `<main class="vc-page-body" data-scroll="manager"><div class="vc-content">
-    <p class="vc-text">加载 ${esc(h.host.tilde(h.host.home))}/plugins/ 下的 JSON 文件。停用只隐藏入口，已派任务与会话会保留。</p>
+    <p class="vc-text">插件共用窗口外观。${key('Space t')} 调透明度，${key('Space ,')} 编辑配置。停用后仍保留已派任务和会话。</p>
     ${h.error ? errorBox(h.error) : ''}
+    ${h.menuError ? errorBox('系统插件菜单暂不可用，仍可使用侧栏或命令。' + h.menuError) : ''}
     ${issues.map(i => errorBox(i.file + ' · ' + i.message)).join('')}
     ${pending.length ? `<section class="vc-panel"><h2>停用或移除后仍在进行的流程</h2>
       ${pending.map(r => `<div class="vc-row vc-managed-run"><span class="vc-status ${badge(r)}">${phaseName[r.phase]}</span>
@@ -59,9 +63,8 @@ export function manager(h) {
       </section>`;
     }).join('')}
     <section class="vc-panel"><h2>写自己的插件</h2>
-      <p class="vc-text">派生一个独立的侧栏入口，或生成个人配置来调整原有插件。想用本地文件接任务，可以先试 Team Triage，里面附了两条示例任务。</p>
+      <p class="vc-text">从 ${esc(h.host.tilde(h.host.home))}/plugins/ 加载 JSON 文件。生成个人配置可调整原有入口。Team Triage 附带两条本地示例。</p>
       <div class="vc-actions">
-        ${button('derive', '创建派生插件', 'plus', 'primary')}
         ${button('install', '生成个人配置', 'doc', 'outline', 'data-example="personal"')}
         ${button('install', '安装示例插件', 'layers', 'outline', 'data-example="triage"')}
         ${button('folder', '任务文件目录', 'folder', 'quiet', 'data-folder="feeds"')}
@@ -73,19 +76,53 @@ export function manager(h) {
 
 export function deriveFields(h) {
   const parents = h.registry.plugins.filter(p => !p.parent);
-  return `<label>继承自<select name="parent" required>${parents.map(p => {
+  const taken = new Set(h.registry.plugins.flatMap(p=>[p.id,p.command]));
+  let n = 1;
+  while (taken.has(n === 1 ? 'focus' : 'focus-' + n)) n++;
+  const shortcut = [...'ivuygkqjrz'].find(k=>!h.registry.plugins.some(p=>p.keys.open==='<Space>'+k)) || '';
+  return `<div class="vc-derive-fields"><label>继承自<select name="parent" required>${parents.map(p => {
     const ref = p.id + '@' + p.version;
-    return `<option value="${esc(ref)}">${esc(p.view.title)} · ${esc(ref)}</option>`;
+    return `<option value="${esc(ref)}">${esc(h.registry.baseByRef(ref).view.title)} · ${esc(ref)}</option>`;
   }).join('')}</select></label>
-  <label>侧栏名称<input name="title" maxlength="36" placeholder="例如 My Focus" value="My Focus" required></label>
+  <label>侧栏与菜单名称<input name="title" maxlength="36" placeholder="例如 My Focus" value="My Focus${n===1?'':' '+n}" required></label></div>
   <div class="vc-grid">
-    <label>插件标识与命令<input name="id" pattern="[a-z][a-z0-9\\-]{0,39}" title="以小写字母开头，可包含小写字母、数字和连字符" maxlength="40" value="focus" required></label>
-    <label>Space 后的按键（可选）<input name="key" maxlength="1" pattern="[a-z]" placeholder="留空不绑定" value="i"></label>
+    <label>插件标识与命令<input name="id" pattern="[a-z][a-z0-9\\-]{0,39}" title="以小写字母开头，可包含小写字母、数字和连字符" maxlength="40" value="focus${n===1?'':'-'+n}" required></label>
+    <label>Space 后的按键（可选）<input name="key" maxlength="1" pattern="[a-z]" placeholder="留空不绑定" value="${shortcut}"></label>
   </div>
-  <p class="vc-sub">选择只读来源，手动添加始终可用。多个视图共享任务状态和授权。</p>
-  <div class="vc-row vc-wrap">${Object.keys(SERVICES).map(s => `<label class="vc-check"><input type="checkbox" name="sources" value="${s}"${check(s === 'linear.mine')}>${provider(s)}</label>`).join('')}</div>
-  <label>本地任务文件名（可选）<input name="feed" placeholder="填 triage 会读取 feeds/triage.json" maxlength="40"></label>
-  <p class="vc-sub">固定基础版本，继承默认 Agent、工作流和项目配置。只在插件目录新建一个 JSON 文件，已有文件会保留。</p>`;
+  <div class="vc-derive-preview" aria-label="入口预览" data-preview></div>
+  <label class="vc-check"><input type="checkbox" name="custom">单独选择来源</label>
+  <fieldset hidden disabled data-custom>
+    <div class="vc-row vc-wrap">${Object.keys(SERVICES).map(s => `<label class="vc-check"><input type="checkbox" name="sources" value="${s}">${provider(s)}</label>`).join('')}</div>
+    <label>本地任务文件名（可选）<input name="feed" placeholder="例如 triage，多个名称用逗号分隔" maxlength="680"></label>
+  </fieldset>
+  <p class="vc-sub">沿用基础版本的视图、图标、Agent 和工作流。与其他入口共享来源授权和任务状态。外观始终跟随应用。</p>`;
+}
+
+// Preview the author's pinned defaults, exactly like resolvePlugins. Changing
+// the parent never carries one plugin's private routing into another.
+export function previewDerived(form, registry) {
+  const custom = form.elements.namedItem('custom');
+  const fields = form.querySelector('[data-custom]');
+  const preview = form.querySelector('[data-preview]');
+  const render = () => {
+    fields.hidden = fields.disabled = !custom.checked;
+    const data = new FormData(form);
+    const base = registry.baseByRef(data.get('parent'));
+    const id = data.get('id').trim(), shortcut = data.get('key').trim();
+    const sources = base.opts.sources;
+    if (!custom.checked) {
+      for (const box of fields.querySelectorAll('[name=sources]')) box.checked = sources.includes(box.value);
+      form.elements.namedItem('feed').value = sources.filter(s=>s.startsWith('file.')).map(s=>s.slice(5)).join(', ');
+    }
+    preview.innerHTML = `<div class="vc-row">${icon(base.view.icon,18)}
+      <strong class="vc-trunc">${esc(data.get('title').trim() || '入口名称')}</strong><span class="vc-spacer"></span>
+      ${id ? key(':' + id) : ''}${shortcut ? key('Space '+shortcut) : ''}</div>
+      <p>${base.view.kind==='dailyBrief' ? '每日简报' : '资料列表'} · ${esc(base.opts.agent)} · ${base.opts.workflow==='implement-then-review' ? '开发后独立复审' : '仅开发'}</p>
+      ${custom.checked ? '' : `<div class="vc-row vc-wrap">沿用来源 ${sources.length ? sources.map(s=>provider(s)).join('') : '仅手动添加'}</div>`}`;
+  };
+  form.addEventListener('input',render);
+  form.addEventListener('change',render);
+  render();
 }
 
 export function sources(h) {
@@ -146,7 +183,7 @@ export function previewFields(h, plan, prompt, base) {
   const card = h.state.cards.find(c => c.id === plan.card);
   return `<div class="vc-summary">
     <p>${icon('folder')} ${esc(plan.workspace)}</p>
-    <p>${icon('terminal')} ${esc(plan.agent)} · ${plan.card ? '接续「' + esc(card?.title || '原会话') + '」' : '新会话'} · ${plan.review ? '开发后独立复审' : '仅开发'}</p>
+    <p>${icon('terminal')} ${agentName(plan)} · ${plan.card ? '接续「' + esc(card ? cardTitles(h.state.cards)(card) : '原会话') + '」' : '新会话'} · ${plan.review ? '开发后独立复审' : '仅开发'}</p>
     ${card?.cwd ? `<p>${icon('folder')} 接续工作树 · ${esc(card.cwd)}</p>` : ''}
     ${base?.worktree ? `<p>${icon('folder')} 新工作树 · ${esc(base.worktree)}</p>` : ''}
     ${base ? `<p>${icon('flow')} ${esc(base.branch)} · ${esc(base.base.slice(0, 9))}${base.targetBranch ? ' → ' + esc(base.targetBranch) : ''}</p>` : ''}

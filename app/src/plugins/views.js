@@ -1,4 +1,5 @@
 import { esc } from '../ansi.js';
+import { cardTitles } from '../canvas.js';
 import { targetFor, SERVICES } from './registry.js';
 import { inbox, matching, closed, worker, halted, progress, reviewConcern, statusLabel, choices, stages, badge, itemCode, sourceName, reviewBasis, sameVersion, hasNewerInput } from './inbox.js';
 import { icon, button, small, provider, check, on, opt, disable, time, key, titleLink, block, errorBox } from './ui.js';
@@ -98,7 +99,9 @@ function targets(h) {
   const hasProject = project && !h.demo && !['__proto__', 'constructor', 'prototype'].includes(project);
   const cards = choices(state, h.data, f.workspace), fresh = f.target === 'new';
   const card = !fresh && cards.find(c => c.id === f.card);
-  const label = c => (statusLabel[h.status(c)] || '休眠') + (c.draft ? ' · 有草稿' : '') + ' · ' + c.agent + ' · ' + c.title;
+  // Number against the entire canvas, including namesakes unavailable for handoff.
+  const titleOf = cardTitles(state.cards);
+  const label = c => (statusLabel[h.status(c)] || '休眠') + (c.draft ? ' · 有草稿' : '') + ' · ' + c.agent + ' · ' + titleOf(c);
   const busy = card && ['working', 'starting', 'waiting'].includes(h.status(card));
   const workspace = `<div class="vc-inline">
     <select data-field="workspace" aria-label="工作区" title="${esc(f.workspace)}">${opt('', '选择工作区', f.workspace, true)}

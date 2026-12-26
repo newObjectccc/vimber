@@ -143,11 +143,13 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 1. 按 `Space w`。首次空白时进入示例，有自己的会话会优先显示实际状态。点「看示例」可以随时体验。展开「看依据」核对 PAY-248 和来信，点「体验 AI 整理」选择「我现在只有 15 分钟」，看第一步如何变为准备回复。这里的建议是示例，不调用模型。
 2. 切到我的工作。可以直接查看画布里等待回应的会话，按 `q` 从只读页返回。点「连接来源」接入 Linear 指派给我的未关闭 Issue、Outlook 某个文件夹的标旗邮件或飞书任务中心「我负责的」。各来源独立授权，只读同步。按 `a` 也可以直接粘贴要跟进的内容。
 3. `j` / `k` 选事项，`l` 看依据，`Enter` 进入下一步，`s` 稍后看，`/` 搜索全部资料。按 `g` 核对要交给 Codex 的摘要，可以取消勾选、说明偏好再同意整理。使用默认登录，跳过 CLI 用户配置，可能消耗模型额度。随时可以停下或恢复本地排序。
-4. 选「交给 Agent」或「接续」。在确认页核对原文、目标工作区和会话。最多可附加 5 条资料，AI 建议要先核对采用才会加入说明。带项目代号的事项可点「记住此项目的目录」。接续会检查原卡片、Agent、工作区和可用的会话 ID。按 `⌘Enter` 预览。
+4. 选「交给 Agent」或「接续」。在确认页核对原文、目标工作区和会话。同名会话沿用画布的 `#1`、`#2` 等显示编号。最多可附加 5 条资料，AI 建议要先核对采用才会加入说明。带项目代号的事项可点「记住此项目的目录」。接续会检查原卡片、Agent、工作区和可用的会话 ID。按 `⌘Enter` 预览。
 5. 默认「保存草稿并关联」。点「复制并打开会话」前先确认允许替换剪贴板。确认终端适合输入再粘贴，自己发送。点终端顶部的流程标签回到工作台，选「我已发送」。完成后填写实际交付与验证结果。复审同样由你发送、记录结论。忙碌或等待授权的会话不会被自动输入。
 6. 要自动跑两段，选新建 Codex 会话，启用「使用 Codex 自动执行」，保留独立复审。先核对发送内容、Git 版本、目录与费用提示，再授权。建议勾选独立工作树，尤其当原目录已有改动时。复审完成后由你验收或退回修改。
 
-使用 `Space P` 可直接创建一个独立的派生插件，或试用从本地文件取任务的 Team Triage。详见 [插件与数据源开发指南](plugins/README.md)。
+按 `Space P` 或从 macOS「插件」菜单打开管理页，点击「创建派生插件」。先看预览里的图标、命令、按键、来源和复审方式。默认沿用基础插件的来源，想只看一部分可选「单独选择来源」。创建后，原生菜单、侧栏、`?` 和命令行会一起更新。详见 [插件与数据源开发指南](plugins/README.md)。
+
+在插件里，`Space t` 切换窗口透明度，`Space e` 开关侧栏，`Space ,` 编辑外观配置，`:set` 在原页试用设置。输入框内可以正常输入空格。按 `Esc` 返回上一层，`⌘;` 回到画布。从插件打开配置后，在编辑器里按 `⌘;` 会回到原插件。
 
 在画布按 `Enter` 可只读查看派发卡片。尚未启动的会话显示任务快照，已有记录时优先显示终端或本地对话。按 `q` 返回，按 `i` 请求交互。自动执行中或原会话身份对不上时会打开流程说明，不会另开一个会话。
 
@@ -199,6 +201,7 @@ include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 
 - 想和 kitty 完全一致，只写一行 `include ~/.config/kitty/kitty.conf` 即可，之后改 kitty 配置这里也跟着变。
 - 颜色项：`foreground`、`background`、`cursor`、`cursor_text_color`、`selection_background`、`color0` 到 `color15`。界面跟着主题走，强调色取 `color6`。
+- 内置和派生视图共用画布的透明窗口、模糊、字体、选区和配色，表单跟随背景的深浅。进入视图、按钮和对话框的过渡也遵循 `motion`，在插件内可以直接用 `:set motion=off` 关闭。界面基准字号在 12–18 px 内变化，配置的插件内容留白在 8–40 px 内变化，小窗口的详情栏进一步收紧。终端继续使用原配置。
 - `include` 的主题文件里，本应用没有的设置直接忽略；自己写错的行会提示文件和行号，并沿用原值。
 - `:set opacity=0.8`（别名 `opacity` `blur` `font` `size` `padding`，或用全名）只在本次运行有效；`:set` 查看当前值，`:set opacity&` 回到配置值。
 - `<Space>t` 照旧在几档透明度间切换并记住；配置文件里写了 `background_opacity` 时，重启后以配置为准。
@@ -266,6 +269,7 @@ npm run test:agents -- --installed  # 额外调用 PATH 中的 claude、codex、
 npm run tauri build -- --debug --features e2e --no-bundle
 node test/reader.e2e.mjs src-tauri/target/debug/vim-canvas ../.e2e/runs/reader
 bash test/native/work-station.sh ../.e2e/runs
+node test/native/plugin-shell.mjs ../.e2e/runs
 node test/native/today.mjs ../.e2e/runs
 node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 node test/native/codex-workflow.mjs ../.e2e/runs

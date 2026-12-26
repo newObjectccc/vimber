@@ -55,7 +55,8 @@
       assert(state.pluginRoutes?.['work-station']?.PAY === state.workspaces[1].path, 'local route lost');
       key(' '); key('i');
       await until(() => h.panel === 'today' && h.spec.id === 'focus' && $(op('add')), 'derived view after restart');
-      assert(h.spec.opts.workflow === 'implement-then-review' && h.spec.opts.sources.length === 1, 'derived view inheritance failed');
+      assert(h.spec.opts.workflow === 'implement-then-review' && h.spec.view.icon === 'sunrise' &&
+        h.spec.opts.sources.join() === 'linear.mine,outlook.flagged,feishu.my_tasks', 'derived view inheritance failed');
       key('Escape');
       key(' '); key('r');
       await until(() => h.panel === 'inbox' && h.spec.id === 'triage', 'external on restart');
@@ -244,6 +245,8 @@
     key('Escape'); key('Escape'); key(' '); key('P');
     await until(() => h.panel === 'manager', 'manager');
     await doIt('derive');
+    assert(['Linear','Outlook','飞书'].every(s=>$('[data-preview]').innerText.includes(s)) &&
+      !$('[name=custom]').checked && $('[data-custom]').disabled, 'default source preview');
     await snap('derive');
     set('dialog [name=key]','w');
     $('dialog form').requestSubmit();
@@ -251,6 +254,8 @@
     assert(!h.registry.byCommand('focus') && !(await h.rpc('catalog')).files.some(x => x.file === 'focus.json'), 'bad shortcut persisted');
     await form({key:'i'});
     assert(h.registry.byKey('i')?.parent === 'work-station@0.1' && h.registry.byCommand('focus')?.view.title === 'My Focus', 'derived view unavailable');
+    const file = JSON.parse((await h.rpc('catalog')).files.find(x=>x.file==='focus.json').content);
+    assert(!file.opts && !file.view.icon, 'derived file shadowed base defaults');
     await log('create view: conflicting shortcut rejected before writing, independent view inherited Work Station');
     await click('[data-example=triage]');
     await until(() => h.registry.byKey('r'), 'new extension');
