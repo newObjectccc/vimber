@@ -52,9 +52,18 @@ async function run() {
   button('保存设置').click();
   await until(() => button('配对新设备'), 'relay settings');
   button('配对新设备').click();
-  await until(() => panel.querySelector('img.qr')?.complete, 'QR');
+  await until(() => panel.querySelector('img.qr')?.naturalWidth > 0, 'QR image');
+  // WKWebView can report a loaded image before its pixels enter a snapshot.
+  // Allow it to paint, but don't hang if the window is covered and frames pause.
+  const image = panel.querySelector('img.qr');
+  await image.decode();
+  await Promise.race([
+    new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    wait(750),
+  ]);
+  assert(image.isConnected && image.complete, 'pairing image is still visible');
   if (!config.installed || config.approval) panel.querySelectorAll('[type=checkbox]')[1].click();
-  const qr = panel.querySelector('img.qr').getBoundingClientRect();
+  const qr = image.getBoundingClientRect();
   await snapshot('pair-qr');
   await log('QR', [qr.x, qr.y, qr.width, qr.height, innerWidth]);
   await until(() => panel.querySelector('.pair-code strong'), 'pair code', 35000);
