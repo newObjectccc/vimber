@@ -2,41 +2,46 @@ import { invoke } from '@tauri-apps/api/core';
 import { W, H, STEP, OPP, center, nearest, order, bbox, freeSpot, deriveStatus, previewLines, titleFrom } from './model.js';
 import { ansiToHtml, plain, esc, setColors } from './ansi.js';
 import { TerminalView } from './term.js';
+import { isNote, pair, targets, connected, supported, setLinked, delivery, connections, noteBody, port, linkMenu } from './consensus.js';
 import { fpsMeter } from './fps.js';
 import { KEYS, TEMPLATE, keyOf, parseValue, parseConfig, themeVars, windowColor, fontChain } from './config.js';
 import './style.css';
+import './consensus.css';
 
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
 const ALPHAS = [.5, .3, .75, 1];
 const TOOLS = { i: 'agent', e: 'nvim', y: 'yazi' };
-const COLOR = { working: 'var(--yellow)', waiting: 'var(--red)', done: 'var(--green)', idle: '#727072', interrupted: 'var(--magenta)', exited: 'var(--orange)', saved: '#403e41', starting: 'var(--blue)' };
+const COLOR = { markdown: 'var(--magenta)', working: 'var(--yellow)', waiting: 'var(--red)', done: 'var(--green)', idle: '#727072', interrupted: 'var(--magenta)', exited: 'var(--orange)', saved: '#403e41', starting: 'var(--blue)' };
 const LABEL = { working: '● working', waiting: '● waiting', done: '● done', idle: '● idle', interrupted: '● interrupted', exited: '✕ 已退出', saved: '◌ 休眠', starting: '… 启动中' };
 
 const $ = id => document.getElementById(id);
 
 /* Everything here is saved to disk. */
-const state = { workspaces: [], cards: [], archive: [], ws: null, cur: null, curByWs: {}, cams: {}, marks: {}, alpha: 0, mini: true, sideHidden: false, folded: {}, lastView: null, lastAgent: 'claude', fps: false };
+const state = { workspaces: [], cards: [], notes: [], archive: [], archivedNotes: [], ws: null, cur: null, curByWs: {}, cams: {}, marks: {}, alpha: 0, mini: true, sideHidden: false, folded: {}, lastView: null, lastAgent: 'claude', fps: false };
 /* Everything here is forgotten on quit. */
 const rt = {
   mode: 'normal', pane: 'canvas', sideKey: null, toks: [], msg: '', pop: '', search: '', flash: null,
   confirm: null, cmd: null, picker: null, view: null, dirs: null, ctrlBackslash: false,
   cam: { x: 0, y: 0, s: 1 }, back: [], fwd: [], undo: [], redo: [], last: null, starting: new Set(),
   config: {}, configRaw: '', overrides: {},
+  links: null, savingLinks: false, creatingNote: false,
 };
 const snaps = new Map(), statuses = new Map(), nodes = new Map();
+const files = new Map(); // saved Markdown previews, deliberately not in state.json
 let agents = [], userHome = '', configPath = '', themed = [], blur = null, loadingConfig = null, now = Date.now(), lastSaved = '', saveChain = Promise.resolve(), saveTimer, polling = null, dirSeq = 0, dirsReady = null;
 
 const term = new TerminalView($('term'), { key: sessionKey, typed, exit: onExit });
 const showFps = fpsMeter($('fps'));
 
 /* ---------- lookup ---------- */
-const byId = id => state.cards.find(c => c.id === id);
+const byId = id => state.cards.find(c => c.id === id) || state.notes.find(n => n.id === id);
 const cur = () => { const c = byId(state.cur); return c && c.ws === state.ws ? c : null; };
-const inWs = ws => state.cards.filter(c => c.ws === ws);
+const inWs = ws => [...state.cards, ...state.notes].filter(c => c.ws === ws);
 const here = () => inWs(state.ws);
 const allOrder = () => state.workspaces.flatMap(w => order(inWs(w.path)));
 const wsOf = path => state.workspaces.find(w => w.path === path) || { path, name: path.split('/').pop(), color: WS_COLORS[0] };
-const statusOf = c => rt.starting.has(c.id) ? 'starting' : statuses.get(c.id) || 'saved';
+const statusOf = c => isNote(c) ? 'markdown' : rt.starting.has(c.id) ? 'starting' : statuses.get(c.id) || 'saved';
+const kindOf = c => isNote(c) ? 'Markdown' : c.agent;
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
 
 /* ---------- appearance ---------- */
@@ -209,7 +214,7 @@ function cycle(dir, n, pred, none, list = order(here())) {
   if (found && found.id !== state.cur) jump(found.id); else rt.msg = none;
 }
 
-const matches = (c, pat) => [c.title, wsOf(c.ws).name, c.agent, c.branch || '', statusOf(c), ...(c.preview || []).map(plain)]
+const matches = (c, pat) => [c.title, wsOf(c.ws).name, kindOf(c), c.branch || '', statusOf(c), ...(files.get(c.id)?.lines || []), ...(c.preview || []).map(plain)]
   .join(' ').toLowerCase().includes(pat.toLowerCase());
 
 function relLabels() {
@@ -235,9 +240,16 @@ function relLabels() {
 function refresh() {
   polling ||= (async () => {
     const items = state.cards.map(c => ({ id: c.id, agent: c.agent, cwd: c.ws, sid: c.sid || null, startedAt: c.startedAt || 0 }));
-    const result = await invoke('poll_sessions', { items });
+    const notes = state.notes.map(({ id, ws }) => ({ id, ws }));
+    const result = await invoke('poll_sessions', { items, notes });
     now = result.now;
     result.items.forEach((s, i) => apply(s, items[i]));
+    for (const info of result.notes || []) {
+      const note = byId(info.id);
+      if (!isNote(note)) continue;
+      files.set(note.id, info);
+      if (!info.error) note.title = info.title || '未命名共识';
+    }
   })().catch(err => { rt.msg = String(err); }).finally(() => { polling = null; });
   return polling;
 }
@@ -285,6 +297,7 @@ async function stopCard(id) {
 async function openSession(id, tool = 'agent', from = null) {
   const c = byId(id);
   if (!c) return;
+  if (isNote(c)) { tool = 'markdown'; from = null; }
   goto(c);
   Object.assign(rt, { mode: 'session', pane: 'canvas', toks: [], pop: '', msg: '', view: { id, tool, from }, ctrlBackslash: false });
   state.lastView = { id, tool };
@@ -293,7 +306,8 @@ async function openSession(id, tool = 'agent', from = null) {
   render();
   try {
     let target = `vc-${id}`;
-    if (tool === 'agent') await startAgent(c);
+    if (isNote(c)) target = await invoke('edit_consensus', { note: { id, ws: c.ws } });
+    else if (tool === 'agent') await startAgent(c);
     else target = await invoke('spawn_tool', { id, tool, cwd: c.ws });
     if (rt.view !== opened) return;
     render();
@@ -306,11 +320,13 @@ async function openSession(id, tool = 'agent', from = null) {
 }
 
 function closeSession() {
+  const note = rt.view?.tool === 'markdown';
   term.close();
   rt.mode = 'normal'; rt.view = null; rt.ctrlBackslash = false;
   document.activeElement?.blur();
   follow();
   render();
+  if (note) refresh().then(render);
 }
 
 function reopenLast() {
@@ -364,8 +380,12 @@ function history(from, to, kind) {
   const entry = from.pop();
   if (!entry) { rt.msg = `没有可${kind}的操作（发给 agent 的内容无法撤销）`; return; }
   openWorkspace(entry.ws);
-  entry[kind === '撤销' ? 'undo' : 'redo']();
-  to.push(entry); rt.last = null; follow();
+  const result = entry[kind === '撤销' ? 'undo' : 'redo']();
+  // Link changes commit synchronously from the user's point of view. A
+  // rejected write must leave the operation on the original undo stack.
+  if (result?.then) result.then(ok => (ok ? to : from).push(entry));
+  else to.push(entry);
+  rt.last = null; follow();
 }
 
 function createCard(agent, title, dy) {
@@ -378,38 +398,61 @@ function createCard(agent, title, dy) {
   return card;
 }
 
-function archive(c) {
-  const index = state.cards.indexOf(c), anchor = center(c);
-  const apply = () => {
-    state.cards.splice(state.cards.indexOf(c), 1);
-    state.archive.unshift(Object.assign(c, { archivedAt: Date.now() }));
-    stopCard(c.id).catch(err => { rt.msg = String(err); });
-    if (state.cur === c.id) {
-      const d = x => Math.hypot(center(x).x - anchor.x, center(x).y - anchor.y);
-      state.cur = here().sort((a, b) => d(a) - d(b))[0]?.id ?? null;
+async function archive(c) {
+  const [open, closed] = isNote(c) ? [state.notes, state.archivedNotes] : [state.cards, state.archive];
+  const index = open.indexOf(c), anchor = center(c), linked = connected(state, c);
+  const apply = async closing => {
+    const [from, to] = closing ? [open, closed] : [closed, open];
+    const pos = from.indexOf(c);
+    if (pos < 0) return true;
+    const prev = { cur: state.cur, cam: { ...rt.cam }, archivedAt: c.archivedAt };
+    const edges = closing ? connected(state, c) : linked;
+    const rollback = (isNote(c) ? edges : [c]).map(linkSnapshot);
+    rt.savingLinks = true;
+    if (closing) {
+      for (const other of edges) setLinked(state, c, other, false);
+      open.splice(pos, 1);
+      closed.unshift(Object.assign(c, { archivedAt: Date.now() }));
+      if (state.cur === c.id) {
+        const d = x => Math.hypot(center(x).x - anchor.x, center(x).y - anchor.y);
+        state.cur = here().sort((a, b) => d(a) - d(b))[0]?.id ?? null;
+      }
+      follow();
+    } else {
+      closed.splice(pos, 1); open.splice(index, 0, c);
+      for (const other of linked) setLinked(state, c, other, true);
+      goto(c);
     }
+    rt.msg = '正在保存画布…'; render();
+    const saved = await persist();
+    if (!saved) {
+      to.splice(to.indexOf(c), 1); from.splice(pos, 0, c);
+      rollback.forEach(restore => restore());
+      state.cur = prev.cur; rt.cam = prev.cam; c.archivedAt = prev.archivedAt;
+      rt.msg = '保存失败，卡片和连线已恢复，请重试';
+    } else if (closing) {
+      rt.msg = `收起了「${c.title}」（u 放回，左侧历史里也能再打开）`;
+      if (!isNote(c)) await stopCard(c.id).catch(err => { rt.msg = String(err); });
+    } else rt.msg = '卡片和原来的连线已恢复';
+    rt.savingLinks = false; render();
+    return saved;
   };
-  apply();
-  record({
-    undo: () => { state.archive.splice(state.archive.indexOf(c), 1); state.cards.splice(index, 0, c); goto(c); },
-    redo: apply,
-  });
-  rt.msg = `收起了「${c.title}」（u 放回，左侧历史里也能再打开）`;
-  follow();
+  if (await apply(true)) record({ undo: () => apply(false), redo: () => apply(true) });
 }
 
 /* Back onto the canvas without starting anything. */
 function reopen(id) {
-  const c = state.archive.find(x => x.id === id);
+  const c = [...state.archive, ...state.archivedNotes].find(x => x.id === id);
   if (!c) return;
   openWorkspace(c.ws);
   const base = cur() || { x: rt.cam.x - W / 2, y: rt.cam.y - H / 2 };
   Object.assign(c, freeSpot(here(), base.x, base.y + H + STEP, 1));
-  state.archive.splice(state.archive.indexOf(c), 1);
-  state.cards.push(c);
-  statuses.set(c.id, 'saved');
+  const [open, closed] = isNote(c) ? [state.notes, state.archivedNotes] : [state.cards, state.archive];
+  closed.splice(closed.indexOf(c), 1);
+  open.push(c);
+  if (!isNote(c)) statuses.set(c.id, 'saved');
   state.cur = c.id; rt.pane = 'canvas'; rt.last = null; follow();
-  rt.msg = `「${c.title}」放回了画布，按 i 接回对话`;
+  rt.msg = isNote(c) ? '共识已放回 · e 编辑 · Space l 重新连线' : `「${c.title}」放回了画布，按 i 接回对话`;
 }
 
 function shift(dir, n) {
@@ -420,6 +463,173 @@ function shift(dir, n) {
 }
 
 function confirm(title, run) { rt.mode = 'confirm'; rt.confirm = { title, run }; }
+
+/* ---------- shared Markdown ---------- */
+async function newNote(title = '') {
+  if (!state.ws) { rt.msg = '先用 :add 添加一个项目目录'; return render(); }
+  if (rt.creatingNote) return;
+  const ws = state.ws, base = cur();
+  const origin = base ? { x: base.x - W - 80, y: base.y } : { x: rt.cam.x - W / 2, y: rt.cam.y - H / 2 };
+  rt.creatingNote = true; rt.msg = '正在创建共识 Markdown…';
+  try {
+    const info = await invoke('create_consensus', { ws, title });
+    const note = { id: info.id, kind: 'markdown', ws, title: info.title || '未命名共识',
+      ...freeSpot(inWs(ws), origin.x, origin.y, 1) };
+    files.set(note.id, info);
+    state.notes.push(note);
+    if (state.ws !== ws || rt.mode !== 'normal') {
+      rt.msg = '已在 ' + wsOf(ws).name + ' 创建共识，选中后按 e 编辑';
+      return;
+    }
+    goto(note);
+    if (base) fitAll();
+    if (!await persist()) { rt.msg = '画布保存失败，原文件保留在 ' + info.path; return; }
+    if (cur() === note && rt.mode === 'normal') await openSession(note.id);
+  } catch (err) { rt.msg = String(err); }
+  finally { rt.creatingNote = false; render(); }
+}
+
+function showPath(note) {
+  if (!isNote(note)) { rt.msg = '先选中一张共识卡'; return render(); }
+  const path = files.get(note.id)?.path;
+  if (!path) { rt.msg = '正在读取文件位置，请稍后重试'; return render(); }
+  rt.pop = 'mdpath'; rt.msg = tilde(path); rt.toks = [];
+  render();
+  $('md-path').focus();
+  $('md-path').select();
+}
+
+function showLinks(source, detachOnly = false) {
+  if (!source) { rt.msg = '先选中一张会话卡或共识卡'; return render(); }
+  goto(source);
+  const list = targets(state, source, detachOnly);
+  rt.links = { source, detachOnly, index: Math.max(0, list.findIndex(x => pair(x, source).linked)) };
+  Object.assign(rt, { pane: 'canvas', mode: 'links', toks: [], pop: '', msg: '' });
+  render();
+}
+
+function closeLinks() {
+  rt.mode = 'normal'; rt.links = null; render();
+}
+
+function linkSnapshot(card) {
+  const { consensus, linkVersion } = card;
+  return () => Object.assign(card, { consensus, linkVersion });
+}
+
+async function toggleLink(a, b, restore) {
+  const edge = pair(a, b);
+  if (!edge || rt.savingLinks) return false;
+  const { card, note, linked } = edge;
+  if (restore === linked) return true;
+  if (!linked && !supported(card)) { rt.msg = '此 CLI 暂不支持共识'; return render(); }
+  const rollback = linkSnapshot(card);
+  if (!setLinked(state, card, note, !linked)) return false;
+  rt.savingLinks = true;
+  rt.msg = '正在保存连线…'; render();
+  const saved = await persist();
+  if (saved) {
+    const status = delivery(card, note, files.get(note.id), snaps.get(card.id));
+    rt.msg = linked ? '已断开 · 后续提问不再附加，历史内容仍保留'
+      : '已连接「' + note.title + '」和「' + card.title + '」 · ' + status;
+    if (restore === undefined) record({
+      undo: () => toggleLink(note, card, linked),
+      redo: () => toggleLink(note, card, !linked),
+    });
+  } else {
+    rollback();
+    rt.msg = '连线保存失败，原来的关系未改变，请重试';
+  }
+  rt.savingLinks = false; render();
+  return saved;
+}
+
+function linkKey(k) {
+  const m = rt.links, list = targets(state, m.source, m.detachOnly);
+  if (k === 'Escape' || k === 'q') return closeLinks();
+  if (!list.length) return;
+  if (k === 'j' || k === 'ArrowDown' || k === 'Tab') m.index = (m.index + 1) % list.length;
+  if (k === 'k' || k === 'ArrowUp') m.index = (m.index + list.length - 1) % list.length;
+  if (k === ' ' || k === 'Enter') return toggleLink(m.source, list[m.index]);
+  render();
+}
+
+$('pop').addEventListener('click', e => {
+  if (!rt.links) return;
+  if (e.target.closest('.links-close')) return closeLinks();
+  const row = e.target.closest('.link-row');
+  if (!row) return;
+  rt.links.index = Number(row.dataset.row);
+  linkKey('Enter');
+});
+
+$('winbar').addEventListener('click', e => {
+  if (rt.mode === 'normal' && !rt.savingLinks && e.target.closest('.new-note')) {
+    rt.pop = ''; rt.toks = []; newNote();
+  }
+});
+
+// Drag is optional. The same command is available from either endpoint.
+let dragLink = null;
+function pointerCard(e) {
+  return byId(document.elementFromPoint(e.clientX, e.clientY)?.closest('.card')?.dataset.id);
+}
+function finishDrag() {
+  const old = dragLink;
+  dragLink = null;
+  $('world').classList.remove('connecting');
+  $('lead').removeAttribute('d');
+  for (const el of nodes.values()) el.classList.remove('drop-target', 'drop-cut');
+  return old;
+}
+$('world').addEventListener('pointerdown', e => {
+  if (rt.mode !== 'normal' || e.button !== 0 || dragLink || rt.creatingNote || rt.savingLinks) return;
+  const source = byId(e.target.closest('.card')?.dataset.id);
+  if (!source) return;
+  rt.pop = ''; rt.toks = [];
+  if (e.target.closest('.md-port')) {
+    const r = e.target.closest('.md-port').getBoundingClientRect();
+    dragLink = { source, x: r.left + r.width / 2, y: r.top + r.height / 2, clientX: e.clientX, clientY: e.clientY, pid: e.pointerId };
+    $('world').setPointerCapture(e.pointerId);
+    e.preventDefault();
+  } else if (e.target.closest('.md-edit')) openSession(source.id);
+  else if (e.target.closest('.md-location')) { goto(source); showPath(source); }
+  else if (isNote(source) || state.notes.some(n => n.ws === source.ws)) {
+    rt.pane = 'canvas'; jump(source.id); render();
+  }
+});
+$('world').addEventListener('pointermove', e => {
+  const d = dragLink;
+  if (!d || d.pid !== e.pointerId) return;
+  if (!d.moved && Math.hypot(e.clientX - d.clientX, e.clientY - d.clientY) < 5) return;
+  d.moved = true;
+  const target = pointerCard(e), edge = pair(d.source, target);
+  const rect = $('world').getBoundingClientRect(), scale = rt.cam.s;
+  const x = (d.x - rect.left) / scale, y = (d.y - rect.top) / scale;
+  const dx = (e.clientX - rect.left) / scale, dy = (e.clientY - rect.top) / scale;
+  $('world').classList.add('connecting');
+  $('lead').setAttribute('d', 'M ' + x + ' ' + y + ' C ' + (x + dx) / 2 + ' ' + y + ' ' + (x + dx) / 2 + ' ' + dy + ' ' + dx + ' ' + dy);
+  $('lead').classList.toggle('cut', !!edge?.linked);
+  for (const [id, el] of nodes) {
+    el.classList.toggle('drop-target', !!edge && id === target.id);
+    el.classList.toggle('drop-cut', !!edge?.linked && id === target.id);
+  }
+  $('cmdp').textContent = edge ? (edge.linked ? '松开断开连线 · 历史内容仍保留' : '松开连接 · 下次提问附加已保存的共识') : '拖到' + (isNote(d.source) ? '会话卡' : '共识卡') + ' · Esc 取消';
+});
+$('world').addEventListener('pointerup', e => {
+  if (!dragLink || e.pointerId !== dragLink.pid) return;
+  const { source, moved } = finishDrag(), target = pointerCard(e);
+  if (!moved) return showLinks(source);
+  if (pair(source, target)) return toggleLink(source, target);
+  rt.msg = '未改变连线 · 请在共识卡和会话卡之间拖动';
+  render();
+});
+$('world').addEventListener('lostpointercapture', () => { if (dragLink) { finishDrag(); render(); } });
+$('world').addEventListener('dblclick', e => {
+  if (rt.mode !== 'normal' || rt.savingLinks || rt.creatingNote || e.target.closest('button')) return;
+  const note = byId(e.target.closest('.card')?.dataset.id);
+  if (isNote(note)) openSession(note.id);
+});
 
 /* ---------- agent picker ---------- */
 function pick(dy) {
@@ -453,7 +663,7 @@ async function addWorkspace(input) {
 
 function removeWorkspace() {
   if (!state.ws) return;
-  if (here().length) { rt.msg = '先把这个 workspace 里的会话收起（dd）再移除'; return; }
+  if (here().length) { rt.msg = '先把这个 workspace 里的会话和共识收起（dd）再移除'; return; }
   const gone = state.ws;
   state.workspaces = state.workspaces.filter(w => w.path !== gone);
   state.ws = null; state.cur = null;
@@ -468,7 +678,7 @@ function sideRows() {
     rows.push({ key: 'ws:' + w.path, ws: w.path, type: 'ws' });
     if (state.folded[w.path]) continue;
     for (const c of order(inWs(w.path))) rows.push({ key: c.id, ws: w.path, type: 'open', c });
-    for (const c of state.archive.filter(x => x.ws === w.path)) rows.push({ key: c.id, ws: w.path, type: 'old', c });
+    for (const c of [...state.archive, ...state.archivedNotes].filter(x => x.ws === w.path)) rows.push({ key: c.id, ws: w.path, type: 'old', c });
   }
   return rows;
 }
@@ -588,6 +798,9 @@ function runCommand(v) {
   else if (v === 'w') { persist(); rt.msg = '已保存'; }
   else if (v === 'noh') rt.search = '';
   else if (v === 'fps') state.fps = !state.fps;
+  else if (v === 'md' || v.startsWith('md ')) newNote(v.slice(2).trim());
+  else if (v === 'link' || v === 'unlink') showLinks(c, v === 'unlink');
+  else if (v === 'mdpath') showPath(c);
   else if ((m = v.match(/^set(?:\s+(.*))?$/))) setCommand(m[1]?.trim());
   else if ((m = v.match(/^add\s+(.+)$/) || v.match(/^([~/].*)$/))) addWorkspace(m[1]);
   else if (v === 'rm') removeWorkspace();
@@ -602,7 +815,7 @@ function runCommand(v) {
     const target = /^\d+$/.test(m[1]) ? list[m[1] - 1] : list.find(x => matches(x, m[1]));
     if (target) { rt.pane = 'canvas'; jump(target.id); } else rt.msg = `找不到会话：${m[1]}`;
   }
-  else if (v === 'shutdown') confirm('停掉所有托管进程（等同关机）？对话记录保留，之后可以接回', async () => {
+  else if (v === 'shutdown') confirm('停掉全部进程（含 nvim）？未保存的编辑可能丢失，对话记录保留', async () => {
     await invoke('kill_server');
     state.cards.forEach(x => { snaps.delete(x.id); statuses.set(x.id, 'saved'); });
     rt.msg = '已停掉所有进程：i 进入即接回对话，:resume all 恢复本 workspace';
@@ -617,6 +830,7 @@ function runCommand(v) {
     });
   }
   else if (!c && /^(rename|resume|restart|kill)\b/.test(v)) rt.msg = '先选中一个会话';
+  else if (isNote(c) && /^(rename|resume|restart|kill)\b/.test(v)) rt.msg = '共识卡用 e 编辑，首行是标题，dd 收起';
   else if ((m = v.match(/^rename\s+(.+)$/))) { c.title = m[1]; c.named = true; }
   else if (v === 'resume') {
     if (!['saved', 'exited'].includes(statusOf(c))) rt.msg = '这个会话已经在运行';
@@ -683,6 +897,8 @@ function leader(k) {
   if (k === 'f') openCmd('/');
   else if (k === 'b') rt.pop = 'ls';
   else if (k === 'n') pick(H + STEP);
+  else if (k === 'd') newNote();
+  else if (k === 'l') showLinks(c);
   else if (k === 't') {
     state.alpha = (ALPHAS.indexOf(opacity()) + 1) % ALPHAS.length;
     const fixed = 'background_opacity' in rt.config;
@@ -699,9 +915,12 @@ function leader(k) {
 }
 
 function askArchive(c) {
+  const count = connected(state, c).length;
+  const links = count ? ' 并断开 ' + count + ' 条连线' : '';
+  if (isNote(c)) return confirm('收起「' + c.title + '」' + links + '？保留原文件和已打开的编辑器', () => archive(c));
   const status = statusOf(c);
   const warn = status === 'working' || status === 'waiting' ? `（它正在 ${status}，进程会停止）` : '';
-  confirm(`收起「${c.title}」？${warn}记录保留在左侧历史`, () => archive(c));
+  confirm(`收起「${c.title}」${links}？${warn}记录保留在左侧历史`, () => archive(c));
 }
 
 function parse(toks) {
@@ -716,6 +935,7 @@ function parse(toks) {
   if (a === '?') { rt.pop = 'help'; return; }
   if (a === 'g') {
     if (!b) return 'wait';
+    if (b === 'l') return showLinks(cur());
     if (b === 't' || b === 'T') return cycleWs(b === 't' ? n : -n);
     if (b !== 'g') return 'bad';
     if (rt.pane === 'side') return sideTo(0);
@@ -776,7 +996,11 @@ function parse(toks) {
   }
   if (a === 'i' || a === 'a' || a === 'Enter') { openSession(state.cur); return; }
   if (a === 'e') { openSession(state.cur, 'nvim'); return; }
-  if (a === '-') { openSession(state.cur, 'yazi'); return; }
+  if (a === '-') {
+    if (isNote(cur())) rt.msg = '共识卡用 e 编辑 · :mdpath 查看位置';
+    else openSession(state.cur, 'yazi');
+    return;
+  }
   if (a === 's') {
     const r = view(), { x, y, s } = rt.cam, letters = 'asdfghjklqwertyuiopzxcvbnm';
     const seen = order(here()).filter(k => Math.abs(k.x + W / 2 - x) * s < r.width / 2 + W * s / 2 && Math.abs(k.y + H / 2 - y) * s < r.height / 2 + H * s / 2);
@@ -787,6 +1011,9 @@ function parse(toks) {
 }
 
 function handle(k) {
+  if (dragLink) { if (k === 'Escape') { finishDrag(); render(); } return; }
+  if (rt.mode === 'links') return linkKey(k);
+  if (rt.savingLinks || rt.creatingNote) return;
   if (rt.mode === 'picker') return pickerKey(k);
   if (rt.mode === 'confirm') {
     const { run } = rt.confirm;
@@ -800,7 +1027,7 @@ function handle(k) {
     if (id) jump(id);
     return render();
   }
-  if (rt.pop === 'help' || rt.pop === 'set') { rt.pop = ''; return render(); }
+  if (rt.pop === 'help' || rt.pop === 'set' || rt.pop === 'mdpath') { rt.pop = ''; rt.msg = ''; return render(); }
   if (rt.pop === 'ls') { rt.pop = ''; if (k === 'Escape' || k === 'q') return render(); }
   rt.msg = '';
   if (k === 'Escape') {
@@ -847,11 +1074,11 @@ addEventListener('keydown', e => {
   if (rt.mode === 'session') {
     const { id, tool } = rt.view;
     if (k === ';') closeSession();
-    else if (TOOLS[k] && tool !== 'config') { if (TOOLS[k] !== tool) openSession(id, TOOLS[k], tool); else term.focus(); }
+    else if (TOOLS[k] && tool !== 'config' && tool !== 'markdown') { if (TOOLS[k] !== tool) openSession(id, TOOLS[k], tool); else term.focus(); }
     else if (k === 'u' && term.target) invoke('scroll_up', { target: term.target }).catch(() => {});
     else if (k === 'r' && tool === 'agent') restart(id);
     else return;
-  } else if (rt.mode === 'normal' && k === ';') reopenLast();
+  } else if (rt.mode === 'normal' && !rt.savingLinks && !rt.creatingNote && k === ';') reopenLast();
   else return;
   e.preventDefault(); e.stopPropagation();
 }, true);
@@ -862,6 +1089,9 @@ addEventListener('resize', () => { follow(); render(); });
 
 /* ---------- rendering ---------- */
 const HELP = [
+  ['<Space>d  :md [标题]', '新建共识 Markdown，直接进 nvim · e 再编辑 · :mdpath 查看位置'],
+  ['<Space>l  gl  :link', '管理连线 · j k 选目标 · Space 切换 · Esc 返回，也可拖动卡片上的连线按钮'],
+  ['共识生效范围', '同一工作区，已连线的会话下次提问时读取已保存内容；断开不清除历史'],
   ['<C-h> <C-l>', '左侧 workspace 栏 / 画布'], ['侧栏 j k gg G', '移动，右侧画布跟着换'], ['侧栏 l Enter h za o q', '打开 · 进会话 · 折叠 · 新会话 · 回画布'], ['<Space>e', '收起 / 展开侧栏'],
   [':add ~/path  :rm', '添加 / 移除 workspace'], ['输路径时 Tab ⌃w ⌃n ⌃p Enter', '进入文件夹 · 上一级 · 选择 · 添加'], ['{ }  gT gt', '上一个 / 下一个 workspace'], ['h j k l', '切换卡片（可加次数：2l）'], ['w b / 0 $ / gg G', '阅读顺序 / 行首行尾 / 首尾'],
   [']a [a / ]d [d', '下一个等你回应 / 已完成的会话（跨 workspace）'], ['s', '每张卡片出现字母，按一下直达'], ['/ n N', '搜索标题和屏幕内容'], ["m{a} '{a}", '标记 / 跳回（大写跨 workspace）'], ['<C-o> <C-i>', '跳转列表后退 / 前进'],
@@ -879,11 +1109,13 @@ function renderSide() {
   side.innerHTML = rows.map(r => {
     const w = wsOf(r.ws), on = r.ws === state.ws, sel = active && r === at ? ' sel' : '';
     if (r.type === 'ws') {
-      const waiting = inWs(r.ws).filter(c => statusOf(c) === 'waiting').length;
+      const sessions = state.cards.filter(c => c.ws === r.ws);
+      const waiting = sessions.filter(c => statusOf(c) === 'waiting').length;
       return `<div class="row ws${sel || (on ? ' on' : '')}">${state.folded[r.ws] ? '▸' : '▾'}<span class="t" style="color:${w.color}">${esc(w.name)}</span>`
-        + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span></div>`;
+        + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${sessions.length}</span></div>`;
     }
     const c = r.c, old = r.type === 'old', status = statusOf(c);
+    if (isNote(c)) return `<div class="row${old ? ' old' : ''}${sel || (!old && on && c.id === state.cur ? ' on' : '')}"><span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(c.title)}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span></div>`;
     return `<div class="row${old ? ' old' : ''}${sel || (!old && on && c.id === state.cur ? ' on' : '')}"><span class="${old ? '' : 's-' + status}">${old ? '○' : status === 'saved' ? '◌' : '●'}</span>`
       + `<span class="t">${esc(c.title)}</span><span class="a">${esc(old ? age(c.archivedAt) : c.agent)}</span></div>`;
   }).join('') || '<div class="row hint">:add ~/项目目录</div>';
@@ -897,7 +1129,17 @@ function age(at) {
 
 function renderCards() {
   const world = $('world'), cam = rt.cam, r = view(), list = here();
+  if (dragLink?.moved) return;
   world.className = cam.s < .75 ? 'lod-map' : 'lod-read';
+  const { paths, counts, hasNotes } = connections(list, state.cur);
+  world.classList.toggle('with-notes', hasNotes);
+  if ($('edges').html !== paths) { $('edges').innerHTML = paths; $('edges').html = paths; }
+  let hot;
+  if (rt.links) {
+    const m = rt.links, list = targets(state, m.source, m.detachOnly);
+    m.index = Math.max(0, Math.min(m.index, list.length - 1));
+    hot = list[m.index]?.id;
+  }
   world.style.transform = `translate(${r.width / 2 - cam.x * cam.s}px,${r.height / 2 - cam.y * cam.s}px) scale(${cam.s})`;
   const alive = new Set(list.map(c => c.id));
   for (const [id, el] of nodes) if (!alive.has(id)) { el.remove(); nodes.delete(id); }
@@ -908,16 +1150,19 @@ function renderCards() {
     if (!el) { el = document.createElement('div'); el.dataset.id = card.id; nodes.set(card.id, el); world.appendChild(el); }
     const status = statusOf(card);
     el.className = `card ${status}` + (card.id === state.cur ? ' cur' : '') + (rt.search && matches(card, rt.search) ? ' hit' : '');
+    el.classList.toggle('link-target', card.id === hot);
     el.style.left = card.x + 'px'; el.style.top = card.y + 'px';
     el.style.setProperty('--pc', wsOf(card.ws).color);
     const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
     const before = status === 'saved' && ['working', 'waiting'].includes(card.lastStatus) ? ` · 停止前 ${card.lastStatus}` : '';
-    const html = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
+    const badges = (rel[card.id] ? `<span class="rel">${rel[card.id]}</span>` : '')
       + (marks.length ? `<span class="mk">'${esc(marks.join(" '"))}</span>` : '')
-      + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
-      + `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${status}">${LABEL[status]}</span></div>`
-      + `<div class="meta">${esc(card.agent)}${card.branch ? ' · ' + esc(card.branch) : ''}${before}</div>`
-      + `<div class="body">${(card.preview || []).map(l => `<div class="ln">${ansiToHtml(l) || ' '}</div>`).join('')}</div>`;
+      + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '');
+    const count = counts.get(card.id) || 0;
+    const html = badges + (isNote(card) ? noteBody(card, files.get(card.id), count)
+      : `<div class="head"><span class="title">${esc(card.title)}</span><span class="st s-${status}">${LABEL[status]}</span></div>`
+      + `<div class="meta">${esc(card.agent)}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${hasNotes && supported(card) ? port(count) : ''}</div>`
+      + `<div class="body">${(card.preview || []).map(l => `<div class="ln">${ansiToHtml(l) || ' '}</div>`).join('')}</div>`);
     if (el.html !== html) { el.innerHTML = html; el.html = html; }
   }
 }
@@ -934,11 +1179,14 @@ function renderMini() {
 }
 
 function renderWinbar() {
-  const list = here(), by = s => list.filter(c => statusOf(c) === s).length;
+  const list = state.cards.filter(c => c.ws === state.ws), by = s => list.filter(c => statusOf(c) === s).length;
+  const docs = state.notes.filter(n => n.ws === state.ws).length;
   const w = state.ws && wsOf(state.ws);
-  $('winbar').innerHTML = w ? `<b style="color:${w.color}">${esc(w.name)}</b> <span class="dim">${esc(tilde(w.path))}</span>　${list.length} 个会话`
+  const html = w ? `<b style="color:${w.color}">${esc(w.name)}</b> <span class="dim ws-path">${esc(tilde(w.path))}</span>　${list.length} 个会话`
+    + ` <button class="new-note" title="新建共识 Markdown · Space d">＋ 共识${docs ? ' ' + docs : ''}</button>`
     + ['waiting', 'working', 'done', 'interrupted', 'idle', 'exited'].filter(by).map(s => `　<span class="s-${s}">● ${by(s)} ${s}</span>`).join('')
     + (by('saved') ? `　<span class="s-saved">◌ ${by('saved')} 休眠 · :resume all</span>` : '') : '';
+  if ($('winbar').html !== html) { $('winbar').innerHTML = html; $('winbar').html = html; }
 }
 
 function renderTabs() {
@@ -947,9 +1195,21 @@ function renderTabs() {
     return;
   }
   const c = byId(rt.view.id), w = wsOf(c.ws);
+  if (isNote(c)) {
+    const file = files.get(c.id);
+    $('tabs').innerHTML = '<span class="md-tag">MD</span><span class="path">' + esc(c.title) +
+      '</span><span class="dim">' + esc(w.name) + ' · 共识 · 已连 ' + connected(state, c).length +
+      ' 个会话</span><span class="spacer"></span><span class="tab">' + (file?.error ? '文件不可读' : ':w 保存') +
+      '</span><span class="tab">:wq 返回</span><span class="tab">⌘; 画布</span>';
+    return;
+  }
   const waiting = state.cards.filter(x => x.id !== c.id && statusOf(x) === 'waiting').length;
   const status = statusOf(c);
+  const linked = connected(state, c);
+  const states = linked.map(n => delivery(c, n, files.get(n.id), snaps.get(c.id)));
+  const receipt = states.find(label => !label.startsWith('已提供')) || states.find(label => label.includes('节选')) || states[0];
   $('tabs').innerHTML = `<span class="path" style="color:${w.color}">${esc(c.title)}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${LABEL[status]}</span><span class="spacer"></span>`
+    + (linked.length ? `<span class="session-notes">共识 ${linked.length} · ${receipt}</span>` : '')
     + [['agent', '⌘i ' + c.agent], ['nvim', '⌘e nvim'], ['yazi', '⌘y yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(label)}</span>`).join('')
     + (waiting ? `<span class="s-waiting">${waiting} waiting</span>` : '') + '<span class="tab">⌘; 画布</span>';
 }
@@ -966,14 +1226,17 @@ function render() {
 
   const empty = $('empty');
   empty.style.display = !session && !here().length ? 'block' : 'none';
-  empty.textContent = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（边输边列出文件夹）' : '这个 workspace 还没有会话，按 o 新建';
+  empty.textContent = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个 workspace（边输边列出文件夹）' : 'o 新建会话　·　Space d 新建共识 Markdown';
 
   const c = cur();
+  const reviewing = rt.view?.tool === 'agent' && c?.agent === 'codex' &&
+    /Hooks need review|UserPromptSubmit hooks/.test(plain(snaps.get(c.id)?.screen || ''));
   const inSide = rt.mode === 'normal' && rt.pane === 'side';
-  const mode = session ? rt.view.tool.toUpperCase() : inSide ? 'SIDEBAR' : { normal: 'NORMAL', cmd: 'COMMAND', confirm: 'CONFIRM', flash: 'FLASH', picker: 'NEW' }[rt.mode];
+  const mode = session ? (rt.view.tool === 'markdown' ? 'NVIM' : rt.view.tool.toUpperCase()) : inSide ? 'SIDEBAR' : { normal: 'NORMAL', cmd: 'COMMAND', confirm: 'CONFIRM', flash: 'FLASH', picker: 'NEW', links: 'LINK' }[rt.mode];
   $('mode').textContent = mode;
   $('mode').style.background = `var(--${{ session: 'green', cmd: 'yellow', confirm: 'red', flash: 'yellow', picker: 'magenta' }[rt.mode] || 'blue'})`;
-  $('where').textContent = c ? `${wsOf(c.ws).name}  ${c.agent} · ${c.title} [${statusOf(c)}]` : '';
+  $('where').textContent = isNote(c) ? `${wsOf(c.ws).name}  共识 · ${c.title}  [${connected(state, c).length} 个会话]`
+    : c ? `${wsOf(c.ws).name}  ${c.agent} · ${c.title} [${statusOf(c)}]` : '';
   $('showcmd').textContent = rt.toks.join('').replace(' ', '<Space>');
   const waiting = state.cards.filter(x => statusOf(x) === 'waiting').length;
   $('waitn').innerHTML = waiting ? `<span class="s-waiting">${waiting} waiting</span> ]a` : '<span class="s-done">无人等待</span>';
@@ -982,32 +1245,47 @@ function render() {
     : rt.mode === 'confirm' ? `${rt.confirm.title} [y/N]`
     : rt.mode === 'flash' ? '按卡片上的字母跳转'
     : rt.mode === 'picker' ? '按字母选择 agent，Enter 默认，Esc 取消'
-    : rt.msg || (session ? '⌘; 回画布 · ⌘i agent · ⌘e nvim · ⌘y yazi · ⌘u 翻历史' : inSide ? 'j k 选择 · l 打开 · Enter 进会话 · h 折叠 · o 新会话 · <C-l> 回画布' : '? 帮助 · <C-h> workspace 栏 · i 会话 · e nvim · - yazi · o 新建');
+    : rt.msg || (rt.mode === 'links' ? '连线仅在当前工作区生效 · Space 切换连线 · Esc 返回'
+      : rt.view?.tool === 'markdown' ? ':w 保存供下次提问使用 · :wq 退出 · ⌘; 暂回画布（保留缓冲区）'
+      : reviewing ? '画布共识使用 vc-consensus.sh · 请在 Review hooks 核对后单独信任，或跳过后用 /hooks 设置 · ⌘; 回画布'
+      : session ? '⌘; 回画布 · ⌘i agent · ⌘e nvim · ⌘y yazi · ⌘u 翻历史'
+      : inSide ? 'j k 选择 · l 打开 · Enter 进会话 · h 折叠 · o 新会话 · <C-l> 回画布'
+      : isNote(c) ? 'e 编辑 · Space l 连线 · 拖动「连接会话」到会话卡 · :mdpath 位置 · dd 收起'
+      : '? 帮助 · i 会话 · e nvim · - yazi · o 新建 · Space d 新共识 · Space l 连线');
 
   const pop = $('pop');
   let html = '';
-  if (rt.mode === 'picker') html = '<h3>新会话</h3>' + table(agents.map(a => [a.key, a.id + (a.id === state.lastAgent ? '  ⏎' : ''), a.available ? '' : '未安装']));
+  if (rt.links) html = linkMenu(state, rt.links.source, rt.links.index, files, snaps, rt.savingLinks, rt.links.detachOnly);
+  else if (rt.pop === 'mdpath') html = '<h3>共识文件位置</h3><input id="md-path" readonly aria-label="共识文件位置" value="' +
+    esc(files.get(c?.id)?.path || '') + '"><div class="keys">⌘C 复制完整路径　Esc 返回</div>';
+  else if (rt.mode === 'picker') html = '<h3>新会话</h3>' + table(agents.map(a => [a.key, a.id + (a.id === state.lastAgent ? '  ⏎' : ''), a.available ? '' : '未安装']));
   else if (rt.dirs) html = dirsHtml();
-  else if (rt.pop === 'leader') html = '<h3>&lt;Space&gt;</h3>' + table([['e', 'workspace 栏'], ['f', '搜索'], ['b', '会话列表'], ['n', '新会话'], ['t', '透明度'], [',', '外观配置'], ['m', '小地图'], ['x', '收起当前'], ['?', '帮助']]);
-  else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, x.agent, x.title, statusOf(x)]));
+  else if (rt.pop === 'leader') html = '<h3>&lt;Space&gt;</h3>' + table([['e', 'workspace 栏'], ['f', '搜索'], ['b', '会话列表'], ['n', '新会话'], ['d', '新建共识 Markdown'], ['l', '连接 / 断开共识'], ['t', '透明度'], [',', '外观配置'], ['m', '小地图'], ['x', '收起当前'], ['?', '帮助']]);
+  else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), x.title, statusOf(x)]));
   else if (rt.pop === 'help') html = '<h3>按键（任意键关闭）</h3>' + table(HELP);
   else if (rt.pop === 'set') html = '<h3>:set（任意键关闭）</h3>' + settingsTable();
   pop.style.display = html ? 'block' : 'none';
-  pop.className = rt.dirs ? 'dirs' : '';
+  pop.className = rt.links ? 'md-links' : rt.dirs ? 'dirs' : '';
   /* Rebuilding unchanged rows would swallow a click in progress. */
-  if (pop.html !== html) { pop.innerHTML = html; pop.html = html; }
+  if (pop.html !== html) { pop.innerHTML = html; pop.html = html; pop.querySelector('.link-row.sel')?.scrollIntoView({ block: 'nearest' }); }
   showFps(!!state.fps);
 
-  clearTimeout(saveTimer); saveTimer = setTimeout(persist, 150);
+  clearTimeout(saveTimer);
+  if (!rt.savingLinks) saveTimer = setTimeout(persist, 150);
 }
 
 function persist() {
   if (state.ws) state.cams[state.ws] = { ...rt.cam };
   const data = JSON.stringify(state);
-  if (data === lastSaved) return;
+  if (data === lastSaved) return saveChain;
   lastSaved = data;
   // Saves run one at a time so an older snapshot can never overwrite a newer one.
-  saveChain = saveChain.then(() => invoke('save_state', { state: JSON.parse(data) })).catch(err => { rt.msg = `保存失败：${err}`; });
+  saveChain = saveChain.then(() => invoke('save_state', { state: JSON.parse(data) })).then(() => true).catch(err => {
+    if (lastSaved === data) lastSaved = '';
+    rt.msg = `保存失败：${err}`;
+    return false;
+  });
+  return saveChain;
 }
 
 /* ---------- start ---------- */

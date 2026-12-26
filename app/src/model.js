@@ -48,7 +48,7 @@ export function freeSpot(cards, x, y, dy) {
 const ASKING_TOOLS = /^(AskUser|AskUserQuestion|ExitPlanMode|ExitSpecMode)$/;
 const ASKING_SCREEN = /Do you want to (proceed|make this edit|create|run)|Would you like to run|Allow command\?|Press enter to confirm|\(y\/n\)|\[y\/N\]|❯ 1\. Yes/i;
 /* Prompts shown before any hook or transcript exists: folder trust, update notices. */
-const STARTUP_SCREEN = /trust this folder|Do you trust|Enter to confirm|enter continue · esc/i;
+const STARTUP_SCREEN = /trust this folder|Do you trust|Enter to confirm|enter continue · esc|Hooks need review/i;
 const HOOKED = ['claude', 'codex', 'droid', 'pi'];
 
 function fromEvent(event, hook, prompted) {

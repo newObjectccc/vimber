@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::codex;
+use crate::consensus;
 use crate::tmux::Tmux;
 
 const SEP: &str = "__VC_SEP__";
@@ -40,12 +41,15 @@ pub struct Snapshot {
     pub sid: Option<String>,
     pub prompt: Option<String>,
     pub branch: Option<String>,
+    pub context_ready: bool,
+    pub receipt: Option<consensus::Receipt>,
 }
 
 #[derive(Serialize)]
 pub struct Poll {
     pub now: u64,
     pub items: Vec<Snapshot>,
+    pub notes: Vec<consensus::Preview>,
 }
 
 pub fn now_ms() -> u64 {
@@ -57,10 +61,11 @@ struct Pane {
     exit_code: Option<i32>,
     activity: u64,
     pid: u32,
+    context_ready: bool,
 }
 
 fn panes(tmux: &Tmux) -> HashMap<String, Pane> {
-    let format = "#{session_name}\t#{pane_dead}\t#{pane_dead_status}\t#{window_activity}\t#{pane_pid}";
+    let format = "#{session_name}\t#{pane_dead}\t#{pane_dead_status}\t#{window_activity}\t#{pane_pid}\t#{VC_CONTEXT_VERSION}";
     tmux.run(&["list-panes", "-a", "-F", format])
         .unwrap_or_default()
         .lines()
@@ -72,6 +77,7 @@ fn panes(tmux: &Tmux) -> HashMap<String, Pane> {
                 exit_code: f.next()?.parse().ok(),
                 activity: f.next()?.parse::<u64>().ok()? * 1000,
                 pid: f.next()?.parse().ok()?,
+                context_ready: f.next() == Some("1"),
             };
             Some((name, pane))
         })
@@ -150,7 +156,8 @@ fn open_rollout(pane_pid: u32) -> Option<String> {
     })
 }
 
-pub fn poll(tmux: &Tmux, status_dir: &PathBuf, items: Vec<Item>) -> Poll {
+pub fn poll(tmux: &Tmux, home: &Path, items: Vec<Item>, notes: Vec<consensus::Note>) -> Poll {
+    let status_dir = home.join("status");
     let panes = panes(tmux);
     let live: Vec<String> = items
         .iter()
@@ -170,7 +177,11 @@ pub fn poll(tmux: &Tmux, status_dir: &PathBuf, items: Vec<Item>) -> Poll {
                 snap.dead = p.dead;
                 snap.exit_code = p.exit_code;
                 snap.activity = p.activity;
+                snap.context_ready = p.context_ready;
                 snap.screen = screens.remove(&name).unwrap_or_default();
+                if !notes.is_empty() {
+                    snap.receipt = consensus::receipt(home, &item.id);
+                }
             }
 
             let file = status_dir.join(&item.id);
@@ -211,5 +222,9 @@ pub fn poll(tmux: &Tmux, status_dir: &PathBuf, items: Vec<Item>) -> Poll {
         })
         .collect();
 
-    Poll { now: now_ms(), items: out }
+    let notes = notes.iter().map(|note| {
+        let editing = panes.get(&note.target()).is_some_and(|p| !p.dead);
+        consensus::preview(home, note, editing)
+    }).collect();
+    Poll { now: now_ms(), items: out, notes }
 }

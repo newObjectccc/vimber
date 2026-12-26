@@ -55,6 +55,7 @@ pub struct Hooks {
     pub claude: PathBuf,
     pub droid: PathBuf,
     pub pi: PathBuf,
+    pub consensus: PathBuf,
 }
 
 const HOOK_SCRIPT: &str = r#"#!/bin/sh
@@ -67,10 +68,14 @@ if [ "$1" = UserPromptSubmit ] && [ ! -e "$f.prompt" ]; then
   sed 1d "$f.tmp.$$" > "$f.prompt"
 fi
 mv "$f.tmp.$$" "$f"
+if [ "$1" = UserPromptSubmit ]; then
+  "$VC_STATUS_DIR/../hooks/vc-consensus.sh" </dev/null
+fi
 exit 0
 "#;
 
 const PI_EXTENSION: &str = r#"import { existsSync, renameSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 export default function (pi: any) {
   const dir = process.env.VC_STATUS_DIR;
@@ -86,14 +91,29 @@ export default function (pi: any) {
     } catch {}
   };
   pi.on("session_start", (_e: any, ctx: any) => write("SessionStart", ctx));
+  // Add to this run only. Never write a custom message to Pi's transcript.
+  pi.on("before_agent_start", (event: any) => {
+    if (event.messageType === "custom") return;
+    try {
+      const output = execFileSync(dir + "/../hooks/vc-consensus.sh", [], {
+        input: "", encoding: "utf8", timeout: 3000,
+      });
+      const text = output && JSON.parse(output).hookSpecificOutput?.additionalContext;
+      if (text) return { systemPrompt: event.systemPrompt + "\n\n" + text };
+    } catch {}
+  });
   pi.on("input", (e: any, ctx: any) => write("UserPromptSubmit", ctx, { prompt: e.text }));
   pi.on("agent_start", (_e: any, ctx: any) => write("Working", ctx));
   pi.on("agent_settled", (e: any, ctx: any) => write(e?.aborted ? "Interrupted" : "Stop", ctx));
 }
 "#;
 
+fn shell_path(path: &Path) -> String {
+    format!("'{}'", path.display().to_string().replace('\'', r"'\''"))
+}
+
 fn hook_settings(script: &Path, events: &[(&str, bool)]) -> Value {
-    let quoted = format!("'{}'", script.display().to_string().replace('\'', r"'\''"));
+    let quoted = shell_path(script);
     let mut hooks = serde_json::Map::new();
     for (event, matcher) in events {
         let mut entry = json!({ "hooks": [{ "type": "command", "command": format!("{quoted} {event}") }] });
@@ -128,7 +148,12 @@ pub fn write_hooks(home: &Path) -> std::io::Result<Hooks> {
         claude: dir.join("claude-settings.json"),
         droid: dir.join("droid-settings.json"),
         pi: dir.join("pi-status.ts"),
+        consensus: dir.join("vc-consensus.sh"),
     };
+    let exe = shell_path(&std::env::current_exe()?);
+    let worker = format!("#!/bin/sh\nif [ \"$#\" -eq 0 ] && [ ! -t 0 ]; then cat >/dev/null; fi\nexec {exe} --vc-consensus \"$@\"\n");
+    fs::write(&hooks.consensus, worker)?;
+    fs::set_permissions(&hooks.consensus, fs::Permissions::from_mode(0o700))?;
     fs::write(&hooks.claude, serde_json::to_vec_pretty(&hook_settings(&script, &claude_events))?)?;
     fs::write(&hooks.droid, serde_json::to_vec_pretty(&hook_settings(&script, &COMMON))?)?;
     fs::write(&hooks.pi, PI_EXTENSION)?;
@@ -173,7 +198,12 @@ pub fn launch(agent: &Agent, sid: Option<&str>, hooks: &Hooks) -> (Vec<String>, 
         }
         "codex" => {
             let known = sid.filter(|id| crate::codex::find(id).is_some());
-            let mut argv = vec![s("codex")];
+            // Keep VC_SESSION scoped to this pane. The shared daemon can
+            // otherwise run hooks with another client’s environment.
+            // Codex still requires the user to trust this command in /hooks.
+            let command = json!(shell_path(&hooks.consensus));
+            let hook = format!(r#"hooks.UserPromptSubmit=[{{hooks=[{{type="command",command={command},statusMessage="vim-canvas · 会话共识",timeout=5,additionalContextLimit=12000}}]}}]"#);
+            let mut argv = vec![s("codex"), s("--no-daemon"), s("-c"), hook];
             if let Some(id) = known {
                 argv.extend([s("resume"), s(id)]);
             }
