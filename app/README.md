@@ -21,6 +21,16 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 
 同一项目里，同一 Agent 的同名会话会显示 `#1`、`#2` 等编号。同名便签和同名共识也各自编号。移动卡片不会交换编号，重名消失后编号自动隐藏。可以用 `:b #2 下单接口` 或 `/#2 下单接口` 定位，保存的标题和模板中的 `{{标题}}` 仍使用原名。
 
+## 跨项目找会话
+
+窗口顶部的「会话」汇总所有项目的会话，含已收起的记录，便签和共识文档不计入。点「待处理」集中查看等待回答、确认、登录或遇到异常的会话。点「进行中」看正在启动和执行的会话。这两个数字统计的是 Agent 会话，工作台简报另行统计今天的任务。
+
+按 `⌘K` 或点标题栏中间的搜索框。试试输入 `checkout pi 退款`，可组合匹配标题、项目名、路径、分支、Agent 和状态。搜索在本地完成，不查终端正文和草稿，搜索词不写入布局。
+
+- 用 `↑ ↓` 或 `⌃p ⌃n` 选择。点结果或按 `Enter` 只读查看，需要交互再按 `i`。`⌘Enter` 在画布定位，已收起的会话只提供查看。
+- 后台刷新保留阅读位置。所选会话离开筛选范围时，请重新选择。`Esc` 取消并返回原输入位置。
+- 标题栏左侧的按钮开关项目栏。按钮之间可拖动窗口。
+
 ## 常用按键
 
 窗口底部始终列出当前模式的常用键。画布和只读视图用 `?` 查看帮助，任何模式都可以用 `⌘/`，终端里的 `?` 仍交给当前程序。帮助页用 `j k`、`⌃u ⌃d` 翻阅，`q` 或 `Esc` 关闭。
@@ -29,6 +39,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 |---|---|
 | `:add ~/项目`（或直接 `:~/项目`） | 添加项目目录。边输边列出子文件夹，`⌃n` `⌃p` 选择，`Tab` 进入，`⌃w` 上一级，`Enter` 添加 |
 | `o` | 新建会话并选择 agent |
+| `⌘K` | 跨项目搜索会话，`Enter` 只读查看，`⌘Enter` 在画布定位 |
 | `h j k l` / `Enter` / `i` | 切换卡片 / 只读浏览 / 进入交互 |
 | `Space w` / `:work` | 打开 Work Station，看今天要处理的事、风险和等你回应的会话 |
 | `Space P` / `:plugins` | 管理插件、创建派生视图、生成个人配置、重新加载 |
@@ -270,6 +281,7 @@ npm run tauri build -- --debug --features e2e --no-bundle
 node test/reader.e2e.mjs src-tauri/target/debug/vim-canvas ../.e2e/runs/reader
 bash test/native/work-station.sh ../.e2e/runs
 node test/native/plugin-shell.mjs ../.e2e/runs
+node test/native/session-switcher.mjs ../.e2e/runs
 node test/native/today.mjs ../.e2e/runs
 node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 node test/native/codex-workflow.mjs ../.e2e/runs

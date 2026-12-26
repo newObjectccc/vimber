@@ -15,6 +15,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 /* Shared interface scale. Keep small controls usable at terminal font extremes.
    Apply the scheme inside the window to preserve a transparent webview. */
 #win {
+  --side-width:250px;
   --ui-size:clamp(12px,var(--read-size,14px),18px);
   --ui-body:calc(var(--ui-size) - 1px);
   --ui-small:calc(var(--ui-size) - 2px);
@@ -31,7 +32,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #win{position:fixed;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto auto;background:rgba(0,0,0,.5)}
 #main{position:relative;min-width:0;overflow:hidden}
 #drag{position:absolute;left:0;right:0;top:0;height:28px;z-index:40}
-#canvas{position:absolute;inset:0 0 0 250px;overflow:hidden}
+#canvas{position:absolute;inset:0 0 0 var(--side-width);overflow:hidden}
 #world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
 #cursor,.card{position:absolute;left:0;top:0;width:340px;height:204px;border-radius:10px}
 .card{padding:8px 10px;background:var(--surface);border:1px solid var(--card-line,rgba(255,255,255,.1))}
@@ -105,7 +106,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #mini rect{opacity:.55}
 #mini .active{opacity:1;stroke:#fff;stroke-width:30}
 #mini .window{opacity:1;stroke:var(--blue);stroke-width:14;fill:none}
-#side{position:absolute;left:0;top:0;bottom:0;width:250px;overflow:auto;padding:30px 0 10px;background:rgba(var(--bar),.55);border-right:1px solid var(--line);white-space:nowrap}
+#side{position:absolute;left:0;top:0;bottom:0;width:var(--side-width);overflow:auto;padding:30px 0 10px;background:rgba(var(--bar),.55);border-right:1px solid var(--line);white-space:nowrap}
 #side.active{border-right-color:var(--blue)}
 #win.noside #side{display:none}
 #win.noside #canvas{left:0}

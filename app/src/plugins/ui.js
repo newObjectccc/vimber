@@ -2,6 +2,7 @@ import { esc } from '../ansi.js';
 import { sourceName } from './inbox.js';
 
 const paths = {
+  sidebar: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 4v16',
   sunrise: 'M2 17h20M4 21h16M6 17a6 6 0 0 1 12 0M12 3v4M3 8l3 3m15-3-3 3',
   spark: 'M10 5c1 6 3 8 8 9-5 1-7 3-8 8-1-5-3-7-8-8 5-1 7-3 8-9ZM19 2v6M16 5h6',
   chevron: 'm9 6 6 6-6 6',

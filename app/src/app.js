@@ -11,6 +11,8 @@ import { fpsMeter } from './fps.js';
 import { createMotion } from './motion.js';
 import { KEYS, TEMPLATE, keyOf, parseValue, parseConfig, themeVars, windowColor, fontChain } from './config.js';
 import './style.css';
+import { createSessionSwitcher } from './session-switcher.js';
+import './session-switcher.css';
 import { PluginHost } from './plugins/host.js';
 import { MANAGE, createMenuSync } from './plugins/menu.js';
 import { isHostCommand } from './plugins/registry.js';
@@ -151,8 +153,9 @@ const plugins = new PluginHost($('station'), {
 // Native menu and sidebar share active ids and navigation guards. Never
 // take focus away from a confirmation, a command, or the mobile dialog.
 let syncPluginMenu;
+const finder = $('session-finder');
 function menuAvailable() {
-  return initialized && !rt.help && !rt.cmd && !plugins.dialog.open && !mobileOpen() && !rt.savingLinks &&
+  return initialized && !rt.help && !rt.cmd && !finder.open && !plugins.dialog.open && !mobileOpen() && !rt.savingLinks &&
     !rt.creatingNote && !dragLink && ['normal','plugin','session','read'].includes(rt.mode);
 }
 function updatePluginMenu(force = false) {
@@ -172,10 +175,45 @@ async function startPluginMenu() {
     });
     syncPluginMenu = createMenuSync(args => invoke('plugin_menu',args), issue);
     const observer = new MutationObserver(() => updatePluginMenu());
-    for (const dialog of [plugins.dialog,mobilePanel]) observer.observe(dialog,{attributeFilter:['open']});
+    for (const dialog of document.querySelectorAll('dialog')) observer.observe(dialog,{attributeFilter:['open']});
     await updatePluginMenu();
   } catch (e) { issue(String(e)); }
 }
+
+const switcher = createSessionSwitcher($('session-strip'), finder, {
+  state, statusOf, snaps, details, tilde,
+  current: () => reader.card?.id || state.cur,
+  available() {
+    return menuAvailable() && !rt.pop && !rt.toks.length && !rt.recording && !rt.guide && !rt.ctrlBackslash &&
+      !['config', 'draft'].includes(rt.view?.tool);
+  },
+  busy: () => plugins.acting || plugins.submitting,
+  restore() { if (rt.mode === 'session') term.focus(); },
+  toggleSide() {
+    state.sideHidden = !state.sideHidden;
+    rt.pane = 'canvas';
+    render();
+  },
+  visit(row, locate) {
+    const c = findCard(row.id);
+    if (!c || row.archived !== state.archive.includes(c)) return;
+    const backToBrief = plugins.panel === 'today' || rt.briefReader;
+    if (rt.mode === 'session') closeSession();
+    if (rt.mode === 'read') leaveReader();
+    if (plugins.visible) plugins.exit();
+    rt.pane = 'canvas'; rt.msg = '';
+    if (state.cur && state.cur !== c.id) { rt.back.push(state.cur); rt.fwd = []; }
+    if (locate) {
+      if (isCover(state, c)) groupOf(state, c).folded = false;
+      goto(c); follow(true); render();
+    } else {
+      // Reading a shelved card must not reopen it or start its agent.
+      if (row.archived) openWorkspace(c.ws);
+      openReader(c, row.archived);
+      rt.briefReader = backToBrief;
+    }
+  },
+});
 
 /* ---------- appearance ---------- */
 /* The step picked with <Space>t is remembered; the config file overrides it. */
@@ -1498,6 +1536,7 @@ addEventListener('keydown', e => {
 addEventListener('keydown', e => {
   if (mobileOpen()) return;
   if (!initialized) return;
+  if (switcher.keydown(e)) return;
   const helpChord = e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Slash' || e.key === '/');
   if (plugins.dialog.open || rt.savingLinks || rt.creatingNote || dragLink) return;
   if (rt.help || (helpChord && !e.isComposing && e.keyCode !== 229 && rt.mode !== 'busy')) {
@@ -1624,6 +1663,7 @@ function helpHtml() {
     ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
     ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
   groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', extensionKeys]);
+  groups[0][1] = [['⌘K', '跨项目搜索会话 · Enter 只读查看 · ⌘Enter 画布定位'], ...groups[0][1]];
   const { name, keys } = currentGuide(false);
   if (name !== 'NORMAL' && name !== 'READ') groups.unshift(['当前模式 · ' + name, keys]);
   return groups.map(([title, rows]) => '<h3>' + title + '</h3>' + table(rows)).join('');
@@ -1833,7 +1873,6 @@ function tabsHtml() {
       ' 个会话</span><span class="spacer"></span><span class="tab">' + (file?.error ? '文件不可读' : ':w 保存') +
       '</span><span class="tab">:wq 返回</span><span class="tab">⌘; 画布</span>';
   }
-  const waiting = all().filter(x => x.id !== c.id && attention(x)).length;
   const status = statusOf(c);
   const linked = connected(graph, c);
   const states = linked.map(n => delivery(c, n, files.get(n.id), snaps.get(c.id)));
@@ -1842,7 +1881,7 @@ function tabsHtml() {
     + (linked.length ? `<span class="session-notes">共识 ${linked.length} · ${receipt}</span>` : '')
     + flowBadge(plugins.bindings.get(c.id))
     + [['agent', '⌘i ' + c.agent], ['nvim', '⌘e nvim'], ['yazi', '⌘y yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(label)}</span>`).join('')
-    + (waiting ? `<span class="s-waiting">${waiting} 待处理</span>` : '') + '<span class="tab">⌘; 画布</span>';
+    + '<span class="tab">⌘; 画布</span>';
 }
 
 function guideContext() {
@@ -1884,12 +1923,9 @@ function renderGuide() {
   if ($('where').title !== $('where').textContent) $('where').title = $('where').textContent;
   setText($('showcmd'), (rt.recording ? '● REC @' + rt.recording.name + '  ' : '')
     + (rt.visual ? '已选 ' + kb.selected().length + ' 张　' : '') + rt.toks.join('').replace(' ', '<Space>'));
-  const waiting = all().filter(attention).length;
-  // The daily brief counts decisions and workflow signals, while this
-  // indicator only reflects live terminals on the real canvas.
-  setHtml($('waitn'), plugins.visible
-    ? (waiting ? `<span class="s-waiting">画布 · ${waiting} 个会话待处理</span>` : '')
-    : waiting ? `<span class="s-waiting">${waiting} 待处理</span>${rt.mode === 'normal' && !rt.help && !rt.pop ? ' ]a' : ''}` : '<span class="s-done">暂无待处理</span>');
+  const { pending } = switcher.refresh();
+  const showNext = pending && rt.mode === 'normal' && !rt.help && !rt.pop && !rt.cmd && !keys.some(([key]) => key === ']a');
+  setText($('waitn'), showNext ? ']a 下一个待处理' : '');
   if (!dragLink?.moved) setText($('cmdp'), rt.help ? '' : rt.cmd || '');
   $('cmdi').style.display = rt.cmd && !rt.help ? 'block' : 'none';
   const hints = $('hints');

@@ -1,0 +1,213 @@
+// macOS, tauri build --debug --features e2e --no-bundle. Private profile and
+// four local stdin recorders. No installed agents, user inbox or tmux socket.
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const binary = process.env.VC_TEST_BINARY ? resolve(process.env.VC_TEST_BINARY)
+  : resolve(dirname(fileURLToPath(import.meta.url)), '../../src-tauri/target/debug/vim-canvas');
+const output = resolve(process.argv[2] || process.env.TMPDIR || '/tmp');
+mkdirSync(output,{recursive:true});
+const home = realpathSync(mkdtempSync(output+'/vc-strip-')), socket = 'strip-'+randomUUID();
+console.log(home);
+const env = { PATH:process.env.PATH,HOME:home,USER:process.env.USER,LANG:'en_US.UTF-8',SHELL:'/bin/zsh',TERM:'xterm-256color',
+  VIM_CANVAS_HOME:home,VIM_CANVAS_SOCKET:socket,VIM_CANVAS_E2E:home+'/test.js' };
+const tmux = (...args)=>execFileSync('tmux',['-u','-L',socket,'-f','/dev/null',...args],
+  {env,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+const write = (file,v)=>writeFileSync(home+'/'+file,typeof v==='string'?v:JSON.stringify(v));
+const read = file=>existsSync(home+'/'+file) ? readFileSync(home+'/'+file,'utf8') : '';
+
+async function drive() {
+  const wait = ms=>new Promise(r=>setTimeout(r,ms));
+  const until = async (f,name)=>{for (let i=0;i<130;i++) { if (await f()) return; await wait(65); } throw Error('timeout '+name);};
+  const $ = s=>document.querySelector(s);
+  const log = line=>window.__TAURI_INTERNALS__.invoke('e2e_log',{line});
+  const ok = (pass,msg)=>{ if(!pass) throw Error(msg); };
+  const key = (key,options={},target=document.activeElement || document.body)=>
+    target.dispatchEvent(new KeyboardEvent('keydown',{key,cancelable:true,bubbles:true,...options}));
+  const search = ()=>key('k',{metaKey:true,code:'KeyK'});
+  try {
+    await until(()=>window.__vc?.ready,'app ready');
+    const { state, rt, reader, plugins, term, invoke, statusOf, byId } = window.__vc;
+    ok(plugins.host.home.includes('vc-strip-'),'expected isolated app home');
+    const snap = async name=>{await wait(240);await invoke('e2e_snapshot',{path:plugins.host.home+'/'+name+'.png'});};
+    const menu = async ()=> (await invoke('e2e_plugin_menu',{select:null})).items.filter(i=>i.name);
+    const count = scope=>Number($(`#session-strip [data-scope="${scope}"] b`).textContent);
+    const dialog = $('#session-finder'), input = $('#sf-query');
+    const query = text=>{ input.value=text; input.dispatchEvent(new Event('input',{bubbles:true})); };
+    const selected = ()=>$('#sf-list [aria-selected=true]')?.dataset.session;
+    const geometry = async ()=>{
+      const strip=$('#session-strip').getBoundingClientRect(), drag=$('#drag').getBoundingClientRect();
+      const first=$('#ss-side').getBoundingClientRect(), center=$('#ss-search').getBoundingClientRect();
+      const last=$('#session-strip .ss-right').getBoundingClientRect();
+      ok(strip.height===28 && drag.height===28 && strip.top===0,'incorrect title height');
+      ok(first.left>80 && (state.sideHidden || first.left>=250),'overlaps traffic lights or sidebar');
+      ok($('#session').getBoundingClientRect().top===30,'terminal displaced');
+      for (const button of document.querySelectorAll('#session-strip button')) {
+        const b=button.getBoundingClientRect();
+        ok(b.y>=0 && b.bottom<=28 && b.right<=innerWidth,'button clipping');
+        ok(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')===button,'button cannot receive clicks');
+      }
+      for (const x of [state.sideHidden ? 79 : 125,(center.left+$('#session-strip .ss-left button:last-child').getBoundingClientRect().right)/2,
+                        (center.right+last.left)/2]) {
+        ok(document.elementFromPoint(x,14)?.hasAttribute('data-tauri-drag-region'),'lost drag gap '+x);
+      }
+      await log(`PASS hit targets and drag gaps ${innerWidth}×${innerHeight} hidden=${state.sideHidden} height=${strip.height} terminalTop=30`);
+    };
+
+    await until(()=>count('pending')===2 && count('running')===1 && statusOf(byId('one'))==='idle','two questions one worker');
+    ok(count('all')===5,'only sessions and shelf');
+    key('i');
+    await until(()=>term.target==='vc-one' && term.client!==null,'attached terminal');
+    await geometry();
+    const client=term.client, size=term.size();
+    await snap('session');
+    $('#ss-side').click();
+    await until(()=>term.size().cols>size.cols,'sidebar refit');
+    await geometry();
+    ok(term.client===client && state.sideHidden && rt.mode==='session','terminal restarted on toggle');
+    await snap('collapsed');
+    $('#ss-side').click();
+    await until(()=>term.size().cols===size.cols,'restore width');
+    ok(term.size().rows===size.rows && term.client===client,'changed terminal geometry or client');
+    search();
+    ok(dialog.open && input===document.activeElement,'shortcut from terminal');
+    await until(async()=> (await menu()).every(i=>!i.enabled),'native menu disabled');
+    ok(getComputedStyle($('.sf-empty')).display==='none','empty message over results');
+    await snap('sessions');
+    query('private-needle');
+    ok(!$('#sf-list').children.length && $('#session-finder [data-action=read]').disabled,'empty search');
+    key('Enter');
+    ok(dialog.open,'opened empty result');
+    $('#session-finder [data-action=reset]').click();
+    key('Enter',{isComposing:true});
+    key('e',{metaKey:true,code:'KeyE'});
+    ok(dialog.open && rt.view.tool==='agent','compose or tool key leaked');
+    key('Escape');
+    await until(async()=> (await menu()).every(i=>i.enabled),'menu restored');
+    ok(!dialog.open && term.client===client && document.activeElement.classList.contains('xterm-helper-textarea'),'lost terminal focus');
+    await log('PASS xterm focus and client preserved, IME, menu interlock, empty search and reset');
+
+    $('#session-strip [data-scope=pending]').click();
+    ok(dialog.open && $('#sf-list').children.length===2,'pending scope');
+    if (selected()!=='ask') key('ArrowDown');
+    ok(selected()==='ask','select by keyboard');
+    await snap('questions');
+    await log('RELEASE one approval');
+    await until(()=>count('pending')===1 && count('running')===2,'live status change');
+    ok(!selected() && $('#session-finder [data-action=read]').disabled,'replacement silently selected');
+    key('Enter');
+    ok(dialog.open && term.client===client,'stale Enter');
+    await snap('changed');
+    key('ArrowDown');
+    ok(selected()==='other','remaining question');
+    key('Enter');
+    await until(()=>rt.mode==='read' && reader.card?.id==='other' && !reader.loading,'read different project');
+    ok(!term.target && reader.text.includes('灰度范围') && state.ws.endsWith('/storefront'),'lost requested read pane');
+    await snap('read');
+    await log('PASS live pending → running, stale Enter ignored, explicit selection opened read-only across projects');
+    key('q');
+    search();
+    query('旧版');
+    ok(selected()==='past' && $('#session-finder [data-action=locate]').disabled,'shelf actions');
+    key('Enter',{metaKey:true});
+    ok(dialog.open,'canvas jump unshelved card');
+    key('Enter');
+    ok(rt.mode==='read' && reader.archived && state.archive.length===1 && !term.target,'shelf was reopened');
+    key('q');
+    $('#ss-search').click();
+    query('CHECKOUT   Pi  退款');
+    ok(selected()==='one','multi-term search');
+    key('Enter',{metaKey:true});
+    ok(rt.mode==='normal' && state.cur==='one' && !term.target && state.ws.endsWith('/checkout'),'canvas locate');
+    await log('PASS archived read without reopening, metadata query and canvas locate without attaching');
+
+    key(':'); search();
+    ok(!dialog.open && rt.cmd===':','stole command input');
+    key('Escape');
+    key(' '); key('w');
+    await until(()=>plugins.panel==='today' && !$('#ss-search').disabled && $('.db-wait'),'brief');
+    $('#session-strip [data-scope=running]').click();
+    ok(dialog.open && $('#sf-list').children.length===2,'work station running scope');
+    await snap('plugin');
+    key('Escape');
+    ok(plugins.panel==='today','lost Work Station');
+    $('#ss-search').click();
+    query('storefront 灰度');
+    key('Enter');
+    ok(rt.mode==='read' && reader.card.id==='other','read from brief');
+    key('q');
+    await until(()=>plugins.panel==='today','brief return');
+    await log('PASS command protection, Work Station shares title bar and read-only return');
+    await plugins.act('search');
+    const field = $('#station [data-field=search]');
+    ok(field && !$('#ss-search').disabled,'toolbar still disabled after plugin action');
+    field.focus(); field.value='原有关键词'; field.setSelectionRange(1,4);
+    search();
+    ok(!dialog.open,'shortcut stole editing field');
+    $('#ss-search').click();
+    query('其他关键词');
+    key('Escape');
+    ok(document.activeElement===field && field.value==='原有关键词' &&
+      field.selectionStart===1 && field.selectionEnd===4,'lost plugin input or selection');
+    await log('PASS plugin search has immediate access and retains text, focus and selection');
+    await log('PASS session switcher');
+  } catch(err) {
+    await log('FAIL '+err+' '+document.body.innerText.slice(0,470));
+  }
+}
+
+function recorder(home, id) {
+  const fs = require('node:fs');
+  process.stdin.setRawMode(true);
+  process.stdin.on('data',b=>fs.appendFileSync(home+'/input',b));
+  const write = s=>process.stdout.write('\x1b[2J\x1b[H'+s);
+  const progress = '正在检查回归样本…  esc to interrupt\n';
+  if (id==='one') write('\n  \x1b[1m退款审核侧栏\x1b[0m\n\n  已对齐退款金额与原订单的校验，补充了部分退款、重复回调两组测试。\n\n  \x1b[32m✓ 18 项检查通过\x1b[0m\n\n  › 继续检查退款明细');
+  if (id==='run') write(progress);
+  if (id==='other') write('发布前需要确认本次灰度范围。\nEnter to confirm\n');
+  if (id==='ask') {
+    write('确认合并同一订单的回调记录吗？\nEnter to confirm\n');
+    const timer=setInterval(()=>{ if (fs.existsSync(home+'/next')) {clearInterval(timer);write(progress);} },120);
+  }
+}
+
+let child;
+try {
+  const [a,b] = ['checkout','storefront'].map(name=>({name,path:home+'/'+name}));
+  a.color='#78dce8'; b.color='#ab9df2';
+  for (const {path} of [a,b]) mkdirSync(path);
+  write('.zshenv','export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
+  const card=(ws,id,title,agent,x,y)=>({id,ws:ws.path,title,agent,x,y,named:true,startedAt:Date.now()-60000,preview:[]});
+  const cards=[
+    card(a,'one','退款审核侧栏','pi',0,0),card(a,'ask','结算页重复提交保护','codex',390,0),
+    card(a,'run','对账差异复核','claude',0,260),card(b,'other','灰度范围确认','droid',0,0),
+  ];
+  const archive=[{...card(a,'past','旧版收银台','pi',390,260),archivedAt:Date.now(),preview:['保留的收银台记录']}];
+  write('state.json',{workspaces:[a,b],ws:a.path,cur:'one',cards,archive});
+  write('test.js','('+drive.toString()+')()');
+  write('recorder.cjs','('+recorder.toString()+')(process.env.HOME,process.argv[2])');
+  for (const c of cards) tmux('new-session','-d','-x','110','-y','28','-s','vc-'+c.id,'-c',c.ws,'--',process.execPath,home+'/recorder.cjs',c.id);
+  child=spawn(binary,[],{env,cwd:home,stdio:'ignore'});
+  for(let i=0;i<540;i++) {
+    await delay(80);
+    const log=read('e2e.log');
+    if (/^(FAIL|PASS session switcher)/m.test(log) || child.exitCode!==null) break;
+    if (log.includes('RELEASE ') && !existsSync(home+'/next')) write('next','1');
+  }
+  const log=read('e2e.log');
+  console.log(log.trim());
+  assert.match(log,/^PASS session switcher/m);
+  assert.equal(read('input'),'');
+  assert.deepEqual(tmux('list-sessions','-F','#{session_name} #{session_attached}').split('\n').sort(),
+    cards.map(c=>'vc-'+c.id+' 0').sort());
+  assert.ok(!read('state.json').includes('private-needle'));
+  console.log('PASS four original tmux sessions alive and detached, 0 input bytes, search text absent from layout');
+} finally {
+  if(child?.exitCode===null) child.kill();
+  try{tmux('kill-server');}catch{}
+}
