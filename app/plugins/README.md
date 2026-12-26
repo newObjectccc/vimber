@@ -23,11 +23,25 @@
 
 ## 先试一次
 
-1. 在应用内按 `Space P` 或输入 `:plugins`，选「创建派生插件」。保留默认值会生成独立的 `My Focus`。勾选来源并确认。按 `Space i` 或输入 `:focus` 打开，原入口 `Space w` 仍然可用。
+1. 在应用内按 `Space P` 或输入 `:plugins`，选「创建派生插件」。初次保留默认值会生成独立的 `My Focus`，按 `Space i` 或输入 `:focus` 打开。已有同名插件或按键时，向导会建议空闲项。原入口 `Space w` 仍然可用。
 2. 如果想看无账号的数据接入，点「安装示例插件」。按 `Space r` 打开 Team Triage。它从 `feeds/triage.json` 加载两条示例任务。修改文件中的标题后在页面点同步，可以看到原任务更新。此处为真实本地任务，确认前不会运行 CLI。
 3. 只想调整内置入口时用「生成个人配置」。打开插件目录并编辑 `personal.json`，例如把 `PAY` 改为自己的团队代号，把 `checkout` 改成画布中唯一的工作区名或绝对路径。点「重新加载」生效。在每个插件的「有效配置」里核对合并结果。
 4. 点击「停用」会隐藏入口、命令和快捷键。停用或删除清单不会取消已确认的工作，插件管理会保留未结束流程的入口。点「跟随配置」可清除界面的开关覆盖。
 5. 核对派发时检查目标、关联原文和执行模式。默认保存草稿，只有明确授权的新 Codex 自动流程会直接运行。
+
+## 跟随应用的菜单和外观
+
+侧栏、macOS 顶部「插件」菜单、`:命令`、`Space` 提示和 `?` 从同一份已启用清单生成。标题、图标、命令或快捷键有改动时，在插件管理点「重新加载」。长标题可以在侧栏悬停查看。未绑快捷键时仍可从菜单、侧栏或命令进入。弹窗、帮助和命令输入期间暂停菜单跳转，系统原有的编辑和窗口快捷键保留。
+
+| 在插件里操作 | 预期结果 |
+|---|---|
+| `Space t` 或 `:set opacity=0.75` | 透出同一扇窗口背后的内容。调整背景时，文字与图标保持清晰。确认框有单独的高遮挡背景。 |
+| `Space e` | 收起或恢复侧栏，插件布局随可用宽度调整。 |
+| `Space ,` | 用 Neovim 打开宿主配置。保存后约一秒更新，退出或按 `⌘;` 回到原入口。 |
+| `:set`、`:set size=16`、`:set size&` | 看设置、临时试用、回到文件中的值。取消命令或关闭帮助时保留插件现场。 |
+| `Esc`、`⌘;` | 返回上一层、回到画布。输入框和确认框会先处理自己的按键。 |
+
+窗口的 `background_opacity` 和 `background_blur` 只由宿主应用一次。`foreground`、`background`、`color1` 到 `color6`、`cursor`、`selection_background`、`font_family`、`font_size` 和 `window_padding_width` 由宿主转换成视图共用的颜色、字号和留白。浅色主题会调整浅强调色的对比度。界面基准字号限制在 12–18 px，设置的内容边距限制在 8–40 px，窄详情栏最高 24 px。原生菜单使用 macOS 系统外观。清单不接受独立样式、透明度、脚本或系统快捷键。
 
 ## 文件布局
 
@@ -75,10 +89,11 @@
   "version": "1.0",
   "command": "focus",
   "keys": { "open": "<Space>i" },
-  "view": { "title": "My Focus", "icon": "bookmark" },
-  "opts": { "sources": ["linear.mine"] }
+  "view": { "title": "My Focus" }
 }
 ```
+
+默认略去 `view.icon` 与 `opts.sources`，沿用固定版本基础插件的图标和来源。选择「单独选择来源」会写入 `opts.sources`，支持内置服务和多个本地文件名。文件名用逗号分隔，`triage, inbox` 对应 `file.triage` 和 `file.inbox`。全部取消勾选并留空文件名会写入空数组，仅保留手动录入。已经显式配置过来源的插件继续使用自己的选择。
 
 ### 从空白开始
 
@@ -173,11 +188,13 @@ node plugins/check.mjs plugins/examples/triage.json plugins/examples/focus.json 
 
 ## 宿主接口及执行边界
 
+`src/plugins/registry.js` 解析完整清单、固定版本派生和个人覆盖，`baseByRef` 提供向导使用的原始版本。菜单从 `registry.active` 读取。`src/plugins/menu.js` 只将已启用的 `id/title/command/key` 传给 Tauri 的 `plugin_menu`，状态更新只传选中 ID 和可用性。`src-tauri/src/plugin_menu.rs` 通过 `vc:plugin-menu` 返回 ID，前端重新核对弹窗与注册状态。这个通道只用于导航。新增宿主命令时请同步 `registry.js`、清单 Schema 和 `test/plugin-shell.test.js`，例如 `:mobile`、`:fork` 和 `:origin` 都由宿主保留。
+
 下面供维护 vim-canvas 的开发者核对。插件作者只依赖上面的声明和数据格式。内部通道为 Tauri 的 `plugin_host` 命令，参数形如 `{ "request": { "api": 1, "op": "catalog" } }`。命令和字段采用 camelCase。v1 插件无法调用这个内部通道。宿主按 UI 操作调用它，接口返回普通 JSON 或错误提示。
 
 | 操作 | 参数与结果 | 约束 |
 |---|---|---|
-| `catalog` · `install` · `derive` | 文件和开关列表，安装内置示例，或传 `draft {parent,id,title,key,sources}` 与 `save` 生成派生清单 | `save=false` 返回候选文件，再用真实注册表校验。只新建，不覆盖。 |
+| `catalog` · `install` · `derive` | 文件和开关列表、安装示例，或传 `draft {parent,id,title,key,sources?}` 与 `save` 生成派生清单 | `save=false` 返回候选文件，再用真实注册表校验。省略来源沿用父级，空数组仅手动添加。只新建，保留已有文件。 |
 | `toggle` · `openFolder` | `plugin` 和 `enabled`，或 `folder` | `null` 恢复配置。目录只允许 plugins / feeds。 |
 | `snapshot` | `since` 为本机修订号，未变返回 null，首读传 null | 返回任务、隐藏项、流程和来源状态，剔除授权令牌与增量游标。重启检查未完成工作，不会自动重发。 |
 | `briefPreview` | `topics: [{hint,items:[{id,version}]}]` → 摘要 | `hint` 可为 personal、reply 或 delegate，按本地快照读取，排除被占用、隐藏、更新的版本。 |

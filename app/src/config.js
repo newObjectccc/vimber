@@ -1,4 +1,5 @@
 // Appearance settings: a kitty-style `key value` file plus temporary `:set` overrides.
+import { DEFAULT_PALETTE } from './ansi.js';
 
 const number = (min, max, integer) => raw => {
   const n = Number(raw);
@@ -60,6 +61,14 @@ export function parseConfig(lines, previous = {}) {
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const css = channels => `rgb(${channels.join(',')})`;
+const luminance = channels => channels.reduce((sum, c, i) => {
+  const n = c / 255;
+  return sum + [.2126, .7152, .0722][i] * (n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4);
+}, 0);
+// A filled command, mode label or selection can be much darker than the
+// window. Choose its text using the fill, independently of the window scheme.
+const onFill = channels => luminance(channels) > .179 ? '#000' : '#fff';
 
 /**
  * CSS custom properties the theme overrides. Anything the theme does not set
@@ -67,10 +76,14 @@ const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
  */
 export function themeVars(values) {
   const vars = {};
-  const { foreground: fg, background: bg } = values;
+  const bg = values.background;
+  const light = bg && luminance(rgb(bg)) > .3;
+  const fg = values.foreground || (light ? '#202124' : undefined);
   if (fg) vars['--fg'] = fg;
   if (bg) {
-    const base = rgb(bg), bar = mix(base, [0, 0, 0], .2);
+    const base = rgb(bg), bar = light ? mix(base, rgb(fg), .06) : mix(base, [0, 0, 0], .2);
+    vars['--scheme'] = light ? 'light' : 'dark';
+    if (light) vars['--workspace-tone'] = '52%';
     vars['--panel'] = base.join(',');
     vars['--bar'] = bar.join(',');
     vars['--ink'] = `rgb(${bar.join(',')})`;
@@ -83,9 +96,18 @@ export function themeVars(values) {
     vars['--old'] = `rgb(${mix(front, back, .55).join(',')})`;
   }
   /* Light themes often have pale accents, too faint for the small labels here. */
-  const light = bg && rgb(bg).reduce((a, b) => a + b) > 450;
-  for (const [name, key] of [['--red', 'color1'], ['--green', 'color2'], ['--yellow', 'color3'], ['--magenta', 'color5'], ['--blue', 'color6']]) {
-    if (values[key]) vars[name] = light ? `rgb(${mix(rgb(values[key]), rgb(fg || '#000000'), .4).join(',')})` : values[key];
+  for (const [i, name] of ['red','green','yellow','orange','magenta','blue'].entries()) {
+    const color = values['color' + (i + 1)];
+    if (!color && !bg) continue;
+    const channels = rgb(color || DEFAULT_PALETTE[i + 1]);
+    const fill = light ? mix(channels, rgb(fg), .4) : channels;
+    if (light || color) vars['--' + name] = light ? css(fill) : color;
+    vars['--on-' + name] = onFill(fill);
+  }
+  if (values.cursor) vars['--caret'] = values.cursor;
+  if (values.selection_background) {
+    vars['--selection'] = values.selection_background;
+    vars['--on-selection'] = onFill(rgb(values.selection_background));
   }
   return vars;
 }

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { W, H, STEP, OPP, freeSpot, nearest, order, bbox, previewLines, titleFrom } from './model.js';
 import { ansiToHtml, plain, esc, setColors } from './ansi.js';
 import { agentState, asItem, singleFlight, needsAttention, resumeCandidate } from './agent-status.js';
@@ -9,6 +10,8 @@ import { fpsMeter } from './fps.js';
 import { KEYS, TEMPLATE, keyOf, parseValue, parseConfig, themeVars, windowColor, fontChain } from './config.js';
 import './style.css';
 import { PluginHost } from './plugins/host.js';
+import { MANAGE, createMenuSync } from './plugins/menu.js';
+import { isHostCommand } from './plugins/registry.js';
 import { closed } from './plugins/inbox.js';
 import { drawEdges, flowBadge, flowPreview, flowSummary } from './plugins/canvas.js';
 import { allCards, fixFocus, groupOf, isCover, isNote, members, reveal, visible } from './canvas.js';
@@ -87,13 +90,15 @@ const plugins = new PluginHost($('station'), {
   detail(c) { return details.get(c.id) || ''; },
   notice(text) { rt.msg = text; render(); },
   enter() {
-    rt.briefReader = false;
+    clearTimeout(guideTimer); rt.guide = null;
+    rt.briefReader = false; rt.configPanel = null;
     if (rt.mode === 'session') { term.close(); rt.view = null; }
     if (rt.mode === 'read') reader.close();
     Object.assign(rt, { mode: 'plugin', pane: 'canvas', toks: [], pop: '', msg: '', dirs: null });
     render();
   },
   exit() {
+    clearTimeout(guideTimer); rt.guide = null;
     document.activeElement?.blur();
     Object.assign(rt, { mode: 'normal', pane: 'canvas', toks: [], pop: '', msg: '' });
     render();
@@ -101,6 +106,18 @@ const plugins = new PluginHost($('station'), {
   side() { focusSide(); render(); },
   read(c) { openReader(c); rt.briefReader = true; },
   command() { openCmd(':'); },
+  leader(k) {
+    clearTimeout(guideTimer); rt.guide = null; rt.toks = [];
+    if (k === ' ') { rt.toks = [' ']; suggestKeys(); }
+    else if (k === 't' || k === 'e') {
+      leader(k);
+      if (k === 't') plugins.notice(rt.msg);
+    } else if (k === ',') {
+      const panel = plugins.panel;
+      plugins.exit(); rt.configPanel = panel; editConfig(); return;
+    } else if (k === 'h' || k === '?') { toggleHelp(); return; }
+    render();
+  },
   async flush() {
     if (!await persist()) throw new Error('画布保存失败，请检查磁盘后重试');
   },
@@ -128,6 +145,35 @@ const plugins = new PluginHost($('station'), {
   },
 });
 
+// Native menu and sidebar share active ids and navigation guards. Never
+// take focus away from a confirmation, a command, or the mobile dialog.
+let syncPluginMenu;
+function menuAvailable() {
+  return initialized && !rt.help && !rt.cmd && !plugins.dialog.open && !mobileOpen() && !rt.savingLinks &&
+    !rt.creatingNote && !dragLink && ['normal','plugin','session','read'].includes(rt.mode);
+}
+function updatePluginMenu(force = false) {
+  const active = plugins.panel === 'manager' ? MANAGE : plugins.visible ? plugins.spec?.id : null;
+  return syncPluginMenu?.(plugins.registry,active || null,menuAvailable(),force);
+}
+async function startPluginMenu() {
+  const issue = message => {
+    if (message === plugins.menuError) return;
+    plugins.menuError = message;
+    if (plugins.panel === 'manager' && !plugins.dialog.open) plugins.paint();
+  };
+  try {
+    await listen('vc:plugin-menu', ({ payload }) => {
+      if (menuAvailable() && !plugins.acting && !plugins.submitting) plugins.menuSelect(payload);
+      updatePluginMenu(true);
+    });
+    syncPluginMenu = createMenuSync(args => invoke('plugin_menu',args), issue);
+    const observer = new MutationObserver(() => updatePluginMenu());
+    for (const dialog of [plugins.dialog,mobilePanel]) observer.observe(dialog,{attributeFilter:['open']});
+    await updatePluginMenu();
+  } catch (e) { issue(String(e)); }
+}
+
 /* ---------- appearance ---------- */
 /* The step picked with <Space>t is remembered; the config file overrides it. */
 const look = () => ({ ...(state.alpha && { background_opacity: ALPHAS[state.alpha] }), ...rt.config, ...rt.overrides });
@@ -141,8 +187,12 @@ async function applyAppearance() {
   themed.forEach(name => root.setProperty(name, vars[name]));
   setColors(v);
   root.setProperty('--read-size', (v.font_size || 14) + 'px');
-  if (v.window_padding_width === undefined) root.removeProperty('--term-margin');
-  else root.setProperty('--term-margin', `${v.window_padding_width}px`);
+  if (v.window_padding_width === undefined) {
+    root.removeProperty('--term-margin'); root.removeProperty('--ui-padding');
+  } else {
+    root.setProperty('--term-margin', `${v.window_padding_width}px`);
+    root.setProperty('--ui-padding', `clamp(8px,${v.window_padding_width}px,40px)`);
+  }
   root.removeProperty('--mono');
   if (v.font_family) root.setProperty('--mono', fontChain(v.font_family, getComputedStyle(document.documentElement).getPropertyValue('--mono')));
   term.appearance(v);
@@ -590,9 +640,14 @@ async function openExternal(target) {
 
 function closeSession() {
   const note = rt.view?.tool === 'markdown';
+  const panel = rt.view?.tool === 'config' && rt.configPanel;
+  rt.configPanel = null;
   term.close();
   rt.mode = 'normal'; rt.view = null; rt.ctrlBackslash = false; rt.help = false;
   document.activeElement?.blur();
+  if (panel && (panel === 'manager' || plugins.spec?.enabled)) {
+    plugins.panel = panel; plugins.enter(); return;
+  }
   follow();
   render();
   if (note) refresh().then(render);
@@ -937,7 +992,7 @@ function openCmd(kind) {
 function closeCmd() {
   const input = $('cmdi');
   input.blur(); input.style.display = 'none';
-  if (rt.mode !== 'read') rt.mode = 'normal';
+  if (rt.mode !== 'read') rt.mode = plugins.visible ? 'plugin' : 'normal';
   rt.cmd = null; rt.dirs = null; dirSeq++;
 }
 
@@ -995,6 +1050,21 @@ function dirsHtml() {
 }
 
 function runCommand(v) {
+  if (plugins.command(v)) return;
+  if (plugins.visible) {
+    if (!v) return;
+    if (v === 'q') return plugins.back();
+    if (v === 'help') return toggleHelp();
+    if (/^set(?:\s|$)/.test(v)) {
+      setCommand(v.slice(3).trim());
+      if (rt.msg) plugins.notice(rt.msg,rt.msg.startsWith('E518'));
+      return;
+    }
+    if (!isHostCommand(v.split(/\s/, 1)[0]) && !/^[~/]/.test(v)) {
+      plugins.notice(`找不到命令 :${v}，按 ? 查看可用命令`, true); return;
+    }
+    if (!['fps','w','mobile'].includes(v)) plugins.exit();
+  }
   if (v === 'md' || v.startsWith('md ')) return newNote(v.slice(2).trim());
   if (v === 'link' || v === 'unlink') return showLinks(cur(), v === 'unlink');
   if (v === 'mdpath') return showPath(cur());
@@ -1002,7 +1072,6 @@ function runCommand(v) {
   if (kb.command(v)) return;
   let m;
   const c = cur();
-  if (plugins.command(v)) return;
   if ((m = v.match(/^fork(?:\s+(.+))?$/))) return forks.open(forkSource(), m[1]?.split(/[,\s]+/).filter(Boolean));
   if (v === 'origin') return forks.origin(forkSource());
   if (v === 'ls') rt.pop = 'ls';
@@ -1142,7 +1211,11 @@ function leader(k) {
   else if (k === ',') editConfig();
   else if (k === 'm') state.mini = !state.mini;
   else if (k === 'x' && c) kb.archive(kb.selected());
-  else if (k === 'e') { if (state.sideHidden) focusSide(); else { state.sideHidden = true; rt.pane = 'canvas'; } }
+  else if (k === 'e') {
+    if (plugins.visible) state.sideHidden = !state.sideHidden;
+    else if (state.sideHidden) focusSide();
+    else { state.sideHidden = true; rt.pane = 'canvas'; }
+  }
   else if (k === '?' || k === 'h') rt.help = true;
   else return 'bad';
 }
@@ -1236,6 +1309,7 @@ function parse(toks) {
 }
 
 function toggleHelp() {
+  plugins.cancelLeader();
   clearTimeout(guideTimer);
   rt.guide = null;
   rt.help = !rt.help;
@@ -1271,6 +1345,7 @@ function scrollPop(k) {
 
 function suggestKeys() {
   const hint = prefixGuide(rt, guideContext());
+  if (hint && plugins.visible) hint.rows = hint.rows.filter(([k]) => 'et,?'.includes(k));
   if (hint && hint.title === 'Space') hint.rows = [...plugins.shortcuts(), ...hint.rows];
   if (hint) guideTimer = setTimeout(() => { rt.guide = hint; render(); }, 290);
 }
@@ -1357,8 +1432,16 @@ function keyName(e) {
 addEventListener('keydown', e => {
   if (mobileOpen()) return;
   if (plugins.visible) {
+    if (rt.cmd || e.target === $('cmdi') || e.isComposing || e.keyCode === 229) return;
+    if (rt.pop === 'set') {
+      const k = keyName(e);
+      if (!k) return;
+      e.preventDefault();
+      if (!scrollPop(k)) { rt.pop = ''; render(); }
+      return;
+    }
     if (e.key === '?' && !plugins.dialog.open && !e.target.closest?.('input,textarea,select')) {
-      e.preventDefault(); toggleHelp(); return;
+      e.preventDefault(); plugins.cancelLeader(); toggleHelp(); return;
     }
     plugins.keydown(e); return;
   }
@@ -1404,6 +1487,9 @@ addEventListener('keydown', e => {
   } else if (rt.mode === 'read' && k === ';') {
     if (rt.cmd) closeCmd();
     leaveReader();
+  } else if (plugins.visible && k === ';') {
+    if (rt.cmd) closeCmd();
+    plugins.exit();
   } else if (rt.mode === 'normal' && k === ';') {
     rt.toks = []; rt.pop = ''; rt.guide = null; clearTimeout(guideTimer);
     if (state.external) kb.dialogs.resumeExternal(); else reopenLast();
@@ -1419,7 +1505,7 @@ addEventListener('mousedown', e => {
   e.preventDefault();
 });
 $('side').addEventListener('click', e => {
-  if (rt.help || rt.cmd || plugins.dialog.open || rt.savingLinks || rt.creatingNote || dragLink || !['normal', 'plugin', 'session', 'read'].includes(rt.mode)) return;
+  if (!menuAvailable()) return;
   if (e.target.closest('[data-manage]')) return plugins.manage();
   const row = e.target.closest('.row');
   if (!row) return;
@@ -1487,6 +1573,9 @@ function helpHtml() {
   if (rt.mode === 'visual') groups.unshift(['选区操作', VISUAL_HELP]);
   const extensionKeys = [...plugins.registry.active.map(p => [':' + p.command + '  ' + (p.keys.open || ''), p.view.title]),
     [':plugins  Space P', '插件管理 · 创建派生插件或重新加载'],
+    ['Space t  Space e', '切换窗口透明度 · 显示或隐藏侧栏'],
+    ['Space ,  :set', '编辑外观配置 · 查看或试用设置'],
+    ['⌘;  Esc', '回到画布 · 返回上一层'],
     ['今天  j k  Enter  l', '选择 · 进入下一步 · 展开依据或查看会话'],
     ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
     ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
@@ -1504,7 +1593,7 @@ function renderSide() {
     const w = wsOf(r.ws), on = r.ws === state.ws, sel = active && r === at ? ' sel' : '';
     if (r.type === 'ws') {
       const waiting = all().filter(c => c.ws === r.ws && attention(c)).length;
-      return `<div class="row ws${sel || (on ? ' on' : '')}">${state.folded[r.ws] ? '▸' : '▾'}<span class="t" style="color:${w.color}">${esc(w.name)}</span>`
+      return `<div class="row ws${sel || (on ? ' on' : '')}">${state.folded[r.ws] ? '▸' : '▾'}<span class="t workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</span>`
         + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span></div>`;
     }
     const c = r.c, old = r.type === 'old', status = statusOf(c);
@@ -1665,7 +1754,7 @@ function renderWinbar() {
   const sleeping = by('saved') - drafts;
   const w = state.ws && wsOf(state.ws);
   const docs = by('markdown');
-  const html = w ? `<b style="color:${w.color}">${esc(w.name)}</b> <span class="dim ws-path">${esc(tilde(w.path))}</span>　${list.length} 张卡片`
+  const html = w ? `<b class="workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</b> <span class="dim ws-path">${esc(tilde(w.path))}</span>　${list.length} 张卡片`
     + ` <button class="new-note" title="新建共识 Markdown · Space d">＋ 共识${docs ? ' ' + docs : ''}</button>`
     + ['planned', 'waiting', 'error', 'blocked', 'working', 'done', 'interrupted', 'idle', 'exited'].filter(by).map(s => `　<span class="s-${s}">● ${by(s)} ${s}</span>`).join('')
     + (sleeping ? `　<span class="s-saved">◌ ${sleeping} 休眠 · :resume all</span>` : '')
@@ -1696,7 +1785,7 @@ function renderTabs() {
   const linked = connected(graph, c);
   const states = linked.map(n => delivery(c, n, files.get(n.id), snaps.get(c.id)));
   const receipt = states.find(label => !label.startsWith('已提供')) || states.find(label => label.includes('节选')) || states[0];
-  $('tabs').innerHTML = `<span class="path" style="color:${w.color}">${esc(c.title)}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
+  $('tabs').innerHTML = `<span class="path workspace-name" style="--ws-color:${esc(w.color)}">${esc(c.title)}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
     + (linked.length ? `<span class="session-notes">共识 ${linked.length} · ${receipt}</span>` : '')
     + flowBadge(plugins.bindings.get(c.id))
     + [['agent', '⌘i ' + c.agent], ['nvim', '⌘e nvim'], ['yazi', '⌘y yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(label)}</span>`).join('')
@@ -1716,11 +1805,11 @@ function guideContext() {
 }
 
 function currentGuide(help = rt.help) {
-  if (plugins.visible && !help) {
+  if (plugins.visible && !help && !rt.cmd) {
     const keys = plugins.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '依据'], ['/', '搜索'], ['g','AI 整理']] :
       plugins.panel === 'handoff' ? [['⌘↵','预览']] :
       plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
-    return { name: plugins.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Esc', '返回'], ['?', '帮助']] };
+    return { name: plugins.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Space','菜单'], ['Esc', '返回'], ['?', '帮助']] };
   }
   return guide({ ...rt, help }, guideContext());
 }
@@ -1730,6 +1819,7 @@ function renderGuide() {
   const { name, color, keys } = currentGuide();
   $('mode').textContent = name;
   $('mode').style.background = `var(--${color})`;
+  $('mode').style.color = `var(--on-${color},var(--ink))`;
   const reviewing = rt.view?.tool === 'agent' && c?.agent === 'codex' &&
     /Hooks need review|UserPromptSubmit hooks/.test(plain(snaps.get(c.id)?.screen || ''));
   const where = reviewing ? '共识需要信任 vc-consensus.sh · 请核对 Review hooks，或稍后用 /hooks 设置'
@@ -1760,7 +1850,10 @@ function render() {
   $('win').classList.toggle('session', session);
   $('win').classList.toggle('station', plugins.visible);
   $('win').classList.toggle('reading', reading);
-  $('win').style.background = windowColor(look(), opacity());
+  updatePluginMenu();
+  const alpha = opacity();
+  $('win').style.setProperty('--window-opacity', alpha);
+  $('win').style.background = windowColor(look(), alpha);
   renderSide();
   if (session) renderTabs();
   else if (reading) renderReader();
@@ -1832,6 +1925,7 @@ async function start() {
     state, snaps, statusOf, rt, invoke, refresh, tilde, local: info.e2e,
   }));
   initialized = true;
+  if (info.pluginMenu) await startPluginMenu();
   render();
   setInterval(() => Promise.all([refresh(), loadConfig(), plugins.tick()]).then(() => {
     plugins.updateDay(); render();

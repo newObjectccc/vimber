@@ -1,0 +1,242 @@
+// macOS: exercise real AppKit menu actions and WKWebView on a private profile.
+// Private tmux socket. No mailbox, model, developer account or system appearance changes.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const base = dirname(fileURLToPath(import.meta.url));
+const binary = process.env.VC_TEST_BINARY ? resolve(process.env.VC_TEST_BINARY)
+  : resolve(base,'../../src-tauri/target/debug/vim-canvas');
+const out = resolve(process.argv[2] || process.env.TMPDIR || '/tmp');
+mkdirSync(out,{recursive:true});
+const home = realpathSync(mkdtempSync(out+'/vc-shell-'));
+console.log(home);
+const write = (file,value)=>writeFileSync(home+'/'+file,typeof value === 'string' ? value : JSON.stringify(value));
+const readLog = ()=>existsSync(home+'/e2e.log') ? readFileSync(home+'/e2e.log','utf8') : '';
+
+async function drive() {
+  const wait = ms=>new Promise(r=>setTimeout(r,ms));
+  const until = async (f,name)=>{
+    for (let n=0;n<120;n++) { if (await f()) return; await wait(60); }
+    throw Error('timeout '+name);
+  };
+  const $ = s=>document.querySelector(s);
+  const css = s=>getComputedStyle($(s));
+  const key = (key,extra={},target=document.body)=>target.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...extra}));
+  const chord = k=>{key(' ');key(k);};
+  const log = line=>window.__TAURI_INTERNALS__.invoke('e2e_log',{line});
+  const ok = (pass,msg)=>{if (!pass) throw Error(msg);};
+  try {
+    await until(()=>window.__vc?.ready,'app startup');
+    const {plugins:h,rt,invoke,state} = window.__vc;
+    ok(h.host.home.includes('/vc-shell-'),'private profile required');
+    const snap = async name=>{await wait(290);await invoke('e2e_snapshot',{path:h.host.home+'/'+name+'.png'});};
+    const menu = (select=null)=>invoke('e2e_plugin_menu',{select});
+    const entries = async ()=> (await menu()).items.filter(x=>x.name);
+    const active = async title=>{
+      await until(async ()=>{
+        const checked = (await entries()).filter(x=>x.checked);
+        return title ? checked.length===1 && checked[0].name.startsWith(title) : !checked.length;
+      },'checked '+title);
+      const rows = [...document.querySelectorAll('#side [aria-current="page"]')];
+      ok(!title ? !rows.length : rows.length===1 && rows[0].title.startsWith(title),'unmatched sidebar '+title);
+    };
+    const choose = async title=>{
+      const index = (await menu()).items.findIndex(x=>x.name.startsWith(title));
+      ok(index>=0,'missing '+title);
+      await menu(index); await active(title);
+    };
+    const cmd = async text=>{
+      key(':');
+      const input = $('#cmdi');
+      ok(rt.cmd===':' && document.activeElement===input,'command focus '+text);
+      input.value=text;
+      key('Enter',{},input);
+      await until(()=>!rt.cmd,'run '+text);
+    };
+    const opacity = n=>Math.abs(parseFloat(css('#win').getPropertyValue('--window-opacity'))-n)<.001;
+    const transparent = ()=>css('#station').backgroundColor==='rgba(0, 0, 0, 0)';
+    const initial = await menu();
+    await log('NATIVE '+JSON.stringify(initial)+' '+(h.menuError || ''));
+    ok(initial.roots.filter(x=>x==='插件').length===1 && initial.roots.length>=5,'missing system menus');
+    ok(initial.items.some(x=>x.name==='My Focus    :focus    ␣ i') &&
+      initial.items.some(x=>x.name==='提醒 & 决策    :decide'),'inherited name, binding or ampersand');
+    ok((await entries()).length===5 && !h.registry.issues.length,'registration count');
+    const side = css('#side').backgroundColor;
+    await choose('Work Station');
+    await until(()=>h.panel==='today' && $('.db-first'),'daily view');
+    ok(side===css('#side').backgroundColor && transparent() && opacity(.5),'window or sidebar changed');
+    ok(css('#station').fontFamily===css('#side').fontFamily,'font family mismatch');
+    await snap('dark');
+    key(' ');
+    await until(()=>rt.guide && $('#pop').textContent.includes('My Focus'),'prefix guide');
+    await snap('leader');
+    key('Escape');
+    ok(!h.pendingKey && !rt.guide && h.visible,'leader cancelled');
+    chord('t');
+    ok(opacity(.3) && h.visible && transparent(),'Space t ignored');
+    await snap('transparent');
+    chord('e');ok(state.sideHidden && css('#side').display==='none','Space e');
+    chord('e');ok(!state.sideHidden && css('#side').display!=='none','Space e restore');
+    await cmd('set opacity=0.72');
+    ok(opacity(.72) && h.panel==='today','temporary opacity');
+    await cmd('set opacity=0');
+    ok(opacity(0) && transparent() && css('#win').backgroundColor==='rgba(0, 0, 0, 0)','zero opacity');
+    await snap('clear');
+    await cmd('set opacity=1');
+    ok(opacity(1) && transparent() && css('#win').backgroundColor==='rgb(0, 0, 0)','opaque');
+    await snap('opaque');
+    await cmd('set opacity&');ok(opacity(.3),'reset');
+    await cmd('worrk');
+    ok(h.panel==='today' && h.toast.textContent.includes('worrk'),'typo left plugin');
+    key(' ',{isComposing:true});ok(!h.pendingKey,'IME captured by leader');
+    key(':');key('Escape',{},$('#cmdi'));
+    ok(!rt.cmd && rt.mode==='plugin' && h.panel==='today','cancel command');
+    await cmd('set');ok(rt.pop==='set','settings list');
+    key('Escape');ok(!rt.pop && h.panel==='today','settings return');
+    await cmd('help');
+    ok(rt.help && $('#pop').textContent.includes('My Focus'),'help');
+    key('Escape');ok(!rt.help && h.panel==='today','help return');
+    await log('PASS window opacity 0.5 → 0.3 → 0.72 → 0 → 1 → 0.3, sidebar, leader, help and settings');
+    await h.act('add');
+    const draft = $('dialog[open] textarea');
+    draft.value='确认上线窗口前，请再核对一次。';draft.focus();
+    await until(async()=> (await entries()).every(x=>!x.enabled),'disable menu');
+    await menu(1);
+    ok(h.dialog.open && h.spec.id==='work-station','native action during a modal');
+    await log('LIGHT change include');
+    await until(()=>opacity(.75) && css('#station').colorScheme==='light','live light theme');
+    ok(document.activeElement===draft && draft.value==='确认上线窗口前，请再核对一次。','draft or focus lost');
+    ok(css('#station').fontSize==='16px' && css('#station').fontFamily.startsWith('Menlo') &&
+      css('#station').fontFamily===css('#side').fontFamily,'font update');
+    ok(css('#station').color==='rgb(23, 41, 67)' && css('dialog[open] textarea').colorScheme==='light' &&
+      css('dialog[open] textarea').caretColor==='rgb(1, 100, 130)' && transparent(),'control color');
+    ok(css('.db-wrap').paddingLeft==='26px' && rt.config.background_blur===8,'padding or blur');
+    ok(css('#win').getPropertyValue('--selection').trim()==='#1994bf','selection');
+    await invoke('set_blur',{radius:8});
+    await log('PASS macOS window accepted native blur radius 8');
+    await log('LIGHT STYLES '+JSON.stringify({bg:css('#win').backgroundColor,side:css('#side').backgroundColor,
+      page:css('#station').backgroundColor,font:css('#station').fontFamily,size:css('#station').fontSize,
+      selection:css('#win').getPropertyValue('--selection'),risk:css('#win').getPropertyValue('--orange')}));
+    await snap('light-modal');
+    h.dialog.close();
+    await until(async()=> (await entries()).every(x=>x.enabled),'enable menu');
+    await snap('light');
+    await log('PASS included theme changed during modal, draft and focus preserved, protected menu');
+    chord('i');await active('My Focus');
+    await until(()=>h.panel==='today' && h.spec.id==='focus','child daily');
+    await snap('focus');
+    await choose('Team Triage');
+    await until(()=>h.panel==='inbox' && $('.vc-inbox'),'list');
+    ok(css('#station').fontSize==='16px' && transparent(),'legacy taskList theme');
+    await snap('list');
+    await cmd('decide');await active('提醒 & 决策');
+    ok(h.panel==='today' && h.spec.id==='decide','command route');
+    chord('P');await active('管理插件');
+    await snap('manager');
+    await h.act('derive');
+    const edit = (name,value)=>{
+      const el = $('dialog [name='+name+']');
+      el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));
+    };
+    ok($('dialog [name=id]').value==='focus-2' && $('dialog [name=key]').value!=='i','suggested duplicate');
+    edit('parent','triage@1.0');
+    ok($('[data-preview]').textContent.includes('资料列表') && $('[data-preview]').textContent.includes('triage') &&
+      !$('[data-preview]').textContent.includes('Linear'),'wrong parent preview');
+    edit('title','我的来信');
+    edit('id','letters');
+    edit('key','z');
+    edit('parent','work-station@0.1');
+    ok(['我的来信',':letters','Space z','飞书','Outlook','Linear'].every(s=>$('[data-preview]').textContent.includes(s)),'preview did not update');
+    await snap('derive');
+    $('dialog [name=custom]').click();
+    for (const box of document.querySelectorAll('dialog [name=sources]')) box.checked=box.value==='outlook.flagged';
+    edit('feed','inbox,archive');
+    $('dialog form').requestSubmit();
+    await until(()=>!h.dialog.open,'custom plugin write');
+    ok(h.registry.byKey('z')?.opts.sources.join()==='outlook.flagged,file.inbox,file.archive','custom source selection');
+    await choose('我的来信');ok(h.spec.id==='letters','generated menu');
+    await choose('管理插件');
+    await log('PASS derived source and icon inheritance, preview, free binding, custom providers and file feeds');
+    await h.act('toggle',{id:'focus'});
+    await until(async()=>!(await entries()).some(x=>x.name.includes(':focus')),'disable entry');
+    ok(!h.registry.byKey('i') && !h.registry.byCommand('focus') && !$('[data-plugin="focus"]'),'stale shortcut');
+    await h.act('reset-switch',{id:'focus'});
+    await until(async()=> (await entries()).some(x=>x.name.includes(':focus')),'restore entry');
+    await log('REBIND override');
+    await wait(250);
+    await h.act('reload');
+    await until(async()=> (await entries()).some(x=>x.name==='发布跟进    :ship    ␣ v'),'reload entry');
+    ok(!h.registry.byKey('i') && !h.registry.byCommand('focus') && h.registry.byKey('v').id==='focus','stale binding');
+    await choose('发布跟进');
+    ok(h.spec.id==='focus' && h.panel==='today','renamed target');
+    chord('w');await active('Work Station');
+    chord('v');await active('发布跟进');
+    chord(',');
+    await until(()=>rt.view?.tool==='config' && window.__vc.term.target==='vc-config-nvim','config in private nvim');
+    key(';',{metaKey:true,code:'Semicolon'});
+    await until(()=>rt.mode==='plugin' && h.panel==='today','return from config');
+    await active('发布跟进');
+    await log('PASS private Neovim config returns to renamed view, without sending keys to a user session');
+    await log('RELOADED '+JSON.stringify(await menu()));
+    ok((await menu()).roots.join()===initial.roots.join(),'duplicate native menu');
+    await log('RESET remove theme');
+    await until(()=>opacity(.3) && css('#station').colorScheme==='dark' && css('#station').fontSize==='14px','remove theme');
+    ok(!css('#win').getPropertyValue('--ui-padding') && !css('#win').getPropertyValue('--selection'),'stale theme vars');
+    key(';',{metaKey:true,code:'Semicolon'});
+    await active(null);
+    ok(!h.visible && rt.mode==='normal','canvas return');
+    await choose('管理插件');
+    await cmd('q');await active(null);
+    await log('PASS plugin shell, native checks, navigation, list/child, toggle, rebind, restore and canvas');
+  } catch(e) {await log('FAIL '+String(e)+' '+(e.stack||'')+' '+($('#cmdp')?.textContent||''));}
+}
+
+mkdirSync(home+'/plugins');
+mkdirSync(home+'/feeds');
+for (const name of ['focus','triage']) write('plugins/'+name+'.json',readFileSync(base+'/../../plugins/examples/'+name+'.json','utf8'));
+write('plugins/decide.json',{extends:'work-station@0.1',id:'decide',version:'1.0',command:'decide',view:{title:'提醒 & 决策'}});
+write('config','include palette.conf\n');
+write('.zshenv','export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
+write('palette.conf','# default');
+write('feeds/triage.json',{api:1,account:'local',items:[{id:'WEB-91',title:'核对支付页的退款入口',project:'WEB',priority:1,body:'确认小屏也能看清退款说明，提交前附上验证截图。'}]});
+write('test.js','('+drive.toString()+')()');
+const env = {PATH:process.env.PATH,HOME:home,USER:process.env.USER,LANG:'en_US.UTF-8',SHELL:'/bin/zsh',TERM:'xterm-256color',
+  VIM_CANVAS_HOME:home,VIM_CANVAS_SOCKET:'shell-'+randomUUID(),VIM_CANVAS_E2E:home+'/test.js'};
+const child = spawn(binary,[],{env,cwd:home,stdio:'ignore'});
+try {
+  const steps = new Set();
+  for (let i=0;i<620;i++) {
+    await delay(60);
+    const log = readLog();
+    if (/^(FAIL|PASS plugin shell)/m.test(log) || child.exitCode!==null) break;
+    for (const step of ['LIGHT','REBIND','RESET']) if (log.includes(step+' ') && !steps.has(step)) {
+      steps.add(step);
+      if (step==='LIGHT') write('palette.conf',`background #f5f1e7
+foreground #172943
+color6 #158eaf
+color4 #dd7529
+color1 #dc4355
+color2 #2d9c72
+font_family Menlo
+font_size 16
+window_padding_width 26
+background_opacity 0.75
+background_blur 8
+cursor #016482
+selection_background #1994bf
+`);
+      if (step==='REBIND') write('plugins/personal.json',{extends:'focus@1.0',view:{title:'发布跟进'},keys:{open:'<Space>v'},command:'ship'});
+      if (step==='RESET') write('palette.conf','# defaults');
+    }
+  }
+  const result=readLog();console.log(result.trim());
+  assert.match(result,/^PASS plugin shell/m);
+} finally {
+  if (child.exitCode===null) child.kill();
+  spawnSync('tmux',['-u','-L',env.VIM_CANVAS_SOCKET,'-f','/dev/null','kill-server'],{env,stdio:'ignore'});
+}

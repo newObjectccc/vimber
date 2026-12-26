@@ -12,12 +12,28 @@
 @font-face{font-family:"VC Narrow Nerd";src:local("Sarasa Term SC Nerd");unicode-range:U+2014-2017,U+2020-205F,U+20A0-24FF,U+25CD,U+25D6-25E1,U+25E7-25EE,U+25F0-2600,U+2607-27BF,U+2900-2BFF}
 :root{--mono:"VC Narrow","VC Narrow Nerd","Sarasa Mono SC","Sarasa Term SC Nerd",Menlo,"PingFang SC",monospace}
 html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);font:13px/1.45 var(--mono);-webkit-user-select:none;cursor:default}
+/* Shared interface scale. Keep small controls usable at terminal font extremes.
+   Apply the scheme inside the window to preserve a transparent webview. */
+#win {
+  --ui-size:clamp(12px,var(--read-size,14px),18px);
+  --ui-body:calc(var(--ui-size) - 1px);
+  --ui-small:calc(var(--ui-size) - 2px);
+  --ui-label:max(10px,calc(var(--ui-size) - 3px));
+  --surface:rgba(var(--panel),calc(.64 + .36 * var(--window-opacity,.5)));
+  --surface-inset:rgba(var(--bar),calc(.6 + .4 * var(--window-opacity,.5)));
+  --surface-dialog:rgba(var(--panel),.98);
+  color-scheme:var(--scheme,dark);
+  caret-color:var(--caret,var(--fg));
+  accent-color:var(--blue);
+}
+#win ::selection { color:var(--on-selection,var(--on-blue,var(--ink))); background:var(--selection,var(--blue)); }
+#side,#pop,#cmdline { font-size:var(--ui-body); }
 #win{position:fixed;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto auto;background:rgba(0,0,0,.5)}
 #main{position:relative;min-width:0;overflow:hidden}
 #drag{position:absolute;left:0;right:0;top:0;height:28px;z-index:40}
 #canvas{position:absolute;inset:0 0 0 250px;overflow:hidden}
 #world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transition:transform .16s ease}
-.card{position:absolute;width:340px;height:204px;padding:8px 10px;border-radius:10px;background:rgba(var(--panel),.82);border:1px solid var(--card-line,rgba(255,255,255,.1));border-left:3px solid var(--pc);transition:left .12s,top .12s}
+.card{position:absolute;width:340px;height:204px;padding:8px 10px;border-radius:10px;background:var(--surface);border:1px solid var(--card-line,rgba(255,255,255,.1));border-left:3px solid var(--pc);transition:left .12s,top .12s}
 .card.waiting{border-color:var(--red)}
 .card.error,.card.blocked{border-color:var(--orange)}
 .s-error,.s-blocked{color:var(--orange);font-weight:700}
@@ -31,7 +47,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .rel,.mk{position:absolute;top:-11px;padding:0 6px;border-radius:5px;background:var(--ink);border:1px solid var(--line);font-size:11px;font-weight:700;white-space:nowrap}
 .rel{left:-8px;color:var(--yellow)}
 .mk{right:-6px;color:var(--magenta)}
-.flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:0 16px;border-radius:8px;background:var(--yellow);color:var(--ink);font-size:46px;font-weight:800;z-index:9}
+.flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:0 16px;border-radius:8px;background:var(--yellow);color:var(--on-yellow,var(--ink));font-size:46px;font-weight:800;z-index:9}
 .head{display:flex;justify-content:space-between;gap:8px}
 .title{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meta,.dim{color:var(--dim);font-size:11px}
@@ -55,13 +71,14 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #win.noside #canvas{left:0}
 .row{display:flex;align-items:center;gap:7px;padding:2px 10px 2px 26px}
 .row .t{flex:1;overflow:hidden;text-overflow:ellipsis}
-.row .a{color:var(--dim);font-size:11px}
+.row .a{color:var(--dim);font-size:var(--ui-label)}
 .row.ws{padding-left:10px;margin-top:8px;font-weight:800}
+.workspace-name{color:color-mix(in srgb,var(--ws-color),var(--fg) var(--workspace-tone,0%))}
 .row.on{background:color-mix(in srgb,var(--blue) 12%,transparent)}
 .row.old .t{color:var(--old,#6c6a6c)}
 .row.hint{color:var(--dim);padding-left:10px}
-#side.active .row.sel{background:var(--blue);color:var(--ink)}
-#side.active .row.sel *{color:var(--ink)!important}
+#side.active .row.sel{background:var(--blue);color:var(--on-blue,var(--ink))}
+#side.active .row.sel *{color:var(--on-blue,var(--ink))!important}
 
 #session{position:absolute;inset:30px 8px 8px;display:none;flex-direction:column;border:1px solid var(--blue);border-radius:10px;overflow:hidden;z-index:20}
 #win.session #session{display:flex}
@@ -70,7 +87,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #tabs .path{font-weight:700;overflow:hidden;text-overflow:ellipsis;max-width:40%}
 #tabs .spacer{flex:1}
 .tab{padding:1px 10px;border-radius:6px;color:var(--dim)}
-.tab.on{background:var(--blue);color:var(--ink);font-weight:800}
+.tab.on{background:var(--blue);color:var(--on-blue,var(--ink));font-weight:800}
 /* kitty-like window padding around the terminal */
 #term{flex:1;min-height:0;margin:var(--term-margin);-webkit-user-select:text}
 #term .xterm{height:100%}
@@ -108,8 +125,8 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #pop.dirs h3,#pop .none,#pop .keys{padding:0 8px}
 #pop .dir{padding:1px 8px;border-radius:5px;white-space:pre;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 #pop .dir b{color:var(--yellow)}
-#pop .dir.sel{background:var(--blue);color:var(--ink)}
-#pop .dir.sel b{color:var(--ink);text-decoration:underline}
+#pop .dir.sel{background:var(--blue);color:var(--on-blue,var(--ink))}
+#pop .dir.sel b{color:var(--on-blue,var(--ink));text-decoration:underline}
 #pop .none{color:var(--dim)}
 #pop .keys{margin-top:6px;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pop .keys em{font-style:normal;color:var(--green)}
@@ -120,7 +137,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #win.reading #reader{display:flex}
 #readHead,#readInfo{flex:none;display:flex;align-items:center;gap:12px;padding:0 14px;white-space:nowrap;background:rgba(var(--bar),.9)}
 #readHead{height:36px;border-bottom:1px solid var(--line)}
-#readHead b{background:var(--magenta);color:var(--ink);padding:1px 7px;border-radius:4px;font-size:12px}
+#readHead b{background:var(--magenta);color:var(--on-magenta,var(--ink));padding:1px 7px;border-radius:4px;font-size:12px}
 #readTitle,#readAgent,#readMeta,#readPattern{overflow:hidden;text-overflow:ellipsis}
 #readAgent{max-width:22%;color:var(--dim)}
 #readIndex,#readPattern{margin-left:auto}
@@ -134,7 +151,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #readOutput .speaker{color:var(--green)}
 #readOutput .speaker.user{color:var(--blue)}
 #readOutput mark{color:var(--fg);background:color-mix(in srgb,var(--yellow) 23%,var(--ink));border-radius:2px}
-#readOutput mark.current{color:var(--ink);background:var(--yellow);box-shadow:0 0 0 1px var(--yellow)}
+#readOutput mark.current{color:var(--on-yellow,var(--ink));background:var(--yellow);box-shadow:0 0 0 1px var(--yellow)}
 #readInfo{font-size:12px;min-height:28px;color:var(--dim);border-top:1px solid var(--line)}
 #readMeta{flex-shrink:0;max-width:66%}
 #readPos{font-variant-numeric:tabular-nums;color:var(--magenta)}

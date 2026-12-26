@@ -1,11 +1,12 @@
 // API v1. Plugins contribute data to host-owned views. No plugin code runs in
 // the WebView. The built-in spec goes through exactly the same resolver.
-const hostCommands = new Set('ls help q w noh fps set add rm new b shutdown resume rename restart kill plugins md mdpath link unlink note plan stop delete arrange registers draft drafts draftedit draftcancel clone send checked template check group'.split(' '));
+const hostCommands = new Set('ls help q w noh fps set add rm new b shutdown resume rename restart kill plugins mobile fork origin md mdpath link unlink note plan stop delete arrange registers draft drafts draftedit draftcancel clone send checked template check group'.split(' '));
 const hostKeys = new Set('fbntmxehpoacsdl');
+export const isHostCommand = command => hostCommands.has(command);
 const name = /^[a-z][a-z0-9-]{0,39}$/;
 const feed = /^file\.[a-z][a-z0-9-]{0,39}$/;
 const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const text = (v, max) => typeof v === 'string' && v.trim() && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
+const text = (v, max) => typeof v === 'string' && v.trim() && v.length <= max && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(v);
 const required = (ok, msg) => { if (!ok) throw new Error(msg); };
 const reserved = k => ['constructor', 'prototype', '__proto__'].includes(k);
 
@@ -39,7 +40,7 @@ function validate(spec) {
   required(view.slot === 'sidebar.top' && ['taskList', 'dailyBrief'].includes(view.kind), '仅支持 sidebar.top 下的 dailyBrief 或 taskList');
   required(text(view.title, 36), '缺少或过长的视图标题');
   required(['inbox', 'layers', 'bookmark', 'sunrise'].includes(view.icon), '未知的图标');
-  required(text(command, 40) && name.test(command) && !hostCommands.has(command), '命令无效或与应用冲突');
+  required(text(command, 40) && name.test(command) && !isHostCommand(command), '命令无效或与应用冲突');
   fields(keys, ['open'], 'keys');
   required(keys.open == null || (typeof keys.open === 'string' && /^<Space>[a-z]$/.test(keys.open) && !hostKeys.has(keys.open.at(-1))), '快捷键无效或与应用冲突');
   fields(opts, ['sources', 'workspaceByProject', 'agent', 'workflow', 'briefPrompt', 'sessions'], 'opts');
@@ -116,6 +117,7 @@ export function resolvePlugins(files, switches = {}) {
   }
   const plugins = [...entries.values()], active = plugins.filter(p => p.enabled);
   return { plugins, active, issues,
+    baseByRef: ref => bases.get(ref)?.spec,
     byCommand: cmd => active.find(p => p.command === cmd),
     byKey: k => active.find(p => p.keys.open === '<Space>' + k),
   };

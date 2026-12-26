@@ -7,6 +7,7 @@ mod editing;
 mod env;
 mod fork;
 mod history;
+mod plugin_menu;
 mod poll;
 mod pocket;
 mod pty;
@@ -73,6 +74,7 @@ struct Init {
     data_dir: String,
     state: Option<Value>,
     agents: Vec<agents::Agent>,
+    plugin_menu: bool,
     problem: Option<String>,
     e2e: bool,
 }
@@ -84,6 +86,7 @@ fn init(app: State<'_, App>) -> Result<Init, String> {
     Ok(Init {
         user_home: env::home_dir().display().to_string(),
         data_dir: core.home.display().to_string(),
+        plugin_menu: cfg!(target_os = "macos"),
         state: store::load(&core.home)?,
         agents,
         problem: tmux::Tmux::bin().err().or(warning),
@@ -457,7 +460,7 @@ pub fn run() {
     // Reading the login shell takes a moment; start before the window asks.
     std::thread::spawn(env::login_env);
 
-    let builder = tauri::Builder::default().manage(App::default()).setup(|app| {
+    let builder = tauri::Builder::default().manage(App::default()).on_menu_event(plugin_menu::selected).setup(|app| {
         #[cfg(target_os = "macos")]
         if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
             ignore_sharing_badge(&window);
@@ -484,6 +487,7 @@ pub fn run() {
             delivery::review_delivery, delivery::deliver_draft,
             pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, delivery::pocket_reply,
             pocket::permission::pocket_requests, pocket::permission::pocket_decide,
+            plugin_menu::plugin_menu, plugin_menu::e2e_plugin_menu,
             pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
         .on_page_load(|webview, payload| {
@@ -503,6 +507,7 @@ pub fn run() {
         delivery::review_delivery, delivery::deliver_draft,
         pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, delivery::pocket_reply,
         pocket::permission::pocket_requests, pocket::permission::pocket_decide,
+        plugin_menu::plugin_menu,
         pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur
     ]);
 
