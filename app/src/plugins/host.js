@@ -288,6 +288,7 @@ export class PluginHost {
     if (this.submitting || !this.onSubmit) return;
     this.submitting = true;
     const form = e.target, values = new FormData(form), submit = form.querySelector('[type="submit"]'), label = submit.textContent;
+    form.querySelector('.vc-dialog-error').replaceChildren();
     submit.textContent = '处理中…'; submit.disabled = true;
     try {
       await this.onSubmit(values);

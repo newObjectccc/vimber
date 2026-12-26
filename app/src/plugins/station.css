@@ -242,6 +242,7 @@
 #station .vc-modal .vc-check { margin:13px 0 2px; font-size:13px; gap:9px; }
 #station .vc-modal .vc-grid { margin:0; }
 #station .vc-modal .vc-grid label,#station .vc-modal label:first-child { margin-top:0; }
+#station .vc-modal .vc-row .vc-check { margin:12px 12px 1px 0; }
 #station .vc-modal .vc-text { color:var(--vc-muted); font-size:14px; line-height:1.75; }
 #station .vc-modal .vc-related { padding:10px; border-radius:7px; border:1px solid var(--line); font-size:13px; overflow-wrap:anywhere; }
 #station .vc-dialog-top,#station .vc-dialog-foot { flex-shrink:0; padding:15px 23px; border-bottom:1px solid var(--line); }

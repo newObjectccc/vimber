@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { resolvePlugins, targetFor, localRouting, routeChoice } from '../src/plugins/registry.js';
 
 const read = f => ({ file: f, content: readFileSync(new URL('../plugins/' + f, import.meta.url), 'utf8') });
@@ -32,6 +35,30 @@ test('a disabled view relinquishes both key and command, reset recovers file def
   const enabled = resolvePlugins(files, { 'work-station': true, triage: false });
   assert.equal(enabled.byCommand('work').configured, false);
   assert.equal(enabled.byCommand('triage'), undefined);
+});
+
+test('a derived view inherits an immutable base and permits a separate personal override', () => {
+  const file = read('examples/focus.json');
+  const local = patch({extends:'focus@1.0',view:{title:'My Team'}});
+  const change = patch({opts:{workflow:'implement-only'}});
+  for (const files of [[file,local,change,builtin],[builtin,change,local,file]]) {
+    const reg = resolvePlugins(files);
+    assert.deepEqual(reg.issues,[]);
+    const p = reg.byKey('i');
+    assert.equal(p.parent,'work-station@0.1');
+    assert.equal(p.view.title,'My Team');
+    assert.equal(p.opts.agent,'codex');
+    assert.equal(p.opts.workflow,'implement-then-review');
+    assert.deepEqual(p.opts.sources,['file.triage']);
+    assert.equal(reg.byKey('w').opts.workflow,'implement-only');
+    assert.equal(reg.byCommand('focus'),p);
+  }
+  const bare=patch({id:'bare',version:'1.1',command:'bare'});
+  const broken=patch({extends:'bare@1.1',id:'child',version:'1.1',command:'child'});
+  const reg=resolvePlugins([builtin,bare,broken,patch({id:'bad'})]);
+  assert.equal(reg.issues.length,2);
+  assert.equal(reg.byKey('w').id,'work-station');
+  assert.equal(reg.byCommand('bare').keys.open,undefined);
 });
 
 test('bad versions, fields, paths, scripts and conflicts cannot break working registrations', () => {
@@ -78,4 +105,22 @@ test('local routing is per plugin and reset recovers inherited settings without 
   assert.equal(targetFor(localRouting(p,state),'PAY',state.workspaces.slice(0,1),'/app').path,'');
   state.pluginRoutes = routeChoice(p,state,'PAY',null);
   assert.equal(localRouting(p,state).opts.workspaceByProject.PAY,'checkout');
+});
+
+test('the offline authoring check accepts the kit and fails closed on duplicates or unsupported input', t => {
+  const dir = mkdtempSync(join(tmpdir(),'vc-plugin-check-'));
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  const check = (...args) => spawnSync(process.execPath,['plugins/check.mjs',...args],{cwd:new URL('../',import.meta.url),encoding:'utf8'});
+  const example = file => 'plugins/examples/'+file+'.json';
+  const result=check(example('triage'),example('focus'),example('personal'),'--feed',example('triage.feed'));
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/focus@1.0/);
+  assert.equal(check(example('focus'),example('focus')).status,1);
+  const file = join(dir,'local.json'), item={id:'PAY-1',title:'本地任务'};
+  for (const items of [[item,item],[{...item,url:'http://example.invalid/'}],[{...item,command:'test'}]]) {
+    writeFileSync(file,JSON.stringify({api:1,account:'demo',items}));
+    assert.equal(check('--feed',file).status,1);
+  }
+  writeFileSync(file,'{invalid');
+  assert.equal(check(file).status,1);
 });

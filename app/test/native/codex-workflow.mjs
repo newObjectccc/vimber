@@ -21,7 +21,8 @@ const station = home + '/canvas';
 const codexHome = home + '/.codex';
 for (const d of [cwd,station,codexHome]) mkdirSync(d);
 const which = cmd => execFileSync('/usr/bin/which',[cmd],{encoding:'utf8'}).trim();
-const cli = which('codex'), path = [dirname(cli),dirname(which('tmux')),'/usr/bin','/bin','/usr/sbin'].join(':');
+const cli = which('codex'), tmux = which('tmux'), socket = 'station-'+home.split('/').at(-1);
+const path = [home+'/bin',dirname(cli),dirname(tmux),'/usr/bin','/bin','/usr/sbin'].join(':');
 const env = { PATH:path, LANG:'en_US.UTF-8', HOME:home, SHELL:'/bin/zsh', TMPDIR:process.env.TMPDIR || '/tmp',
   CODEX_HOME:codexHome, NO_PROXY:'127.0.0.1,localhost' };
 const git = (...args) => execFileSync('/usr/bin/git',args,{cwd,env,encoding:'utf8'}).trim();
@@ -108,6 +109,16 @@ stream_max_retries = 0
 // isolated login environment, including a private CODEX_HOME and no secrets.
 const shell = home + '/fixture-shell';
 const quote = s => "'" + s.replaceAll("'", "'\\''") + "'";
+// Let both non-interactive calls go to the real installed binary. Observe the
+// interactive resume argv and cwd with a local stand-in, without a third turn.
+mkdirSync(home+'/bin');
+writeFileSync(home+'/bin/codex', `#!/bin/sh
+if test "$1" = exec; then exec ${quote(cli)} "$@"; fi
+test "$#" = 2 && test "$1" = resume || exit 42
+printf '%s\\n%s\\n' "$2" "$PWD" > "$HOME/resume-request"
+echo "RESUME_OK $2"
+exec /bin/cat
+`, {mode:0o700});
 writeFileSync(shell, '#!/bin/sh\nexport PATH='+quote(path)+'\nexport CODEX_HOME="$HOME/.codex"\nexport NO_PROXY="127.0.0.1,localhost"\nexport SHELL=/bin/zsh\nexec /bin/sh -c "$2"\n', {mode:0o700});
 
 const driver = async (isolated,changes) => {
@@ -172,6 +183,9 @@ const driver = async (isolated,changes) => {
       await wait(300);
       await invoke('e2e_snapshot',{path:h.host.home+'/returned-draft.png'});
       await log('PASS review concerns and guarded override, one unsent draft on the original card');
+      await h.act('open-session');
+      await until(() => window.__vc.snaps.get(next.card)?.screen.includes('RESUME_OK '+r.sid));
+      await log('PASS exact resume arguments reached private tmux with original Codex ID');
     }
     await log('PASS codex');
   } catch (err) {
@@ -180,7 +194,7 @@ const driver = async (isolated,changes) => {
 };
 const script = home + '/codex.js';
 writeFileSync(script,'('+driver.toString()+')('+isolated+','+changes+')');
-const child = spawn(binary,[],{cwd,env:{...env, SHELL:shell, VIM_CANVAS_E2E:script, VIM_CANVAS_HOME:station, VIM_CANVAS_SOCKET:'station-'+home.split('/').at(-1)},stdio:'ignore'});
+const child = spawn(binary,[],{cwd,env:{...env, SHELL:shell, VIM_CANVAS_E2E:script, VIM_CANVAS_HOME:station, VIM_CANVAS_SOCKET:socket},stdio:'ignore'});
 let result = '';
 try {
   for (let i=0;i<300;i++) {
@@ -201,8 +215,14 @@ try {
     console.log('PASS original personal change preserved, separate local branch and checkout');
   }
   assert.equal(readFileSync(trees.at(-1)+'/result.txt','utf8'), 'handled once\n');
+  if (changes) {
+    const [id,dir] = readFileSync(home+'/resume-request','utf8').trim().split('\n');
+    assert.match(id,/^[a-f0-9-]{36}$/);
+    assert.equal(dir,trees.at(-1));
+  }
   console.log('PASS local-only provider, four requests, two real CLI sessions, one patch');
 } finally {
   child.kill();
+  try { execFileSync(tmux, ['-L',socket,'kill-server'],{env,stdio:'ignore'}); } catch {}
   server.close();
 }

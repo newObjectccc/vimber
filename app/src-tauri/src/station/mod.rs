@@ -32,6 +32,10 @@ enum Operation {
     Install {
         example: String,
     },
+    Derive {
+        draft: files::View,
+        save: bool,
+    },
     OpenFolder {
         folder: String,
     },
@@ -112,6 +116,7 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
     match request.op {
         Catalog => return Ok(json!({"files": files::scan(home), "switches":db::switches(&conn)?})),
         Install { example } => files::install(home, &example)?,
+        Derive { draft, save } => return files::derive(home, draft, save),
         OpenFolder { folder } => {
             if !matches!(folder.as_str(), "plugins" | "feeds") {
                 return Err("未知目录".into());

@@ -1,9 +1,9 @@
 import { esc } from '../ansi.js';
 import { plan, inbox, ref, reviewing, sourceName, worker, closed, reviewConcern } from './inbox.js';
-import { previewFields, manualFields, connectionFields } from './panels.js';
+import { previewFields, manualFields, connectionFields, deriveFields } from './panels.js';
 import { sandbox } from './demo.js';
 import { check, provider } from './ui.js';
-import { routeChoice, targetFor } from './registry.js';
+import { routeChoice, targetFor, resolvePlugins } from './registry.js';
 
 const textField = (title, name, rows, max, hint, value = '') => `<label>${esc(title)}<textarea required name="${name}" rows="${rows}" maxlength="${max}" placeholder="${esc(hint)}">${esc(value)}</textarea></label>`;
 const explain = text => `<p class="vc-text">${esc(text)}</p>`;
@@ -14,6 +14,28 @@ function manual(h, old) {
     await h.refresh();
     if (h.demo) h.setEnvironment(false);
     h.resetFilter(); h.selected = item.id; h.paint({ scroll: true, top: true });
+  });
+}
+
+function derive(h) {
+  h.ask('创建派生插件', deriveFields(h), '创建并加载', async v => {
+    const sources = v.getAll('sources'), feed = v.get('feed').trim();
+    if (feed) sources.push('file.' + feed);
+    const draft = { parent:v.get('parent'), id:v.get('id').trim(), title:v.get('title').trim(), key:v.get('key').trim(), sources };
+    const candidate = await h.rpc('derive', { draft, save:false });
+    const { files, switches } = await h.rpc('catalog');
+    if (files.length > 64) throw new Error('插件目录已满，请先整理配置文件');
+    if (files.some(f => f.file === candidate.file)) throw new Error('已有同名文件，请更换插件标识');
+    const preview = resolvePlugins([...files, candidate], switches);
+    const issue = preview.issues.find(i => i.file === candidate.file);
+    if (issue) throw new Error(issue.message);
+    const before = resolvePlugins(files, switches);
+    if (preview.issues.length > before.issues.length || before.plugins.some(p =>
+      !preview.plugins.some(q => q.id === p.id && q.file === p.file))) throw new Error('与其他插件的配置冲突，请更换标识或快捷键');
+    await h.rpc('derive', { draft, save:true });
+    await h.reload();
+    const p = h.registry.plugins.find(q => q.id === draft.id);
+    h.notice(p?.enabled ? '已创建 ' + p.view.title + ' · :' + p.command + (p.keys.open ? ' · Space ' + draft.key : '') : '文件已保存，请在插件管理检查启用状态');
   });
 }
 
@@ -169,6 +191,7 @@ export async function operate(h, op, { id, tab, source, folder, example }) {
   switch (op) {
     case 'close': case 'back': h.back(); return;
     case 'manager': h.manage(); return;
+    case 'derive': derive(h); return;
     case 'manage-run': h.showRun(id, false, true); return;
     case 'remember-route': case 'forget-route': return saveRoute(h, row, f, op === 'forget-route');
     case 'sources':

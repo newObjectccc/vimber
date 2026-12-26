@@ -50,6 +50,7 @@ export function manager(h) {
           ${button('toggle', p.enabled ? '停用' : '启用', '', 'outline', attr)}
         </div>
         <p class="vc-text">${esc(p.file)}　${key(':' + p.command)} ${p.keys.open ? key(p.keys.open.replace('<Space>', 'Space ')) : ''}</p>
+        ${p.parent ? `<p class="vc-sub">继承自 ${esc(p.parent)}</p>` : ''}
         <div class="vc-row vc-wrap">${p.opts.sources.map(s => provider(s)).join('')}
           <span class="vc-spacer"></span>${Object.hasOwn(h.switches, p.id) ? button('reset-switch', '跟随配置', 'sync', 'quiet tight', attr) : ''}
         </div>
@@ -58,15 +59,33 @@ export function manager(h) {
       </section>`;
     }).join('')}
     <section class="vc-panel"><h2>写自己的插件</h2>
-      <p class="vc-text">试试独立的 Team Triage。它从本地文件读取两条任务，通过同一套接口注册侧栏、命令和派发流程。可以随时修改文件再重新加载。</p>
+      <p class="vc-text">派生一个独立的侧栏入口，或生成个人配置来调整原有插件。想用本地文件接任务，可以先试 Team Triage，里面附了两条示例任务。</p>
       <div class="vc-actions">
-        ${button('install', '安装示例插件', 'plus', 'primary', 'data-example="triage"')}
-        ${button('install', '生成继承配置', 'doc', 'outline', 'data-example="personal"')}
+        ${button('derive', '创建派生插件', 'plus', 'primary')}
+        ${button('install', '生成个人配置', 'doc', 'outline', 'data-example="personal"')}
+        ${button('install', '安装示例插件', 'layers', 'outline', 'data-example="triage"')}
         ${button('folder', '任务文件目录', 'folder', 'quiet', 'data-folder="feeds"')}
       </div>
       <p class="vc-sub">生成文件时会保留已有配置。个人配置只需写出覆盖项，锁定版本不匹配时会单独提示。</p>
     </section>
   </div></main>`;
+}
+
+export function deriveFields(h) {
+  const parents = h.registry.plugins.filter(p => !p.parent);
+  return `<label>继承自<select name="parent" required>${parents.map(p => {
+    const ref = p.id + '@' + p.version;
+    return `<option value="${esc(ref)}">${esc(p.view.title)} · ${esc(ref)}</option>`;
+  }).join('')}</select></label>
+  <label>侧栏名称<input name="title" maxlength="36" placeholder="例如 My Focus" value="My Focus" required></label>
+  <div class="vc-grid">
+    <label>插件标识与命令<input name="id" pattern="[a-z][a-z0-9\\-]{0,39}" title="以小写字母开头，可包含小写字母、数字和连字符" maxlength="40" value="focus" required></label>
+    <label>Space 后的按键（可选）<input name="key" maxlength="1" pattern="[a-z]" placeholder="留空不绑定" value="i"></label>
+  </div>
+  <p class="vc-sub">选择只读来源，手动添加始终可用。多个视图共享任务状态和授权。</p>
+  <div class="vc-row vc-wrap">${Object.keys(SERVICES).map(s => `<label class="vc-check"><input type="checkbox" name="sources" value="${s}"${check(s === 'linear.mine')}>${provider(s)}</label>`).join('')}</div>
+  <label>本地任务文件名（可选）<input name="feed" placeholder="填 triage 会读取 feeds/triage.json" maxlength="40"></label>
+  <p class="vc-sub">固定基础版本，继承默认 Agent、工作流和项目配置。只在插件目录新建一个 JSON 文件，已有文件会保留。</p>`;
 }
 
 export function sources(h) {
