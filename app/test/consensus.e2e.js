@@ -26,10 +26,23 @@
   const snap = async name => {
     if (!output) return;
     await delay(280);
+    // A hidden WebView also suspends CSS transitions at their starting point.
+    if (document.hidden) $('#world').getAnimations().forEach(a => a.finish());
+    if (name === 'nvim') {
+      await until(() => $('.xterm-rows')?.textContent.includes('订单服务约定'), 'nvim painted in xterm');
+      await log('PASS nvim rendered the saved title in the WebView');
+    }
     await window.__vc.invoke('e2e_snapshot', { path: output + '/' + name + '.png' });
   };
   try {
     await until(() => window.__vc?.ready, 'application');
+    // On an asleep display WebKit stops scheduling frames, while the PTY
+    // still works. Only the isolated screenshot runner needs a frame clock.
+    if (output && document.hidden) {
+      window.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 16);
+      window.cancelAnimationFrame = id => clearTimeout(id);
+      await log('Hidden WebView: using timers for screenshot frames');
+    }
     const { state, rt, term, snaps } = window.__vc;
     const activeNote = () => state.notes.find(n => n.id === state.cur);
     const ready = () => rt.mode === 'session' && term.client !== null && term.text().trim().length;
