@@ -119,13 +119,16 @@ export function manualFields(i = {}) {
 }
 
 export function previewFields(h, plan, prompt, base) {
+  const card = h.state.cards.find(c => c.id === plan.card);
   return `<div class="vc-summary">
     <p>${icon('folder')} ${esc(plan.workspace)}</p>
-    <p>${icon('terminal')} ${esc(plan.agent)} · ${plan.card ? '接续「' + esc(h.state.cards.find(c => c.id === plan.card)?.title || '原会话') + '」' : '新会话'} · ${plan.review ? '开发后独立复审' : '仅开发'}</p>
-    ${base ? `<p>${icon('flow')} ${esc(base.branch)} · ${esc(base.base.slice(0, 9))}</p>` : ''}
+    <p>${icon('terminal')} ${esc(plan.agent)} · ${plan.card ? '接续「' + esc(card?.title || '原会话') + '」' : '新会话'} · ${plan.review ? '开发后独立复审' : '仅开发'}</p>
+    ${card?.cwd ? `<p>${icon('folder')} 接续工作树 · ${esc(card.cwd)}</p>` : ''}
+    ${base?.worktree ? `<p>${icon('folder')} 新工作树 · ${esc(base.worktree)}</p>` : ''}
+    ${base ? `<p>${icon('flow')} ${esc(base.branch)} · ${esc(base.base.slice(0, 9))}${base.targetBranch ? ' → ' + esc(base.targetBranch) : ''}</p>` : ''}
   </div>
   <pre class="vc-code vc-prompt">${esc(prompt)}</pre>
-  ${plan.auto ? `<div class="vc-note warning">${icon('alert')}<span>会调用本机 Codex 并消耗模型额度。开发可修改此工作区。${plan.review ? '交付后会重读来源，并将原文、差异和验证记录交给新的只读会话。' : ''}请确认项目及其 CLI 配置可信。</span></div>
-    <label class="vc-check"><input type="checkbox" name="confirm" required>已核对发送内容，且执行期间独占此工作区</label>` :
+  ${plan.auto ? `<div class="vc-note warning">${icon('alert')}<span>会调用本机 Codex 并消耗模型额度。${plan.isolated ? '开发将在新的工作树中进行，原目录的未提交内容不会带入。' : '开发可修改此工作区。'}${plan.review ? '交付后会重读来源，并将原文、差异和验证记录交给新的只读会话。' : ''}请确认项目及其 CLI 配置可信。</span></div>
+    <label class="vc-check"><input type="checkbox" name="confirm" required>${plan.isolated ? '已核对内容，同意创建并保留本地分支和工作树' : '已核对发送内容，且执行期间独占此工作区'}</label>` :
     '<p class="vc-text">只建立关联并保存草稿，不自动向终端输入。下一步可复制内容并打开目标会话。</p>'}`;
 }

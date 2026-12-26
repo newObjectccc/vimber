@@ -58,6 +58,10 @@ impl Lab {
             notes: "验证重复事件".into(),
             review: true,
             auto: false,
+            isolated: false,
+            expected_cwd: None,
+            expected_base: None,
+            expected_branch: None,
         }
     }
 
@@ -297,4 +301,83 @@ fn stale_items_and_claim_collisions_roll_back_the_whole_plan() {
     assert!(dispatch(&lab.home, group.clone()).is_err());
     group.items.pop();
     assert!(dispatch(&lab.home, group).is_ok());
+}
+#[test]
+fn preview_is_read_only_and_stale_revisions_cannot_dispatch() {
+    let lab = Lab::new();
+    let mut plan = lab.plan();
+    plan.auto = true;
+    plan.isolated = true;
+    let old = git::prepare(&plan.workspace, true).unwrap();
+    plan.expected_base = Some(old.base);
+    plan.expected_branch = Some("previous".into());
+    let (path, _) = git::destination(&lab.home, &plan.workspace, &plan.id).unwrap();
+    assert!(dispatch(&lab.home, plan.clone()).unwrap_err().contains("重新预览"));
+    plan.expected_branch = Some(old.branch);
+    plan.expected_base = Some("0".repeat(40));
+    assert!(dispatch(&lab.home, plan.clone()).unwrap_err().contains("重新预览"));
+    assert!(!Path::new(&path).exists());
+    assert!(db::find(&lab.c, &plan.id).unwrap().is_none());
+    assert!(git::destination(&lab.home, &plan.workspace, "../outside").is_err());
+    assert!(git::destination(&lab.workspace, &plan.workspace, &plan.id).is_err());
+}
+
+#[test]
+fn an_isolated_pair_uses_the_same_checkout_without_touching_a_dirty_project() {
+    let mut lab = Lab::new();
+    let mut p = lab.plan();
+    p.isolated = true;
+    assert!(dispatch(&lab.home, p.clone()).is_err());
+    p.auto = true;
+    fs::write(lab.workspace.join("tracked.txt"), "personal\n").unwrap();
+    let mut run = Run::new(p, vec![lab.item.clone()]);
+    assert!(git::baseline(run.cwd()).is_err());
+    run.evidence = git::prepare(&run.workspace, true).unwrap();
+    let (path, branch) = git::destination(&lab.home, &run.workspace, &run.id).unwrap();
+    run.evidence.branch = branch;
+    run.worktree = Some(path.clone());
+    run.transition(Working, "test isolated");
+    db::write(&mut lab.c, |c| db::insert(c, &run)).unwrap();
+
+    // A second assignment in the logical project stays possible. A writer in
+    // the *same checkout* is rejected, including a guided continuation.
+    let mut other = Run::new(lab.plan(), vec![]);
+    other.worktree = Some(path.clone());
+    assert!(db::write(&mut lab.c, |c| db::insert(c, &other)).is_err());
+    other.worktree = None;
+    db::write(&mut lab.c, |c| db::insert(c, &other)).unwrap();
+    work(&lab.home, run.clone(), Some(&lab.fixture(false, false)));
+    let result = lab.get(&run.id);
+    assert_eq!(result.phase, Verdict, "{}", result.message);
+    assert_eq!(result.evidence.files, vec!["tracked.txt"]);
+    assert!(result.evidence.branch.starts_with("vim-canvas/"));
+    assert_eq!(
+        fs::read_to_string(lab.workspace.join("tracked.txt")).unwrap(),
+        "personal\n"
+    );
+    assert_eq!(
+        fs::read_to_string(Path::new(&path).join("tracked.txt")).unwrap(),
+        "after\n"
+    );
+    assert!(git::destination(&lab.home, &run.workspace, &run.id).is_err());
+    assert_eq!(lab.act(&result, Kind::Accept).unwrap().phase, Accepted);
+    assert!(Path::new(&path).is_dir());
+}
+
+#[test]
+fn attached_checkout_is_verified_against_the_saved_card() {
+    let lab = Lab::new();
+    let mut plan = lab.plan();
+    plan.card = Some("c1".into());
+    plan.sid = Some("original".into());
+    let path = lab.home.canonicalize().unwrap().display().to_string();
+    store::save(
+        &lab.home,
+        &json!({"workspaces":[{"path":lab.workspace}],
+        "cards":[{"ws":lab.workspace,"cwd":path,"agent":"codex","id":"c1","sid":"original"}]}),
+    )
+    .unwrap();
+    assert!(dispatch(&lab.home, plan.clone()).is_err());
+    plan.expected_cwd = Some(path.clone());
+    assert_eq!(dispatch(&lab.home, plan).unwrap().cwd(), path);
 }

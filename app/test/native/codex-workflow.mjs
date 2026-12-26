@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const binary = resolve(app, 'src-tauri/target/debug/vim-canvas');
+const isolated = process.env.VC_TEST_ISOLATED === '1';
 const out = resolve(process.argv[2] || process.env.TMPDIR || '/tmp');
 mkdirSync(out, { recursive:true });
 const home = realpathSync(mkdtempSync(out + '/vc-codex-'));
@@ -29,6 +30,7 @@ git('init','-q','-b','fixture');
 writeFileSync(cwd + '/result.txt', 'before\n');
 git('add','result.txt');
 git('-c','user.name=Local Fixture','-c','user.email=test@example.invalid','commit','-qm','init');
+if (isolated) writeFileSync(cwd + '/result.txt', 'personal change\n');
 writeFileSync(station + '/state.json',JSON.stringify({alpha:3,workspaces:[{path:cwd,name:'checkout',color:'#78dce8'}],ws:cwd}));
 
 const calls = [];
@@ -107,7 +109,7 @@ const shell = home + '/fixture-shell';
 const quote = s => "'" + s.replaceAll("'", "'\\''") + "'";
 writeFileSync(shell, '#!/bin/sh\nexport PATH='+quote(path)+'\nexport CODEX_HOME="$HOME/.codex"\nexport NO_PROXY="127.0.0.1,localhost"\nexport SHELL=/bin/zsh\nexec /bin/sh -c "$2"\n', {mode:0o700});
 
-const driver = async () => {
+const driver = async isolated => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const until = async f => { for (let i=0;i<400;i++) { if (f()) return; await wait(100); } throw new Error('timeout'); };
   const log = line => window.__TAURI_INTERNALS__.invoke('e2e_log',{line:String(line)});
@@ -123,9 +125,16 @@ const driver = async () => {
     const toggle = $('[data-field=auto]');
     if (!toggle) throw new Error('Codex option not available');
     toggle.click();
+    if (!$('[data-field=isolated]') || $('[data-field=isolated]').checked) throw new Error('unexpected isolation default');
+    if (isolated) $('[data-field=isolated]').click();
     await h.act('dispatch');
     await until(() => $('dialog[open]') || !h.toast.hidden);
     if (!$('dialog[open]')) throw new Error(h.toast.textContent);
+    if (isolated && !$('.vc-summary').innerText.includes('vim-canvas/')) throw new Error('no branch in preview');
+    if (isolated && !$('.vc-summary').innerText.includes('/worktrees/')) throw new Error('no directory in preview');
+    if (!$('dialog [name=confirm]').required || $('dialog [name=confirm]').checked) throw new Error('missing affirmative consent');
+    await wait(300);
+    await invoke('e2e_snapshot',{path:h.host.home+'/codex-preview.png'});
     $('dialog [name=confirm]').click(); $('dialog form').requestSubmit();
     await until(() => h.run || $('.vc-dialog-error')?.innerText);
     if (!h.run) throw new Error($('.vc-dialog-error').innerText);
@@ -136,6 +145,10 @@ const driver = async () => {
     if (r.phase !== 'verdict' || !r.verdict.includes('核对修改') || !r.sid || !r.reviewSid || r.sid === r.reviewSid || state.cards.length!==2) {
       throw new Error('missing independent review');
     }
+    if (isolated !== !!r.worktree || state.cards.some(c => c.ws !== r.workspace || (c.cwd || null) !== r.worktree)) {
+      throw new Error('wrong physical checkout on the canvas');
+    }
+    if (isolated && (!$('[data-op=reveal]') || !r.worktree.startsWith(h.host.home+'/worktrees/'))) throw new Error('worktree navigation missing');
     await wait(300);
     await invoke('e2e_snapshot',{path:h.host.home+'/codex-verdict.png'});
     await h.act('canvas'); await wait(450);
@@ -146,7 +159,7 @@ const driver = async () => {
   }
 };
 const script = home + '/codex.js';
-writeFileSync(script,'('+driver.toString()+')()');
+writeFileSync(script,'('+driver.toString()+')('+isolated+')');
 const child = spawn(binary,[],{cwd,env:{...env, SHELL:shell, VIM_CANVAS_E2E:script, VIM_CANVAS_HOME:station, VIM_CANVAS_SOCKET:'station-'+home.split('/').at(-1)},stdio:'ignore'});
 let result = '';
 try {
@@ -160,7 +173,14 @@ try {
   assert.match(result,/^PASS codex/m);
   assert.deepEqual(calls,[['implement','tool'],['implement','receipt'],['review','tool'],['review','receipt']]);
   assert.equal(git('diff','--name-only'), 'result.txt');
-  assert.equal(readFileSync(cwd+'/result.txt','utf8'), 'handled once\n');
+  const trees = git('worktree','list','--porcelain').split('\n').filter(l => l.startsWith('worktree ')).map(l => l.slice(9));
+  assert.equal(trees.length,isolated ? 2 : 1);
+  if (isolated) {
+    assert.ok(trees[1].startsWith(station+'/worktrees/'));
+    assert.equal(readFileSync(cwd+'/result.txt','utf8'), 'personal change\n');
+    console.log('PASS original personal change preserved, separate local branch and checkout');
+  }
+  assert.equal(readFileSync(trees.at(-1)+'/result.txt','utf8'), 'handled once\n');
   console.log('PASS local-only provider, four requests, two real CLI sessions, one patch');
 } finally {
   child.kill();

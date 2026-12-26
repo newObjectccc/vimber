@@ -54,12 +54,15 @@ fn inputs(c: &Connection, refs: &[Ref]) -> Result<Vec<Item>, String> {
 
 /// The UI flushes its current state before committing a dispatch. Never swap in
 /// another project, agent or conversation when that target has gone away.
-fn validate_target(home: &Path, p: &Dispatch) -> Result<(), String> {
+fn validate_target(home: &Path, p: &Dispatch) -> Result<Option<String>, String> {
     if !files::name(&p.plugin) || uuid::Uuid::parse_str(&p.id).is_err() || p.notes.chars().count() > 4000 {
         return Err("无效的派发参数".into());
     }
     if p.auto && (p.agent != "codex" || p.card.is_some()) {
         return Err("自动模式只适用于新的 Codex 会话".into());
+    }
+    if p.isolated && !p.auto {
+        return Err("独立工作树仅用于新的自动流程".into());
     }
     if p.card.is_none() && p.sid.is_some() {
         return Err("新会话不能提供历史 ID".into());
@@ -74,6 +77,7 @@ fn validate_target(home: &Path, p: &Dispatch) -> Result<(), String> {
     {
         return Err("工作区已移除，请重新选择".into());
     }
+    let mut existing = None;
     if let Some(id) = &p.card {
         let target = state["cards"]
             .as_array()
@@ -83,11 +87,20 @@ fn validate_target(home: &Path, p: &Dispatch) -> Result<(), String> {
         {
             return Err("会话已改变或收起，请重新选择。不会改投新会话".into());
         }
+        if let Some(cwd) = target.and_then(|v| v["cwd"].as_str()) {
+            if store::resolve_dir(cwd)? != cwd {
+                return Err("会话工作树已改变，请重新核对".into());
+            }
+            existing = Some(cwd.to_string());
+        }
+    }
+    if existing != p.expected_cwd {
+        return Err("会话目录已变化，请返回重新预览".into());
     }
     if !agents::list(home).iter().any(|a| a.id == p.agent) {
         return Err("目标 Agent 不可用".into());
     }
-    Ok(())
+    Ok(existing)
 }
 
 pub fn preview(conn: &Connection, p: Dispatch) -> Result<Value, String> {
@@ -121,19 +134,29 @@ pub fn dispatch(home: &Path, p: Dispatch) -> Result<Run, String> {
         }
         return Ok(run);
     }
-    validate_target(home, &p)?;
+    let existing = validate_target(home, &p)?;
     let lease = files::lock(home, &p.id)?;
-    let runtime = if p.auto { Some(Runtime::codex()?) } else { None };
     let mut run = Run::new(p.clone(), inputs(&conn, &p.items)?);
+    run.worktree = existing;
     // A guided task can still be handed over without a Git repository.
     if run.auto || run.review {
-        match git::baseline(&run.workspace) {
+        match git::prepare(run.cwd(), p.isolated) {
             Ok(ev) => run.evidence = ev,
             Err(e) if run.auto => return Err(e),
             _ => (),
         }
     }
     if run.auto {
+        if p.expected_base.as_ref() != Some(&run.evidence.base)
+            || p.expected_branch.as_ref() != Some(&run.evidence.branch)
+        {
+            return Err("预览后 Git 版本或分支发生变化，请返回并重新预览".into());
+        }
+        if p.isolated {
+            let (path, branch) = git::destination(home, &run.workspace, &run.id)?;
+            run.worktree = Some(path);
+            run.evidence.branch = branch;
+        }
         for input in &run.inputs {
             if sources::reread(home, input)?.version != input.version {
                 return Err("派发前原任务已变化，请同步后重新确认".into());
@@ -141,6 +164,7 @@ pub fn dispatch(home: &Path, p: Dispatch) -> Result<Run, String> {
         }
         run.transition(Working, "已排入新的 Codex 会话，等待交付回执");
     }
+    let runtime = if p.auto { Some(Runtime::codex()?) } else { None };
     db::write(&mut conn, |c| {
         inputs(c, &p.items)?;
         db::insert(c, &run)
@@ -188,7 +212,7 @@ pub fn action(home: &Path, a: Action) -> Result<Run, String> {
         }
         Kind::Accept if r.phase == Verdict => {
             if r.auto && !r.evidence.digest.is_empty() {
-                git::verify(&r.workspace, &r.evidence)?;
+                git::verify(r.cwd(), &r.evidence)?;
             }
             r.transition(Accepted, "已由你验收，仅在本地归档");
         }
@@ -254,7 +278,8 @@ fn execute(
     } else {
         "\n使用结构化回执。只有完成修改并实际验证后才返回 delivered。未完成返回 blocked 或 failed。summary 说明交付内容，verification 记录实际验证命令、结果和未覆盖范围。不要创建提交或切换分支。"
     });
-    runtime.run(home, &run.workspace.clone(), review, text, |sid| {
+    let cwd = run.cwd().to_string();
+    runtime.run(home, &cwd, review, text, |sid| {
         db::get(conn, &run.id, run.seq)?;
         if let Some(sid) = sid {
             if review {
@@ -282,7 +307,12 @@ fn execute(
 
 fn stages(home: &Path, c: &mut Connection, r: &mut Run, runtime: Option<&Runtime>) -> Result<(), String> {
     if r.phase == Working {
-        let current = git::baseline(&r.workspace)?;
+        db::get(c, &r.id, r.seq)?;
+        if let Some(path) = r.worktree.clone() {
+            git::create(home, &r.workspace, &r.id, &path, &r.evidence)?;
+            advance(c, r, Working, "已创建独立 Git 工作树，正在准备开发会话")?;
+        }
+        let current = git::baseline(r.cwd())?;
         if current.base != r.evidence.base || current.branch != r.evidence.branch {
             return Err("开发开始前 Git 基线已变化，本次未发送任务".into());
         }
@@ -304,7 +334,7 @@ fn stages(home: &Path, c: &mut Connection, r: &mut Run, runtime: Option<&Runtime
         return Err("流程步骤已更新".into());
     }
     if !r.evidence.base.is_empty() && r.evidence.digest.is_empty() {
-        match git::freeze(&r.workspace, &r.evidence) {
+        match git::freeze(r.cwd(), &r.evidence) {
             Ok((ev, patch)) => {
                 r.evidence = ev;
                 let seq = r.seq;
@@ -343,7 +373,7 @@ fn stages(home: &Path, c: &mut Connection, r: &mut Run, runtime: Option<&Runtime
     r.changed.clear();
     r.review_inputs = latest;
     if r.auto {
-        git::verify(&r.workspace, &r.evidence)?;
+        git::verify(r.cwd(), &r.evidence)?;
     }
     if r.review_card.is_some() {
         return Err("已经创建过复审会话，不会重复投递".into());
@@ -360,7 +390,7 @@ fn stages(home: &Path, c: &mut Connection, r: &mut Run, runtime: Option<&Runtime
         _ => "受阻",
     };
     r.verdict = format!("{verdict} · {}\n\n核验\n{}", result.summary, result.verification);
-    if let Err(e) = git::verify(&r.workspace, &r.evidence) {
+    if let Err(e) = git::verify(r.cwd(), &r.evidence) {
         return advance(c, r, Paused, &format!("{e}。复审结果仅供参考"));
     }
     advance(c, r, Verdict, &format!("复审{verdict}，等待你决定是否验收"))

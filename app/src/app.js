@@ -283,7 +283,7 @@ function relLabels() {
 /* ---------- processes ---------- */
 function refresh() {
   polling ||= (async () => {
-    const items = state.cards.map(c => ({ id: c.id, agent: c.agent, cwd: c.ws, sid: c.sid || null, startedAt: c.startedAt || 0 }));
+    const items = state.cards.map(c => ({ id: c.id, agent: c.agent, cwd: c.cwd || c.ws, sid: c.sid || null, startedAt: c.startedAt || 0 }));
     const result = await invoke('poll_sessions', { items });
     now = result.now;
     result.items.forEach((s, i) => apply(s, items[i]));
@@ -317,7 +317,7 @@ async function startAgent(c, restart = false) {
   if (rule.blocked) throw new Error(rule.blocked);
   rt.starting.add(c.id); render();
   try {
-    const res = await invoke('spawn_agent', { id: c.id, agent: c.agent, cwd: c.ws, sid: c.sid || null, restart, strict: !!rule.strict });
+    const res = await invoke('spawn_agent', { id: c.id, agent: c.agent, cwd: c.cwd || c.ws, sid: c.sid || null, restart, strict: !!rule.strict });
     if (!res.running) {
       Object.assign(c, { sid: res.sid, startedAt: Date.now(), answeredAt: 0, interruptedAt: 0, lastStatus: 'idle' });
       statuses.set(c.id, 'idle');
@@ -350,7 +350,7 @@ async function openSession(id, tool = 'agent', from = null) {
   try {
     let target = `vc-${id}`;
     if (tool === 'agent') await startAgent(c);
-    else target = await invoke('spawn_tool', { id, tool, cwd: c.ws });
+    else target = await invoke('spawn_tool', { id, tool, cwd: c.cwd || c.ws });
     if (rt.view !== opened) return;
     render();
     await term.open(target);

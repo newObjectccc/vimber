@@ -248,11 +248,12 @@ export class PluginHost {
   change(input) {
     if (!this.form) return;
     const k = input.dataset.field;
-    if (!['workspace', 'card', 'agent', 'review', 'auto'].includes(k)) return;
+    if (!['workspace', 'card', 'agent', 'review', 'auto', 'isolated'].includes(k)) return;
     const f = this.form;
     f[k] = input.type === 'checkbox' ? input.checked : input.value;
     if (k === 'workspace') Object.assign(f, { card: '', mapped: false, auto: false, warning: '' });
     if (k === 'agent') f.auto = false;
+    if (!f.auto) f.isolated = false;
     this.paint();
     this.page.querySelector(`[data-field="${k}"]`)?.focus({ preventScroll: true });
   }

@@ -101,6 +101,11 @@ pub struct Dispatch {
     pub notes: String,
     pub review: bool,
     pub auto: bool,
+    #[serde(default)]
+    pub isolated: bool,
+    pub expected_cwd: Option<String>,
+    pub expected_base: Option<String>,
+    pub expected_branch: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
@@ -160,6 +165,10 @@ pub struct Run {
     pub plugin: String,
     pub inputs: Vec<Item>,
     pub workspace: String,
+    /// The logical workspace groups cards. An isolated run has a separate
+    /// physical checkout for both agents and the card's editor/file manager.
+    #[serde(default)]
+    pub worktree: Option<String>,
     pub agent: String,
     pub notes: String,
     pub card: String,
@@ -181,6 +190,10 @@ pub struct Run {
 }
 
 impl Run {
+    pub fn cwd(&self) -> &str {
+        self.worktree.as_deref().unwrap_or(&self.workspace)
+    }
+
     pub fn new(p: Dispatch, inputs: Vec<Item>) -> Self {
         let attached = p.card.is_some();
         let mut run = Run {
@@ -189,6 +202,7 @@ impl Run {
             plugin: p.plugin,
             inputs,
             workspace: p.workspace,
+            worktree: None,
             agent: p.agent,
             notes: clean(&p.notes, 4000),
             card: p.card.unwrap_or_else(|| format!("c{}", uid())),
