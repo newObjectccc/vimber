@@ -47,7 +47,7 @@ pub(super) fn identity(http: &Client, source: &str) -> Result<String, String> {
 }
 
 const ISSUE_FIELDS: &str =
-    "id identifier title description url priority updatedAt team { key } state { type } assignee { id }";
+    "id identifier title description url priority dueDate updatedAt team { key } state { type name } assignee { id }";
 fn issue(v: &Value, account: &str) -> Result<Item, String> {
     let state = required(&v["state"]["type"])?;
     if matches!(state, "completed" | "canceled") || account.rsplit('/').next() != v["assignee"]["id"].as_str() {
@@ -61,6 +61,8 @@ fn issue(v: &Value, account: &str) -> Result<Item, String> {
         url: s(&v["url"]),
         priority: v["priority"].as_f64().unwrap_or(0.) as u8,
         updated: s(&v["updatedAt"]),
+        due: s(&v["dueDate"]),
+        stage: s(&v["state"]["name"]),
         project: s(&v["team"]["key"]),
         ..Item::default()
     }
@@ -97,7 +99,8 @@ fn linear(http: &Client, account: &str) -> Result<Batch, String> {
     Err(PAGES.into())
 }
 
-const SELECT: &str = "id,subject,bodyPreview,importance,webLink,conversationId,flag,lastModifiedDateTime";
+const SELECT: &str =
+    "id,subject,bodyPreview,importance,webLink,conversationId,flag,lastModifiedDateTime,receivedDateTime";
 fn mail(v: &Value, account: &str) -> Result<(Item, bool), String> {
     let active = v.get("@removed").is_none() && v["flag"]["flagStatus"] == "flagged";
     // Never persist bodies or metadata for non-flagged messages.
@@ -115,6 +118,9 @@ fn mail(v: &Value, account: &str) -> Result<(Item, bool), String> {
         item.code = "Outlook".into();
         item.priority = if v["importance"] == "high" { 2 } else { 0 };
         item.updated = s(&v["lastModifiedDateTime"]);
+        item.received = s(&v["receivedDateTime"]);
+        item.due = s(&v["flag"]["dueDateTime"]["dateTime"]);
+        item.due_zone = s(&v["flag"]["dueDateTime"]["timeZone"]);
         item.thread = s(&v["conversationId"]);
     }
     Ok((item.finish(OUTLOOK, account)?, active))
@@ -163,6 +169,8 @@ fn task(v: &Value, account: &str) -> Result<Item, String> {
         body: s(&v["description"]),
         url: s(&v["url"]),
         updated: s(&v["updated_at"]),
+        due: s(&v["due"]["timestamp"]),
+        due_all_day: v["due"]["is_all_day"].as_bool().unwrap_or_default(),
         ..Item::default()
     }
     .finish(FEISHU, account)
@@ -259,6 +267,8 @@ struct LocalItem {
     url: String,
     #[serde(default)]
     updated: String,
+    #[serde(default)]
+    due: String,
 }
 
 pub(super) fn local(home: &Path, source: &str) -> Result<(String, Batch), String> {
@@ -273,6 +283,9 @@ pub(super) fn local(home: &Path, source: &str) -> Result<(String, Batch), String
         if !ids.insert(input.id.clone()) || input.priority > 4 {
             return Err("任务文件包含重复 ID 或无效的优先级".into());
         }
+        if !input.due.is_empty() && !valid_due(&input.due) {
+            return Err("截止时间需要有效日期（如 2026-12-26）或含时区的 ISO 时间".into());
+        }
         let item = Item {
             external: input.id.clone(),
             code: input.id,
@@ -282,10 +295,86 @@ pub(super) fn local(home: &Path, source: &str) -> Result<(String, Batch), String
             priority: input.priority,
             url: input.url,
             updated: input.updated,
+            due: input.due,
             ..Item::default()
         }
         .finish(source, &feed.account)?;
         out.push((item, true));
     }
     Ok((feed.account, out))
+}
+
+// File sources may supply a calendar day or an RFC 3339 time with an
+// explicit offset. Never assume that an unqualified clock time is UTC.
+fn valid_due(s: &str) -> bool {
+    if !s.is_ascii() || !(10..=40).contains(&s.len()) {
+        return false;
+    }
+    let num = |part: &str| {
+        if part.bytes().all(|b| b.is_ascii_digit()) {
+            part.parse::<u32>().unwrap_or(99999)
+        } else {
+            99999
+        }
+    };
+    let (y, m, d) = (num(&s[..4]), num(&s[5..7]), num(&s[8..10]));
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if !(1000..=9999).contains(&y)
+        || !(1..=12).contains(&m)
+        || d == 0
+        || d > days[m as usize - 1]
+        || &s[4..5] != "-"
+        || &s[7..8] != "-"
+    {
+        return false;
+    }
+    if s.len() == 10 {
+        return true;
+    }
+    if s.len() < 20
+        || &s[10..11] != "T"
+        || &s[13..14] != ":"
+        || &s[16..17] != ":"
+        || num(&s[11..13]) > 23
+        || num(&s[14..16]) > 59
+        || num(&s[17..19]) > 59
+    {
+        return false;
+    }
+    let end = &s[19..];
+    let subsecond = if let Some(fraction) = end.strip_suffix('Z') {
+        fraction
+    } else {
+        if end.len() < 6 {
+            return false;
+        }
+        let (fraction, offset) = end.split_at(end.len() - 6);
+        if !offset.starts_with(['+', '-']) || &offset[3..4] != ":" || num(&offset[1..3]) > 23 || num(&offset[4..]) > 59
+        {
+            return false;
+        }
+        fraction
+    };
+    subsecond.is_empty()
+        || ((2..=10).contains(&subsecond.len())
+            && subsecond.starts_with('.')
+            && subsecond[1..].bytes().all(|b| b.is_ascii_digit()))
+}
+
+#[test]
+fn file_deadlines_distinguish_dates_from_instants() {
+    for ok in ["2024-02-29", "2026-12-26T03:30:00Z", "2026-05-17T14:32:01.000+08:00"] {
+        assert!(valid_due(ok));
+    }
+    for bad in [
+        "xx",
+        "2026-02-29",
+        "2026-04-31",
+        "2026-12-26T03:30:00",
+        "2025-01-02T35:00:00Z",
+        "2026-01-01T01:02:03.00-58:00",
+    ] {
+        assert!(!valid_due(bad));
+    }
 }

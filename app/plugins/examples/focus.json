@@ -6,6 +6,8 @@
   "command": "focus",
   "keys": { "open": "<Space>i" },
   "opts": {
+    "sessions": "workspace",
+    "briefPrompt": "优先处理影响上线或等我回复的事，其他事项可以稍后。",
     "sources": ["file.triage"],
     "workspaceByProject": { "WEB": "storefront" }
   }

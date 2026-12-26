@@ -36,6 +36,7 @@ if (isolated) writeFileSync(cwd + '/result.txt', 'personal change\n');
 writeFileSync(station + '/state.json',JSON.stringify({alpha:3,workspaces:[{path:cwd,name:'checkout',color:'#78dce8'}],ws:cwd}));
 
 const calls = [];
+let briefs = 0;
 let issue;
 const server = createServer(async (req,res) => {
   try {
@@ -47,22 +48,43 @@ const server = createServer(async (req,res) => {
     for await (const part of req) text += part;
     const request = JSON.parse(text);
     assert.equal(request.text.format.type, 'json_schema');
-    const review = request.text.format.schema.properties.status.enum.includes('pass');
+    const brief = !!request.text.format.schema.properties.suggestions;
+    const review = !brief && request.text.format.schema.properties.status.enum.includes('pass');
     const messages = JSON.stringify(request.input);
     assert.ok(messages.includes('STATION-248'));
     const toolOutput = request.input.find(i => i.type === 'function_call_output');
-    assert.ok(request.tools.some(i => i.name === 'exec_command'), 'fixture requires local exec_command');
+    if (!brief) assert.ok(request.tools.some(i => i.name === 'exec_command'), 'fixture requires local exec_command');
     if (review) {
       assert.ok(messages.includes('+handled once') && messages.includes('verification-248'));
       assert.ok(!messages.includes('private developer statement'), 'review inherited earlier context');
     }
     const n = calls.length;
     assert.ok(n < 4, 'duplicate call');
-    calls.push([review ? 'review' : 'implement', toolOutput ? 'receipt' : 'tool']);
-    console.log('local provider', ...calls[n]);
+    if (!brief) {
+      calls.push([review ? 'review' : 'implement', toolOutput ? 'receipt' : 'tool']);
+      console.log('local provider', ...calls[n]);
+    }
     const cmd = review ? "cat result.txt" : "printf 'handled once\\n' > result.txt";
     let item;
-    if (!toolOutput) {
+    if (brief) {
+      const tools = request.tools.map(t => t.name || t.type);
+      console.log('local provider, brief tools:',tools.join(','));
+      assert.ok(!tools.some(x => /exec_command|shell|web_search|mcp|image_gen|view_image|goals/.test(x)));
+      assert.ok(messages.includes('优先核对回调') && !messages.includes(cwd) && !messages.includes('fixture-never-send') &&
+        !messages.includes('跳过这份材料') && !messages.includes('私人备忘'));
+      assert.ok(!toolOutput);
+      briefs++;
+      if (changes && briefs > 1) {
+        assert.equal(briefs,2,'unexpected call');
+        return; // exercise cancellation while awaiting an answer
+      }
+      if (briefs > 1) assert.ok(!isolated && briefs === 2, 'duplicate call');
+      const suggestions = [{ topic:1, source:1, intent:'delegate', action:'先验证回调能否只执行一次',
+        why:'重复回调需要在本轮核对，先检查本地文件。',quote:'改为 handled once',risk:true,order:'first',draft:'完成后检查 result.txt 只有一行。' }];
+      if (briefs > 1) suggestions[0].quote = '原文根本没有这个要求';
+      item = {type:'message',id:'msg_brief',role:'assistant',status:'completed',
+        content:[{type:'output_text',text:JSON.stringify({suggestions}),annotations:[]}]};
+    } else if (!toolOutput) {
       item = {type:'function_call',name:'exec_command',arguments:JSON.stringify({cmd,login:false}),call_id:'call_'+n,id:'fc_'+n,status:'completed'};
     } else {
       assert.ok(toolOutput.output.includes('code 0'), 'tool did not complete');
@@ -78,8 +100,8 @@ const server = createServer(async (req,res) => {
       output:[item],usage:{input_tokens:24,output_tokens:15,total_tokens:39}};
     const frame = (type,data) => res.write('event: '+type+'\ndata: '+JSON.stringify({ type,...data })+'\n\n');
     frame('response.created',{response:{...response,status:'in_progress',output:[]}});
-    frame('response.output_item.added',{item:toolOutput ? {...item,content:[],status:'in_progress'} : {...item,arguments:'',status:'in_progress'},output_index:0});
-    if (toolOutput) frame('response.output_text.delta',{item_id:item.id,content_index:0,output_index:0,delta:item.content[0].text});
+    frame('response.output_item.added',{item:toolOutput || brief ? {...item,content:[],status:'in_progress'} : {...item,arguments:'',status:'in_progress'},output_index:0});
+    if (toolOutput || brief) frame('response.output_text.delta',{item_id:item.id,content_index:0,output_index:0,delta:item.content[0].text});
     frame('response.output_item.done',{item,output_index:0});
     frame('response.completed',{response}); res.end();
   } catch (e) {
@@ -112,7 +134,14 @@ const quote = s => "'" + s.replaceAll("'", "'\\''") + "'";
 // Let both non-interactive calls go to the real installed binary. Observe the
 // interactive resume argv and cwd with a local stand-in, without a third turn.
 mkdirSync(home+'/bin');
+// The planner deliberately ignores user config. Supply the same loopback
+// provider with explicit test-only arguments instead. Never use real auth.
+const local = readFileSync(codexHome+'/config.toml','utf8').split('[model_providers.station-fixture]\n')[1]
+  .trim().split('\n').map(line => '-c '+quote('model_providers.station-fixture.'+line)).join(' ');
 writeFileSync(home+'/bin/codex', `#!/bin/sh
+case " $* " in
+  *" --ignore-user-config "*) exec ${quote(cli)} -c 'model_provider="station-fixture"' -c 'model="gpt-5"' ${local} "$@" 2>"$HOME/brief-error" ;;
+esac
 if test "$1" = exec; then exec ${quote(cli)} "$@"; fi
 if test "$1" = -c; then
   case "$2" in hooks.UserPromptSubmit=*) shift 2;; *) exit 42;; esac
@@ -135,8 +164,60 @@ const driver = async (isolated,changes) => {
     if (!h.host.home.includes('/vc-codex-') || h.real.runs.length) throw new Error('invalid fixture');
     h.open(h.registry.byKey('w'),true);
     await until(() => h.views);
-    await h.rpc('manual',{title:'STATION-248 · 修复重复回调',body:'把 result.txt 改为 handled once，并核对文件。',project:'PAY',url:''});
+    await h.rpc('manual',{title:'跳过这份材料',body:'私人备忘',project:'',url:''});
+    await h.rpc('manual',{title:'STATION-248 · 修复重复回调',body:'把 result.txt 改为 handled once，并核对文件。',project:'PAY',url:'https://example.invalid/fixture-never-send'});
     await h.refresh();
+    if (h.day.today.length || h.day.rest.length !== 2) throw new Error('invented a deadline');
+    const arrange = async () => {
+      await h.act('arrange');
+      if (!$('dialog [name=goal]') || !$('dialog .db-scope')?.textContent.includes('STATION-248') ||
+          $('dialog .db-scope').textContent.includes('fixture-never-send')) throw new Error('brief preview missing or too broad: ' + h.toast.textContent);
+      $('dialog [name=goal]').value='优先核对回调';
+      const excluded = [...document.querySelectorAll('dialog .db-scope')].find(el=>el.textContent.includes('跳过这份材料'));
+      excluded.querySelector('input').click();
+      if ($('dialog input[name=include]:checked') === null) throw new Error('lost selected source');
+      $('dialog form').requestSubmit();
+      await until(() => !$('dialog[open]'));
+    };
+    await h.act('arrange');
+    if (!$('dialog [name=goal]')) throw new Error('open planner: ' + h.toast.textContent);
+    $('dialog [name=goal]').value='优先核对回调';
+    $('dialog details').open = true;
+    await wait(300);
+    await invoke('e2e_snapshot',{path:h.host.home+'/brief-consent.png'});
+    $('dialog [data-op=dismiss]').click();
+    if (h.organizing || h.insights.size) throw new Error('cancelled preview invoked planner');
+    await arrange();
+    await until(() => !h.organizing);
+    if (h.briefError || !$('.db-first h2')?.textContent.includes('回调能否') || h.real.runs.length || state.cards.length) {
+      throw new Error('brief failed ' + h.briefError + ' ' + h.toast.textContent);
+    }
+    await log('PASS real Codex single-turn advice, only selected excerpts, no automatic dispatch');
+    await wait(300);
+    await invoke('e2e_snapshot',{path:h.host.home+'/brief-result.png'});
+    if (changes) {
+      await arrange(); await wait(2300);
+      if (!h.organizing) throw new Error('no in-flight request');
+      await h.act('stop-brief');
+      await until(() => !h.organizing);
+      await wait(500);
+      if (h.briefError || !$('.db-first h2')?.textContent.includes('回调能否')) throw new Error('cancel replaced valid plan');
+      await log('PASS cancelled planner, previous suggestions retained');
+    } else if (!isolated) {
+      await arrange();
+      await until(() => !h.organizing);
+      if (!h.briefError?.includes('原文依据') || !$('.db-first h2')?.textContent.includes('回调能否') ||
+          h.real.runs.length || state.cards.length) throw new Error('unsupported advice replaced plan');
+      await wait(280);
+      await invoke('e2e_snapshot',{path:h.host.home+'/brief-rejected.png'});
+      await log('PASS fabricated quote discarded without replacing earlier plan');
+    }
+    await h.act('prepare',{id:h.day.today[0].id});
+    if (h.form.notes || !h.form.suggestion.includes('只有一行') || h.form.auto) throw new Error('suggested handoff mismatch');
+    await h.act('adopt');
+    $('dialog form').requestSubmit();
+    await until(() => !$('dialog[open]'));
+    if (!h.form.notes.includes('只有一行')) throw new Error('adoption lost edited notes');
     const toggle = $('[data-field=auto]');
     if (!toggle) throw new Error('Codex option not available');
     toggle.click();
@@ -218,6 +299,7 @@ try {
   console.log(result.trim());
   if (issue) throw issue;
   assert.match(result,/^PASS codex/m);
+  assert.equal(briefs,changes || !isolated ? 2 : 1);
   assert.deepEqual(calls,[['implement','tool'],['implement','receipt'],['review','tool'],['review','receipt']]);
   assert.equal(git('diff','--name-only'), 'result.txt');
   const trees = git('worktree','list','--porcelain').split('\n').filter(l => l.startsWith('worktree ')).map(l => l.slice(9));

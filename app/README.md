@@ -22,7 +22,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 | `:add ~/项目`（或直接 `:~/项目`） | 添加项目目录。边输边列出子文件夹，`⌃n` `⌃p` 选择，`Tab` 进入，`⌃w` 上一级，`Enter` 添加 |
 | `o` | 新建会话并选择 agent |
 | `h j k l` / `Enter` / `i` | 切换卡片 / 只读浏览 / 进入交互 |
-| `Space w` / `:work` | 打开 Work Station，集中查看任务、派发和复审 |
+| `Space w` / `:work` | 打开 Work Station，看今天要处理的事、风险和等你回应的会话 |
 | `Space P` / `:plugins` | 管理插件、创建派生视图、生成个人配置、重新加载 |
 | `Space d` / `:md [标题]` | 新建会话共识 Markdown，自动用 nvim 打开 |
 | `Space l` / `gl` / `:link` | 从共识或会话两端管理连线，`:unlink` 只列出已连接项 |
@@ -104,11 +104,12 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 
 ## 第一次用 Work Station
 
-1. 在画布按 `Space w`，空白账号默认打开示例。选中第一条，点「模拟派发」和「仅结束一轮」，检查复审仍在等待。点「模拟需求变化」可对照新旧要求，按新版继续，再模拟复审和验收。示例不调用 CLI，不写项目或真实任务库。
-2. 切到「我的任务」，按 `a` 手动添加。也可以点「数据源」连接 Linear 指派给我的未关闭 Issue、Outlook 某个邮件文件夹的旗标邮件或飞书任务中心「我负责的」。每个来源独立授权，只读同步，不回写状态。
-3. 用 `j` / `k` 选任务，`/` 搜索，`Enter` 定位工作区，`⌘Enter` 预览。可附加最多 5 条相关任务。选好目录后，带项目代号的任务可点「记住此项目的目录」，同一插件下次预选这个目录。也可忘记匹配。选「接续」时会核实原卡片、Agent、工作区和可用的会话 ID。
-4. 默认「保存草稿并关联」。点「复制并打开会话」前先确认允许替换剪贴板。确认终端适合输入再粘贴，自己发送。点终端顶部的流程标签回到工作台，选「我已发送」。完成后填写实际交付与验证结果。复审同样由你发送、记录结论。忙碌或等待授权的会话不会被自动输入。
-5. 要自动跑两段，选新建 Codex 会话，启用「使用 Codex 自动执行」，保留独立复审。先核对发送内容、Git 版本、目录与费用提示，再授权。建议勾选独立工作树，尤其当原目录已有改动时。复审完成后由你验收或退回修改。
+1. 按 `Space w`。首次空白时进入示例，有自己的会话会优先显示实际状态。点「看示例」可以随时体验。展开「看依据」核对 PAY-248 和来信，点「体验 AI 整理」选择「我现在只有 15 分钟」，看第一步如何变为准备回复。这里的建议是示例，不调用模型。
+2. 切到我的工作。可以直接查看画布里等待回应的会话，按 `q` 从只读页返回。点「连接来源」接入 Linear 指派给我的未关闭 Issue、Outlook 某个文件夹的标旗邮件或飞书任务中心「我负责的」。各来源独立授权，只读同步。按 `a` 也可以直接粘贴要跟进的内容。
+3. `j` / `k` 选事项，`l` 看依据，`Enter` 进入下一步，`s` 稍后看，`/` 搜索全部资料。按 `g` 核对要交给 Codex 的摘要，可以取消勾选、说明偏好再同意整理。使用默认登录，跳过 CLI 用户配置，可能消耗模型额度。随时可以停下或恢复本地排序。
+4. 选「交给 Agent」或「接续」。在确认页核对原文、目标工作区和会话。最多可附加 5 条资料，AI 建议要先核对采用才会加入说明。带项目代号的事项可点「记住此项目的目录」。接续会检查原卡片、Agent、工作区和可用的会话 ID。按 `⌘Enter` 预览。
+5. 默认「保存草稿并关联」。点「复制并打开会话」前先确认允许替换剪贴板。确认终端适合输入再粘贴，自己发送。点终端顶部的流程标签回到工作台，选「我已发送」。完成后填写实际交付与验证结果。复审同样由你发送、记录结论。忙碌或等待授权的会话不会被自动输入。
+6. 要自动跑两段，选新建 Codex 会话，启用「使用 Codex 自动执行」，保留独立复审。先核对发送内容、Git 版本、目录与费用提示，再授权。建议勾选独立工作树，尤其当原目录已有改动时。复审完成后由你验收或退回修改。
 
 使用 `Space P` 可直接创建一个独立的派生插件，或试用从本地文件取任务的 Team Triage。详见 [插件与数据源开发指南](plugins/README.md)。
 
@@ -227,6 +228,7 @@ npm run test:agents -- --installed  # 额外调用 PATH 中的 claude、codex、
 npm run tauri build -- --debug --features e2e --no-bundle
 node test/reader.e2e.mjs src-tauri/target/debug/vim-canvas ../.e2e/runs/reader
 bash test/native/work-station.sh ../.e2e/runs
+node test/native/today.mjs ../.e2e/runs
 node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 VC_TEST_CHANGES=1 node test/native/codex-workflow.mjs ../.e2e/runs

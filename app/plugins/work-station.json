@@ -2,7 +2,7 @@
   "api": 1,
   "id": "work-station",
   "version": "0.1",
-  "view": { "slot": "sidebar.top", "kind": "taskList", "title": "Work Station", "icon": "inbox" },
+  "view": { "slot": "sidebar.top", "kind": "dailyBrief", "title": "Work Station", "icon": "sunrise" },
   "command": "work",
   "keys": { "open": "<Space>w" },
   "opts": {

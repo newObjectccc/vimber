@@ -35,6 +35,18 @@ pub struct Item {
     pub url: String,
     pub thread: String,
     pub updated: String,
+    // Preserve date-only deadlines and wall-clock time zones. Old snapshots
+    // must deserialize, and adding empty fields must not invalidate their IDs.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub due: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub due_zone: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub due_all_day: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub received: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stage: String,
     pub version: String,
 }
 
@@ -56,6 +68,10 @@ impl Item {
         self.priority = self.priority.min(4);
         self.updated = clean(&self.updated, 160);
         self.thread = clean(&self.thread, 2048);
+        self.due = clean(&self.due, 64);
+        self.due_zone = clean(&self.due_zone, 100);
+        self.received = clean(&self.received, 64);
+        self.stage = clean(&self.stage, 100);
         if self.url.len() > 4096
             || !url::Url::parse(&self.url).is_ok_and(|u| {
                 u.scheme() == "https" && u.has_host() && u.username().is_empty() && u.password().is_none()
@@ -279,6 +295,10 @@ impl Run {
                 item.body,
                 item.url
             ));
+            if !item.due.is_empty() {
+                let kind = if item.due_all_day { " · 全天" } else { "" };
+                output.push_str(&format!("来源截止时间 {} {}{kind}\n", item.due, item.due_zone));
+            }
         }
         if !self.notes.is_empty() {
             output.push_str(&format!("\n我的补充与验收条件\n{}\n", self.notes));

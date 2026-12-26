@@ -18,9 +18,9 @@
       "type": "object", "additionalProperties": false,
       "properties": {
         "slot": { "const": "sidebar.top" },
-        "kind": { "const": "taskList" },
+        "kind": { "enum": ["taskList","dailyBrief"] },
         "title": { "allOf": [{ "$ref": "#/$defs/text" }], "type": "string", "maxLength": 36 },
-        "icon": { "enum": ["inbox","layers","bookmark"] }
+        "icon": { "enum": ["inbox","layers","bookmark","sunrise"] }
       }
     },
     "keys": {
@@ -32,6 +32,8 @@
     "opts": {
       "type": "object", "additionalProperties": false,
       "properties": {
+        "briefPrompt": { "allOf": [{ "$ref": "#/$defs/text" }], "type": "string", "maxLength": 400 },
+        "sessions": { "enum": ["all","workspace"] },
         "sources": {
           "type": "array", "maxItems": 16, "uniqueItems": true,
           "items": { "oneOf": [

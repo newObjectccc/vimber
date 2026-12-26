@@ -44,14 +44,14 @@ test('reader fallback follows the correct snapshot and keeps task bodies out of 
 test('sample is isolated, does not confuse turn end with delivery and preserves both versions', () => {
   const trial = sandbox(spec);
   const group = inbox(trial.data, spec);
-  assert.equal(group.pending.length, 3);
+  assert.equal(group.pending.length, 5);
   assert.equal(group.active.length, 1);
   const f = defaults(spec, group.pending[0], trial.state);
   f.related = [ref(group.pending[1].item)];
   const p = plan(spec, f, trial.state, trial.data);
   const r = trial.dispatch(p);
   assert.equal(trial.dispatch(p), r);
-  assert.equal(inbox(trial.data, spec).pending.length, 1);
+  assert.equal(inbox(trial.data, spec).pending.length, 3);
   trial.next(r, 'turn'); assert.equal(r.phase, 'doing');
   assert.ok(!r.reviewCard);
   trial.next(r, 'change'); assert.equal(r.phase, 'paused');
@@ -62,7 +62,7 @@ test('sample is isolated, does not confuse turn end with delivery and preserves 
   assert.deepEqual(stages(r).map(n => n.title), ['原始任务', '已交付', '复审中', '等待交付']);
   trial.next(r, 'reviewed'); trial.next(r, 'accept');
   assert.equal(inbox(trial.data, spec).history.length, 1);
-  assert.equal(sandbox(spec).data.items.length, 4);
+  assert.equal(sandbox(spec).data.items.length, 6);
 });
 
 test('attaching an existing card is explicit and never falls through to a fresh auto run', () => {

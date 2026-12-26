@@ -81,6 +81,7 @@ const plugins = new PluginHost($('station'), {
   state, invoke, render, tilde, byId, agents: () => agents, status: statusOf, home: '',
   notice(text) { rt.msg = text; render(); },
   enter() {
+    rt.briefReader = false;
     if (rt.mode === 'session') { term.close(); rt.view = null; }
     if (rt.mode === 'read') reader.close();
     Object.assign(rt, { mode: 'plugin', pane: 'canvas', toks: [], pop: '', msg: '', dirs: null });
@@ -92,6 +93,7 @@ const plugins = new PluginHost($('station'), {
     render();
   },
   side() { focusSide(); render(); },
+  read(c) { openReader(c); rt.briefReader = true; },
   command() { openCmd(':'); },
   async flush() {
     if (!await persist()) throw new Error('画布保存失败，请检查磁盘后重试');
@@ -460,8 +462,12 @@ function openReader(c, archived = false, log) {
   if (reader.follow) reader.bottom();
 }
 
-function leaveReader() {
+function leaveReader(back = false) {
   reader.close();
+  if (rt.briefReader && back && plugins.spec?.enabled) {
+    plugins.panel = 'today'; plugins.enter(); return;
+  }
+  rt.briefReader = false;
   Object.assign(rt, { mode: 'normal', toks: [], msg: '', pop: '' });
   follow();
   render();
@@ -470,11 +476,11 @@ function leaveReader() {
 function readKey(k) {
   const c = reader.card;
   rt.msg = '';
-  if (k === 'q') return leaveReader();
+  if (k === 'q') return leaveReader(true);
   if (k === 'Escape') {
     if (rt.toks.length) rt.toks = [];
     else if (reader.query) reader.clearSearch();
-    else return leaveReader();
+    else return leaveReader(true);
     return renderGuide();
   }
   if (/^\d$/.test(k) && (k !== '0' || rt.toks.length) && rt.toks.at(-1) !== 'g') {
@@ -486,6 +492,7 @@ function readKey(k) {
   const n = Number(rt.toks.join('')) || 1;
   rt.toks = [];
   if (k === 'i' || (k === 'e' && isConsensus(c))) {
+    rt.briefReader = false;
     const archived = reader.archived;
     reader.close();
     if (archived) kb.reopen(c.id);
@@ -1665,7 +1672,9 @@ function guideContext() {
 
 function currentGuide(help = rt.help) {
   if (plugins.visible && !help) {
-    const keys = plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
+    const keys = plugins.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '依据'], ['/', '搜索'], ['g','AI 整理']] :
+      plugins.panel === 'handoff' ? [['⌘↵','预览']] :
+      plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
     return { name: plugins.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Esc', '返回'], ['?', '帮助']] };
   }
   return guide({ ...rt, help }, guideContext());
@@ -1776,7 +1785,7 @@ async function start() {
   initialized = true;
   render();
   setInterval(() => Promise.all([refresh(), loadConfig(), plugins.tick()]).then(() => {
-    render();
+    plugins.updateDay(); render();
     mobile.then(m => m.tick()).catch(() => {});
   }), 1000);
   if (info.e2e) window.__vc = { plugins, loadConfig, state, graph, rt, snaps, statuses, term, reader, invoke, statusOf, byId, persist, refresh, ready: true };
