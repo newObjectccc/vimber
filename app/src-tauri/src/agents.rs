@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::env;
+use crate::{codex, env, history};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Agent {
@@ -27,7 +27,7 @@ pub struct Agent {
 
 pub const BUILTIN: [(&str, &str); 4] = [("claude", "c"), ("codex", "x"), ("droid", "d"), ("pi", "p")];
 
-pub fn list(home: &Path) -> Vec<Agent> {
+pub fn list(home: &Path) -> (Vec<Agent>, Option<String>) {
     let mut out: Vec<Agent> = BUILTIN
         .iter()
         .map(|(id, key)| Agent {
@@ -38,59 +38,101 @@ pub fn list(home: &Path) -> Vec<Agent> {
             available: env::which(id).is_some(),
         })
         .collect();
-    let custom: Vec<Agent> = fs::read_to_string(home.join("agents.json"))
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
-    for mut agent in custom {
-        let Some(program) = agent.command.first() else { continue };
-        agent.available = env::which(program).is_some();
-        out.retain(|a| a.id != agent.id);
+    let raw = match fs::read_to_string(home.join("agents.json")) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (out, None),
+        Err(e) => return (out, Some(format!("无法读取 agents.json：{e}"))),
+    };
+    let Ok(custom) = serde_json::from_str::<Vec<Value>>(&raw) else {
+        return (out, Some("agents.json 格式错误，已保留内置 agent".into()));
+    };
+    let mut problem = None;
+    for (i, entry) in custom.into_iter().enumerate() {
+        let Ok(mut agent) = serde_json::from_value::<Agent>(entry) else {
+            problem = Some(format!("agents.json 第 {} 项格式错误，已跳过", i + 1));
+            continue;
+        };
+        let key = &agent.key;
+        if agent.id.is_empty()
+            || agent.id.chars().any(|c| c.is_whitespace() || c.is_control())
+            || agent.command.first().is_none_or(|p| p.trim().is_empty())
+            || (!key.is_empty() && (key.chars().count() != 1 || key == "q" || key.trim().is_empty()))
+            || out
+                .iter()
+                .any(|a| a.id == agent.id || (!key.is_empty() && a.key == *key))
+            || (!agent.resume.is_empty()
+                && (agent.resume[0].trim().is_empty() || !agent.resume.iter().any(|v| v.contains("{id}"))))
+        {
+            problem = Some(format!(
+                "已跳过 agents.json 中的 {}，请检查名称、快捷键和 {{id}} 参数",
+                agent.id
+            ));
+            continue;
+        }
+        agent.available = env::which(&agent.command[0]).is_some();
         out.push(agent);
     }
-    out
+    (out, problem)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Variant {
+    #[default]
+    Standard,
+    ClaudePermissions,
+    ClaudeFailures,
+    CodexStandalone,
+}
+
+// Older Claude releases reject the entire settings file if even one event
+// name is unknown. Versions are from the upstream claude-code changelog.
+fn claude_variant(version: &str) -> Variant {
+    let parse = |s: &str| {
+        let mut parts = s.strip_prefix('v').unwrap_or(s).split('.');
+        let v = (
+            parts.next()?.parse::<u32>().ok()?,
+            parts.next()?.parse::<u32>().ok()?,
+            parts.next()?.parse::<u32>().ok()?,
+        );
+        parts.next().is_none().then_some(v)
+    };
+    match version.split_whitespace().next().and_then(parse) {
+        Some(v) if v >= (2, 1, 78) => Variant::ClaudeFailures,
+        Some(v) if v >= (2, 0, 45) => Variant::ClaudePermissions,
+        _ => Variant::Standard,
+    }
+}
+
+pub fn variant(agent: &str) -> Variant {
+    match agent {
+        "claude" => {
+            static CLAUDE: std::sync::OnceLock<Variant> = std::sync::OnceLock::new();
+            *CLAUDE.get_or_init(|| {
+                let Some(program) = env::which("claude") else {
+                    return Variant::Standard;
+                };
+                let mut cmd = std::process::Command::new(program);
+                cmd.arg("--version").env_clear().envs(env::login_env());
+                env::output(&mut cmd, 3)
+                    .map(|bytes| claude_variant(&String::from_utf8_lossy(&bytes)))
+                    .unwrap_or_default()
+            })
+        }
+        "codex" if env::which("codex").is_some_and(|p| codex::standalone_supported(&p)) => Variant::CodexStandalone,
+        _ => Variant::Standard,
+    }
 }
 
 pub struct Hooks {
-    pub claude: PathBuf,
+    claude_failures: PathBuf,
+    claude_permissions: PathBuf,
+    claude_basic: PathBuf,
     pub droid: PathBuf,
     pub pi: PathBuf,
 }
 
-const HOOK_SCRIPT: &str = r#"#!/bin/sh
-# Keeps the latest lifecycle event of a hosted agent for the canvas to read,
-# plus the first prompt, which names the card.
-[ -n "$VC_SESSION" ] && [ -n "$VC_STATUS_DIR" ] || exit 0
-f="$VC_STATUS_DIR/$VC_SESSION"
-{ printf '%s\n' "$1"; cat; } > "$f.tmp.$$" || exit 0
-if [ "$1" = UserPromptSubmit ] && [ ! -e "$f.prompt" ]; then
-  sed 1d "$f.tmp.$$" > "$f.prompt"
-fi
-mv "$f.tmp.$$" "$f"
-exit 0
-"#;
-
-const PI_EXTENSION: &str = r#"import { existsSync, renameSync, writeFileSync } from "node:fs";
-
-export default function (pi: any) {
-  const dir = process.env.VC_STATUS_DIR;
-  const id = process.env.VC_SESSION;
-  if (!dir || !id) return;
-  const write = (event: string, ctx: any, extra: Record<string, unknown> = {}) => {
-    try {
-      const file = `${dir}/${id}`;
-      const body = JSON.stringify({ session_id: ctx?.sessionManager?.getSessionId?.(), ...extra });
-      if (event === "UserPromptSubmit" && !existsSync(`${file}.prompt`)) writeFileSync(`${file}.prompt`, body);
-      writeFileSync(`${file}.tmp`, `${event}\n${body}`);
-      renameSync(`${file}.tmp`, file);
-    } catch {}
-  };
-  pi.on("session_start", (_e: any, ctx: any) => write("SessionStart", ctx));
-  pi.on("input", (e: any, ctx: any) => write("UserPromptSubmit", ctx, { prompt: e.text }));
-  pi.on("agent_start", (_e: any, ctx: any) => write("Working", ctx));
-  pi.on("agent_settled", (e: any, ctx: any) => write(e?.aborted ? "Interrupted" : "Stop", ctx));
-}
-"#;
+const HOOK_SCRIPT: &str = include_str!("../hooks/vc-hook.sh");
+const PI_EXTENSION: &str = include_str!("../hooks/pi-status.mjs");
 
 fn hook_settings(script: &Path, events: &[(&str, bool)]) -> Value {
     let quoted = format!("'{}'", script.display().to_string().replace('\'', r"'\''"));
@@ -105,12 +147,20 @@ fn hook_settings(script: &Path, events: &[(&str, bool)]) -> Value {
     json!({ "hooks": hooks })
 }
 
+// The previous app instance may still have agents running in tmux. Never
+// truncate their settings or scripts in place while installing an update.
+fn install(path: &Path, data: &[u8], mode: u32) -> std::io::Result<()> {
+    let tmp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    fs::write(&tmp, data)?;
+    fs::set_permissions(&tmp, fs::Permissions::from_mode(mode))?;
+    fs::rename(tmp, path)
+}
+
 pub fn write_hooks(home: &Path) -> std::io::Result<Hooks> {
     let dir = home.join("hooks");
     fs::create_dir_all(&dir)?;
     let script = dir.join("vc-hook.sh");
-    fs::write(&script, HOOK_SCRIPT)?;
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755))?;
+    install(&script, HOOK_SCRIPT.as_bytes(), 0o700)?;
 
     const COMMON: [(&str, bool); 7] = [
         ("SessionStart", false),
@@ -121,72 +171,213 @@ pub fn write_hooks(home: &Path) -> std::io::Result<Hooks> {
         ("Stop", false),
         ("SessionEnd", false),
     ];
-    let mut claude_events = COMMON.to_vec();
-    claude_events.push(("PermissionRequest", true));
-
     let hooks = Hooks {
-        claude: dir.join("claude-settings.json"),
+        // Already-running CLIs from the previous app can still read this
+        // permissions-only file. Never add an unrecognized key to their path.
+        claude_permissions: dir.join("claude-settings.json"),
+        claude_failures: dir.join("claude-failures.json"),
+        claude_basic: dir.join("claude-basic.json"),
         droid: dir.join("droid-settings.json"),
-        pi: dir.join("pi-status.ts"),
+        pi: dir.join("pi-status.mjs"),
     };
-    fs::write(&hooks.claude, serde_json::to_vec_pretty(&hook_settings(&script, &claude_events))?)?;
-    fs::write(&hooks.droid, serde_json::to_vec_pretty(&hook_settings(&script, &COMMON))?)?;
-    fs::write(&hooks.pi, PI_EXTENSION)?;
+    let settings = |path: &Path, events: &[(&str, bool)]| {
+        install(
+            path,
+            &serde_json::to_vec_pretty(&hook_settings(&script, events))?,
+            0o600,
+        )
+    };
+    settings(&hooks.droid, &COMMON)?;
+    settings(&hooks.claude_basic, &COMMON)?;
+    let mut events = COMMON.to_vec();
+    events.push(("PermissionRequest", true));
+    settings(&hooks.claude_permissions, &events)?;
+    events.push(("StopFailure", false));
+    settings(&hooks.claude_failures, &events)?;
+    install(&hooks.pi, PI_EXTENSION.as_bytes(), 0o600)?;
     Ok(hooks)
 }
 
-/// Finds `<root>/<dir>/<file>` one level down, the layout claude and droid use.
-fn in_subdirs(root: &Path, file: &str) -> bool {
-    fs::read_dir(root)
-        .map(|dirs| dirs.flatten().any(|d| d.path().join(file).is_file()))
-        .unwrap_or(false)
-}
-
-/// Returns the command line and the agent's own session id when it is known up front.
-pub fn launch(agent: &Agent, sid: Option<&str>, hooks: &Hooks) -> (Vec<String>, Option<String>) {
-    let s = |v: &str| v.to_string();
+/// Resolve identity before the caller touches any existing pane. Only a
+/// genuinely new card may generate a session ID or launch without one.
+pub fn launch(
+    agent: &Agent,
+    sid: Option<&str>,
+    cwd: &Path,
+    hooks: &Hooks,
+    variant: Variant,
+) -> Result<(Vec<String>, Option<String>), String> {
+    let file = match (sid, history::root(&agent.id)) {
+        (Some(id), Some(root)) => Some(history::locate(&root, &agent.id, id, cwd)?),
+        _ => None,
+    };
     let p = |v: &Path| v.display().to_string();
-    let home = env::home_dir();
     let fresh = || uuid::Uuid::new_v4().to_string();
-    match agent.id.as_str() {
+    let s = |v: &str| v.to_string();
+    Ok(match agent.id.as_str() {
         "claude" => {
-            let sid = sid.map(s).unwrap_or_else(fresh);
-            // Resuming a session that never got a message fails, so check for the transcript.
-            let flag = if in_subdirs(&home.join(".claude/projects"), &format!("{sid}.jsonl")) {
-                "--resume"
-            } else {
-                "--session-id"
+            let settings = match variant {
+                Variant::ClaudeFailures => &hooks.claude_failures,
+                Variant::ClaudePermissions => &hooks.claude_permissions,
+                _ => &hooks.claude_basic,
             };
-            (vec![s("claude"), s(flag), sid.clone(), s("--settings"), p(&hooks.claude)], Some(sid))
+            let flag = if sid.is_some() { "--resume" } else { "--session-id" };
+            let id = sid.map(s).unwrap_or_else(fresh);
+            (
+                vec![s("claude"), s(flag), id.clone(), s("--settings"), p(settings)],
+                Some(id),
+            )
         }
         "droid" => {
-            let known = sid.filter(|id| in_subdirs(&home.join(".factory/sessions"), &format!("{id}.jsonl")));
             let mut argv = vec![s("droid"), s("--settings"), p(&hooks.droid)];
-            if let Some(id) = known {
+            if let Some(id) = sid {
                 argv.extend([s("--resume"), s(id)]);
             }
-            (argv, known.map(s))
+            (argv, sid.map(s))
         }
         "pi" => {
-            let sid = sid.map(s).unwrap_or_else(fresh);
-            (vec![s("pi"), s("--session-id"), sid.clone(), s("--extension"), p(&hooks.pi)], Some(sid))
+            // --session-id creates an empty chat when no file exists. Only use
+            // it for new cards; an exact path also avoids partial ID matching.
+            let id = sid.map(s).unwrap_or_else(fresh);
+            let (flag, target) = match file {
+                Some(path) => ("--session", p(&path)),
+                None => ("--session-id", id.clone()),
+            };
+            (vec![s("pi"), s(flag), target, s("--extension"), p(&hooks.pi)], Some(id))
         }
         "codex" => {
-            let known = sid.filter(|id| crate::codex::find(id).is_some());
             let mut argv = vec![s("codex")];
-            if let Some(id) = known {
+            if variant == Variant::CodexStandalone {
+                argv.push(s("--no-daemon"));
+            }
+            if let Some(id) = sid {
                 argv.extend([s("resume"), s(id)]);
             }
-            (argv, known.map(s))
+            (argv, sid.map(s))
         }
-        _ => match sid {
-            Some(id) if !agent.resume.is_empty() => {
-                (agent.resume.iter().map(|a| a.replace("{id}", id)).collect(), Some(s(id)))
+        _ => {
+            if sid.is_some() && agent.resume.is_empty() {
+                return Err(format!("{} 未配置恢复命令。原卡片已保留，按 o 另开", agent.id));
             }
-            _ => {
-                let id = fresh();
-                (agent.command.iter().map(|a| a.replace("{id}", &id)).collect(), Some(id))
+            let args = if sid.is_some() { &agent.resume } else { &agent.command };
+            if args.iter().any(|v| v.contains("{id}")) {
+                let id = sid.map(s).unwrap_or_else(fresh);
+                (args.iter().map(|a| a.replace("{id}", &id)).collect(), Some(id))
+            } else {
+                // A generated ID the CLI never receives cannot identify its history.
+                (args.clone(), None)
             }
-        },
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn sandbox() -> PathBuf {
+        let root = std::env::temp_dir().join(format!("vc's test {}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        root
+    }
+
+    fn builtin(id: &str) -> Agent {
+        Agent {
+            id: id.into(),
+            key: String::new(),
+            command: vec![],
+            resume: vec![],
+            available: true,
+        }
+    }
+
+    #[test]
+    fn unsupported_claude_hooks_are_omitted_even_when_version_detection_fails() {
+        let home = sandbox();
+        let hooks = write_hooks(&home).unwrap();
+        for (version, approval, failure) in [
+            ("", false, false),
+            ("unknown", false, false),
+            ("2.0.44", false, false),
+            ("2.0.45", true, false),
+            ("2.0.76 (Claude Code)", true, false),
+            ("2.1.77", true, false),
+            ("2.1.78", true, true),
+            ("v2.1.311 (Claude Code)\n", true, true),
+        ] {
+            let (args, _) = launch(&builtin("claude"), None, &home, &hooks, claude_variant(version)).unwrap();
+            let v: Value = serde_json::from_slice(&fs::read(&args[4]).unwrap()).unwrap();
+            assert!(v["hooks"]["SessionStart"].is_array());
+            assert_eq!(v["hooks"]["PermissionRequest"].is_array(), approval);
+            assert_eq!(v["hooks"]["StopFailure"].is_array(), failure);
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn fresh_launch_uses_the_agent_specific_identity_mechanism() {
+        let home = sandbox();
+        let hooks = write_hooks(&home).unwrap();
+        for id in ["claude", "pi"] {
+            let (args, sid) = launch(&builtin(id), None, &home, &hooks, Variant::Standard).unwrap();
+            assert_eq!(args[1], "--session-id");
+            assert_eq!(args[2], sid.unwrap());
+            assert!(history::valid_id(&args[2]));
+            assert_eq!(args.len(), 5);
+            assert!(Path::new(&args[4]).is_file());
+        }
+        let (args, sid) = launch(&builtin("droid"), None, &home, &hooks, Variant::Standard).unwrap();
+        assert_eq!(args[1], "--settings");
+        assert!(sid.is_none());
+        for v in [Variant::Standard, Variant::CodexStandalone] {
+            let (args, sid) = launch(&builtin("codex"), None, &home, &hooks, v).unwrap();
+            assert_eq!(args.contains(&"--no-daemon".to_string()), v == Variant::CodexStandalone);
+            assert!(sid.is_none());
+        }
+        let settings = |p: &Path| serde_json::from_slice::<Value>(&fs::read(p).unwrap()).unwrap();
+        assert!(settings(&hooks.claude_failures)["hooks"]["StopFailure"].is_array());
+        let previous = settings(&home.join("hooks/claude-settings.json"));
+        assert!(previous["hooks"]["PermissionRequest"].is_array());
+        assert!(previous["hooks"]["StopFailure"].is_null());
+        assert!(settings(&hooks.droid)["hooks"]["StopFailure"].is_null());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn bad_custom_configuration_keeps_builtins_and_cannot_silently_resume() {
+        let home = sandbox();
+        let hooks = write_hooks(&home).unwrap();
+        let path = home.join("agents.json");
+        fs::write(&path, "invalid").unwrap();
+        let (base, warning) = list(&home);
+        assert_eq!(base.len(), 4);
+        assert!(warning.is_some());
+        fs::write(
+            &path,
+            json!([
+                {"id":"codex","command":["/bin/sh"]},
+                {"id":"duplicate","key":"d","command":["/bin/sh"]},
+                {"id":"bad-field","command":42},
+                {"id":"broken","command":["/bin/sh"],"resume":["/bin/sh","-l"]},
+                {"id":"no-resume","command":["/bin/sh"]},
+                {"id":"custom","command":["/bin/sh","{id}"],"resume":["/bin/sh","--restore={id}"]}
+            ])
+            .to_string(),
+        )
+        .unwrap();
+        let (agents, warning) = list(&home);
+        assert!(warning.is_some());
+        assert_eq!(agents.len(), 6);
+        let sid = uuid::Uuid::new_v4().to_string();
+        assert!(launch(&agents[4], None, &home, &hooks, Variant::Standard)
+            .unwrap()
+            .1
+            .is_none());
+        assert!(launch(&agents[4], Some(&sid), &home, &hooks, Variant::Standard).is_err());
+        let (args, resumed) = launch(&agents[5], Some(&sid), &home, &hooks, Variant::Standard).unwrap();
+        assert_eq!(args[1], format!("--restore={sid}"));
+        assert_eq!(resumed, Some(sid));
+        fs::remove_dir_all(home).unwrap();
     }
 }

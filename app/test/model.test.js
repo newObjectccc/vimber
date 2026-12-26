@@ -33,7 +33,7 @@ test('status from hook events', () => {
   assert.equal(status('claude', { event: 'UserPromptSubmit' }), 'working');
   assert.equal(status('droid', { event: 'PreToolUse', hook: { tool_name: 'AskUser' } }), 'waiting');
   assert.equal(status('droid', { event: 'Notification', hook: { notification_type: 'permission_prompt' } }), 'waiting');
-  assert.equal(status('droid', { event: 'Notification', hook: { notification_type: 'idle_prompt' } }), 'done');
+  assert.equal(status('droid', { event: 'Notification', hook: { notification_type: 'idle_prompt' } }), 'idle');
   assert.equal(status('droid', { event: 'Notification', hook: { notification_type: 'idle_prompt' } }, {}, '', { prompted: false }), 'idle');
   assert.equal(status('claude', { event: 'Stop' }), 'done');
   assert.equal(status('pi', { event: 'Interrupted' }), 'interrupted');
@@ -46,7 +46,7 @@ test('answers and interrupts typed in the terminal', () => {
   assert.equal(status('claude', waiting, { answeredAt: now - 1000 }), 'working');
   assert.equal(status('claude', waiting, { answeredAt: now - 9000 }), 'waiting');
   assert.equal(status('claude', { event: 'UserPromptSubmit', activity: now - 3000 }, { interruptedAt: now - 2500 }), 'interrupted');
-  assert.equal(status('claude', { event: 'UserPromptSubmit', activity: now - 13000 }), 'idle');
+  assert.equal(status('claude', { event: 'UserPromptSubmit', activity: now - 13000 }), 'working');
 });
 
 test('agents without hooks use screen activity', () => {

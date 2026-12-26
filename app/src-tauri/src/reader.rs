@@ -1,12 +1,12 @@
 //! Read-only sources. Nothing here attaches a client, changes pane mode or starts an agent.
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{codex, env, tmux::Tmux};
+use crate::{history, tmux::Tmux};
 
 // Bound work on JSONL files containing large tool results and images, and the
 // amount of text sent to the webview. Never persist the result in state.json.
@@ -40,34 +40,8 @@ pub fn scrollback(tmux: &Tmux, id: &str) -> Result<Reading, String> {
 }
 
 /// Only accept an exact built-in session id. No arbitrary path is supplied by the UI.
-fn log_path(home: &Path, agent: &str, sid: &str) -> Option<PathBuf> {
-    if uuid::Uuid::parse_str(sid).ok()?.to_string() != sid {
-        return None;
-    }
-    let folder = match agent {
-        "codex" => return codex::find(sid),
-        "droid" => ".factory/sessions",
-        "claude" => ".claude/projects",
-        "pi" => ".pi/agent/sessions",
-        _ => return None,
-    };
-    let name = format!("{sid}.jsonl");
-    for dir in fs::read_dir(home.join(folder)).ok()?.flatten() {
-        let dir = dir.path();
-        if agent == "pi" {
-            let Ok(files) = fs::read_dir(dir) else { continue };
-            let end = format!("_{name}");
-            if let Some(f) = files.flatten().find(|f| f.file_name().to_string_lossy().ends_with(&end)) {
-                return Some(f.path());
-            }
-        } else {
-            let p = dir.join(&name);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-    }
-    None
+fn log_path(root: &Path, agent: &str, sid: &str) -> Option<PathBuf> {
+    history::unique(root, agent, sid).ok()
 }
 
 fn hidden(v: &Value) -> bool {
@@ -140,13 +114,14 @@ fn parse_log(mut file: File, agent: &str) -> Option<Reading> {
 }
 
 pub fn conversation(agent: &str, sid: &str) -> Option<Reading> {
-    let file = File::open(log_path(&env::home_dir(), agent, sid)?).ok()?;
+    let file = File::open(log_path(&history::root(agent)?, agent, sid)?).ok()?;
     parse_log(file, agent)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use serde_json::json;
 
     #[test]
@@ -181,15 +156,15 @@ mod tests {
         let sid = uuid::Uuid::new_v4().to_string();
         let path = dir.join(format!("date_{sid}.jsonl"));
         fs::write(&path, b"bad\n{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n{\"type\":").unwrap();
-        assert_eq!(log_path(&home, "pi", &sid), Some(path.clone()));
-        assert!(log_path(&home, "pi", "../x").is_none());
-        assert!(log_path(&home, "pi", &sid[1..]).is_none());
+        assert_eq!(log_path(&home.join(".pi/agent/sessions"), "pi", &sid), Some(path.clone()));
+        assert!(log_path(&home.join(".pi/agent/sessions"), "pi", "../x").is_none());
+        assert!(log_path(&home.join(".pi/agent/sessions"), "pi", &sid[1..]).is_none());
         for (agent, folder) in [("claude", ".claude/projects"), ("droid", ".factory/sessions")] {
             let dir = home.join(folder).join("project");
             fs::create_dir_all(&dir).unwrap();
             let file = dir.join(format!("{sid}.jsonl"));
             fs::write(&file, b"").unwrap();
-            assert_eq!(log_path(&home, agent, &sid), Some(file));
+            assert_eq!(log_path(&home.join(folder), agent, &sid), Some(file));
         }
         assert!(log_path(&home, "custom", &sid).is_none());
         let result = parse_log(File::open(path).unwrap(), "pi").unwrap();

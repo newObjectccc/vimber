@@ -45,59 +45,7 @@ export function freeSpot(cards, x, y, dy) {
   return { x, y };
 }
 
-const ASKING_TOOLS = /^(AskUser|AskUserQuestion|ExitPlanMode|ExitSpecMode)$/;
-const ASKING_SCREEN = /Do you want to (proceed|make this edit|create|run)|Would you like to run|Allow command\?|Press enter to confirm|\(y\/n\)|\[y\/N\]|❯ 1\. Yes/i;
-/* Prompts shown before any hook or transcript exists: folder trust, update notices. */
-const STARTUP_SCREEN = /trust this folder|Do you trust|Enter to confirm|enter continue · esc/i;
-const HOOKED = ['claude', 'codex', 'droid', 'pi'];
-
-function fromEvent(event, hook, prompted) {
-  switch (event) {
-    case 'UserPromptSubmit': case 'PostToolUse': case 'Working': case 'task_started': return 'working';
-    case 'PreToolUse': return ASKING_TOOLS.test(hook.tool_name || '') ? 'waiting' : 'working';
-    case 'PermissionRequest': return 'waiting';
-    case 'Notification': {
-      const what = `${hook.notification_type || ''} ${hook.message || ''}`;
-      if (/permission|elicitation|approval/i.test(what)) return 'waiting';
-      return prompted ? 'done' : 'idle';
-    }
-    case 'Stop': case 'task_complete': return 'done';
-    case 'Interrupted': case 'turn_aborted': return 'interrupted';
-    default: return 'idle';
-  }
-}
-
-/**
- * working | waiting | done | idle | interrupted | exited | saved (no process).
- * `typed` records what the user did in the terminal after the last event, which
- * covers answers and interrupts that agents report with no hook at all.
- */
-export function deriveStatus(card, snap, now, screenText, typed = {}) {
-  if (!snap || !snap.exists) return 'saved';
-  if (snap.dead) return 'exited';
-  const quiet = now - snap.activity;
-  const tail = screenText.trimEnd().split('\n').slice(-16).join('\n');
-  if (STARTUP_SCREEN.test(tail) && !(typed.answeredAt > snap.activity) && fromEvent(snap.event, snap.hook || {}) === 'idle') return 'waiting';
-  if (!HOOKED.includes(card.agent) || (!snap.event && card.agent !== 'codex')) {
-    if (ASKING_SCREEN.test(tail)) return 'waiting';
-    return quiet < 3000 ? 'working' : 'idle';
-  }
-  let status = fromEvent(snap.event, snap.hook || {}, card.prompted);
-  if (card.agent === 'codex') {
-    // Codex writes its transcript only after the first turn starts and never logs
-    // approvals or menus, so those are read off the screen.
-    if (!snap.event && /esc to interrupt/i.test(tail)) status = 'working';
-    if (status === 'working' && ASKING_SCREEN.test(tail)) status = 'waiting';
-    if (/enter (select|continue) · esc[^\n]*$/.test(tail)) status = 'waiting';
-  }
-  if (status === 'waiting' && typed.answeredAt > snap.eventAt) status = 'working';
-  if (status === 'working') {
-    if (typed.interruptedAt > snap.eventAt && quiet > 1500) return 'interrupted';
-    // Every agent animates while busy; a silent screen means the turn ended without saying so.
-    if (quiet > 12000) return 'idle';
-  }
-  return status;
-}
+export { deriveStatus } from './agent-status.js';
 
 const FRAME = /^[\s─-▟]*$/;
 
