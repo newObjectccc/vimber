@@ -16,12 +16,7 @@ mkdir "$VIM_CANVAS_HOME/checkout" "$VIM_CANVAS_HOME/storefront"
 cat > "$VIM_CANVAS_HOME/agents.json" <<'EOF'
 [{"id":"fixture","key":"f","command":["/bin/sh","-c","printf 'local fixture ready\\n'; cat"]}]
 EOF
-node --input-type=module <<'EOF'
-import {realpathSync, writeFileSync} from 'node:fs';
-const home=realpathSync(process.env.VIM_CANVAS_HOME);
-const workspaces=['checkout','storefront'].map((name,i)=>({path:home+'/'+name,name,color:['#78dce8','#ab9df2'][i]}));
-writeFileSync(home+'/state.json',JSON.stringify({workspaces,ws:workspaces[0].path,alpha:3}));
-EOF
+# No state.json. First run must work before a project or account is configured.
 pid=
 finish() {
   if test -n "$pid"; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; pid=; fi

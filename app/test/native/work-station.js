@@ -46,8 +46,9 @@
     const phase = p => until(() => h.run?.phase === p, 'phase ' + p);
     const command = v => { key(':'); $('#cmdi').value = v; $('#cmdi').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles:true })); };
     assert(h.host.home.includes('/station.'), 'run only in private fixture home');
-    assert(state.workspaces.length === 2 && h.registry.active.length, 'init failed ' + h.error);
+    assert(h.registry.active.length, 'init failed ' + h.error);
     if (h.real.runs.length) {
+      assert(state.workspaces.length === 2, 'new workspaces lost on restart');
       assert(state.cards.length === 2 && h.real.runs.length === 2, 'projected cards duplicated on restart');
       assert(h.registry.byKey('r') && h.registry.byKey('i')?.parent === 'work-station@0.1' && !h.registry.byKey('w'), 'plugin switches not restored');
       assert(h.real.runs.some(r => r.phase === 'draft' && r.attached), 'missing attached draft on restart');
@@ -62,6 +63,7 @@
       return;
     }
     const rpc = r => invoke('plugin_host', { request:r });
+    assert(!state.workspaces.length && !h.real.feeds.length && !h.real.items.length, 'first run is not empty');
     let rejected = 0;
     for (const request of [{api:0,op:'catalog'},{api:1,op:'unknown'},{api:1,op:'sync',config:{source:'file.../invalid'}}]) {
       try { await rpc(request); } catch { rejected++; }
@@ -101,6 +103,19 @@
     await doIt('sources'); await snap('sources'); await doIt('close');
     await doIt('add');
     await form({ title:'退款回调需要保证幂等', body:'并发回调时只允许一次退款，覆盖超时重试、重复通知与失败恢复。', project:'PAY' });
+    assert(!h.form.workspace && $(op('dispatch')).disabled && $(op('new-workspace')), 'no project should require a directory');
+    await snap('first-task');
+    await doIt('new-workspace');
+    set('dialog [name=path]', h.host.home+'/not-a-project');
+    $('dialog form').requestSubmit();
+    await until(() => $('.vc-dialog-error')?.innerText, 'invalid directory message');
+    assert(!state.workspaces.length && !state.cards.length && !h.real.runs.length, 'invalid path created a project');
+    await form({path:h.host.home+'/checkout'});
+    assert(h.form.workspace===state.workspaces[0].path && state.ws === h.form.workspace, 'first project not selected');
+    await doIt('new-workspace'); await form({path:h.host.home+'/storefront'});
+    assert(state.workspaces.length===2 && h.form.workspace===state.workspaces[1].path, 'second project not selected');
+    set('[data-field=workspace]', state.workspaces[0].path);
+    await log('empty first run, disabled dispatch, invalid directory retry and both projects added via UI');
     await doIt('remember-route');
     await until(() => $(op('forget-route')), 'saved local route');
     await doIt('forget-route');
