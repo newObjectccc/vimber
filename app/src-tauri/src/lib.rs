@@ -195,7 +195,7 @@ fn kill_card(app: State<'_, App>, id: String) -> Result<(), String> {
 fn kill_server(app: State<'_, App>) -> Result<(), String> {
     let core = app.core()?;
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
-    core.tmux.if_running(&["kill-server"])?;
+    core.tmux.kill_server()?;
     Ok(())
 }
 
