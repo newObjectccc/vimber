@@ -555,7 +555,7 @@
   padding: 10px 12px;
   border-radius: 9px;
 }
-.mc-maps figure svg,
+.mc-map-window > svg,
 .mc-map-empty {
   display: block;
   width: 100%;
@@ -588,15 +588,30 @@
   font-size: 12px;
   padding: 4px 8px;
 }
-.mc-maps.large small {
+.mc-map-steps {
+  display: flex;
+  gap: 10px;
+  align-items: center;
   margin-left: auto;
+}
+.mc-map-target {
+  overflow-wrap: anywhere;
+  margin-bottom: 9px;
+  font-size: 13px;
+  color: var(--fg);
+  -webkit-user-select: text;
+  user-select: text;
+}
+.mc-map-target span {
+  margin-right: 10px;
+  color: var(--yellow);
 }
 .mc-map-window {
   width: 100%;
   overflow: auto;
-  max-height: min(350px, 40vh);
+  max-height: clamp(140px, 91vh - 365px, 350px);
 }
-.mc-maps.large figure svg {
+.mc-maps.large .mc-map-window > svg {
   margin: auto;
 }
 .mc-map-empty {

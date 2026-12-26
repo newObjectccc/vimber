@@ -9,6 +9,8 @@ import {
   AlertTriangle,
   Maximize2,
   Minimize2,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-preact';
 import { bbox, W, H } from '../model.js';
 import { cardTitles, isNote } from '../canvas.js';
@@ -23,18 +25,24 @@ const time = (t) =>
   new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const actor = (api, id) => api.service.settings.profiles.find((p) => p.id === id)?.name || '已撤销客户端';
 
-function MiniCanvas({ cards, changed, large = false }) {
+function MiniCanvas({ cards, changed, large = false, focus }) {
   const viewport = useRef(null);
   useLayoutEffect(() => {
     const root = viewport.current;
     if (!large || !root) return;
-    const target = root.querySelector('[data-changed]');
+    const target = root.querySelector('[data-mcp-focus]');
     if (!target) return;
-    const box = target.getBoundingClientRect(),
-      bounds = root.getBoundingClientRect();
-    root.scrollLeft += box.left - bounds.left + (box.width - root.clientWidth) / 2;
-    root.scrollTop += box.top - bounds.top + (box.height - root.clientHeight) / 2;
-  }, [large]);
+    const center = () => {
+      const box = target.getBoundingClientRect(),
+        bounds = root.getBoundingClientRect();
+      root.scrollLeft += box.left - bounds.left + (box.width - root.clientWidth) / 2;
+      root.scrollTop += box.top - bounds.top + (box.height - root.clientHeight) / 2;
+    };
+    center();
+    const observer = new ResizeObserver(center);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [large, focus]);
   if (!cards.length) return <div class="mc-map-empty">暂无会话或共识</div>;
   const { x1, y1, x2, y2 } = bbox(cards);
   const labels = new Map(cards.map((c) => [c.id, c]));
@@ -48,7 +56,7 @@ function MiniCanvas({ cards, changed, large = false }) {
   const width = x2 - x1 + 80,
     height = y2 - y1 + 80;
   // Keep text readable even on a sparse canvas. Large previews scroll to
-  // the first modification without moving the review panel or focus.
+  // the requested modification without taking keyboard focus.
   return (
     <div class="mc-map-window" ref={viewport} tabIndex={large ? 0 : undefined}>
       <svg
@@ -88,31 +96,35 @@ function MiniCanvas({ cards, changed, large = false }) {
               )
           )
         )}
-        {cards.map((c) => (
-          <g
-            key={c.id}
-            data-changed={changed.has(c.id) || undefined}
-            transform={'translate(' + c.x + ' ' + c.y + ')'}
-          >
-            <title>{titleOf(c)}</title>
-            <rect
-              width={W}
-              height={H}
-              rx={20}
-              stroke-width={changed.has(c.id) ? 9 : 5}
-              stroke={changed.has(c.id) ? 'var(--blue)' : '#79777e'}
-              fill={isConsensus(c) ? '#40394e' : '#313337'}
-            />
-            <text x="22" y="76" font-size="40" fill={isConsensus(c) ? 'var(--magenta)' : 'var(--blue)'}>
-              {isConsensus(c) ? 'MD' : c.agent}
-            </text>
-            <text x="22" y="149" font-size="42" fill="var(--fg)">
-              {Array.from(titleOf(c) || '未命名')
-                .slice(0, 6)
-                .join('')}
-            </text>
-          </g>
-        ))}
+        {cards.map((c) => {
+          const title = titleOf(c);
+          const number = title && title !== c.title ? ' ' + title.split(' ')[0] : '';
+          const letters = Array.from(c.title || '未命名');
+          return (
+            <g
+              key={c.id}
+              data-changed={changed.has(c.id) || undefined}
+              data-mcp-focus={focus === c.id || undefined}
+              transform={'translate(' + c.x + ' ' + c.y + ')'}
+            >
+              <title>{title}</title>
+              <rect
+                width={W}
+                height={H}
+                rx={20}
+                stroke-width={changed.has(c.id) ? 9 : 5}
+                stroke={focus === c.id ? 'var(--yellow)' : changed.has(c.id) ? 'var(--blue)' : '#79777e'}
+                fill={isConsensus(c) ? '#40394e' : '#313337'}
+              />
+              <text x="22" y="76" font-size="40" fill={isConsensus(c) ? 'var(--magenta)' : 'var(--blue)'}>
+                {(isConsensus(c) ? 'MD' : c.agent) + number}
+              </text>
+              <text x="22" y="149" font-size="42" fill="var(--fg)">
+                {letters.length > 6 ? letters.slice(0, 5).join('') + '…' : letters.join('')}
+              </text>
+            </g>
+          );
+        })}
       </svg>
     </div>
   );
@@ -120,22 +132,56 @@ function MiniCanvas({ cards, changed, large = false }) {
 function Maps({ ctx, plan }) {
   const [large, setLarge] = useState(false);
   const [original, setOriginal] = useState(false);
+  const [index, setIndex] = useState(0);
+  const bar = useRef(null),
+    restore = useRef(null);
+  useLayoutEffect(() => {
+    const root = bar.current?.closest('.mc-summary');
+    if (!root) return;
+    if (large) {
+      restore.current = root.scrollTop;
+      const frame = bar.current.nextElementSibling;
+      // Keep the map above the fixed approval buttons on a short window.
+      // Leave the reader alone once they have scrolled on to the change list.
+      const reveal = () => {
+        const bounds = root.getBoundingClientRect();
+        const room = bar.current.getBoundingClientRect().top - bounds.top - 6;
+        const overflow = frame.getBoundingClientRect().bottom - bounds.bottom + 8;
+        root.scrollTop += Math.max(0, Math.min(room, overflow));
+      };
+      reveal();
+      const observer = new ResizeObserver(reveal);
+      observer.observe(root);
+      observer.observe(frame);
+      return () => observer.disconnect();
+    } else if (restore.current !== null) {
+      root.scrollTop = restore.current;
+      restore.current = null;
+    }
+  }, [large]);
   if (!plan.changes.length && !plan.added.length) return null;
   const before = ctx.state.cards.filter((c) => c.ws === plan.workspace && !isNote(c));
   const changes = new Map(plan.changes.map((c) => [c.id, c.patch]));
   const after = before.map((c) => ({ ...c, ...changes.get(c.id) })).concat(plan.added);
   const touched = new Set([...changes.keys(), ...plan.added.map((c) => c.id)]);
+  const affected = after.filter((c) => touched.has(c.id));
+  const target = affected[index];
+  const viewing = original ? before : after;
+  const card = original ? before.find((c) => c.id === target?.id) : target;
+  const title = large && target && (card ? cardTitles(viewing)(card) : cardTitles(after)(target));
+  const change = (delta) => setIndex((index + delta + affected.length) % affected.length);
   return (
     <>
-      <div class="mc-map-bar">
+      <div class="mc-map-bar" ref={bar}>
         <small>
-          会话与共识 · <span>蓝框标出变更</span> · 虚线为分组
+          {large ? '黄框为当前卡片' : '会话与共识'} · <span>蓝框标出变更</span> · 虚线为分组
         </small>
         <button
           aria-expanded={large}
           data-mcp-expand
           onClick={() => {
             setOriginal(false);
+            setIndex(0);
             setLarge(!large);
           }}
         >
@@ -153,11 +199,35 @@ function Maps({ ctx, plan }) {
               <button aria-pressed={!original} onClick={() => setOriginal(false)}>
                 应用后 · {after.length} 张
               </button>
-              <small>滚动查看细节</small>
+              <div class="mc-map-steps">
+                <button
+                  data-mcp-prev
+                  aria-label="上一张变更卡片"
+                  disabled={affected.length < 2}
+                  onClick={() => change(-1)}
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <small>
+                  变更 {index + 1} / {affected.length}
+                </small>
+                <button
+                  data-mcp-next
+                  aria-label="下一张变更卡片"
+                  disabled={affected.length < 2}
+                  onClick={() => change(1)}
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
             </figcaption>
+            <div class="mc-map-target" aria-live="polite">
+              <span>{!card ? '本次新增，原图中无此卡' : isConsensus(card) ? '共识' : card.agent}</span> {title}
+            </div>
             <MiniCanvas
               key={original ? 'before' : 'after'}
-              cards={original ? before : after}
+              cards={viewing}
+              focus={card?.id}
               changed={original ? new Set() : touched}
               large
             />

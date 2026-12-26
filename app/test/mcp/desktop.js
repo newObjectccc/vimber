@@ -89,6 +89,27 @@ async function run() {
           el('.mc-maps.large [data-changed] text').getBoundingClientRect().height > 12,
           'expanded diagram readable'
         );
+        const focused = () => el('[data-mcp-focus] title')?.textContent;
+        const first = focused();
+        assert(first && el('.mc-map-target').textContent.includes(first), 'first changed title in full');
+        await click('[data-mcp-next]');
+        const second = focused();
+        assert(second && first !== second && el('.mc-map-target').textContent.includes(second), 'next card');
+        const frame = el('.mc-map-window').getBoundingClientRect();
+        const box = el('[data-mcp-focus]').getBoundingClientRect();
+        assert(
+          box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom,
+          'changed card in view'
+        );
+        await click('.mc-maps.large figcaption > button:first-child');
+        assert(
+          !focused() && el('.mc-map-target').textContent.includes('原图中无此卡'),
+          'new target absent in original view'
+        );
+        await click('.mc-maps.large figcaption > button:nth-child(2)');
+        assert(focused() === second, 'same target restored');
+        await click('[data-mcp-prev]');
+        assert(focused() === first, 'previous card');
         await snapshot('02-expanded');
         await click('[data-mcp-expand]');
       }
