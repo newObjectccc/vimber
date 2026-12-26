@@ -7,8 +7,12 @@ export const blank = () => ({
   pending: null, problem: '', notice: null, drafts: {}, issues: {}, previews: {}, outgoing: {},
   permissions: {}, error: '', demo: false,
 });
+const latestUser = messages => {
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i].user) return messages[i].text.trim();
+};
 const uncertain = '未收到 Mac 回执，可能已经提交。请核对最新对话，避免重复操作。';
 export function createClient({ vault, local = false, socket, deviceName, update }) {
+  const submittedAt = new Map();
   let state = blank(), paired, conn, expiry, timeout, generation = 0;
   const change = delta => {
     state = { ...state, ...delta };
@@ -26,6 +30,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
   async function remove(revoked = false) {
     close();
     paired = null;
+    submittedAt.clear();
     replace({ stage: 'loading' });
     try {
       await vault.save(null);
@@ -43,23 +48,31 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     if (msg.ok) {
       delete issues[p.id];
       if (p.type === 'reply') {
-        if (drafts[p.id] === p.text) delete drafts[p.id];
-        if (state.id === p.id && state.revision === p.revision) outgoing[p.id] = p.text;
+        if (drafts[p.id]?.trim() === p.text) delete drafts[p.id];
+        if (state.id === p.id && (state.revision === p.revision || latestUser(state.messages) !== p.text)) {
+          submittedAt.set(p.id, p.revision);
+          outgoing[p.id] = p.text;
+        }
       }
     } else {
       issues[p.id] = { message: msg.error || uncertain, uncertain: !!msg.uncertain };
     }
-    change({ pending: null, issues, drafts, outgoing, ...(p.type === 'decide' && state.id === p.id ? { request: null } : {}) });
+    change({ pending: null, issues, drafts, outgoing, ...(p.type === 'decide' && state.id === p.id && state.request?.token === p.token ? { request: null } : {}) });
     if (msg.ok && p.type === 'decide') change({ notice: { id: p.id, text: p.allow ? '已提交本次允许' : '已提交拒绝' } });
   }
   const lost = () => {
     if (state.pending) finish({ ...state.pending, error: uncertain, uncertain: true });
   };
 
+  function subscribe(id) {
+    try { conn.post({ type: 'select', id, tag: state.cards.find(c => c.id === id)?.tag }); }
+    catch { conn.reconnect(); }
+  }
+
   function select(id) {
     if (id && !state.cards.some(c => c.id === id)) return;
     change({ id, messages: [], partial: false, problem: '', revision: null, request: null, notice: null });
-    if (state.network === 'online') conn.post({ type: 'select', id });
+    if (state.network === 'online') subscribe(id);
   }
 
   function message(msg) {
@@ -67,13 +80,24 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     if (msg?.type === 'result') return finish(msg);
     if (msg?.type === 'list') {
       const { cards, name, workspace, total, permissions } = msg;
-      const old = new Map(state.cards.map(c => [c.id, c.status]));
-      const changed = cards.find(c => c.id !== state.id && old.has(c.id) && old.get(c.id) !== c.status &&
-        (c.status === 'waiting' || (old.get(c.id) === 'working' && ['done', 'error'].includes(c.status))));
+      const old = new Map(state.cards.map(c => [c.id, c]));
+      const live = new Set(cards.filter(c => old.get(c.id)?.tag === c.tag).map(c => c.id));
+      // A Mac may archive, replace, or unshare a conversation while offline.
+      // Never reuse a stale preview, draft or pending action in a replacement.
+      const retained = values => Object.fromEntries(Object.entries(values).filter(([id]) => live.has(id)));
+      const cleared = {};
+      for (const key of ['previews', 'drafts', 'issues', 'outgoing']) cleared[key] = retained(state[key]);
+      for (const id of submittedAt.keys()) if (!live.has(id)) submittedAt.delete(id);
+      if (state.pending && !live.has(state.pending.id)) {
+        clearTimeout(timeout);
+        cleared.pending = null;
+      }
+      const changed = cards.find(c => c.id !== state.id && live.has(c.id) && old.get(c.id)?.status !== c.status &&
+        (c.status === 'waiting' || (old.get(c.id)?.status === 'working' && ['done', 'error'].includes(c.status))));
       const notice = changed ? { id: changed.id, text: changed.title + (changed.status === 'waiting' ? ' 等待处理' :
-        changed.status === 'done' ? ' 已完成回复' : ' 请求失败') } : state.notice;
-      change({ cards, name, workspace, total, permissions, notice });
-      if (state.id && !cards.some(c => c.id === state.id)) select(null);
+        changed.status === 'done' ? ' 已完成回复' : ' 请求失败') } : live.has(state.notice?.id) ? state.notice : null;
+      change({ cards, name, workspace, total, permissions, notice, ...cleared });
+      if (state.id && !live.has(state.id)) select(null);
       return;
     }
     if (!msg || !state.id || msg.id !== state.id) return;
@@ -81,7 +105,10 @@ export function createClient({ vault, local = false, socket, deviceName, update 
       const { messages, revision, partial } = msg;
       const previews = { ...state.previews }, outgoing = { ...state.outgoing };
       if (messages.length) previews[state.id] = messages.at(-1).text.replace(/\s+/g, ' ').slice(0, 90);
-      if (outgoing[msg.id] && messages.some(m => m.user && m.text.trim() === outgoing[msg.id].trim())) delete outgoing[msg.id];
+      if (outgoing[msg.id] && submittedAt.get(msg.id) !== revision && latestUser(messages) === outgoing[msg.id]) {
+        delete outgoing[msg.id];
+        submittedAt.delete(msg.id);
+      }
       change({ messages, revision, partial, problem: '', previews, outgoing });
     } else if (msg.type === 'approval') change({ request: msg.request });
     else if (msg.type === 'unavailable') change({ problem: '暂时无法读取原会话，请在 Mac 上接回后重试。', revision: null });
@@ -98,7 +125,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
         if (gen !== generation) return;
         if (status === 'online') {
           change({ network: status, error: '' });
-          if (state.id) conn.post({ type: 'select', id: state.id });
+          if (state.id) subscribe(state.id);
         } else {
           lost();
           change({ network: status, request: null, revision: null });
@@ -164,8 +191,8 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     const { id, pending, revision, network, issues, request } = state;
     const card = state.cards.find(c => c.id === id);
     if (!card || pending || network !== 'online' || issues[id]?.uncertain) return false;
-    if (body.type === 'reply' && (!revision || !body.text?.trim() || card.reason || request || state.outgoing[id])) return false;
-    if (body.type === 'decide' && (!request || body.token !== request.token || typeof body.allow !== 'boolean')) return false;
+    if (body.type === 'reply' && (!state.permissions.reply || !revision || !body.text?.trim() || card.reason || request || state.outgoing[id])) return false;
+    if (body.type === 'decide' && (!state.permissions.approve || !request || body.token !== request.token || typeof body.allow !== 'boolean')) return false;
     const packet = { id, op: newId(), revision, ...body };
     change({ pending: packet, issues: { ...issues, [id]: null } });
     try { conn.post(packet); }
@@ -181,7 +208,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     decide(token, allow) { return submit({ type: 'decide', token, allow }); },
     refresh() { if (state.network === 'online' && state.id) select(state.id); else conn?.reconnect(); },
     retry() { conn?.reconnect(); },
-    acknowledge() { change({ issues: { ...state.issues, [state.id]: null }, outgoing: { ...state.outgoing, [state.id]: null } }); },
+    acknowledge() { submittedAt.delete(state.id); change({ issues: { ...state.issues, [state.id]: null }, outgoing: { ...state.outgoing, [state.id]: null } }); },
     dismiss() { change({ notice: null, error: '' }); },
   };
 }

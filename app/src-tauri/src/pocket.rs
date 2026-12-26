@@ -12,7 +12,10 @@ use tauri::State;
 pub mod permission;
 
 fn digest(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 #[cfg(not(feature = "e2e"))]
@@ -50,13 +53,20 @@ pub fn pocket_save(app: State<'_, App>, value: String) -> Result<(), String> {
     }
     #[cfg(not(feature = "e2e"))]
     security_framework::passwords::set_generic_password(
-        &service(_core), "paired-devices", value.as_bytes(),
-    ).map_err(|_| "钥匙串写入失败，请先解锁 Mac 钥匙串".into())
+        &service(_core),
+        "paired-devices",
+        value.as_bytes(),
+    )
+    .map_err(|_| "钥匙串写入失败，请先解锁 Mac 钥匙串".into())
 }
 
 pub(super) fn binding(core: &Core, item: &Item) -> Result<Run, String> {
     let run = Run::load(&core.status_dir(), &item.id)?.ok_or("请先在 Mac 上接回原会话")?;
-    if !run.agrees(item) || item.sid.is_none() || item.sid != run.sid || item.started_at != run.started_at {
+    if !run.agrees(item)
+        || item.sid.is_none()
+        || item.sid != run.sid
+        || item.started_at != run.started_at
+    {
         return Err("会话已变化，请重新打开".into());
     }
     Ok(run)
@@ -70,7 +80,15 @@ pub(super) fn source(core: &Core, item: &Item) -> Result<(File, String), String>
         .map_err(|_| "找不到唯一匹配的对话记录，请在 Mac 上核对")?;
     let file = File::open(&path).map_err(|_| "无法读取对话记录")?;
     let meta = file.metadata().map_err(|_| "无法读取对话记录")?;
-    let tag = format!("{}|{}|{}|{}|{}|{}", run.key, meta.dev(), meta.ino(), meta.len(), meta.mtime(), meta.mtime_nsec());
+    let tag = format!(
+        "{}|{}|{}|{}|{}|{}",
+        run.key,
+        meta.dev(),
+        meta.ino(),
+        meta.len(),
+        meta.mtime(),
+        meta.mtime_nsec()
+    );
     Ok((file, digest(tag.as_bytes())))
 }
 
@@ -85,21 +103,36 @@ fn messages(file: File, agent: &str, revision: String) -> Result<Messages, Strin
     let (data, mut partial) = reader::read_tail(file).ok_or("对话暂时不可用")?;
     let mut remaining = 180 * 1024;
     let mut messages = vec![];
-    let first = if partial { data.iter().position(|&b| b == b'\n').map_or(data.len(), |i| i+1) } else { 0 };
+    let first = if partial {
+        data.iter()
+            .position(|&b| b == b'\n')
+            .map_or(data.len(), |i| i + 1)
+    } else {
+        0
+    };
     for line in data[first..].rsplit(|&b| b == b'\n') {
-        let Ok(v) = serde_json::from_slice(line) else { continue };
-        let Some((user, mut body)) = reader::message(agent, &v) else { continue };
+        let Ok(v) = serde_json::from_slice(line) else {
+            continue;
+        };
+        let Some((user, mut body)) = reader::message(agent, &v) else {
+            continue;
+        };
         let size = body.len();
         // A single very long answer should not hide all prior turns.
         if size > 32000 {
             let tail = body.ceil_char_boundary(size - 24000);
-            body.replace_range(body.floor_char_boundary(6000)..tail, "\n… 中间内容已折叠，请在 Mac 查看全文 …\n");
+            body.replace_range(
+                body.floor_char_boundary(6000)..tail,
+                "\n… 中间内容已折叠，请在 Mac 查看全文 …\n",
+            );
             partial = true;
         }
         let message = serde_json::json!({
             "user": user, "text": body, "time": v.get("timestamp").and_then(|v| v.as_str()).filter(|t| t.len() <= 48)
         });
-        let len = serde_json::to_vec(&message).map_err(|_| "对话格式不支持")?.len();
+        let len = serde_json::to_vec(&message)
+            .map_err(|_| "对话格式不支持")?
+            .len();
         if messages.len() >= 80 || len > remaining {
             partial = true;
             break;
@@ -108,11 +141,19 @@ fn messages(file: File, agent: &str, revision: String) -> Result<Messages, Strin
         messages.push(message);
     }
     messages.reverse();
-    Ok(Messages { revision, messages, partial })
+    Ok(Messages {
+        revision,
+        messages,
+        partial,
+    })
 }
 
 #[tauri::command(async)]
-pub fn pocket_history(app: State<'_, App>, item: Item, known: Option<String>) -> Result<Option<Messages>, String> {
+pub fn pocket_history(
+    app: State<'_, App>,
+    item: Item,
+    known: Option<String>,
+) -> Result<Option<Messages>, String> {
     let core = app.core()?;
     let (file, version) = source(core, &item)?;
     if known.as_ref() == Some(&version) {
@@ -132,7 +173,9 @@ mod tests {
         let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         let mut text = String::new();
         for i in 0..100 {
-            text.push_str(&format!(r#"{{"type":"message","message":{{"role":"user","content":"row {i}"}}}}"#));
+            text.push_str(&format!(
+                r#"{{"type":"message","message":{{"role":"user","content":"row {i}"}}}}"#
+            ));
             text.push('\n');
         }
         text.push_str(r#"{"type":"message","message":{"role":"assistant","content":[{"type":"thinking","text":"private"},{"type":"text","text":"hello"}]}}"#);

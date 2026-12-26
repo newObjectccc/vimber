@@ -1,0 +1,15 @@
+{
+  "name": "canvas-pocket",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "demo": "vite build --mode demo && node scripts/preview.mjs",
+    "tauri": "tauri",
+    "icons": "tauri icon ../src-tauri/icons/source.svg --ios-color '#16161e'",
+    "init:ios": "npm run icons && tauri ios init --ci --skip-targets-install && node scripts/ios.mjs",
+    "init:android": "npm run icons && tauri android init --ci --skip-targets-install && node scripts/android.mjs"
+  }
+}

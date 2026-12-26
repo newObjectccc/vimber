@@ -6,10 +6,10 @@ import { Smartphone, X, ShieldCheck, Copy, Check, Plus, ChevronLeft, ScanLine, M
 import { desktopRequest, endpoint, invitation, newId, validHostKey } from './wire.js';
 import { link } from './link.js';
 import { host, sharedCards } from './host.js';
+import { emptySettings, readSettings } from './settings.js';
 import './desktop.css';
 
-const labels = { online: '在线', connecting: '连接中', waiting: '已配对', offline: '中继离线', unauthorized: '接入密钥无效' };
-const empty = () => ({ v: 1, name: '我的 Mac', relay: '', hostKey: '', devices: [] });
+const labels = { online: '在线', connecting: '连接中', waiting: '等待设备上线', offline: '中继离线', unauthorized: '接入密钥无效' };
 const nameOf = (state, scope) => state.workspaces.find(w => w.path === scope)?.name || '项目未打开';
 
 function Setup({ api, cancel, done }) {
@@ -21,7 +21,9 @@ function Setup({ api, cancel, done }) {
     const data = new FormData(e.currentTarget);
     setSaving(true);
     try {
-      const relay = endpoint(data.get('relay').trim(), api.ctx.local);
+      let relay;
+      try { relay = endpoint(data.get('relay').trim(), api.ctx.local); }
+      catch { throw Error('请填写完整的中继地址，如 wss://relay.example.com/v1'); }
       const hostKey = data.get('hostKey').trim() || (relay === config.relay ? config.hostKey : '');
       if (!validHostKey(hostKey)) throw Error('请输入部署中继时生成的 43 位接入密钥');
       await api.save({ ...config, name: data.get('name').trim() || '我的 Mac', relay, hostKey });
@@ -31,11 +33,11 @@ function Setup({ api, cancel, done }) {
   }
   return <form onSubmit={submit}>
     <h3>设置专用中继</h3>
-    <p>首次使用只需在 Mac 上设置一次。手机扫码时会自动取得连接地址。</p>
+    <p>中继负责在不同网络间转发加密消息。请先准备好中继服务，再在这台 Mac 上设置一次。手机扫码时会自动取得连接地址。</p>
     <label>电脑名称<input name="name" maxLength="32" defaultValue={config.name} required/></label>
     <label>中继地址<input name="relay" defaultValue={config.relay} placeholder="wss://relay.example.com/v1" autoComplete="off" spellCheck={false} required/></label>
     <label>接入密钥<input name="hostKey" type="password" autoComplete="off" placeholder={config.hostKey ? '已保存，留空继续使用' : '部署时生成，保存在 Mac 钥匙串'} /></label>
-    <p>此处只填写自建中继的接入密钥，请勿填写模型 API Key。</p>
+    <p>接入密钥由中继服务生成，保存到 Mac 钥匙串。请勿填写模型 API Key 或服务器密码。</p>
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" onClick={cancel}>取消</button><button disabled={saving} class="primary">保存设置</button></footer>
   </form>;
@@ -64,6 +66,7 @@ function Pair({ api, cancel, done }) {
         if (!live) return;
         setStatus(state);
         if (state !== 'online') { current = null; setRequest(null); }
+        if (state === 'waiting') setError('');
       },
       onMessage: packet => {
         if (!live || current) return;
@@ -95,12 +98,15 @@ function Pair({ api, cancel, done }) {
       if (!ctx.state.workspaces.some(w => w.path === scope)) throw Error('项目已移除，请重新选择');
       const device = { room: newId(), secret: newId(), name: request.name, scope, reply, approve, at: Date.now() };
       await api.save({ ...config, devices: [...config.devices, device] });
-      if (!session.isCurrent(request) || session.invite.offer.until <= Date.now()) {
-        await api.save({ ...config, devices: config.devices.filter(d => d !== device) });
-        throw Error('设备已离线，请重新扫码');
+      try {
+        if (!session.isCurrent(request) || session.invite.offer.until <= Date.now()) throw Error('设备已离线，请重新扫码');
+        api.hub.add(device);
+        session.socket.post(request.answer(device));
+      } catch (sendError) {
+        api.hub.remove(device);
+        await api.save({ ...config, devices: config.devices.filter(d => d.room !== device.room) });
+        throw sendError;
       }
-      api.hub.add(device);
-      session.socket.post(request.answer(device));
       done('已允许 ' + device.name + ' 访问 ' + nameOf(ctx.state, scope));
     } catch (err) { setError(String(err.message || err)); }
     finally { setSaving(false); }
@@ -131,7 +137,7 @@ function Pair({ api, cancel, done }) {
         <small>{ctx.tilde(scope || '')}</small>
         <label class="check"><input type="checkbox" checked={reply} onChange={e => setReply(e.currentTarget.checked)}/>允许在原会话回复</label>
         <label class="check"><input type="checkbox" checked={approve} onChange={e => setApprove(e.currentTarget.checked)}/>允许单次审批 Claude 命令</label>
-        <small>共享本项目下已有和新增的普通会话，当前 {sharedCards(ctx, { scope }).length} 个。随时可以撤销。</small>
+        <small>共享项目根目录已有和新增的普通会话，当前 {sharedCards(ctx, { scope }).length} 个。随时可以撤销。</small>
       </div>
     </div>
     {error && <p role="alert">{error}</p>}
@@ -177,6 +183,7 @@ function Panel({ api, dialog }) {
         </div>;
       })}</div> : <div class="explainer"><h3>把对话带到手机和平板上</h3>
         <p>扫码后可查看项目会话、接收进度并继续对话。Agent 仍在这台 Mac 上运行。</p></div>}
+      {config.devices.length >= 12 && <p>已配对 12 台设备。请先撤销一台再继续。</p>}
       <p class="safety"><ShieldCheck size={17}/>会话内容端到端加密，模型密钥留在电脑上。</p>
       {message && <p role="status">{message}</p>}
       {(failed || hub.warning) && <p role="alert">{failed || hub.warning}</p>}
@@ -196,18 +203,22 @@ export function attachMobile(ctx) {
     if (dialog.open) render(<Panel api={api} dialog={dialog}/>, dialog);
   }
   const api = {
-    ctx, config: empty(), failure: '', hub: null,
+    ctx, config: emptySettings(), failure: '', hub: null, writing: false,
     async save(config) {
-      await ctx.invoke('pocket_save', { value: JSON.stringify(config) });
-      Object.assign(api.config, config);
-      changed();
+      if (api.writing) throw Error('正在保存设置，请稍后重试');
+      api.writing = true;
+      try {
+        const value = JSON.stringify(config);
+        readSettings(value, ctx.local);
+        await ctx.invoke('pocket_save', { value });
+        Object.assign(api.config, config);
+        changed();
+      } finally { api.writing = false; }
     },
     async load() {
       try {
         const raw = await ctx.invoke('pocket_load');
-        const config = raw ? JSON.parse(raw) : empty();
-        if (config.v !== 1 || !Array.isArray(config.devices) ||
-          (config.relay && (config.relay !== endpoint(config.relay, ctx.local) || !validHostKey(config.hostKey)))) throw Error('配对记录不可读');
+        const config = readSettings(raw, ctx.local);
         api.config = config;
         api.failure = '';
         api.hub = host(ctx, config, changed);

@@ -20,6 +20,7 @@
         "minWidth": 900,
         "minHeight": 560,
         "transparent": true,
+        "backgroundThrottling": "throttle",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "windowEffects": { "effects": ["hudWindow"], "state": "active" }

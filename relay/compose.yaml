@@ -1,0 +1,27 @@
+services:
+  relay:
+    build: .
+    init: true
+    restart: unless-stopped
+    user: "${VC_RELAY_UID:-1000}:${VC_RELAY_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 96
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:${VC_RELAY_PORT:-8787}:8787"
+    environment:
+      RELAY_KEY_FILE: /run/secrets/vc_host
+    volumes:
+      - type: bind
+        source: "${VC_RELAY_KEY_FILE:?Specify a private key file outside the repo}"
+        target: /run/secrets/vc_host
+        read_only: true
+        bind:
+          create_host_path: false
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

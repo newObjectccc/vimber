@@ -19,13 +19,18 @@ async function run() {
     }
     if (agent === 'codex') {
       // No consensus is linked in this fixture. Skip the optional hook review.
+      // The banner can appear several seconds before the interactive review.
+      // Only send Esc once its explicit skip action is visible.
       const review = () => /Continue without trusting|Hooks need review/.test(term.text());
-      await until(() => review() || /Ask Codex|OpenAI Codex/.test(term.text()), 'Codex ready');
-      await wait(650);
+      const input = () => !review() && /for shortcuts|context left|Ask Codex|^(?:›|>)\s+/m.test(term.text());
+      await until(() => review() || input(), 'Codex interactive prompt or hook review', 30000);
+      await wait(1500);
       if (review()) {
         await expect(card, 'waiting');
+        await until(() => /esc\s+skip/i.test(term.text()), 'Codex skip action');
         term.send('\x1b');
-        await until(() => !review(), 'skip optional hooks');
+        await until(input, 'continue without trusting optional hooks', 18000);
+        await log('Codex', 'skipped optional hook review');
       }
     } else await until(() => snaps.get(card.id)?.event === 'SessionStart', 'CLI ready');
     await wait(800);
@@ -47,9 +52,18 @@ async function run() {
   button('保存设置').click();
   await until(() => button('配对新设备'), 'relay settings');
   button('配对新设备').click();
-  await until(() => panel.querySelector('img.qr')?.complete, 'QR');
-  if (!config.installed) panel.querySelectorAll('[type=checkbox]')[1].click();
-  const qr = panel.querySelector('img.qr').getBoundingClientRect();
+  await until(() => panel.querySelector('img.qr')?.naturalWidth > 0, 'QR image');
+  // WKWebView can report a loaded image before its pixels enter a snapshot.
+  // Allow it to paint, but don't hang if the window is covered and frames pause.
+  const image = panel.querySelector('img.qr');
+  await image.decode();
+  await Promise.race([
+    new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    wait(750),
+  ]);
+  assert(image.isConnected && image.complete, 'pairing image is still visible');
+  if (!config.installed || config.approval) panel.querySelectorAll('[type=checkbox]')[1].click();
+  const qr = image.getBoundingClientRect();
   await snapshot('pair-qr');
   await log('QR', [qr.x, qr.y, qr.width, qr.height, innerWidth]);
   await until(() => panel.querySelector('.pair-code strong'), 'pair code', 35000);
@@ -62,10 +76,19 @@ async function run() {
   await wait(300);
   await until(() => state.cards.every(c => {
     const screen = snaps.get(c.id)?.screen || '';
-    if (!config.installed) return screen.includes('Decision deny');
-    return screen.includes('Pocket ' + c.agent) && statusOf(c) === 'done';
+    if (config.approval) return screen.includes('review deny') && statusOf(c) === 'done';
+    if (!config.installed && c.agent === 'claude') return screen.includes('Decision deny');
+    return (config.installed ? screen.includes('Pocket ' + c.agent) : screen.includes('LOCAL_REPLY_OK')) && statusOf(c) === 'done';
   }), 'mobile replies', 75000);
-  await wait(2200);
+  // Desktop completion can precede the phone's last transcript refresh.
+  // Revoke only after the phone has verified the reply and any hook result.
+  const deadline = Date.now() + 30000;
+  const verified = async () => (await invoke('project_paths', { root: config.cwd, input: '.phone-verified' }))
+    .includes('.phone-verified');
+  while (!(await verified())) {
+    assert(Date.now() < deadline, 'phone did not verify the last reply');
+    await wait(150);
+  }
   assert(state.cards.every((c, i) => c.sid === saved[i]), 'session ID changed');
   await snapshot('desktop-replies');
   await cmd('mobile');

@@ -1,6 +1,6 @@
 import { asItem } from '../agent-status.js';
 import { link } from './link.js';
-import { newId, validHostKey } from './wire.js';
+import { conversationTag, validHostKey } from './wire.js';
 
 const builtin = new Set(['claude', 'codex', 'pi', 'droid']);
 const ready = new Set(['idle', 'done', 'interrupted', 'error']);
@@ -21,6 +21,14 @@ export function host(context, config, changed, dial = link) {
   const invoke = (name, args) => context.invoke(name, args);
   const statusOf = card => context.statusOf(card);
   const connections = new Map(), busy = new Set(), sent = new Map();
+  const tags = new WeakMap();
+  function tag(card) {
+    const old = tags.get(card);
+    if (old?.sid === card.sid && old.agent === card.agent) return old.tag;
+    const tag = conversationTag(card);
+    tags.set(card, { sid: card.sid, agent: card.agent, tag });
+    return tag;
+  }
   let approvals = [], hasBroker = false, checking = false, warning = '';
   const cards = session => sharedCards(context, session.device);
   const find = (session, id) => cards(session).find(c => c.id === id);
@@ -48,7 +56,7 @@ export function host(context, config, changed, dial = link) {
     const list = cards(session).map(card => {
       const snap = snaps.get(card.id);
       const request = permission(session, card);
-      return { id: card.id, title: String(card.title || card.agent).slice(0, 120), agent: card.agent,
+      return { id: card.id, tag: tag(card), title: String(card.title || card.agent).slice(0, 120), agent: card.agent,
         status: request ? 'waiting' : statusOf(card), branch: String(card.branch || '').slice(0, 80),
         at: Math.max(snap?.activity || 0, snap?.eventAt || 0, card.startedAt),
         reason: action(session, card), approval: !!request };
@@ -114,9 +122,9 @@ export function host(context, config, changed, dial = link) {
     const { type, id, op } = message;
     if (type === 'select') {
       const card = find(s, id);
-      s.selection = card ? asItem(card) : null;
+      s.selection = card && (!message.tag || message.tag === tag(card)) ? asItem(card) : null;
       s.approval = undefined;
-      if (id && !card) post(s, { type: 'removed', id });
+      if (id && !s.selection) post(s, { type: 'removed', id });
       else await sync(s);
       return;
     }

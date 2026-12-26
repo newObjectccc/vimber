@@ -2,6 +2,8 @@
 
 个人用的 agent 会话画布（macOS，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
 
+iPhone、iPad 和 Android 设备可通过「移动端」或 `:mobile` 配对，查看已授权项目并在原会话继续回复。参见 [移动端使用与构建](pocket/README.md) 和 [专用中继](../relay/README.md)。
+
 ## 构建和运行
 
 需要 `tmux`、Node 22+、Rust（`brew install tmux rustup && rustup default stable`），agent CLI 在登录 shell 的 PATH 里。

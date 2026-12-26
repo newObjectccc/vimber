@@ -15,6 +15,9 @@ const un64 = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g
 const token = s => typeof s === 'string' && /^[A-Za-z0-9_-]{43}$/.test(s) && b64(un64(s)) === s;
 export const newId = () => b64(random(32));
 export const validHostKey = token;
+// A canvas card may later point to a different underlying CLI conversation.
+// Preserve the identity across restarts without exposing its provider session ID.
+export const conversationTag = card => b64(nacl.hash(bytes([card.id, card.agent, card.sid])).subarray(0, 18));
 export const PAIR_TTL = 2 * 60 * 1000;
 const MAX_PACKET = 384 * 1024;
 export function endpoint(input, local = false) {

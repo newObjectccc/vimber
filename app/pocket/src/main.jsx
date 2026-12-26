@@ -1,0 +1,48 @@
+/** @jsxImportSource preact */
+import { render } from 'preact';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { createClient, blank } from './client.js';
+import { demoClient } from './demo.js';
+import { deviceName, native, vault } from './native.js';
+import { Start } from './start.jsx';
+import { Sessions } from './sessions.jsx';
+import './style.css';
+
+function Companion() {
+  const [demo, setDemo] = useState(__DEMO__);
+  const [view, update] = useState({ ...blank(), stage: 'loading' });
+  const client = useMemo(() => demo
+    ? demoClient(update, () => setDemo(false))
+    : createClient({ deviceName, vault, local: __TEST_RELAY__, update }), [demo]);
+  useEffect(() => {
+    client.start();
+    const resume = () => {
+      if (!document.hidden && !demo && client.state.stage === 'sessions' && !client.state.pending) client.retry();
+    };
+    const visible = () => {
+      document.documentElement.classList.toggle('private', native && document.hidden && client.state.stage === 'sessions');
+      resume();
+    };
+    document.addEventListener('visibilitychange', visible);
+    window.addEventListener('online', resume);
+    return () => {
+      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('online', resume);
+      client.close();
+    };
+  }, [client]);
+  return view.stage === 'sessions' && view.demo === demo
+    ? <Sessions s={view} client={client}/> : <Start s={view} client={client} demo={() => setDemo(true)}/>;
+}
+
+const resize = () => {
+  const v = window.visualViewport;
+  if (v && v.scale === 1) {
+    document.documentElement.style.setProperty('--screen-height', v.height + 'px');
+    document.documentElement.style.setProperty('--screen-y', v.offsetTop + 'px');
+  }
+};
+window.visualViewport?.addEventListener('resize', resize);
+window.visualViewport?.addEventListener('scroll', resize);
+resize();
+render(<Companion/>, document.getElementById('app'));
