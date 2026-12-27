@@ -1,6 +1,7 @@
 // Loaded by run.py's WKWebView driver. No access to the user's Linear or CLI accounts.
 async function run() {
   const $ = q => document.querySelector(q);
+  const css = q => getComputedStyle($(q));
   const ui = window.__vc.plugins;
   const s = ui.linear;
   const meta = key => press(key, {metaKey:true});
@@ -15,6 +16,7 @@ async function run() {
     await wait(160);
   };
   await enterStation();
+  assert(css('.ls-station').backgroundColor==='rgba(0, 0, 0, 0)', 'extra background over the shared page');
   if (config.phase === 'first') {
     assert(text().includes('授权 Linear') && !/Outlook|飞书|API Key|粘贴|示例/.test(text()), 'unexpected first actions');
     await snapshot('native-welcome');
@@ -49,6 +51,8 @@ async function run() {
     return;
   }
   await until(() => s.docs,'Markdown drafts');
+  const listTint = css('.ls-list').backgroundColor;
+  assert(css('.ls-list').borderRightWidth==='0px' && css('.ls-comment').borderLeftWidth==='0px', 'queue and comment dividers');
   assert(s.count === 2 && text().includes('高 → 紧急') && text().includes('1 条新评论'), 'missing Linear delta');
   await snapshot('native-activity');
   await press('j'); assert(s.row.item.code === 'AT-420','select next');
@@ -73,8 +77,14 @@ async function run() {
   await wait(520);
   assert(text().includes('已保存到本机'), 'draft autosave');
   await snapshot('native-consensus');
+  assert(css('.cm-editor').fontSize===css('#station').fontSize &&
+    css('.cm-scroller').fontFamily===css('#station').fontFamily, 'plugin editor font');
+  assert(css('.ls-editor').backgroundColor===listTint, 'editor tint');
+  assert(css('.cm-cursor').borderLeftColor===css('#station').caretColor, 'insert cursor must use the app cursor');
   await press('Escape');
   assert(s.edit && s.mode === 'normal','Esc should first enter Vim normal mode');
+  await until(() => $('.cm-fat-cursor'), 'Vim block cursor');
+  assert(css('.cm-fat-cursor').backgroundColor===css('#station').caretColor, 'Vim block cursor must use the app cursor');
   await press('Escape');
   assert(!s.edit && s.visible,'second Esc should return to the flow');
   await press('c'); await meta('Enter');
@@ -82,6 +92,7 @@ async function run() {
   await type('## 全键盘验收\n- [ ] 快速输入后清空，旧请求不能覆盖列表。\n- [ ] 连按两次 Esc，焦点回到搜索前的位置。');
   await meta('i');
   assert(s.referencing && $('[data-ls-reference]').innerText.includes('取消上次请求'), 'reference focus and consensus');
+  assert(css('.ls-reference').boxShadow==='none' && css('.ls-reference').borderLeftWidth==='0px', 'reference focus stripe');
   await press('j'); await press('Escape');
   assert(document.activeElement.matches('.cm-content') && s.mode === 'insert', 'reference returns focus');
   await snapshot('native-acceptance');

@@ -6,6 +6,7 @@ import { sandbox } from './demo.js';
 import { briefing } from './brief.js';
 import { dayKey } from './deadlines.js';
 import { MANAGE } from './menu.js';
+import './appearance.css';
 import { LinearStation } from './linear/station.js';
 import { isStation } from './linear/activity.js';
 import './linear/station.css';

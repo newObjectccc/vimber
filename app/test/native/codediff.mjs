@@ -122,6 +122,15 @@ async function drive() {
     ok(h.host.home.includes('/vc-codediff-'),'private app home');
     const snap=async name=>{await wait(145);await invoke('e2e_snapshot',{path:h.host.home+'/'+name+'.png'});};
     const v=()=>h.diff;
+    const css=(selector,pseudo)=>getComputedStyle($(selector),pseudo);
+    const alpha=selector=>{
+      const fill=css(selector).backgroundColor;
+      return fill.startsWith('rgba(') ? parseFloat(fill.split(',').pop()) : 1;
+    };
+    const clearReview=()=>['.cd','.cd-detail','.cd-code'].every(selector=>{
+      const style=css(selector);
+      return style.backgroundColor==='rgba(0, 0, 0, 0)' && style.backgroundImage==='none' && style.opacity==='1';
+    });
     const settled=()=>v()?.status && !v().loading && !v().reading && !v().busy && !h.dialog.open;
     const ready=async name=>until(()=>settled() && v().patch, name);
     const accept=()=>key('Enter',{metaKey:true});
@@ -134,7 +143,22 @@ async function drive() {
     ok(v().rows.length===5 && v().rows.filter(r=>r.related).length===2 && v().sets.staged.length===1,'scope boundaries');
     ok(v().data.hunks.length===2 && $('.cd-code').textContent.includes('backoff'),'real diff');
     ok(!$('.cd-code').textContent.includes('patch_apply_end'),'no log body');
+    ok(clearReview(),'Codediff must not stack opaque surfaces over the host page');
+    ok(!$('.cd-divider') && css('.cd-rail').borderRightWidth==='0px' &&
+      css('.cd-file[aria-selected=true]','::before').content==='none','file selection or column divider');
+    ok(css('.cd-file[aria-selected=true]').backgroundColor!==css('.cd-file[aria-selected=false]').backgroundColor,
+      'selected file needs a whole-row highlight');
     const shown=v().patch;
+    const command=async text=>{
+      key(':'); ok(document.activeElement===$('#cmdi'),'command input '+text);
+      input(text); key('Enter');
+      await until(()=>!rt.cmd,'run '+text);
+    };
+    await command('set transparent=0.01');
+    ok(Math.abs(alpha('#win')-.01)<.005 && clearReview() && alpha('.cd-rail')<.01,
+      'nearly clear window, no fixed tint on the rail');
+    await command('set opacity&');
+    ok(v().patch===shown && document.activeElement===$('.cd-files'),'appearance change lost keyboard review');
     key('k');
     ok(shown===v().patch && !v().reading,'holding at the boundary does not fetch again');
     await snap('workspace');
@@ -155,6 +179,12 @@ async function drive() {
     await log('PASS stale review rejected without changing index, r recovers');
     key('Enter'); ok(document.activeElement===$('.cd-code'),'code focus');keys(']c');
     ok(v().inCode && v().hunk===1 && $('#mode').textContent==='CODE','hunk key');
+    key(':'); key('Escape');
+    ok(document.activeElement===$('.cd-code') && v().hunk===1,'command cancellation lost reading position');
+    ok(css('.cd-current').boxShadow==='none' && css('.cd-current').backgroundColor!==css('.cd-line:not(.cd-current)').backgroundColor,
+      'keyboard reading needs a row highlight without a side stripe');
+    ok(css('.cd-cell i').borderRightWidth==='0px' && ![...document.querySelectorAll('.cd-cell+.cd-cell')]
+      .some(cell=>getComputedStyle(cell).borderLeftWidth!=='0px'),'line numbers and split view should not draw rules');
     const before=v().split;
     key('v'); key('f');
     ok(v().split!==before && v().full,'layout keys');
@@ -179,6 +209,7 @@ async function drive() {
     await log('PASS keyboard review, two SIDs, file filter, switch, panes, help, latest-only');
     key('c');
     ok(h.dialog.open && h.dialog.textContent.includes('没有本会话') && h.dialog.textContent.includes('README.md'),'unrelated staged warning');
+    ok(alpha('#station dialog[open]')>=.95,'confirmation keeps its own surface');
     accept();
     await until(()=>!h.submitting && $('.vc-dialog-error')?.textContent.includes('请填写'),'empty message');
     ok(h.dialog.open && $('#hints').textContent.includes('提交'),'retry after invalid commit message');
@@ -231,6 +262,11 @@ async function drive() {
     const head=v().status.head;
     await log('PEER advance');
     await until(()=>getComputedStyle($('#station')).colorScheme==='light','light config');
+    ok(clearReview() && css('.cd-code').fontSize==='15px' && css('.cd-code').color==='rgb(23, 40, 60)',
+      'live font, foreground and light theme');
+    ok(css('.cd-top').paddingLeft==='22px' && css('.cd-tools').paddingLeft==='22px' &&
+      css('.cd-button').transitionDuration==='0s','live spacing and reduced motion');
+    await log('PASS shared review surfaces, stripe-free focus, light theme, spacing and reduced motion');
     await until(()=>window.__vc.plugins.diff.status.head===head,'before pull');
     key('p');await until(()=>h.dialog.open,'pull preview');accept();
     await until(()=>settled() && v().status.head!==head,'fast forward');
@@ -305,7 +341,7 @@ try {
       git(peer,'add','server.txt');
       git(peer,'commit','-qm','Peer update');
       git(peer,'push','-q');
-      write('colors.conf','background #f6f5f0\nforeground #17283c\ncolor1 #c83652\ncolor2 #24754d\ncolor3 #8d5800\ncolor4 #126794\ncolor5 #8658ad\ncolor6 #126794\nfont_size 15\nmotion off\n');
+      write('colors.conf','background #f6f5f0\nforeground #17283c\ncolor1 #c83652\ncolor2 #24754d\ncolor3 #8d5800\ncolor4 #126794\ncolor5 #8658ad\ncolor6 #126794\nfont_size 15\nwindow_padding_width 22\nmotion off\n');
     }
   }
   console.log(log().trim());

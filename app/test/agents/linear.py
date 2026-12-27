@@ -54,6 +54,7 @@ def scenario(home,binary,artifacts):
     cwd.mkdir()
     server, env = setup(home,cwd)
     app = Desktop(home,binary,artifacts,env)
+    (app.data / 'config').write_text('background_opacity 0.4\nfont_size 16\ncursor #01aed2\nwindow_padding_width 24\n')
     codex = shutil.which("codex")
     if not codex:
         raise RuntimeError('Install Codex CLI to exercise the local provider')

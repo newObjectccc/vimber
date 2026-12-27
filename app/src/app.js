@@ -1412,7 +1412,9 @@ function sideKeys(a, b, n) {
 }
 
 /* ---------- command line ---------- */
+let pluginCommandFocus;
 function openCmd(kind) {
+  pluginCommandFocus = plugins.page.contains(document.activeElement) ? document.activeElement : null;
   if (rt.mode !== 'read') rt.mode = 'cmd';
   rt.cmd = kind; rt.dirs = null;
   const input = $('cmdi');
@@ -1427,6 +1429,11 @@ function closeCmd() {
   input.blur(); input.style.display = 'none';
   if (rt.mode !== 'read') rt.mode = plugins.visible ? 'plugin' : 'normal';
   rt.cmd = null; rt.dirs = null; dirSeq++;
+  // A :set or :colo command must not strand keyboard focus on the document.
+  if (rt.mode === 'plugin' && plugins.page.contains(pluginCommandFocus)) {
+    pluginCommandFocus.focus({ preventScroll:true });
+  }
+  pluginCommandFocus = null;
 }
 
 /* ---------- path popup ---------- */

@@ -1,0 +1,97 @@
+/* All plugin views inherit the canvas theme. The host owns the controls,
+   focus rings and density so local manifests cannot obscure a confirmation. */
+#win {
+  --vc-muted: color-mix(in srgb, var(--fg) 30%, var(--dim));
+  --vc-border: color-mix(in srgb, var(--fg) 9%, var(--line));
+  --vc-rule: color-mix(in srgb, var(--fg) 12%, transparent);
+  --vc-soft: color-mix(in srgb, var(--blue) 12%, transparent);
+  --vc-tint: color-mix(in srgb, var(--fg) 4%, transparent);
+  --vc-sans: var(--mono);
+}
+/* Rebind aliases here too. A var() inherited from #win would still resolve
+   to the canvas card color, even after overriding --surface on the page. */
+#win, #station .vc-page {
+  --vc-paper:var(--surface);
+  --vc-base:var(--surface-inset);
+}
+
+#win.station #world,#win.station #winbar,#win.station #mini,#win.station #empty { display:none!important; }
+#station { display:none; }
+#win.station #station {
+  position:absolute; inset:28px 0 0; overflow:hidden; display:block;
+  border-block-start:1px solid var(--line); background:transparent; color:var(--fg);
+  font:var(--ui-size)/1.55 var(--vc-sans); container:vc / inline-size;
+}
+#station[hidden],#station [hidden] { display:none!important; }
+/* All templates mount here. Share the session's single reading surface.
+   Only secondary panes and controls paint tints. Dialogs, toasts and
+   overlays keep --surface-dialog so underlying text never shows through. */
+#station .vc-page {
+  height:100%; display:flex; flex-direction:column; background:var(--paper);
+  --surface:rgba(var(--panel),calc(.20 * var(--window-opacity,.5)));
+  --surface-inset:rgba(var(--bar),calc(.30 * var(--window-opacity,.5)));
+  --vc-muted:color-mix(in srgb,var(--fg) calc(78% - 44% * var(--window-opacity,.5)),var(--dim));
+  --vc-gutter:var(--ui-padding,20px);
+  --vc-body-gutter:var(--ui-padding,clamp(20px,4cqi,50px));
+  --vc-list-gutter:var(--ui-padding,16px);
+  --vc-inset:calc(var(--vc-list-gutter) / 2);
+}
+/* A plain template gets the configured inset for free. Split layouts
+   put it on their inner panes instead, keeping the row fill full width. */
+.vc-page > * { padding-inline:var(--vc-gutter); min-width:0; }
+@container vc (max-width:980px) {
+  #station .vc-page {
+    --vc-gutter:min(24px,var(--ui-padding,14px));
+    --vc-body-gutter:min(24px,var(--ui-padding,21px));
+    --vc-list-gutter:min(16px,var(--ui-padding,10px));
+  }
+}
+@container vc (max-width:745px) {
+  #station .vc-page {
+    --vc-gutter:min(12px,var(--ui-padding,10px));
+    --vc-body-gutter:min(24px,var(--ui-padding,16px));
+    --vc-list-gutter:min(10px,var(--ui-padding,10px));
+  }
+}
+#station .vc-page :where([aria-selected=true],[aria-current=true]) { background:var(--row-selected); }
+#station :where(pre,code,kbd,samp) { font-family:var(--mono); }
+#station :is(button,input,textarea,select) { font:inherit; color:inherit; min-width:0; }
+#station :is(button,select,summary) { cursor:pointer; }
+#station button { border:none; background:none; font-size:var(--ui-body); line-height:1.3; font-weight:550; }
+.motion #station button:where(:not([aria-selected],[aria-current])) {
+  transition:background-color .1s var(--motion-ease),color .1s var(--motion-ease),border-color .1s var(--motion-ease),filter .1s var(--motion-ease);
+}
+#station button:disabled { opacity:.4; cursor:default; }
+#station :is(input,textarea,select) {
+  border:1px solid var(--vc-border); background:var(--vc-base); padding:9px 11px; border-radius:7px;
+  width:100%; -webkit-user-select:text; color:var(--fg); line-height:1.5;
+}
+#station :is(input,textarea)::placeholder { color:var(--dim); }
+#station textarea { resize:vertical; max-height:40vh; }
+#station :is(button,input,textarea,select,summary):focus-visible,#win .flow-badge:focus-visible {
+  outline:2px solid var(--blue); outline-offset:2px;
+}
+#station select { height:40px; font-size:var(--ui-body); text-overflow:ellipsis; }
+#station input[type="checkbox"] { width:16px; height:16px; accent-color:var(--blue); flex-shrink:0; cursor:pointer; }
+#station :is(h1,h2,h3,strong) { color:var(--fg); line-height:1.4; font-weight:630; overflow-wrap:anywhere; }
+#station h1 { display:flex; min-width:0; align-items:center; gap:11px; font:700 calc(var(--ui-size) + 2px) var(--mono); white-space:nowrap; }
+#station h1 .vc-icon { color:var(--blue); }
+#station h2 { font-size:calc(var(--ui-size) + 4px); letter-spacing:.01em; }
+#station h3 { font-size:var(--ui-size); }
+
+/* CodeMirror injects its own font, selection and cursor rules. Scope the
+   overrides to plugin editors, without changing the canvas composer. */
+#station .cm-editor { font-size:var(--ui-size); }
+#station .cm-editor .cm-content { caret-color:var(--caret,var(--fg)); }
+#station .cm-editor :is(.cm-cursor,.cm-dropCursor) { border-left-color:var(--caret,var(--fg)); }
+#station .cm-focused .cm-fat-cursor { background:var(--caret,var(--fg)); }
+/* Vim paints the glyph inline, except for partial-height cursors where
+   it intentionally hides the glyph and only paints the fill. */
+#station .cm-focused .cm-fat-cursor:not([style*="transparent"]) { color:var(--on-caret,var(--ink))!important; }
+#station .cm-editor:not(.cm-focused) .cm-fat-cursor { outline-color:var(--caret,var(--fg)); }
+#win:not(.motion) #station .cm-cursorLayer { animation:none!important; }
+#station .cm-editor .cm-line { padding-inline:var(--vc-list-gutter); }
+#station .cm-editor .cm-selectionBackground { background-color:color-mix(in srgb,var(--selection,var(--blue)) 36%,transparent); }
+#station .cm-editor .cm-gutters { color:var(--vc-muted); }
+#station .cm-editor .cm-panels { background:var(--vc-base); }
+#station .cm-editor .cm-vim-panel input { width:auto; border:0; background:transparent; padding:0 6px; }

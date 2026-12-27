@@ -109,6 +109,9 @@ async function drive() {
     ok(opacity(.72) && h.panel==='today','temporary opacity');
     await cmd('set opacity=0');
     ok(opacity(0) && transparent() && css('#win').backgroundColor==='rgba(0, 0, 0, 0)','zero opacity');
+    for (const part of ['.vc-page','.vc-head','.db-scroll','.db-wrap']) {
+      ok(css(part).backgroundColor.endsWith(', 0)') && css(part).backgroundImage==='none','opaque plugin layer '+part);
+    }
     await snap('clear');
     await cmd('set opacity=1');
     ok(opacity(1) && transparent() && css('#win').backgroundColor==='rgb(0, 0, 0)','opaque');
@@ -165,6 +168,24 @@ async function drive() {
     await log('PASS plugin command opens the shared MCP panel, light theme and modal menu isolation');
     chord('i');await active('My Focus');
     await until(()=>h.panel==='today' && h.spec.id==='focus','child daily');
+    // A future template with no component styles should follow the host too.
+    const sample=document.createElement('section');
+    sample.innerHTML='<button aria-selected="true">Current</button><input><pre><code>Text</code></pre><div></div>';
+    h.page.append(sample);
+    const plain=getComputedStyle(sample);
+    ok(plain.paddingLeft==='26px' && plain.fontSize==='16px' && plain.fontFamily===css('#station').fontFamily &&
+      getComputedStyle(sample.querySelector('code')).fontFamily===plain.fontFamily &&
+      plain.colorScheme==='light' && plain.backgroundColor.endsWith(', 0)'),'new template does not inherit appearance');
+    ok(getComputedStyle(sample.querySelector('input')).caretColor==='rgb(1, 100, 130)' &&
+      getComputedStyle(sample.querySelector('button')).backgroundColor!==plain.backgroundColor,'new template control theme');
+    const tile=sample.querySelector('div');
+    for (const name of ['--surface','--surface-inset','--vc-paper','--vc-base']) {
+      tile.style.background='var('+name+')';
+      const fill=getComputedStyle(tile).backgroundColor;
+      ok(fill.startsWith('rgba(') && parseFloat(fill.split(',').pop())<.3,'opaque plugin surface '+name+' '+fill);
+    }
+    sample.remove();
+    await log('PASS derived plugin and unstyled template inherit font, padding, caret, selection and translucent surfaces');
     await snap('focus');
     await choose('Team Triage');
     await until(()=>h.panel==='inbox' && $('.vc-inbox'),'list');

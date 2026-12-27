@@ -152,6 +152,7 @@ export function themeVars(values) {
     vars['--agent-yellow'] = vars['--yellow'];
   }
   if (values.cursor) vars['--caret'] = values.cursor;
+  if (values.cursor || fg) vars['--on-caret'] = onFill(rgb(values.cursor || fg));
   if (values.selection_background) {
     vars['--selection'] = values.selection_background;
     vars['--on-selection'] = onFill(rgb(values.selection_background));

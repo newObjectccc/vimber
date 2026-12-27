@@ -119,6 +119,8 @@ test('theme vars resolve missing light accents, fill contrast and selection inde
   assert.equal(dark['--on-blue'],'#000');
   assert.equal(dark['--on-red'],'#fff');
   assert.equal(dark['--caret'],'#ffffff');
+  assert.equal(dark['--on-caret'],'#000');
+  assert.equal(themeVars({foreground:'#232323'})['--on-caret'],'#fff');
   assert.equal(dark['--selection'],'#101010');
   assert.equal(dark['--on-selection'],'#fff');
   const light = themeVars({background:'#fafafa',color6:'#06448d'});

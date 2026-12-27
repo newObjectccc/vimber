@@ -38,6 +38,7 @@ test('the built-in schemes have complete ANSI palettes, readable status colors a
       assert.ok(contrast(fill, vars['--on-' + key]) >= 4.5, t.id + ' on ' + key);
     }
     assert.ok(contrast(v.selection_background, vars['--on-selection']) >= 4.5);
+    assert.ok(contrast(v.cursor, vars['--on-caret']) >= 4.5, t.id + ' block cursor');
     setColors(v);
     assert.deepEqual(PALETTE, colorKeys.slice(5).map(key => v[key]));
     assert.ok(ansiToHtml('\x1b[34mtest').includes(v.color4));

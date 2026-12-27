@@ -13,7 +13,6 @@ const badge = (f, priv) => f.related ? '<span class="cd-tag" title="该会话有
 export function shell(title, agent, spec) {
   return `<header class="cd-top">
     <h1>${icon('diff',21)}<span>${esc(spec.view.title)}</span></h1>
-    <span class="cd-divider"></span>
     <button type="button" class="cd-source" data-cd="choose" title="切换会话 · b">
       ${agent ? `<small>${esc(agent)}</small>` : ''}<b>${esc(title || '选择会话')}</b>${icon('down',13)}${kbd('b')}
     </button>
