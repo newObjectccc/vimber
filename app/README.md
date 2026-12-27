@@ -58,6 +58,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 | `⌘i` `⌘e` `⌘y` | 会话里切 agent / nvim / yazi |
 | `⌘;` | 回画布 |
 | `⇧Enter` | agent 输入框换行 |
+| `⌘V` | 在 AGENT 模式粘贴文字或图片。复制截图后按一次，核对输入框里的附件或路径，再按 `Enter` 发送 |
 | `H J K L` / `dd` / `u` | 移动卡片 / 收起 / 撤销 |
 | `]a` / `[a` | 下一个 / 上一个待处理的会话，包括审批、提问、登录和失败 |
 | `:resume` / `:resume all` | 接回当前卡片 / 当前项目中已退出、休眠或启动失败的卡片。运行中的会话保持原进程 |
@@ -69,6 +70,8 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 | `<Space>,` | 进入配置编辑器，`⌘1` 外观、`⌘2` 快捷键、`⌘3` 原配置 |
 | `⌘,` / `:settings` / `:keys` | 查找设置、默认值和当前绑定，`Enter` 在 Neovim 编辑 |
 | `:set` / `:set opacity=0.65` | 查看全部外观选项 / 临时试用 |
+
+图片粘贴适用于完整终端和放大的会话卡片。Codex、Claude Code、Grok、Droid 和 Pi 会收到各自默认的 `Ctrl+V` 读图快捷键。图片由 CLI 自己从系统剪贴板读取，Pi 可能显示本地图片路径。纯文本仍由终端粘贴。自定义和自动发现的 CLI 保留原来的快捷键。
 
 ## 只读浏览
 

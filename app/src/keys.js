@@ -1,3 +1,5 @@
+import { supportsImagePaste } from './agent-paste.js';
+
 // Key labels describe the mode which will receive the *next* keystroke.
 // Terminal applications keep '?' and all their own single-key bindings.
 const EXIT = ['Esc', '取消'];
@@ -112,7 +114,7 @@ export function prefixGuide(rt, { cover, markdown, note, macros = {}, hasCards =
   return rows && {title:prefix.replace(' ','Space').replace('C-w','Ctrl+w'),rows};
 }
 
-export function guide(rt, { agent, inputMode, handoff, row, hasCards, hasWorkspace, log, canLog, hasPane, archived, finding, query, copying, cover, macros, note, markdown, external, dialog, plan }) {
+export function guide(rt, { agent, inputMode, pasteMapped, handoff, row, hasCards, hasWorkspace, log, canLog, hasPane, archived, finding, query, copying, cover, macros, note, markdown, external, dialog, plan }) {
   const edit = ['i', handoff ? '预览发送' : plan ? '启动' : '交互'];
   const prefix = rt.toks.find(k => !/^\d$/.test(k));
   const side = rt.pane === 'side', tool = rt.view?.tool;
@@ -149,8 +151,9 @@ export function guide(rt, { agent, inputMode, handoff, row, hasCards, hasWorkspa
     if (tool === 'config') return tips('CONFIG', [...CONFIG, HISTORY, BACK], 'green');
     const cli = agent === 'grok' ? (GROK_PROMPTS[inputMode] || GROK) : AGENT;
     const local = tool === 'agent' ? cli : tool === 'nvim' ? NVIM : YAZI;
+    const paste = tool === 'agent' && !pasteMapped && supportsImagePaste(agent, inputMode) ? [['⌘V', '粘贴图片']] : [];
     const switches = Object.keys(TOOLS).filter(id => id !== tool).map(id => TOOLS[id]);
-    return tips(tool.toUpperCase(), [...local, HISTORY, ...switches, rt.view.inCard ? ['⌘;', '收起卡片'] : BACK], 'green');
+    return tips(tool.toUpperCase(), [...local, ...paste, HISTORY, ...switches, rt.view.inCard ? ['⌘;', '收起卡片'] : BACK], 'green');
   }
   if (rt.mode === 'read') {
     if (finding) return tips('SEARCH', [['Enter', '定位'], ['Esc', '取消搜索']], 'yellow');
@@ -214,6 +217,7 @@ export const TOOL_HELP = [
   ['⌘i   ⌘e   ⌘y', '当前卡片的 Agent / nvim / yazi'],
   ['⌃\\ ⌃n', 'Agent 回画布 · Esc 留给 Agent'],
   ['⇧Enter', '在 Agent 输入框换行'],
+  ['⌘V', '在内置 Agent 的输入框粘贴图片或文字，按 Enter 再发送'],
   ['⌘u', '翻终端历史 · / 查找 · v 选择 · y 复制 · q 退出'],
   ['⌘r', '确认后重启当前 Agent，接回已保存的对话'],
   ['⌘⇧,', '切换主题 · 取消或应用后回到终端'],

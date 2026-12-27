@@ -7,6 +7,7 @@ import { agentState, asItem, singleFlight, needsAttention, resumeCandidate } fro
 import { agentChoice, agentMenu, missingAgent } from './agent-picker.js';
 import './agent-picker.css';
 import { TerminalView } from './term.js';
+import { agentPasteKey } from './agent-paste.js';
 import { positionZoom, zoomButton, zoomHeader } from './card-zoom.js';
 import './card-zoom.css';
 import { ReadView, canReadLog, wrap } from './reader.js';
@@ -1956,6 +1957,17 @@ function take(e) {
   e.stopImmediatePropagation();
 }
 
+// Capture before xterm pastes text/plain (empty for screenshots, sometimes
+// a URL for web images). Send one unbracketed Ctrl+V for the entire paste.
+$('term').addEventListener('paste', e => {
+  if (term.client === null || keyScope(e.target) !== 'agent' || rt.copying.includes(term.target)) return;
+  const { id } = rt.view;
+  const key = agentPasteKey(e, byId(id)?.agent, snaps.get(id)?.inputMode);
+  if (!key) return;
+  take(e);
+  term.send(key);
+}, true);
+
 function waitForKey(scope,result) {
   clearTimeout(guideTimer);
   rt.guide = null;
@@ -2509,6 +2521,7 @@ function guideContext() {
   return {
     agent: rt.view?.tool === 'agent' ? byId(rt.view.id)?.agent : card?.agent,
     inputMode: rt.view && snaps.get(rt.view.id)?.inputMode,
+    pasteMapped: rt.view?.tool === 'agent' && !!keymap.lookup('agent', ['D-v']),
     handoff: card?.planned && card.fork?.method === 'draft',
     cover: isCover(state, card), note: isNote(card), markdown: isConsensus(card), plan: !!card?.planned, macros: state.macros, external: state.external,
     dialog: $('kb-layer').querySelector('[data-phase]')?.dataset.phase || ($('kb-editor') ? 'composer' : ''),
