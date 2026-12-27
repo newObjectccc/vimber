@@ -50,6 +50,18 @@ test('titles show the link label before truncation and keep the exact prompt for
   assert.equal(mobileTitle('任务 [2]'), '任务 [2]');
 });
 
+test('a URL with a Chinese path stays readable in the title and unchanged in the prompt', async () => {
+  const { create, state, calls } = setup();
+  const text = '查阅 https://example.org/中文/检查?q=1#note。';
+  await create('codex', text);
+  assert.equal(state.cards.at(-1).title, '查阅 example.org/中文/检查。');
+  assert.equal(calls[0].body.text, text);
+  assert.equal(mobileTitle('https://example.org/%E4%B8%AD%E6%96%87/a%2Fb'), 'example.org/中文/a%2Fb');
+  assert.equal(mobileTitle('https://example.org/%E2%80%AEhi'), 'example.org/%E2%80%AEhi');
+  assert.equal(mobileTitle('https://example.org/%E2%80%A8hi'), 'example.org/%E2%80%A8hi');
+  assert.equal(mobileTitle('https://example.org/%E6%96%87%E6%A1%A3v2.html'), 'example.org/文档v2.html');
+});
+
 test('old pairings only retain explicitly enabled actions', () => {
   assert.deepEqual(access({ reply: true, approve: true }), { reply: true, approve: true, upload: false, manage: false, erase: false });
   for (const reply of [false, undefined, 'true']) {
