@@ -77,6 +77,8 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 图片粘贴适用于完整终端和放大的会话卡片。Codex、Claude Code、Grok、Droid 和 Pi 会收到各自默认的 `Ctrl+V` 读图快捷键。图片由 CLI 自己从系统剪贴板读取，Pi 可能显示本地图片路径。纯文本仍由终端粘贴。自定义和自动发现的 CLI 保留原来的快捷键。
 
+在画布按 `e` 或在会话中按 `⌘e` 打开的项目 Neovim 会自动尝试 WebGL 2 加速。连续按住 `j` 或 `k` 时，终端按原顺序发送每次按键。若设备不支持加速或中途丢失图形上下文，当前编辑器会切回原来的文字渲染方式，保留同一连接和未保存的缓冲区。无需修改 Neovim 配置。
+
 ## 只读浏览
 
 在画布或项目栏选中会话，按 `Enter` 放大阅读。可以先看完 Agent 的输出，再决定要不要按 `i` 回复。浏览期间不会启动或接入终端，也不会把按键发给 Agent。
@@ -500,7 +502,13 @@ python3 -B test/native/resources.py src-tauri/target/release/vim-canvas
 node test/reader.e2e.mjs
 node test/native/motion.mjs src-tauri/target/release/vim-canvas 96
 node test/native/sidebar-scale.mjs src-tauri/target/release/vim-canvas
+VC_SCROLL_RENDERER=webgl node test/native/nvim-scroll.mjs ../.e2e/runs
+VC_SCROLL_RENDERER=fallback node test/native/nvim-scroll.mjs ../.e2e/runs
 ```
+
+Neovim 回归使用真实 tmux、独立的 `init.lua` 和 `src/app.js` 副本。脚本开启相对行号、双栏和语法高亮，以每秒 30 次的频率在屏内往返、向下和向上滚动。`webgl` 会检查实际渲染器并触发上下文丢失，`fallback` 模拟启动时无法使用 WebGL 2。两者都会核对 Neovim 收键数、光标行号、变更字号后的中文和图标对齐、原连接恢复与重新进入。省略 `VC_SCROLL_RENDERER` 可对比旧版。
+
+可用 `VC_SCROLL_HZ` 调整重复频率，`VC_SCROLL_STEPS` 调整单向步数，`VC_SCROLL_CAPTURE=1` 保存截图。本机已安装 `lazy/gruvbox.nvim` 和 `site/parser` 下的 JavaScript 解析器时，可设 `VC_NVIM_RUNTIME="$HOME/.local/share/nvim"`。`minFps` 是最慢半秒的帧率，`keyToRenderMs` 是派发按键到 xterm 首次报告对应或更新的 Neovim 计数所用的时间，不包含显示器扫描输出。对比时固定窗口尺寸、刷新率和输入频率，保持窗口可见。
 
 资源回归用独立的 tmux 会话启动本地测试进程，申请并释放 64 MiB 内存，以 `ps` 和 `df` 交叉核对读数。截图和日志保存在主 checkout 的 `.e2e/runs/resources-*/`。
 

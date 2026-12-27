@@ -19,9 +19,8 @@ const theme = values => ({
 });
 
 /*
- * WebKit's OffscreenCanvas and detached canvases cannot see user-installed
- * fonts, so xterm must measure through the DOM and use its DOM renderer (the
- * WebGL one rasterizes glyphs on a detached canvas).
+ * WebKit's OffscreenCanvas cannot see user-installed fonts. Measure through
+ * the page DOM, including when an editor later switches to GPU rendering.
  */
 function openWithPageFonts(term, host) {
   const offscreen = window.OffscreenCanvas;
@@ -52,9 +51,15 @@ export class TerminalView {
     return { theme: theme(this.values), fontFamily: getComputedStyle(this.host).getPropertyValue('--mono'), fontSize: this.values.font_size || 13 };
   }
 
-  async open(target) {
+  async open(target, tool) {
     const generation = ++this.generation;
     this.dispose();
+    let editor;
+    if (tool === 'nvim') {
+      try { editor = await import('./nvim-renderer.js'); }
+      catch (error) { console.warn('Neovim is using the DOM renderer', error); }
+      if (generation !== this.generation) return;
+    }
     const term = new Terminal({
       ...this.look(), allowTransparency: true, allowProposedApi: true,
       cursorBlink: true, macOptionIsMeta: true, macOptionClickForcesSelection: true, scrollback: 0,
@@ -64,6 +69,7 @@ export class TerminalView {
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = '11';
     openWithPageFonts(term, this.host);
+    editor?.renderNeovim(term, () => this.fit());
     // Sixel and iTerm2 images, which is what lets yazi preview pictures.
     term.loadAddon(new ImageAddon());
     fit.fit();
