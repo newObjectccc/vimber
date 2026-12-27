@@ -63,7 +63,9 @@
       await cmd('new ' + args);
       await until(ready, 'agent terminal');
       check(term.text().includes('OFFLINE'), 'isolated agent');
+      const pid = term.text().match(/PID=\d+/)?.[0];
       leave();
+      return pid;
     };
     const first = () => graph.cards[0];
     const second = () => graph.cards[1];
@@ -73,7 +75,30 @@
       await cmd('add ' + project);
       await until(() => state.ws === project, 'workspace');
       await session('claude 订单接口');
-      await session('codex 验收用例');
+      const pid = await session('codex 验收用例');
+      const camera = JSON.stringify(rt.cam), layout = state.cards.map(c => [c.x, c.y]).join();
+      const target = 'vc-' + state.cur;
+      key('Z', { shiftKey: true, code: 'KeyZ' });
+      await until(() => ready() && term.text().includes(pid), 'same process in card');
+      const canvas = $('#canvas').getBoundingClientRect(), frame = $('#session').getBoundingClientRect();
+      check(pid && rt.view.inCard && term.target === target && getComputedStyle($('#world')).display !== 'none'
+        && frame.width > 340 && frame.width < canvas.width && frame.height > 204 && frame.height < canvas.height
+        && frame.left >= canvas.left && frame.right <= canvas.right && frame.bottom <= canvas.bottom,
+        'interactive card on the canvas, inside viewport');
+      const attached = term.client, columns = term.size().cols;
+      term.send('inline-terminal-ok\r');
+      await until(() => term.text().includes('inline-terminal-ok'), 'write through the real PTY');
+      await snap('card-terminal');
+      $('#tabs [data-zoom="full"]').click();
+      check(!rt.view.inCard && term.client === attached && term.size().cols > columns, 'maximize resizes the same client');
+      leave();
+      await cmd('zoom');
+      await until(() => ready() && term.text().includes(pid) && term.text().includes('inline-terminal-ok'), 'reattach existing terminal');
+      check(rt.view.inCard && term.target === target, ':zoom returns to original session');
+      $('#tabs [data-zoom="close"]').click();
+      check(rt.mode === 'normal' && term.client === null && JSON.stringify(rt.cam) === camera
+        && state.cards.map(c => [c.x, c.y]).join() === layout, 'collapse keeps camera and layout');
+      await log('PASS same CLI ' + pid + ' in full and enlarged card, real PTY input, resize, detach and resume');
       key(' '); key('d');
       await until(ready, 'nvim');
       check(rt.view.tool === 'markdown' && activeNote(), 'directly in note editor');
@@ -86,12 +111,18 @@
       leave();
       await until(() => $('.md-excerpt')?.textContent.includes('幂等键'), 'preview');
       check(!$('.md-excerpt').textContent.includes('草稿'), 'draft must remain private');
-      key('e');
+      key('Z', { shiftKey: true, code: 'KeyZ' });
       await until(() => ready() && term.text().includes('草稿不共享'), 'reattach same nvim');
+      check(rt.view.inCard && rt.view.tool === 'markdown' && $('.card.markdown').offsetWidth, 'edit Markdown in card');
+      await snap('card-markdown');
+      leave();
+      key('e');
+      await until(() => ready() && term.text().includes('草稿不共享'), 'resume from card to full nvim');
+      check(!rt.view.inCard, 'regular e remains full window');
       term.send('\x1bdd:wq\r');
       await until(() => rt.mode === 'normal', 'nvim :wq');
       await until(() => $('.md-location')?.textContent === '已保存', 'closed editor status');
-      await log('PASS create → actual nvim (custom init.lua) → :w → private draft → ⌘; → e → :wq');
+      await log('PASS create → actual nvim (custom init.lua) → :w → private draft → ⌘; → Z in card → ⌘; → e → :wq');
       key('Enter');
       await until(() => reader.source === 'markdown', 'read saved consensus');
       check(rt.mode === 'read' && reader.text.includes('幂等键') && !reader.text.includes('草稿'), 'saved Markdown only');

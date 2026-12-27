@@ -7,6 +7,8 @@ import { agentState, asItem, singleFlight, needsAttention, resumeCandidate } fro
 import { agentChoice, agentMenu, missingAgent } from './agent-picker.js';
 import './agent-picker.css';
 import { TerminalView } from './term.js';
+import { positionZoom, zoomButton, zoomHeader } from './card-zoom.js';
+import './card-zoom.css';
 import { ReadView, canReadLog, wrap } from './reader.js';
 import { guide, prefixGuide, READ_HELP, TOOL_HELP, KEY_HELP, VISUAL_HELP } from './keys.js';
 import { fpsMeter } from './fps.js';
@@ -730,16 +732,42 @@ function explainBlockedSession(c) {
   return true;
 }
 
-async function openSession(id, tool = 'agent', from = null) {
+function zoomCard(c) {
+  if (rt.recording) { rt.msg = '先按 q 结束录制，再放大卡片'; return render(); }
+  if (!c || isCover(state, c)) {
+    rt.msg = c ? '先按 Enter 展开分组，再放大卡片' : '先选中一张卡片';
+    return render();
+  }
+  clearTimeout(guideTimer);
+  rt.guide = null;
+  motion.snap();
+  rt.pane = 'canvas';
+  if (c.ws !== state.ws) goto(c);
+  else if (c.id !== state.cur) {
+    rt.back.push(state.cur);
+    rt.fwd = [];
+    rt.last = null;
+    state.cur = c.id;
+  }
+  // A planned card has no live process. Keep the normal explicit launch /
+  // send confirmation, even when the user only intended to enlarge it.
+  if (isNote(c) || c.planned || statusOf(c) === 'planned') {
+    kb.edit([c], false, undefined, { inCard: true });
+    return render();
+  }
+  return openSession(c.id, 'agent', null, true);
+}
+
+async function openSession(id, tool = 'agent', from = null, inCard = false) {
   const c = byId(id);
   if (!c) return;
   if (isNote(c)) return kb.edit([c]);
   if (isConsensus(c)) { tool = 'markdown'; from = null; }
   if (tool === 'agent' && explainBlockedSession(c)) return;
   if (tool === 'agent' && c.planned && c.fork?.method === 'draft') return kb.send([c]);
-  goto(c);
-  Object.assign(rt, { mode: 'session', pane: 'canvas', toks: [], pop: '', msg: '', view: { id, tool, from }, ctrlBackslash: false });
-  state.lastView = { id, tool };
+  if (!inCard) goto(c);
+  Object.assign(rt, { mode: 'session', pane: 'canvas', toks: [], pop: '', msg: '', view: { id, tool, from, inCard }, ctrlBackslash: false });
+  state.lastView = { id, tool, inCard };
   const opened = rt.view;
   term.close();
   render();
@@ -755,7 +783,8 @@ async function openSession(id, tool = 'agent', from = null) {
     render();
     await term.open(target);
   } catch (err) {
-    if (rt.view === opened) closeSession();
+    if (rt.view !== opened) return;
+    closeSession();
     rt.msg = String(err);
   }
   render();
@@ -775,6 +804,7 @@ async function openExternal(target) {
 }
 
 function closeSession() {
+  const inCard = rt.view?.inCard;
   const note = rt.view?.tool === 'markdown';
   const panel = rt.view?.tool === 'config' && rt.configPanel;
   rt.configPanel = null;
@@ -784,16 +814,36 @@ function closeSession() {
   if (panel && (panel === 'manager' || plugins.spec?.enabled)) {
     plugins.panel = panel; plugins.enter(); return;
   }
-  follow();
+  if (!inCard) follow();
   render();
   if (note) refresh().then(render);
 }
+
+$('tabs').addEventListener('click', e => {
+  if (rt.help || !rt.view?.inCard) return;
+  const action = e.target.closest('[data-zoom]')?.dataset.zoom;
+  if (action === 'close') return closeSession();
+  if (action === 'full') {
+    // Resize the attached PTY in place without detaching or losing input.
+    rt.view.inCard = state.lastView.inCard = false;
+    render();
+    term.fit();
+    term.focus();
+  }
+});
+
+$('canvas').addEventListener('pointerdown', e => {
+  if (e.button !== 0 || rt.help || !rt.view?.inCard || $('session').contains(e.target)) return;
+  e.stopPropagation();
+  e.preventDefault();
+  closeSession();
+}, true);
 
 function reopenLast() {
   const v = state.lastView;
   if (!v) rt.msg = '还没有打开过任何会话';
   else if (!byId(v.id)) rt.msg = '那个会话已经收起了，到左侧历史里打开';
-  else { jump(v.id); return openSession(v.id, v.tool); }
+  else { jump(v.id); return openSession(v.id, v.tool, null, v.inCard); }
   render();
 }
 
@@ -802,7 +852,7 @@ function onExit(target) {
   const v = rt.view;
   if (!v || !target.startsWith(`vc-${v.id}`)) return;
   if (v.tool === 'draft') { closeSession(); kb.dialogs.resumeExternal(); return; }
-  if (v.tool !== 'agent' && v.from) openSession(v.id, v.from);
+  if (v.tool !== 'agent' && v.from) openSession(v.id, v.from, null, v.inCard);
   else closeSession();
 }
 
@@ -1083,7 +1133,7 @@ $('world').addEventListener('pointerdown', e => {
   if (rt.mobileBusy) return;
   if (rt.help || rt.mode !== 'normal' || e.button !== 0 || dragLink || rt.creatingNote || rt.savingLinks) return;
   const source = byId(e.target.closest('.card')?.dataset.id);
-  if (!source || e.target.closest('[data-flow],[data-origin]')) return;
+  if (!source || e.target.closest('[data-flow],[data-origin],.card-expand')) return;
   clearTimeout(guideTimer);
   rt.pop = ''; rt.toks = []; rt.guide = null; rt.msg = '';
   if (e.target.closest('.md-port')) {
@@ -1125,6 +1175,10 @@ $('world').addEventListener('pointerup', e => {
   render();
 });
 $('world').addEventListener('lostpointercapture', () => { if (dragLink) { finishDrag(); render(); } });
+$('world').addEventListener('click', e => {
+  if (rt.mode !== 'normal' || !menuAvailable() || !e.target.closest('.card-expand')) return;
+  zoomCard(byId(e.target.closest('.card').dataset.id));
+});
 $('world').addEventListener('dblclick', e => {
   if (rt.mobileBusy) return;
   if (rt.help || rt.mode !== 'normal' || rt.savingLinks || rt.creatingNote || e.target.closest('button')) return;
@@ -1336,6 +1390,7 @@ function runCommand(v) {
   if (v === 'md' || v.startsWith('md ')) return newNote(v.slice(2).trim());
   if (v === 'link' || v === 'unlink') return showLinks(cur(), v === 'unlink');
   if (v === 'mdpath') return showPath(cur());
+  if (v === 'zoom') return zoomCard(cur());
   if (v === 'mobile') { mobile?.then(m => m.open()); return; }
   if (v === 'copy') return copyCard(forkSource());
   if (kb.command(v)) return;
@@ -1540,6 +1595,7 @@ function parse(toks) {
   if (rt.pane === 'side') return sideKeys(a, b, n);
   if (a === 'o' || a === 'O') return pick((a === 'o' ? 1 : -1) * (H + STEP));
   if (!cur()) return 'bad';
+  if (a === 'Z') return zoomCard(cur());
 
   if (a === '/') return openCmd('/');
   if (a === 'z') {
@@ -1739,6 +1795,11 @@ addEventListener('keydown', e => {
   handle(k);
 });
 
+// Holding the opener must not type Z into the newly focused terminal (ZZ
+// in nvim can save and quit). A fresh press inside the terminal belongs to it.
+let zoomHeld = false;
+addEventListener('keyup', e => { if (e.code === 'KeyZ') zoomHeld = false; }, true);
+
 /* ⌘ chords never reach a terminal program, so they are safe to claim for switching. */
 addEventListener('keydown', e => {
   if (panelOpen()) return;
@@ -1749,6 +1810,12 @@ addEventListener('keydown', e => {
     e.preventDefault(); e.stopPropagation();
     if (!e.repeat) themes.open();
     return;
+  }
+  if (e.code === 'KeyZ' && !e.repeat) {
+    zoomHeld = e.key === 'Z' && rt.mode === 'normal' && rt.pane === 'canvas' && !rt.toks.length && !rt.help;
+  }
+  if (e.repeat && ((zoomHeld && e.code === 'KeyZ') || (e.metaKey && e.code === 'Semicolon'))) {
+    e.preventDefault(); e.stopPropagation(); return;
   }
   if (switcher.keydown(e)) return;
   const helpChord = e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Slash' || e.key === '/');
@@ -1766,7 +1833,7 @@ addEventListener('keydown', e => {
   if (rt.mode === 'session') {
     const { id, tool } = rt.view;
     if (k === ';') closeSession();
-    else if (TOOLS[k] && !['config','draft','markdown'].includes(tool)) { if (TOOLS[k] !== tool) openSession(id, TOOLS[k], tool); else term.focus(); }
+    else if (TOOLS[k] && !['config','draft','markdown'].includes(tool)) { if (TOOLS[k] !== tool) openSession(id, TOOLS[k], tool, rt.view.inCard); else term.focus(); }
     else if (k === 'u' && term.target) {
       const target = term.target;
       invoke('scroll_up', { target }).then(() => {
@@ -1857,6 +1924,7 @@ addEventListener('resize', () => { follow(); render(); });
 const CANVAS_HELP = [
   ['Space d  :md [标题]', '新建共识 Markdown，直接进 nvim · e 再编辑 · :mdpath 查看位置'],
   ['Space l  gl  :link', '管理连线 · j k 选目标 · Space 切换 · Esc 返回，也可拖动卡片上的连线按钮'],
+  ['Z  :zoom', '在画布上放大卡片 · 直接操作原终端或编辑正文 · ⌘; 收起'],
   ['连线 /  ⌃n ⌃p  Enter', '按标题或 Agent 搜索 · 选择结果并切换连线 · Esc 退出搜索'],
   ['共识生效范围', '同一工作区，已连线的会话下次提问时读取已保存内容。断开不清除历史'],
   ['⌃h   ⌃l', '项目栏 / 画布 · Space e 显示或隐藏侧栏'],
@@ -2091,7 +2159,7 @@ function renderCards(board, r, navigating) {
       + (issue ? `<div class="agent-warning">${esc(issue)}</div>` : '')
       + cardContent(originals.get(card.id), status, folded)
       + (folded ? '' : flowBadge(binding)));
-    cardBody(el, html, badges);
+    cardBody(el, folded ? html : html + zoomButton, badges);
   }
   world.current = nodes.get(state.cur);
 }
@@ -2133,6 +2201,13 @@ function tabsHtml() {
     return `<span class="path">${esc(tilde(configPath))}</span><span class="dim">保存即生效</span><span class="spacer"></span><span class="tab">⌘; 画布</span>`;
   }
   const c = byId(rt.view.id), w = wsOf(c.ws);
+  if (rt.view.inCard) {
+    const tool = rt.view.tool;
+    const label = tool === 'agent' ? c.agent : tool === 'markdown' ? '共识 · nvim' : tool;
+    const status = statusOf(c);
+    return zoomHeader(titleOf(c), label, tool === 'markdown' ? ':w 保存 · :wq 返回'
+      : tool === 'agent' ? `<span class="st s-${status}">${badge(c, status)}</span>` : '');
+  }
   if (isConsensus(c)) {
     const file = files.get(c.id);
     return '<span class="md-tag">MD</span><span class="path">' + esc(titleOf(c)) +
@@ -2216,15 +2291,18 @@ function renderGuide() {
 
 function render(reason) {
   const session = rt.mode === 'session', reading = rt.mode === 'read';
-  const board = session || reading || plugins.visible ? { cards: [] } : scene();
+  const inCard = session && rt.view.inCard, full = session && !inCard;
+  const board = full || reading || plugins.visible ? { cards: [] } : scene();
   const list = board.cards;
   const navigating = reason === 'navigate' && list.length === nodes.size && list.length > 0 &&
     list.every(c => nodes.has(c.id));
   $('win').classList.toggle('noside', state.sideHidden);
-  $('win').classList.toggle('session', session);
+  $('win').classList.toggle('session', full);
+  $('win').classList.toggle('card-session', !!inCard);
+  $('win').classList.toggle('zoom-ready', rt.mode === 'normal' && !rt.help && !rt.cmd && !rt.recording);
   $('win').classList.toggle('station', plugins.visible);
   $('win').classList.toggle('reading', reading);
-  motion.panel(session ? 'session:' + rt.view.tool : reading ? 'read' : plugins.visible ? 'station' : 'canvas', cur());
+  motion.panel(full ? 'session:' + rt.view.tool : reading ? 'read' : plugins.visible ? 'station' : 'canvas', cur());
   updatePluginMenu();
   renderBackground();
   if (!navigating) {
@@ -2233,8 +2311,8 @@ function render(reason) {
   }
   renderSide(navigating);
   if (session) setHtml($('tabs'), tabsHtml());
-  else if (reading) renderReader();
-  else if (!plugins.visible) {
+  if (reading) renderReader();
+  else if (!full && !plugins.visible) {
     const size = view();
     // The sidebar, the window and the saved window size can all change
     // independently. Reuse this frame's projection until the user pans or zooms.
@@ -2242,6 +2320,10 @@ function render(reason) {
     if (!navigating) renderWinbar();
     renderCards(board, size, navigating);
     renderMini(list, size, navigating);
+    if (inCard) positionZoom($('session'), byId(rt.view.id), rt.cam, size);
+    if (rt.mode === 'dialog' && $('kb-layer').classList.contains('card-editor')) {
+      positionZoom($('kb-layer'), cur(), rt.cam, size, true);
+    }
   }
   if (rt.mode === 'dialog') kb.dialogs.updateStatus();
 

@@ -6,6 +6,7 @@ const MATCH = ['n N', '下个 / 上个匹配'];
 const TOOLS = { agent: ['⌘i', 'Agent'], nvim: ['⌘e', 'nvim'], yazi: ['⌘y', 'yazi'] };
 const BACK = ['⌘;', '画布'];
 const READ = ['Enter', '只读'];
+const ZOOM = ['Z', '放大卡片'];
 const SEARCH = ['/', '搜索'];
 const HISTORY = ['⌘u', '历史'];
 const AGENT = [['Enter', '提交 / 确认'], ['⇧Enter', '换行'], ['Esc', '传给 Agent']];
@@ -143,13 +144,13 @@ export function guide(rt, { agent, inputMode, handoff, row, hasCards, hasWorkspa
   if (rt.mode === 'session') {
     if (copying) return tips('HISTORY', [...COPY, BACK], 'magenta');
     if (rt.ctrlBackslash) return tips('AGENT', [['⌃n', '回画布'], BACK], 'green');
-    if (tool === 'markdown') return tips('NVIM', [['i','插入'], ['Esc','普通模式'], [':w','保存共识'], [':wq','保存退出'], ['⌘;','暂回画布']], 'green');
+    if (tool === 'markdown') return tips('NVIM', [['i','插入'], ['Esc','普通模式'], [':w','保存共识'], [':wq','保存退出'], ['⌘;',rt.view.inCard ? '收起卡片' : '暂回画布']], 'green');
     if (tool === 'draft') return tips('DRAFT', [[':wq','写回草稿'],[':q!','放弃未保存修改'], HISTORY, ['⌘;','暂离']], 'green');
     if (tool === 'config') return tips('CONFIG', [...CONFIG, HISTORY, BACK], 'green');
     const cli = agent === 'grok' ? (GROK_PROMPTS[inputMode] || GROK) : AGENT;
     const local = tool === 'agent' ? cli : tool === 'nvim' ? NVIM : YAZI;
     const switches = Object.keys(TOOLS).filter(id => id !== tool).map(id => TOOLS[id]);
-    return tips(tool.toUpperCase(), [...local, HISTORY, ...switches, BACK], 'green');
+    return tips(tool.toUpperCase(), [...local, HISTORY, ...switches, rt.view.inCard ? ['⌘;', '收起卡片'] : BACK], 'green');
   }
   if (rt.mode === 'read') {
     if (finding) return tips('SEARCH', [['Enter', '定位'], ['Esc', '取消搜索']], 'yellow');
@@ -187,9 +188,9 @@ export function guide(rt, { agent, inputMode, handoff, row, hasCards, hasWorkspa
     return tips('SIDEBAR', [['j k', '选择'], ...actions, ...local, ['x', '显隐项目'], ['X', '只看此项目'], ['gg G', '首尾'], ['o', '新建'], ['q ⌃l', '画布']]);
   }
   if (!hasCards) return tips('NORMAL', [['o', '新建会话'], ['Space p','先写草稿'],['Space d','共识'], ['Space o','便签'], ['⌃h', '项目栏'], ['{ }', '切项目'], [':add', '添加项目'], ['Space', '菜单']]);
-  if (markdown && !cover) return tips('NORMAL', [['hjkl','移动'], READ, ['e','nvim 编辑'], ['Space l','连线'], [':mdpath','位置'], ['dd','收起'], ['Space','菜单']]);
+  if (markdown && !cover) return tips('NORMAL', [['hjkl','移动'], READ, ZOOM, ['e','nvim 编辑'], ['Space l','连线'], [':mdpath','位置'], ['dd','收起'], ['Space','菜单']]);
   const local = cover ? [['Enter', '展开'], ['V','选整组']] : note
-    ? [READ, ['cc','编辑便签'], ['Space a','交接']] : [READ, edit, ['cc', '草稿']];
+    ? [READ, ZOOM, ['cc','编辑便签'], ['Space a','交接']] : [READ, ZOOM, edit, ['cc', '草稿']];
   const extra = rt.search ? [MATCH, ['Esc','清除']] : [['s','直达'], [']a','待处理']];
   return tips('NORMAL', [['hjkl','移动'], ...local, ['r','改名'], ['v','多选'], ['o','新建'], SEARCH,
     ...extra, ['⌃h','项目栏'], ['Space','菜单'], ...(external ? [['⌘;','接回草稿']] : [])]);

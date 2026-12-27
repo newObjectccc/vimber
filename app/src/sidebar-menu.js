@@ -65,6 +65,9 @@ export function createSidebarMenu(dialog, onToggle) {
     else if (e.target === dialog) close();
   });
   dialog.addEventListener('keydown', e => {
+    // An occluded WKWebView can keep focus on a button after close().
+    // Subsequent keys belong to the confirmation or the canvas.
+    if (!dialog.open) return;
     // An action can close the menu and open a confirmation during this keydown.
     // Never let that same keystroke reach the newly opened UI.
     e.stopPropagation();

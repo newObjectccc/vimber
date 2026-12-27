@@ -20,6 +20,8 @@ const paths = {
   sync: 'M20 9a8 8 0 0 0-14-3L3 9M3 4v5h5 M4 15a8 8 0 0 0 14 3l3-3m0 5v-5h-5',
   folder: 'M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v11H3z M3 10h18',
   terminal: 'M3 4h18v16H3z M7 9l3 3-3 3m6 0h4',
+  expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+  contract: 'M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7',
   shield: 'M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6z M8 12l3 3 5-6',
   user: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 20v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
   doc: 'M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6m-6 4h4',

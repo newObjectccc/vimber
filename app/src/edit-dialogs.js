@@ -201,7 +201,7 @@ export function createEditors({
     );
   }
 
-  function edit(cards, append = false, cursor) {
+  function edit(cards, append = false, cursor, { inCard = false } = {}) {
     if (!cards.length) return;
     const skipped = cards.length > 1 ? cards.filter(c => c.kind).length : 0;
     if (skipped) cards = cards.filter((c) => !c.kind);
@@ -293,6 +293,7 @@ export function createEditors({
       ? cards.map((c) => c.agent + ' · ' + titleOf(c)).join(' / ') + '　⌘S 追加到各自草稿，Esc 保留共同草稿'
       : (note ? 'Markdown 便签 · ⌘Enter 切换待办' : one.agent + ' · 只写草稿') + '　' + one.ws;
     active = modal.edit({
+      inCard,
       title: multi ? '共同草稿 · ' + cards.length + ' 个会话' : titleOf(one),
       subtitle: (skipped ? `已略过 ${skipped} 张便签或共识　` : '') + subtitle,
       value,

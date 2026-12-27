@@ -177,6 +177,26 @@
     await hit('z', 'o', 'z', 'o');
     await check($('#world').classList.contains('lod-map') && identified(), '缩小总览仍可辨认 Agent');
     await hit('z', 'a');
+    const beforeZoom = JSON.stringify(rt.cam);
+    await hit('Z');
+    await wait(() => term.client != null && term.text().includes('24 个用例'), 'in-card Droid terminal');
+    await check(rt.view.inCard && term.target === 'vc-c1' && tiles.every(el => el.isConnected && el.offsetWidth > 0),
+      'Z 放大卡片并保留周围画布');
+    await shot('card-droid');
+    await hit('M+;', 'M+;');
+    await wait(() => term.client != null && term.text().includes('24 个用例'), 'resume in-card Droid terminal');
+    await check(rt.view.inCard && term.target === 'vc-c1', '⌘; 保持上次卡内交互方式');
+    await hit('M+;');
+    await check(rt.mode === 'normal' && JSON.stringify(rt.cam) === beforeZoom, '收起后视野未改变');
+    const oldNote = card('c6').body;
+    await hit('G', 'Z');
+    await wait(() => $('#kb-layer.card-editor #kb-mode')?.textContent === 'INSERT', 'note on canvas');
+    await insert(' · 放大编辑');
+    await shot('card-note');
+    await hit('M+;');
+    await check(rt.mode === 'normal' && !term.target && card('c6').body.includes('放大编辑'), '卡内快改便签，收起保留正文');
+    await hit('u', 'g', 'g');
+    await check(card('c6').body === oldNote && state.cur === 'c1', '撤销卡内便签编辑');
     for (const c of state.cards.slice(0, 4)) {
       const answer = await invoke('latest_reply', { agent: c.agent, sid: c.sid });
       await check(answer === c.agent + ' 最新回答', c.agent + ' 按精确 ID 读取本地样例回答');
@@ -200,8 +220,14 @@
     $('#side [data-side-card="c1"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     $('#side-menu [data-action="s"]').click();
     await check(rt.mode === 'confirm' && rt.confirm.title.includes(state.archive[0].title), '右键菜单停止操作对准收起项');
-    await hit('Escape', 'Escape');
-    await check(snaps.get('c1').exists && !card('c1'), '取消停止不影响进程和收起状态');
+    // WebKit can retain keyboard focus in a closed menu in the background.
+    // Reproduce that dispatch target even when the window is foregrounded.
+    $('#side-menu [data-action="r"]').dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Escape', code: 'Escape', bubbles: true, cancelable: true,
+    }));
+    await check(rt.mode === 'normal' && !rt.confirm, '已关闭的菜单不会截走确认框和画布按键');
+    await hit('Escape');
+    await check(rt.pane === 'canvas' && snaps.get('c1').exists && !card('c1'), '取消停止不影响进程和收起状态');
     await hit('u', 'C-r', 'u');
     await check(state.cur === 'c1' && snaps.get('c1').exists, '反复撤销与重做均无进程重启');
     const target = {

@@ -1,0 +1,45 @@
+/* At rest only the selected or hovered card exposes its expand handle. */
+.card-expand {
+  position:absolute;right:12px;top:-14px;z-index:7;display:none;align-items:center;gap:4px;
+  height:23px;padding:0 7px;border:1px solid var(--line);border-radius:6px;
+  background:rgb(var(--bar));color:var(--fg);font:600 11px var(--mono);cursor:pointer
+}
+.zoom-ready #world:not(.connecting) .card:is(.cur,:hover) .card-expand{display:inline-flex}
+.card.cur .card-expand{color:var(--blue);border-color:var(--blue)}
+.card .card-expand:hover{color:var(--on-blue,var(--ink));background:var(--blue)}
+.card .badges:not(:empty)~.card-expand{right:45%}
+.lod-map .card-expand{transform:scale(1.5);transform-origin:right center}
+
+/* The terminal and the note editor use the same on-canvas bounds. Only
+   animate the reveal, so text and terminal measurement stay at 1:1. */
+#win.card-session #session,#kb-layer.card-editor .kb-paper {
+  position:absolute;inset:var(--zoom-top) auto auto var(--zoom-left);
+  width:var(--zoom-width);height:var(--zoom-height);min-width:0;min-height:0;
+  background:rgb(var(--panel));border:1px solid var(--blue);border-radius:12px;
+  box-shadow:0 0 0 2px rgb(var(--bar)),0 14px 50px #0006
+}
+#win.card-session #session{display:flex}
+#win.card-session #tabs{gap:10px;height:40px;padding:0 9px 0 13px;background:rgb(var(--bar));border-bottom:1px solid var(--line)}
+.zoom-tool,#tabs [data-zoom]{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap}
+.zoom-tool{color:var(--blue);font-weight:700;max-width:25%;overflow:hidden}
+.zoom-title{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.zoom-status{max-width:30%;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--dim);font-size:12px}
+#tabs [data-zoom]{border:0;padding:5px 7px;border-radius:5px;background:transparent;font:inherit;color:var(--fg);cursor:pointer}
+#tabs [data-zoom]:hover{background:var(--row-selected);color:var(--blue)}
+#tabs [data-zoom] kbd{color:var(--dim);font:11px var(--mono)}
+#win.card-session #term{margin:8px 12px;min-width:0}
+#kb-layer.visible.card-editor{background:none;padding:0}
+#kb-layer.card-editor .kb-sub{display:none}
+#kb-layer.card-editor header{padding:9px 14px;border-bottom:1px solid var(--line)}
+#kb-layer.card-editor footer{padding:6px 10px}
+#kb-layer.card-editor [data-k="saveTemplate"]{display:none}
+@media(max-width:860px){
+  .zoom-status,#tabs [data-zoom] kbd{display:none}
+  #win.card-session #tabs{gap:4px}
+  #kb-layer.card-editor [data-k="template"]{display:none}
+}
+@keyframes zoom-in-card {
+  from{clip-path:inset(var(--zoom-clip) round 10px);opacity:.65}
+  to{clip-path:inset(0 0 0 0 round 12px);opacity:1}
+}
+#win.motion.card-session #session,#win.motion #kb-layer.card-editor .kb-paper{animation:zoom-in-card 158ms var(--motion-ease)}

@@ -77,7 +77,33 @@
         cards[2].consensus = [note.id];
         cards.push({ id: 'scratch', kind: 'note', title: '个人备忘', body: '核对变更日志', x: -740, y: 20, ws: base });
       }
+      // Opt-in echo PTY for the browser fixture. The native suites exercise
+      // real resize / detach / reattach with isolated tmux processes.
+      const clients = new Map();
+      if (new URLSearchParams(location.search).has('terminal')) test.terminal = { opened: [], writes: [] };
       mockIPC((cmd, args) => {
+        if (test.terminal) {
+          const { opened, writes } = test.terminal;
+          const output = (channel, text) => channel.onmessage(new TextEncoder().encode(text));
+          switch (cmd) {
+            case 'spawn_agent': return { running: true };
+            case 'edit_consensus': return 'vc-' + args.note.id + '-markdown';
+            case 'attach': {
+              const client = opened.push(args.target);
+              clients.set(client, args.onData);
+              const card = cards.find(c => 'vc-' + c.id === args.target);
+              const screen = card ? card.screen + '\n\n› ' : ['# ' + note.title, '', ...lines].join('\n');
+              output(args.onData, screen.replaceAll('\n', '\r\n'));
+              return client;
+            }
+            case 'pty_write':
+              writes.push([args.client, args.data]);
+              output(clients.get(args.client), args.data);
+              return;
+            case 'pty_resize': return;
+            case 'detach': clients.delete(args.client); return;
+          }
+        }
         switch (cmd) {
           case 'init':
             // A native window can resize while the initial disk read is in flight.
@@ -97,6 +123,7 @@
             test.saved = args.state;
             sessionStorage.setItem(storage, JSON.stringify(args.state));
             return;
+          case 'list_themes': return [];
           case 'read_config':
             return [];
           case 'pocket_load':

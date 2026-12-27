@@ -139,6 +139,7 @@ export function createDialog(renderGuide) {
     return true;
   }
   function edit({
+    inCard,
     title,
     subtitle,
     value,
@@ -184,6 +185,10 @@ export function createDialog(renderGuide) {
     };
     const key = (e) => {
       if (e.metaKey || e.ctrlKey) {
+        if (inCard && e.metaKey && e.code === 'Semicolon') {
+          finish(editor.state.doc.toString(), true);
+          return true;
+        }
         if (e.repeat && e.key === 'Enter') return true;
         if (e.metaKey && e.key === 'Enter') {
           if (note) checkLine();
@@ -224,7 +229,7 @@ export function createDialog(renderGuide) {
       title,
       `<section class="kb-paper">
       <header><span class="kb-type">${note ? 'MARKDOWN' : multi ? 'BATCH' : 'DRAFT'}</span>
-        <strong>${esc(title)}</strong><span id="kb-agent-status"></span><button data-k="back" aria-label="收起编辑器">Esc</button></header>
+        <strong>${esc(title)}</strong><span id="kb-agent-status"></span><button data-k="back" aria-label="收起编辑器">${inCard ? '收起 ⌘;' : 'Esc'}</button></header>
       <div class="kb-sub">${esc(subtitle)}</div>
       <div id="kb-editor"></div>
       <div class="kb-status"><b id="kb-mode"></b><span id="kb-count"></span><span id="kb-saved"></span></div>
@@ -232,7 +237,7 @@ export function createDialog(renderGuide) {
       <i></i>${btn('save', action, '⌘S')}${note ? btn('check', '切换待办', '⌘↵') : btn('send', '预览发送', '⌘↵')}</footer>
     </section>`,
       key,
-      'composer'
+      inCard ? 'composer card-editor' : 'composer'
     );
     const count = () => {
       const doc = editor.state.doc;

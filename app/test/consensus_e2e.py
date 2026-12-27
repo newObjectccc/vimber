@@ -30,7 +30,7 @@ def run(home, output, binary=BINARY):
     for folder in (agents, project, other, init.parent):
         folder.mkdir(parents=True)
     for name in ("pi", "claude", "droid", "codex"):
-        executable(agents / name, r'''printf 'OFFLINE  ·  %s\n' "$(basename "$0")"
+        executable(agents / name, r'''printf 'OFFLINE  ·  %s  ·  PID=%s\n' "$(basename "$0")" "$$"
 printf '%s\n' "$@" > "$VC_STATUS_DIR/$VC_SESSION.args"
 exec /bin/cat
 ''')
