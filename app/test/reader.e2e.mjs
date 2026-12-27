@@ -69,6 +69,14 @@ async function drive(evidence) {
     const pop = el('pop'), active = () => pop.querySelector('[data-hit][aria-current]');
     const searchHelp = value => type(value, 'help-query');
     const count = () => pop.querySelector('.help-count').textContent;
+    const visibleHit = () => {
+      const rect = active().getBoundingClientRect();
+      return rect.top >= pop.querySelector('.help-bar').getBoundingClientRect().bottom &&
+        rect.bottom <= pop.getBoundingClientRect().bottom;
+    };
+    pop.style.fontSize = '17px';
+    check([...pop.querySelectorAll('td')].every(cell => cell.scrollWidth <= cell.clientWidth + 1), 'long shortcuts wrap before their description');
+    pop.style.removeProperty('font-size');
     await snap('native-canvas-help');
     pop.querySelector('.help-search').click();
     searchHelp('共识');
@@ -83,6 +91,17 @@ async function drive(evidence) {
     check(canvasQuery.selectionStart === 0 && canvasQuery.selectionEnd === 2, 'select existing search');
     searchHelp('cmd+k');
     check(active().textContent.includes('跨项目搜索会话') && !rt.search && !rt.cmd, 'help-only shortcut search');
+    keys('Escape');
+    el('win').style.height = '560px';
+    keys('G', '/');
+    searchHelp('画布与项目栏');
+    keys('ArrowUp');
+    // WebKit can scroll again to reveal the caret after the key handler returns.
+    await sleep(240);
+    check(active() === [...pop.querySelectorAll('[data-hit]')].at(-1) && visibleHit(), 'last hit stays visible with a focused search field');
+    keys('ArrowDown');
+    check(active() === pop.querySelector('[data-hit]') && visibleHit(), 'first hit below sticky toolbar');
+    el('win').style.removeProperty('height');
     pop.querySelector('.help-close').click();
     check(mode() === 'NORMAL' && state.cur === 'c1', 'close from search without moving the canvas');
     await log('OK canvas help, mouse navigation, caret, Cmd+F and shortcut aliases');
@@ -149,8 +168,7 @@ async function drive(evidence) {
     keys('Enter');
     hints('HELP', '匹配', '清除搜索');
     check(pop.querySelectorAll('tr').length === total && active().textContent === hits[1].textContent, 'locate in full help');
-    check(active().getBoundingClientRect().top >= pop.querySelector('.help-bar').getBoundingClientRect().bottom &&
-      active().getBoundingClientRect().bottom <= pop.getBoundingClientRect().bottom, 'current result in view');
+    check(visibleHit(), 'current result in view');
     await snap('native-help-context');
     keys('N'); check(active().textContent === hits[0].textContent, 'previous in context');
     keys('n'); check(active().textContent === hits[1].textContent, 'next in context');

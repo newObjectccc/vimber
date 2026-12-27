@@ -167,7 +167,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #pop.help{
   --help-bar:54px;
   top:40px;bottom:auto;width:720px;padding:0 14px 12px;box-shadow:0 8px 45px #0006;
-  overscroll-behavior:contain;overflow-anchor:none;scroll-padding-block:calc(var(--help-bar) + 44px) 12px;
+  overscroll-behavior:contain;overflow-anchor:none;
 }
 .help-bar{
   position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;height:var(--help-bar);
@@ -191,10 +191,13 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .help-bar button:hover,.help-bar button:focus-visible{background:var(--row-selected);color:var(--blue)}
 #pop.help h3{position:sticky;top:var(--help-bar);z-index:1;background:rgb(var(--bar));padding:10px 5px 6px;border-bottom:1px solid var(--line)}
 #pop.help table{width:100%;table-layout:fixed}
-#pop.help td{padding:4px 6px;overflow-wrap:anywhere;white-space:normal}
+#pop.help table td{padding:4px 6px;overflow-wrap:anywhere;white-space:normal}
 #pop.help td:first-child:not(:only-child){width:32%;padding-right:14px}
 #pop.help td:only-child{color:var(--fg)}
 #pop.help mark{background:color-mix(in srgb,var(--blue) 22%,transparent);color:inherit;border-radius:2px}
+/* Reserve space only for result rows. WebKit also scrolls a focused search
+   field into view when the sticky toolbar shares the pane's scroll padding. */
+#pop.help tr[data-hit]{scroll-margin-block:calc(var(--help-bar) + 44px) 12px}
 #pop.help tr[aria-current]{background:var(--row-selected)}
 #pop.help tr[aria-current] mark{color:var(--on-blue,var(--ink));background:var(--blue)}
 #pop.help:focus-within tr[data-hit]{cursor:pointer}
