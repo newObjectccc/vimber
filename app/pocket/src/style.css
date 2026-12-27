@@ -135,12 +135,14 @@ button span,button b { min-width:0; }
 .searchBox input::-webkit-search-cancel-button { display:none; }
 .deviceTop>.icon { margin-left:-10px; }
 .cards { flex:1; padding:0 10px calc(16px + var(--safe-b)); --gutter:calc(var(--inset) - 10px); }
-.brandRow { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:14px var(--gutter) 23px; }
+.brandRow { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:14px var(--gutter) 12px; }
 .cards h1 { font-weight:570; font-size:clamp(1.68rem,8vw,2.05rem); }
 .newButton { flex:none; border-radius:24px; padding:0 15px; gap:6px; font-weight:560; font-size:.93rem; background:var(--push); color:var(--on-push); }
 .archiveToggle { margin-left:auto; gap:5px; padding-inline:8px; font-size:.86rem; color:var(--sub); }
 .cards h2 { font-size:.95rem; letter-spacing:.005em; }
-.projects h2 { padding-inline:var(--gutter); margin-bottom:6px; }
+.projectHeader { display:flex; align-items:center; justify-content:space-between; padding-inline:var(--gutter) calc(var(--gutter) - 5px); }
+.projectHeader button { color:var(--sub); font-size:.88rem; padding:0 5px; }
+.projectRow:disabled { opacity:1; }
 .projectRow { width:100%; justify-content:flex-start; gap:12px; text-align:left; font-size:1.05rem; padding:0 var(--gutter); min-height:49px; border-radius:15px; }
 .projectRow>svg:last-child { color:var(--muted); margin-left:auto; }
 .recent { justify-content:space-between; margin:15px 0 0; padding-left:var(--gutter); }
@@ -300,6 +302,43 @@ button span,button b { min-width:0; }
 .option>span { flex:1; text-align:left; overflow-wrap:anywhere; }
 .option small { font-variant-numeric:tabular-nums; }
 .option[aria-pressed=true] { font-weight:570; background:var(--soft); }
+.projectOptions small { display:block; font-weight:400; margin-top:2px; }
+.projectOptions .searchBox { flex:none; margin:3px 0 10px; }
+.projectChoices { display:flex; flex-direction:column; max-height:min(43vh,390px); margin-inline:-9px; }
+.projectChoices .option { margin:0; }
+.projectSheet[open] {
+  top:var(--screen-y,0px);
+  bottom:max(0px,calc(100% - var(--screen-height,100%) - var(--screen-y,0px)));
+}
+.projectSheet .sheetBody { gap:11px; }
+.projectSheet.browsing { height:min(565px,calc(var(--screen-height,100vh) - 14px)); }
+.projectSheet.browsing .sheetBody,.projectSheet.browsing .folderList { flex:1 1 auto; }
+.projectSheet.browsing .folderList { max-height:none; }
+.projectSheet .searchBox { flex:none; }
+.folderPath,.folderPages { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.folderPath>div { flex:1; min-width:0; }
+.folderPath b,.folderPath small { display:block; overflow-wrap:anywhere; }
+.folderPath b { max-height:4.5em; overflow:auto; }
+.folderPath .icon:first-child { margin-left:-12px; }
+.folderPath .icon:last-child { margin-right:-10px; color:var(--sub); }
+.folderList { min-height:86px; max-height:min(40vh,400px); flex:0 1 auto; margin-inline:-9px; }
+.folderList .option { width:100%; margin:0; min-height:51px; }
+.folderList .option svg:last-child { color:var(--muted); }
+.folderHint { display:grid; text-align:center; place-content:center; gap:6px; padding:27px 12px; }
+.folderPages { padding-inline:10px; font-size:.9rem; }
+.folderConfirm { text-align:center; }
+.folderConfirm p,.sheetBody .folderInstruction { font-size:.84rem; margin:0 0 9px; text-align:center; }
+.folderConfirm button span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.facts span { max-width:60%; text-align:right; overflow-wrap:anywhere; }
+@media(max-height:480px) {
+  .projectSheet[open] { max-height:calc(var(--screen-height,100vh) - 4px); }
+  .projectSheet .sheetTitle { padding-block:4px 0; }
+  .projectSheet .sheetBody { padding-block:2px calc(8px + var(--safe-b)); gap:6px; }
+  .folderList { min-height:52px; }
+  .folderConfirm p { margin-bottom:4px; }
+  .folderConfirm .primary { min-height:44px; }
+  .folderHint { padding-block:12px; }
+}
 .threadFacts { overflow-wrap:anywhere; }
 .threadFacts p { margin-top:6px; }
 .threadFacts .branch { display:inline-flex; gap:5px; vertical-align:middle; margin-left:12px; }

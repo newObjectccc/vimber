@@ -48,6 +48,7 @@ async function until(check, label, ms = 23000) {
 }
 async function manage(agent) {
   const fixture = mode === 'fixture';
+  const count = current().cards.length;
   const card = () => current().cards.find(c => c.id === current().id);
   const active = () => card() && !card().reason && current().revision && !current().pending;
   assert(current().agents.includes(agent), 'agent not offered: ' + agent);
@@ -75,7 +76,7 @@ async function manage(agent) {
   const msg = current().messages.find(m => m.user && m.text.includes('Mobile task'));
   assert.deepEqual(msg?.attachments, files.map(({ name, size }) => ({ name, size })));
   assert.equal(msg.text, 'Mobile task ' + agent);
-  assert.equal(current().cards.length, agents.length + 1);
+  assert.equal(current().cards.length, count + 1);
   assert.equal(current().stream, '');
   const patches = Array.from(frames.get(id) || []);
   console.error('new', agent, 'live previews', patches.map(s => s.length));
@@ -114,7 +115,7 @@ async function manage(agent) {
   assert.notEqual(current().deleteReview.token, cancelled);
   assert(client.manage('delete', current().deleteReview.token));
   await until(() => !current().pending && !current().cards.find(c => c.id === id), 'deleted');
-  assert.equal(current().cards.length, agents.length);
+  assert.equal(current().cards.length, count);
   console.error('PASS archive, restore same session, cancel and confirm deletion', agent);
 }
 async function run(rect) {
@@ -130,6 +131,7 @@ async function run(rect) {
   await until(() => current().cards.length === agents.length, 'expected scoped cards');
   assert(store && !store.includes(hostKey));
   assert(!current().permissions.manage && !current().permissions.upload && !current().permissions.erase);
+  assert(!current().projectRoot);
   console.error('PASS QR, Mac approval, pairing record, scoped session list');
   const act = async text => {
     const ready = () => current().revision && !current().cards.find(c => c.id === current().id).reason;
@@ -185,7 +187,36 @@ async function run(rect) {
   if (features) {
     await until(() => current().permissions.manage && current().permissions.upload && current().permissions.erase, 'new grants');
     console.error('PASS Mac granted extra actions on the paired phone without re-pairing');
+    const original = current().project;
+    if (mode === 'fixture') {
+      assert.equal(current().projectRoot, '共享目录');
+      client.begin(agents[0]);
+      client.draft('属于配对项目');
+      const root = await client.browse();
+      assert.deepEqual(root.items.map(f => f.name), ['移动 试用']);
+      const parent = await client.browse(root.items[0].id);
+      const child = await client.browse(parent.items[0].id);
+      assert.equal(child.location, '共享目录/移动 试用/旅行相册');
+      assert(!child.existing);
+      await client.openProject({ folder: child.id });
+      assert.equal(current().workspace, '旅行相册');
+      assert.equal(current().cards.length, 0);
+      assert(!current().drafts[NEW]);
+      const selected = current().project;
+      client.retry();
+      await until(() => current().network === 'online', 'reconnected to added project');
+      await client.openProject({ target: original });
+      assert.equal(current().drafts[NEW], '属于配对项目');
+      assert.equal(current().cards.length, agents.length);
+      await client.openProject({ target: selected });
+      assert(!current().drafts[NEW]);
+      console.error('PASS folder grant, nested selection, empty project, reconnect, switch and isolated drafts');
+    }
     for (const agent of agents) await manage(agent);
+    if (mode === 'fixture') {
+      await client.openProject({ target: original });
+      assert.equal(current().drafts[NEW], '属于配对项目');
+    }
   }
   writeFileSync(join(project, '.phone-verified'), 'ok', { flag: 'wx' });
   await until(() => current().stage === 'start' && !store, 'device revoked');

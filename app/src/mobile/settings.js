@@ -2,6 +2,10 @@ import { endpoint, validHostKey } from './wire.js';
 
 export const emptySettings = () => ({ v: 1, name: '我的 Mac', relay: '', hostKey: '', devices: [] });
 
+// Only the Mac can grant a directory. Existing devices have no such grant.
+export const validProjectRoot = p => typeof p === 'string' && p.startsWith('/') &&
+  p.slice(1).split('/').every(part => part && part !== '.' && part !== '..' && !/[\x00-\x1f\x7f]/.test(part));
+
 // An older pairing granted only reply and/or approval. Upgrading either
 // endpoint must never silently grant file writes, launches or deletion.
 export function access(device) {
@@ -24,6 +28,7 @@ export function readSettings(raw, local = false) {
     const rooms = new Set();
     for (const d of devices) {
       if (typeof d.scope !== 'string' || !d.scope.startsWith('/') ||
+          (d.projectRoot !== undefined && !validProjectRoot(d.projectRoot)) ||
           typeof d.name !== 'string' || !d.name || d.name.length > 32 ||
           !Number.isSafeInteger(d.at) || typeof d.reply !== 'boolean' || typeof d.approve !== 'boolean' ||
           ['manage', 'upload', 'erase'].some(k => d[k] !== undefined && typeof d[k] !== 'boolean') ||

@@ -30,6 +30,9 @@
 #mobile-panel .grants label{display:flex;gap:9px;margin:0;min-height:31px;cursor:pointer}
 #mobile-panel .grants input{flex:none}
 #mobile-panel .grants label:has(:disabled){color:var(--dim);cursor:default}
+#mobile-panel .project-access{display:flex;align-items:center;gap:8px;margin:6px 0}
+#mobile-panel .project-access input:not([type=checkbox]){margin:0;min-width:0;flex:1}
+#mobile-panel .project-location{color:var(--fg);white-space:pre-wrap;user-select:text}
 #mobile-panel .pair-body{display:grid;grid-template-columns:246px minmax(0,1fr);align-items:center;gap:24px;margin-top:14px}
 #mobile-panel .qr-pane{text-align:center}
 #mobile-panel .qr{width:246px;aspect-ratio:1;display:block;border-radius:10px}

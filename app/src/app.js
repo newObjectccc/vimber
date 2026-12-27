@@ -1109,13 +1109,19 @@ $('pop').addEventListener('click', e => {
 });
 
 /* ---------- workspaces ---------- */
-async function registerWorkspace(input) {
-  if (!input) throw new Error('请输入项目目录');
-  const path = await invoke('resolve_dir', { input });
+// Both :add and Pocket use the same canonical path, name and colour. Only
+// a local action should move the desktop's focus or change layer visibility.
+function registerPath(path) {
   if (!state.workspaces.some(w => w.path === path)) {
     const name = path === userHome ? '~' : path.split('/').pop();
     state.workspaces.push({ path, name, color: WS_COLORS[state.workspaces.length % WS_COLORS.length] });
   }
+}
+
+async function registerWorkspace(input) {
+  if (!input) throw new Error('请输入项目目录');
+  const path = await invoke('resolve_dir', { input });
+  registerPath(path);
   if (!state.ws) openWorkspace(path);
   render();
   return path;
@@ -2749,7 +2755,7 @@ async function start() {
   else if (state.external) rt.msg = '有未接回的 Neovim 草稿 · ' + shortcut('app.back') + ' 接回';
   else if (asleep) rt.msg = `已恢复布局 · ${asleep} 个会话休眠 · ${shortcut('canvas.read')} 只读，${shortcut('canvas.interact')} 接回对话`;
   mobile = import('./mobile/desktop.jsx').then(({ attachMobile }) => attachMobile({
-    state, snaps, statusOf, rt, invoke, refresh, tilde, local: info.e2e,
+    state, snaps, statusOf, rt, invoke, refresh, tilde, registerPath, local: info.e2e,
     agents: () => agents, persist, edits: kb.edits, statuses,
     locked: c => !!(c && (reader.card?.id === c.id && rt.mode === 'read' ||
       plugins.session(c).blocked || plugins.bindings.has(c.id) && !closed(plugins.bindings.get(c.id).run))),

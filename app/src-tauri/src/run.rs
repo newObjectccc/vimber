@@ -119,6 +119,10 @@ pub fn spawn(
         .find(|a| a.id == item.agent)
         .ok_or_else(|| agents::unavailable(&item.agent))?;
     let cwd = store::resolve_dir(&item.cwd)?;
+    // Pocket and pipeline launches expect the original canonical project path.
+    if prompt.as_ref().is_some_and(|p| p.standalone) && cwd != item.cwd {
+        return Err("项目目录已变化，请在 Mac 上核对后重新选择".into());
+    }
     if sid.is_none() && (strict || previous.is_some() || item.started_at > 0 || restart || exists) {
         if def.detected.is_some() && state == PaneState::Live {
             return Err(format!("{} 不支持重启恢复。原进程仍在运行，按 i 接回", item.agent));

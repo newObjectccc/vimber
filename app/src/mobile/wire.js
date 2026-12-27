@@ -18,6 +18,9 @@ export const validHostKey = token;
 // A canvas card may later point to a different underlying CLI conversation.
 // Preserve the identity across restarts without exposing its provider session ID.
 export const conversationTag = card => b64(nacl.hash(bytes([card.id, card.agent, card.sid])).subarray(0, 18));
+// A label for matching drafts, never an authorization. Only the Mac maps
+// this device's offered IDs back to its open, authorized project paths.
+export const projectTag = (room, path) => b64(nacl.hash(bytes(['project', room, path])).subarray(0, 18));
 export const PAIR_TTL = 2 * 60 * 1000;
 const MAX_PACKET = 384 * 1024;
 export function endpoint(input, local = false) {

@@ -91,6 +91,16 @@ async function run() {
       flag.click();
       await wait(100);
     }
+    if (config.projectRoot) {
+      const flag = panel.querySelectorAll('[type=checkbox]')[5];
+      assert(!flag.checked, 'a paired device must not inherit directory access');
+      flag.click();
+      await until(() => panel.querySelector('[aria-label="允许添加项目的文件夹"]'), 'project grant path');
+      const field = panel.querySelector('[aria-label="允许添加项目的文件夹"]');
+      field.value = config.projectRoot;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait(100);
+    }
     await snapshot('permissions');
     button('保存权限').click();
     await until(() => button('完成'), 'saved');
@@ -107,6 +117,10 @@ async function run() {
     await wait(150);
   }
   assert(state.cards.every((c, i) => c.sid === saved[i]), 'session ID changed');
+  if (config.projectRoot) {
+    assert(state.ws === config.cwd, 'mobile must not change desktop project');
+    assert(state.workspaces.length === 2 && state.workspaces[1].name === '旅行相册', 'registered one project');
+  }
   await snapshot('desktop-replies');
   await cmd('mobile');
   await until(() => button('撤销访问'), 'revoke access');

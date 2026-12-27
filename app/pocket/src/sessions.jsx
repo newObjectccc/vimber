@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Check, Laptop, MessageSquareText, WifiOff } from 'lucide-preact';
 import { backListener } from './native.js';
 import { selectedCard } from './view.js';
@@ -7,6 +7,7 @@ import { Sidebar } from './list.jsx';
 import { Sheet } from './sheet.jsx';
 import { Management, NewSession } from './management.jsx';
 import { Thread } from './thread.jsx';
+import { AddProject } from './projects.jsx';
 
 function Settings({ client, s, close }) {
   const [forget, setForget] = useState(false);
@@ -18,6 +19,7 @@ function Settings({ client, s, close }) {
     </div></div>
     <div class="facts">
       <div>查看对话 <Check size={17}/></div>
+      <div>添加项目 <span>{s.projectRoot || '未允许'}</span></div>
       <div>发送回复 <span>{s.permissions.reply ? '已允许' : '未允许'}</span></div>
       <div>Claude 单次审批 <span>{s.permissions.approve ? '已允许' : '未允许'}</span></div>
       <div>发送图片和文件 <span>{s.permissions.upload ? '已允许' : '未允许'}</span></div>
@@ -41,6 +43,7 @@ export function Sessions({ client, s }) {
   const [panel, setPanel] = useState(null);
   const [search, setSearch] = useState(null);
   const [review, setReview] = useState(null);
+  const projectBack = useRef();
   const [wide, setWide] = useState(() => matchMedia('(min-width: 760px)').matches);
   const [collapsed, setCollapsed] = useState(false);
   const card = selectedCard(s);
@@ -62,6 +65,12 @@ export function Sessions({ client, s }) {
     media.addEventListener('change', adjust);
     return () => media.removeEventListener('change', adjust);
   }, []);
+  // The Mac can return this device to its paired project while a search or
+  // new-session picker is open. Don't carry those actions across projects.
+  useEffect(() => {
+    setSearch(null);
+    setPanel(p => ['filters', 'new', 'project'].includes(p) ? null : p);
+  }, [s.project]);
   useEffect(() => {
     if (!card) {
       setCollapsed(false);
@@ -84,6 +93,7 @@ export function Sessions({ client, s }) {
     const back = () => {
       if (s.deleteReview) client.cancelReview();
       else if (review) setReview(null);
+      else if (panel === 'addProject' && projectBack.current) projectBack.current();
       else if (panel) close();
       else if (!wide && card) choose(null);
       else setSearch(null);
@@ -108,7 +118,7 @@ export function Sessions({ client, s }) {
       {s.notice.text}
     </button>}
     <div class="split">
-      <Sidebar s={s} choose={choose} search={search} setSearch={setSearch} panel={panel} setPanel={setPanel}/>
+      <Sidebar key={s.project} s={s} client={client} choose={choose} search={search} setSearch={setSearch} panel={panel} setPanel={setPanel}/>
       {card ? <Thread key={card.id} s={s} client={client} card={card} panel={panel} setPanel={setPanel}
         review={setReview} back={() => choose(null)} wide={wide} collapsed={collapsed} toggle={() => setCollapsed(!collapsed)}/> :
         <div class="emptyDetail placeholder"><MessageSquareText size={34}/><b>选择一个会话</b><p>从左侧打开 Mac 上的对话。</p></div>}
@@ -124,6 +134,7 @@ export function Sessions({ client, s }) {
         </div>
       </Sheet>}
     {panel === 'settings' && <Settings client={client} s={s} close={close}/>}
+    {panel === 'addProject' && <AddProject key={s.folderGrant} client={client} s={s} close={close} back={projectBack}/>}
     {panel === 'new' && <NewSession s={s} client={client} close={close}/>}
     {card && !card.fresh && (s.deleteReview || ['thread', 'archive'].includes(panel)) &&
       <Management s={s} client={client} card={card} panel={panel} setPanel={setPanel}/>}

@@ -9,6 +9,7 @@ import { createClient } from '../../app/pocket/src/client.js';
 import { host } from '../../app/src/mobile/host.js';
 import { link } from '../../app/src/mobile/link.js';
 import { newId } from '../../app/src/mobile/wire.js';
+import { NEW } from '../../app/src/mobile/attachments.js';
 
 async function until(check) {
   const limit = Date.now() + 7000;
@@ -80,8 +81,69 @@ async function setup(t, tabletPermissions = {}) {
     await desktop.tick();
     return request.token;
   };
-  return { clients, desktop, connection, devices, replies, decisions, ask };
+  return { clients, desktop, connection, devices, replies, decisions, ask, context };
 }
+
+test('folder access stays on the granted device and drafts follow the matching project, including after reconnect', async t => {
+  const { clients: [phone, tablet], devices, desktop, context } = await setup(t, {
+    projectRoot: '/work', manage: true, upload: true,
+  });
+  const invoke = context.invoke;
+  context.agents = () => [{ id: 'claude', available: true }];
+  context.invoke = async (name, args) => {
+    if (name === 'pocket_folders') return args.path === '/work' ? ['Books'] : [];
+    if (name === 'resolve_dir') return args.input;
+    return invoke(name, args);
+  };
+  context.edit = fn => fn();
+  context.persist = async () => true;
+  context.registerPath = path => context.state.workspaces.push({ path, name: 'Books' });
+  await desktop.tick();
+  await until(() => tablet.state.agents.length);
+  const original = tablet.state.project;
+  await assert.rejects(phone.browse(), /允许添加项目/);
+  tablet.draft('原会话草稿');
+  tablet.begin('claude');
+  const file = new File(['test'], 'draft.md');
+  assert.equal(tablet.attach([file], NEW), '');
+  tablet.draft('原项目新会话');
+  const top = await tablet.browse();
+  const books = await tablet.browse(top.items[0].id);
+  await tablet.openProject({ folder: books.id });
+  const second = tablet.state.project;
+  assert.notEqual(original, second);
+  assert.deepEqual(tablet.state.cards, []);
+  assert.deepEqual(tablet.state.attachments, {});
+  assert.deepEqual(tablet.state.drafts, {});
+  assert.equal(tablet.state.id, null);
+  tablet.begin('claude');
+  tablet.draft('第二个项目');
+  tablet.retry();
+  await until(() => tablet.state.network === 'online');
+  await tablet.openProject({ target: original });
+  assert.equal(tablet.state.drafts[NEW], '原项目新会话');
+  assert.equal(tablet.state.drafts.card, '原会话草稿');
+  assert.equal(tablet.state.attachments[NEW][0], file);
+  await tablet.openProject({ target: second });
+  assert.equal(tablet.state.drafts[NEW], '第二个项目');
+  assert.deepEqual(tablet.state.attachments, {});
+  await desktop.tick();
+  assert.deepEqual(phone.state.projects.map(p => p.name), ['共享工程']);
+  assert.equal(phone.state.revision, '1');
+  assert.equal(phone.state.id, 'card');
+  desktop.update({ ...devices[1], projectRoot: undefined, upload: false });
+  await until(() => tablet.state.project === original && !tablet.state.projectRoot);
+  assert.equal(tablet.state.drafts[NEW], '原项目新会话');
+  assert.deepEqual(tablet.state.attachments, {});
+  await assert.rejects(tablet.openProject({ target: second }));
+  desktop.update(devices[1]);
+  await until(() => tablet.state.projects.length === 2);
+  await tablet.openProject({ target: second });
+  assert.deepEqual(tablet.state.drafts, {}, 'no cached drafts after unsharing a project');
+  await tablet.start();
+  await until(() => tablet.state.project === second && tablet.state.network === 'online');
+  assert.equal(tablet.state.workspace, 'Books');
+});
 
 test('phone and tablet replying to one revision produce one CLI turn, preserving the other draft', async t => {
   const { clients, replies } = await setup(t);

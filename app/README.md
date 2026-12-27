@@ -4,7 +4,7 @@
 
 在项目中按 `o` 可以[自动发现本机 CLI](#自动发现本机-cli)，包括 Kimi Code、ZCode、DeepSeek Harness、MiMo Code 和 Devin。
 
-在 iPhone、iPad 和 Android 设备上打开 Vimber Pocket，可通过「移动端」或 `:mobile` 配对，查看流式回复，在应用内打开网页。按设备授权后还可以续聊、新建会话、发送图片和文件、收起与恢复会话、确认删除卡片。参见 [移动端使用与构建](pocket/README.md) 和 [专用中继](../relay/README.md)。
+在 iPhone、iPad 和 Android 设备上打开 Vimber Pocket，可通过「移动端」或 `:mobile` 配对，查看流式回复，在应用内打开网页。按设备授权后还可以[从手机添加和切换项目](pocket/README.md#添加和切换项目)、续聊、新建会话、发送图片和文件、收起与恢复会话、确认删除卡片。参见 [移动端使用与构建](pocket/README.md) 和 [专用中继](../relay/README.md)。
 
 ## 从旧版升级
 

@@ -9,6 +9,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use tauri::State;
 
+pub mod folders;
 pub mod permission;
 pub mod uploads;
 

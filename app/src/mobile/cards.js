@@ -124,14 +124,14 @@ export async function startCard(ctx, s, msg, online, upload) {
   const { state, rt, edits } = ctx;
   const ws = s.device.scope;
   const check = () => {
-    if (!online() || !canCreate(ctx, s.device, msg.agent) || upload && !access(s.device).upload)
+    if (!online() || s.device.scope !== ws || !canCreate(ctx, s.device, msg.agent) || upload && !access(s.device).upload)
       throw Error('请检查 Mac 上的项目、设备权限和 Agent 安装状态');
   };
   check();
   return ctx.edit(async () => {
     check();
     const before = edits.begin(state);
-    // Add within the paired workspace, even when the Mac is looking at a
+    // Add within the device's current workspace, even when the Mac is looking at a
     // different project. Do not switch its terminal, project, or focus.
     const local = { ...state, ws, cur: state.ws === ws ? state.cur : state.curByWs[ws] };
     const camera = (state.ws === ws ? rt.cam : state.cams[ws]) || { x: 0, y: 0 };

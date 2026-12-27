@@ -1,11 +1,12 @@
 import { asItem } from '../agent-status.js';
 import { link } from './link.js';
-import { conversationTag, validHostKey } from './wire.js';
+import { conversationTag, newId, validHostKey } from './wire.js';
 import { streamingText, streamChange } from './live.js';
 import { access } from './settings.js';
 import { availableAgents, blocked, manageCard, sharedCards, startCard, version } from './cards.js';
 import { receiver } from './receive.js';
 import { NEW } from './attachments.js';
+import { browseFolders, openProject, projectCatalog } from './projects.js';
 export { sharedCards } from './cards.js';
 
 const ready = new Set(['idle', 'done', 'interrupted', 'error']);
@@ -60,10 +61,22 @@ export function host(context, config, changed, dial = link) {
       s.selection.revision && s.selection.revision === u.revision && sent.get(card.id) !== u.revision;
   });
 
+  function resetProject(s, scope) {
+    uploads.cancel(s);
+    s.folders = s.listing = s.review = s.selection = s.approval = null;
+    s.device = scope === s.grant.scope ? s.grant : { ...s.grant, scope };
+    s.lastList = '';
+  }
+
   function publish(session) {
     if (!online(session)) return;
+    const catalog = projectCatalog(state, session);
+    if (session.device.scope !== session.grant.scope && !session.projectIds.has(session.device.scope)) {
+      resetProject(session, session.grant.scope);
+      return publish(session);
+    }
     const scope = session.device.scope;
-    const workspace = state.workspaces.find(w => w.path === scope)?.name || '项目未打开';
+    session.project = catalog.project;
     const permissions = access(session.device);
     const describe = (card, archived) => {
       const snap = snaps.get(card.id);
@@ -78,7 +91,7 @@ export function host(context, config, changed, dial = link) {
     };
     const list = cards(session).map(c => describe(c, false)).sort((a, b) => b.at - a.at);
     const archive = sharedCards(context, session.device, true);
-    const data = { type: 'list', name: config.name, workspace, permissions, features: 2,
+    const data = { type: 'list', name: config.name, permissions, features: 3, ...catalog, folderGrant: session.folderGrant,
       agents: permissions.manage && state.workspaces.some(w => w.path === scope) ? availableAgents(context) : [],
       cards: list.slice(0, 180), total: list.length,
       archived: archive.slice(0, 120).map(c => describe(c, true)), archivedTotal: archive.length };
@@ -183,7 +196,11 @@ export function host(context, config, changed, dial = link) {
   async function dispatch(s, message) {
     if (!online(s) || !message || typeof message !== 'object') return;
     const { type, id, op } = message;
+    // Older phones can continue to operate in the original paired scope.
+    // Never apply a delayed creation or an upload to a different project.
+    const stale = message.project == null ? s.device.scope !== s.grant.scope : message.project !== s.project;
     if (type === 'select') {
+      if (stale || s.switching) return;
       const card = find(s, id);
       if (s.upload && s.upload.id !== id && !(s.upload.id === NEW && !id)) uploads.cancel(s);
       s.review = null;
@@ -201,6 +218,30 @@ export function host(context, config, changed, dial = link) {
       const text = String(err?.message ?? err);
       ack({ error: /\/|\\/.test(text) ? '请在 Mac 端核对原会话' : text.slice(0, 140), uncertain: !!err?.uncertain });
     };
+    if (['folders', 'addProject', 'switchProject'].includes(type)) {
+      if (!message.project || stale) return fail('请重新选择项目');
+      if (s.switching || s.creating || s.upload || busy.has(s.selection?.id)) return fail('请等待当前操作完成');
+      if (type === 'folders') {
+        try { ack({ ok: true, page: await browseFolders(context, s, message, () => online(s)) }); }
+        catch (err) { fail(err); }
+        return;
+      }
+      if (s.seen.has(op)) return fail('请求已处理，请核对当前项目');
+      s.seen.add(op);
+      if (s.seen.size > 256) s.seen.delete(s.seen.values().next().value);
+      s.switching = op;
+      try {
+        const current = () => online(s) && s.switching === op;
+        const { path, added } = await openProject(context, s, message, current);
+        if (!current()) return;
+        if (path !== s.device.scope) resetProject(s, path);
+        publish(s);
+        ack({ ok: true, added });
+      } catch (err) { fail(err); }
+      finally { if (s.switching === op) s.switching = null; }
+      return;
+    }
+    if (stale || s.switching) return fail('项目已变化，请重新打开会话');
     if (type === 'cancelUpload') {
       if (s.upload?.op === op) uploads.cancel(s);
       return;
@@ -313,11 +354,13 @@ export function host(context, config, changed, dial = link) {
 
   function add(device) {
     if (connections.has(device.room)) return;
-    const s = { device, seen: new Set(), selection: null };
+    const s = { device, grant: device, folderGrant: device.projectRoot ? newId() : undefined,
+      projectIds: new Map(), seen: new Set(), selection: null };
     connections.set(device.room, s);
     s.conn = dial({ ...device, relay: config.relay, hostKey: config.hostKey, local: context.local,
       onState: status => {
         uploads.cancel(s);
+        s.folders = s.listing = s.switching = null;
         s.review = null;
         s.selection = null;
         s.lastList = '';
@@ -339,10 +382,18 @@ export function host(context, config, changed, dial = link) {
 
   function update(device) {
     const s = connections.get(device.room);
-    if (!s || s.device.scope !== device.scope) return;
+    if (!s || s.grant.scope !== device.scope) return;
     uploads.cancel(s);
-    s.review = null;
-    s.device = device;
+    const rootChanged = s.grant.projectRoot !== device.projectRoot;
+    s.grant = device;
+    s.switching = s.review = null;
+    if (rootChanged) {
+      // Two unrelated grants may both have the same last directory name.
+      s.folderGrant = device.projectRoot ? newId() : undefined;
+      s.folders = s.listing = null;
+    }
+    if (rootChanged && s.device.scope !== device.scope) resetProject(s, device.scope);
+    else s.device = s.device.scope === device.scope ? device : { ...device, scope: s.device.scope };
     publish(s);
     tick();
   }

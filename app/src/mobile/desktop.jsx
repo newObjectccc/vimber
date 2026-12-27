@@ -6,7 +6,7 @@ import { Smartphone, X, ShieldCheck, Copy, Check, Plus, ChevronLeft, ScanLine, M
 import { desktopRequest, endpoint, invitation, newId, validHostKey } from './wire.js';
 import { link } from './link.js';
 import { host, sharedCards } from './host.js';
-import { access, emptySettings, readSettings } from './settings.js';
+import { access, emptySettings, readSettings, validProjectRoot } from './settings.js';
 import './desktop.css';
 
 const labels = { online: '在线', connecting: '连接中', waiting: '等待设备上线', offline: '中继离线', unauthorized: '接入密钥无效' };
@@ -43,10 +43,28 @@ function Setup({ api, cancel, done }) {
   </form>;
 }
 
-function Grants({ value, change }) {
+async function grantsForSave(ctx, value) {
+  if (value.projectRoot === undefined) return value;
+  const input = value.projectRoot.trim();
+  if (!input) throw Error('请先选择允许添加项目的文件夹');
+  const projectRoot = await ctx.invoke('resolve_dir', { input });
+  if (!validProjectRoot(projectRoot)) throw Error('请选择具体的项目文件夹，不能共享整个磁盘');
+  return { ...value, projectRoot };
+}
+
+function Grants({ ctx, value, change }) {
+  const [error, setError] = useState('');
+  const enabled = value.projectRoot !== undefined;
+  async function choose() {
+    try {
+      const path = await ctx.invoke('choose_project');
+      if (path) change({ ...value, projectRoot: path });
+      setError('');
+    } catch { setError('无法打开选择器，请直接输入文件夹路径。'); }
+  }
   const flag = (key, label, enabled = true) => <label class="check">
     <input type="checkbox" checked={value[key]} disabled={!enabled}
-      onChange={e => change(access({ ...value, [key]: e.currentTarget.checked }))}/>{label}
+      onChange={e => change({ ...value, ...access({ ...value, [key]: e.currentTarget.checked }) })}/>{label}
   </label>;
   return <div class="grants">
     {flag('reply', '允许在原会话回复')}
@@ -55,18 +73,31 @@ function Grants({ value, change }) {
     {flag('manage', '新建、收起、查看和恢复已收起的会话', value.reply)}
     {flag('erase', '删除卡片（需在手机确认）', value.manage)}
     {value.erase && <small>删除会停止相关进程并清除卡片和草稿，保留 CLI 历史。</small>}
+    <label class="check"><input type="checkbox" checked={enabled}
+      onChange={e => change({ ...value, projectRoot: e.currentTarget.checked ? '' : undefined })}/>
+      允许添加项目</label>
+    {enabled && <>
+      <div class="project-access">
+        <input aria-label="允许添加项目的文件夹" placeholder="如 ~/Projects" value={value.projectRoot} title={value.projectRoot}
+          spellCheck={false} autoComplete="off" onInput={e => change({ ...value, projectRoot: e.currentTarget.value })}/>
+        <button type="button" onClick={choose}>选择文件夹</button>
+      </div>
+      {value.projectRoot.length > 24 && <small class="project-location" dir="ltr">{value.projectRoot}</small>}
+      <small>此设备可浏览该目录和普通子文件夹，添加或切换其中的项目。以上权限也适用于这些项目的已有和新增会话。</small>
+      {error && <p role="alert">{error}</p>}
+    </>}
   </div>;
 }
 
 function DeviceSettings({ api, device, cancel, done }) {
-  const [permissions, set] = useState(() => access(device));
+  const [permissions, set] = useState(() => ({ ...access(device), projectRoot: device.projectRoot }));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   async function save() {
     if (saving) return;
     setSaving(true);
     try {
-      const updated = { ...device, ...permissions };
+      const updated = { ...device, ...await grantsForSave(api.ctx, permissions) };
       const devices = api.config.devices.map(d => d.room === device.room ? updated : d);
       await api.save({ ...api.config, devices });
       api.hub.update(updated);
@@ -76,8 +107,8 @@ function DeviceSettings({ api, device, cancel, done }) {
   }
   return <div>
     <h3>{device.name} · {nameOf(api.ctx.state, device.scope)}</h3>
-    <p>只对这台设备和共享项目生效。关闭回复权限也将关闭文件发送和会话管理。</p>
-    <Grants value={permissions} change={set}/>
+    <p>默认只共享配对项目。关闭回复权限也将关闭文件发送和会话管理。</p>
+    <Grants ctx={api.ctx} value={permissions} change={set}/>
     {error && <p role="alert">{error}</p>}
     <footer><button disabled={saving} onClick={cancel}>取消</button>
       <button class="primary" onClick={save} disabled={saving}>保存权限</button></footer>
@@ -136,7 +167,8 @@ function Pair({ api, cancel, done }) {
         return cancel();
       }
       if (!ctx.state.workspaces.some(w => w.path === scope)) throw Error('项目已移除，请重新选择');
-      const device = { room: newId(), secret: newId(), name: request.name, scope, ...permissions, at: Date.now() };
+      const device = { room: newId(), secret: newId(), name: request.name, scope,
+        ...await grantsForSave(ctx, permissions), at: Date.now() };
       await api.save({ ...config, devices: [...config.devices, device] });
       try {
         if (!session.isCurrent(request) || session.invite.offer.until <= Date.now()) throw Error('设备已离线，请重新扫码');
@@ -175,7 +207,7 @@ function Pair({ api, cancel, done }) {
         <p>{request ? '确认两端的数字完全一致，再允许配对。' : '打开 Vimber Pocket，轻点「扫描配对码」。请勿将二维码发给他人。'}</p>
         <label>共享项目<select value={scope} onChange={e => setScope(e.currentTarget.value)}>{ctx.state.workspaces.map(ws => <option value={ws.path}>{ws.name}</option>)}</select></label>
         <small>{ctx.tilde(scope || '')}</small>
-        <Grants value={permissions} change={setPermissions}/>
+        <Grants ctx={ctx} value={permissions} change={setPermissions}/>
         <small>共享项目根目录已有和新增的普通会话，当前 {sharedCards(ctx, { scope }).length} 个。随时可以撤销。</small>
       </div>
     </div>
@@ -217,6 +249,7 @@ function Panel({ api, dialog }) {
         return <div class="device" key={d.room}><Smartphone size={20}/>
           <div><b>{d.name}</b> <span class={state}>{labels[state] || '尚未连接'}</span>
             <p>{nameOf(ctx.state, d.scope)} · {d.reply ? '可回复' : '只读'}{d.approve ? ' · 可审批' : ''}{d.upload ? ' · 附件' : ''}{d.manage ? ' · 管理' : ''}{d.erase ? ' · 可删除' : ''}</p>
+            {d.projectRoot && <p>可添加项目 · {ctx.tilde(d.projectRoot)}</p>}
           </div>
           {removing === d.room ? <><button onClick={() => setRemoving(null)}>取消</button><button class="danger" onClick={() => revoke(d)}>确认撤销</button></> :
             <><button onClick={() => setPage(d)}>权限</button><button onClick={() => setRemoving(d.room)}>撤销访问</button></>}

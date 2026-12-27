@@ -3,6 +3,15 @@ import { blank } from './client.js';
 import { NEW, filesIssue } from '../../src/mobile/attachments.js';
 import { mobileTitle } from '../../src/mobile/title.js';
 const minutesAgo = n => Date.now() - n * 60000;
+const folders = [
+  ['root', '开发项目', null], ['diary', '漫游日记', 'root'], ['photos', '旅行相册', 'root'],
+  ['lab', '实验室', 'root'], ['weather', '山野天气', 'lab'], ['atlas', '手绘地图', 'lab'],
+].map(([id, name, parent]) => ({ id, name, parent }));
+function demoFolder(id) {
+  const folder = folders.find(f => f.id === id);
+  if (!folder) throw Error('请选择示例文件夹');
+  return { ...folder, location: folder.parent ? demoFolder(folder.parent).location + '/' + folder.name : folder.name };
+}
 const sample = [
   ['claude', '修复日历跨时区显示', 'waiting', 'fix/calendar', 0, '日期换算已更新，请确认是否运行回归测试。'],
   ['codex', '优化首页图片加载', 'working', 'perf/home', 2, '正在检查小屏设备的首屏渲染。'],
@@ -28,9 +37,10 @@ export function demoClient(update, exit) {
     ({ user: j % 2 === 0, text, time: new Date(card.at - (a.length - j - 1) * 60000).toISOString() }))]));
   let s = { ...blank(), demo: true, stage: 'sessions', network: 'online', name: 'MacBook Pro',
     workspace: '漫游日记', permissions: { reply: true, approve: true, manage: true, upload: true, erase: true },
-    features: 2, agents: ['codex', 'claude', 'pi', 'droid'], cards, total: cards.length,
+    features: 3, project: 'diary', projectRoot: '开发项目', projects: [demoFolder('diary')],
+    agents: ['codex', 'claude', 'pi', 'droid'], cards, total: cards.length,
     previews: Object.fromEntries(cards.map(c => [c.id, c.preview])) };
-  const timers = new Set(), streams = new Map();
+  const timers = new Set(), streams = new Map(), parked = new Map();
   let seq = 0;
   for (const card of cards) if (['working', 'waiting'].includes(card.status)) card.eraseReason = '请等本轮结束后再删除';
   function delay(fn, ms) {
@@ -38,19 +48,28 @@ export function demoClient(update, exit) {
     timers.add(id);
   }
   const change = delta => { s = { ...s, ...delta }; update(s); };
+  function changeCard(id, delta) {
+    for (const view of [s, ...parked.values()]) {
+      if (!view.cards.some(c => c.id === id)) continue;
+      if (view === s) change(delta(s));
+      else Object.assign(view, delta(view));
+      return;
+    }
+  }
   function select(id) {
     const card = s.cards.find(c => c.id === id);
+    if (id && id !== NEW && !card) return;
     const request = card?.approval && !card.archived ? { token: 'sample', command: 'npm test -- calendar', remaining: null } : null;
     change({ id, messages: history.get(id) || [], request, revision: id ? 'example' : null, notice: null,
       stream: streams.get(id) || '', deleteReview: null });
   }
   function add(id, user, text, attachments = []) {
     history.set(id, [...history.get(id), { user, text, attachments, time: new Date().toISOString() }]);
-    change({ previews: { ...s.previews, [id]: text }, ...(id === s.id ? { messages: history.get(id) } : {}) });
+    changeCard(id, view => ({ previews: { ...view.previews, [id]: text }, ...(id === s.id ? { messages: history.get(id) } : {}) }));
   }
   function reply(id, answer) {
-    const status = (state, reason = '') => change({ cards: s.cards.map(c => c.id !== id ? c :
-      { ...c, status: state, at: Date.now(), reason, approval: false, eraseReason: reason && '请等本轮结束后再删除' }) });
+    const status = (state, reason = '') => changeCard(id, view => ({ cards: view.cards.map(c => c.id !== id ? c :
+      { ...c, status: state, at: Date.now(), reason, approval: false, eraseReason: reason && '请等本轮结束后再删除' }) }));
     status('working', '等待本轮回复完成');
     for (let n = 1; n < 9; n++) delay(() => {
       const stream = answer.slice(0, Math.ceil(answer.length * n / 9));
@@ -62,7 +81,7 @@ export function demoClient(update, exit) {
       if (s.id === id) change({ stream: '' });
       add(id, false, answer);
       status('done');
-      if (s.id !== id) change({ notice: { id, text: '示例会话已回复' } });
+      if (s.id !== id && s.cards.some(c => c.id === id)) change({ notice: { id, text: '示例会话已回复' } });
     }, 2160);
   }
   return {
@@ -71,6 +90,22 @@ export function demoClient(update, exit) {
     remove() { this.close(); exit(); },
     dismiss() { change({ notice: null }); }, refresh() { select(s.id); },
     retry() { change({ network: 'online' }); },
+    async browse(folder, query = '') {
+      const page = demoFolder(folder || 'root');
+      const items = folders.filter(f => f.parent === page.id && f.name.includes(query));
+      return { ...page, items, offset: 0, total: items.length, existing: s.projects.some(p => p.id === page.id) };
+    },
+    async openProject({ folder, target }) {
+      const project = demoFolder(folder || target);
+      const added = !s.projects.some(p => p.id === project.id);
+      const { cards, drafts, attachments, previews, total, archivedTotal, newAgent } = s;
+      parked.set(s.project, { cards, drafts, attachments, previews, total, archivedTotal, newAgent });
+      const view = parked.get(project.id) || { cards: [], drafts: {}, attachments: {}, previews: {}, total: 0, archivedTotal: 0, newAgent: null };
+      parked.delete(project.id);
+      change({ ...view, id: null, request: null, messages: [], revision: null, stream: '', deleteReview: null,
+        workspace: project.name, project: project.id, projects: added ? [...s.projects, project] : s.projects,
+        notice: { text: (added ? '已添加 ' : '已打开 ') + project.name } });
+    },
     begin(agent) {
       if (!s.agents.includes(agent)) return;
       change({ newAgent: agent });

@@ -99,6 +99,14 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
     if args.installed and args.features:
         provider.stream_test = stream_test
     app = Desktop(home, args.binary.resolve(), str(artifacts), env)
+    if args.features and not args.installed:
+        root = home / "共享目录"
+        project = root / "移动 试用" / "旅行相册"
+        project.mkdir(parents=True)
+        (root / ".private").mkdir()
+        (root / "alias").symlink_to(cwd)
+        (root / "readme").write_text("fixture")
+        app.config["projectRoot"] = str(root)
     if args.installed:
         options = {
             "codex": [],
@@ -166,10 +174,15 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
         if args.features:
             assert not list((app.data / "uploads").glob(".partial-*"))
             if not args.installed:
+                layout = json.loads((app.data / "state.json").read_text())
+                assert [w["path"] for w in layout["workspaces"]] == [str(cwd), str(project)]
+                assert layout["ws"] == str(cwd)
+                print("PASS persisted Pocket project exactly once and retained Mac focus", flush=True)
                 for agent in agents:
                     folder = ".claude/projects" if agent == "claude" else ".factory/sessions"
                     logs = list((home / folder).rglob("*.jsonl"))
                     assert len(logs) == 2
+                    assert any(json.loads(p.read_text().splitlines()[0])["cwd"] == str(project) for p in logs)
                     assert any("ALL_BYTES_OK" in p.read_text() and "FILE_OK" in p.read_text() for p in logs)
                 print("PASS phone-created history still exists after deleting the card", flush=True)
         assert settings["key"] not in (app.data / "state.json").read_text()

@@ -2,14 +2,14 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Check, X } from 'lucide-preact';
 
-export function Sheet({ close, title, children }) {
+export function Sheet({ close, title, children, className = '' }) {
   const ref = useRef();
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  return <dialog class="sheet" ref={ref} aria-label={title}
+  return <dialog class={'sheet ' + className} ref={ref} aria-label={title}
     onCancel={e => { e.preventDefault(); close(); }}
     onClick={e => { if (e.target === e.currentTarget) close(); }}>
     <header class="sheetTitle"><h2>{title}</h2>

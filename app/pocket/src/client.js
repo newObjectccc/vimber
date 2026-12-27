@@ -7,6 +7,7 @@ import { draftIssue } from './view.js';
 
 export const blank = () => ({
   stage: 'start', network: 'closed', name: '', workspace: '', cards: [], total: 0,
+  project: null, projects: [], projectRoot: '', switching: false,
   id: null, messages: [], revision: null, request: null, partial: false, stream: '',
   pending: null, problem: '', notice: null, drafts: {}, issues: {}, previews: {}, outgoing: {},
   permissions: {}, error: '', demo: false, agents: [], newAgent: null, features: 1,
@@ -19,7 +20,8 @@ const latestUser = messages => {
 };
 const uncertain = '未收到 Mac 回执，可能已经提交。请核对最新对话，避免重复操作。';
 export function createClient({ vault, local = false, socket, deviceName, update }) {
-  const submittedAt = new Map();
+  const parked = new Map();
+  let submittedAt = new Map(), projectRequest;
   let state = blank(), paired, conn, expiry, timeout, generation = 0;
   const change = delta => {
     state = { ...state, ...delta };
@@ -28,7 +30,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
   const replace = delta => change({ ...blank(), ...delta });
   const arm = (ms = 18000) => { clearTimeout(timeout); timeout = setTimeout(lost, ms); };
   const upload = sender(
-    msg => conn.post(msg),
+    msg => conn.post({ ...msg, project: state.project }),
     transfer => { change({ transfer }); arm(35000); },
     packet => {
       if (state.pending !== packet) return;
@@ -49,6 +51,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     finish({ ...state.pending, error });
   }
   function close() {
+    endProject({ error: '连接已关闭' });
     upload.cancel();
     ++generation;
     clearTimeout(expiry);
@@ -60,6 +63,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
   async function remove(revoked = false) {
     close();
     paired = null;
+    parked.clear();
     submittedAt.clear();
     replace({ stage: 'loading' });
     try {
@@ -108,16 +112,72 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     if (msg.ok && p.type === 'decide') change({ notice: { id: p.id, text: p.allow ? '已提交本次允许' : '已提交拒绝' } });
   }
   const lost = () => {
+    endProject({ error: '连接中断，重连后请核对当前项目' });
     if (state.transfer) return failUpload('附件传输中断，消息未发送。恢复连接后可重新发送。');
     if (state.pending) finish({ ...state.pending, error: uncertain, uncertain: true });
   };
+
+  function endProject(msg) {
+    if (!projectRequest) return;
+    const { timer, resolve, reject } = projectRequest;
+    clearTimeout(timer);
+    projectRequest = null;
+    if (state.switching) change({ switching: false });
+    if (msg.ok) resolve(msg);
+    else reject(Error(msg.error || '操作失败，请重试'));
+  }
+
+  async function projectAction(type, data) {
+    if (state.network !== 'online') throw Error('请先连接 Mac');
+    if (!state.projectRoot || !state.project) throw Error('请在 Mac 上允许添加项目');
+    if (state.pending || state.switching) throw Error('请等待当前操作完成');
+    endProject({ error: '已取消读取文件夹' });
+    const op = newId();
+    if (type !== 'folders') change({ switching: true });
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => endProject({ error: 'Mac 没有回应，请核对当前项目后重试' }), 18000);
+      projectRequest = { op, timer, resolve, reject };
+      try { conn.post({ ...data, type, project: state.project, op }); }
+      catch { endProject({ error: '请检查连接后重试' }); }
+    });
+  }
+
+  // Keep unsent work in memory by project, including the shared :new key.
+  // On return, the usual tag checks below still reject rebound conversations.
+  function changeScope(project, projects, permissions) {
+    const allowed = new Set(projects.map(p => p.id));
+    if (state.project !== project) {
+      if (state.transfer) failUpload('项目已变化，未发送附件');
+      clearTimeout(timeout);
+      const { cards, drafts, attachments, issues, outgoing, newAgent } = state;
+      if (allowed.has(state.project)) parked.set(state.project, { cards, drafts, attachments, issues, outgoing, newAgent, submittedAt });
+      const saved = parked.get(project);
+      submittedAt = saved?.submittedAt || new Map();
+      parked.delete(project);
+      state = { ...state, id: null, messages: [], revision: null, problem: '', stream: '', request: null, notice: null,
+        pending: null, transfer: null, partial: false, deleteReview: null, previews: {},
+        cards: saved?.cards || [], newAgent: saved?.newAgent || null, issues: saved?.issues || {},
+        drafts: saved?.drafts || {}, attachments: saved?.attachments || {}, outgoing: saved?.outgoing || {} };
+    }
+    for (const [id, view] of parked) {
+      if (!allowed.has(id)) parked.delete(id);
+      else {
+        if (!permissions.upload) view.attachments = {};
+        if (!permissions.manage) {
+          delete view.drafts[NEW];
+          delete view.attachments[NEW];
+          view.newAgent = null;
+        }
+      }
+    }
+  }
 
   function subscribe(id) {
     // Codex and Droid can first appear without a CLI session ID. Subscribing
     // before binding races the first tagged list and can close the new thread.
     const card = state.cards.find(c => c.id === id);
     const ready = card && !card.binding;
-    try { conn.post({ type: 'select', id: ready ? id : null, stream: true, tag: ready ? card.tag : undefined }); }
+    try { conn.post({ type: 'select', project: state.project, id: ready ? id : null, stream: true, tag: ready ? card.tag : undefined }); }
     catch { conn.reconnect(); }
   }
 
@@ -131,10 +191,13 @@ export function createClient({ vault, local = false, socket, deviceName, update 
 
   function message(msg) {
     if (msg?.type === 'revoked') return void remove(true);
+    if (msg?.type === 'result' && projectRequest && projectRequest.op === msg.op) return endProject(msg);
     if (msg?.type === 'result') return finish(msg);
     if (msg?.type === 'received') return upload.received(msg);
     if (msg?.type === 'list') {
       const { name, workspace, total, permissions, agents = [], features = 1, archivedTotal = 0 } = msg;
+      const { project = null, projects = [], projectRoot = '' } = msg;
+      changeScope(project, projects, permissions);
       const cards = [...msg.cards, ...(permissions.manage ? msg.archived || [] : [])]
         .map(c => ({ ...c, title: mobileTitle(c.title), originalTitle: c.title }));
       const old = new Map(state.cards.map(c => [c.id, c]));
@@ -162,7 +225,8 @@ export function createClient({ vault, local = false, socket, deviceName, update 
       const notice = changed ? { id: changed.id, text: changed.title + (changed.status === 'waiting' ? ' 等待处理' :
         changed.status === 'done' ? ' 已完成回复' : ' 请求失败') } : !state.notice?.id || live.has(state.notice?.id) ? state.notice : null;
       if (cards.find(c => c.id === state.id)?.status !== 'working') cleared.stream = '';
-      change({ cards, name, workspace, total, permissions, notice, agents, features, archivedTotal, ...cleared });
+      change({ cards, name, workspace, total, permissions, notice, agents, features, archivedTotal,
+        project, projects, projectRoot, folderGrant: msg.folderGrant, moreProjects: msg.moreProjects, ...cleared });
       if (bound) select(bound.id);
       else if (state.id && !live.has(state.id)) select(null);
       return;
@@ -216,6 +280,8 @@ export function createClient({ vault, local = false, socket, deviceName, update 
   }
   async function start() {
     close();
+    parked.clear();
+    submittedAt.clear();
     replace({ stage: 'loading' });
     const gen = generation;
     try {
@@ -264,14 +330,14 @@ export function createClient({ vault, local = false, socket, deviceName, update 
   function submit(body) {
     const { id, pending, revision, network, issues, request } = state;
     const card = state.cards.find(c => c.id === id);
-    if ((!card && id !== NEW) || pending || network !== 'online' || issues[id]?.uncertain) return false;
+    if ((!card && id !== NEW) || pending || state.switching || network !== 'online' || issues[id]?.uncertain) return false;
     const files = ['reply', 'create'].includes(body.type) ? state.attachments[id] || [] : [];
     if (files.length && (!state.permissions.upload || filesIssue(files))) return false;
     if (['reply', 'create'].includes(body.type) && (!state.permissions.reply || draftIssue(body.text) || (!body.text && !files.length))) return false;
     if (body.type === 'create' && (!state.permissions.manage || !state.agents.includes(body.agent) || id !== NEW)) return false;
     if (body.type === 'reply' && (!card || !revision || card.reason || request || state.outgoing[id])) return false;
     if (body.type === 'decide' && (!state.permissions.approve || !request || body.token !== request.token || typeof body.allow !== 'boolean')) return false;
-    const packet = { id, op: newId(), revision, tag: card?.tag, ...body, ...(files.length ? { upload: true } : {}) };
+    const packet = { id, op: newId(), project: state.project, revision, tag: card?.tag, ...body, ...(files.length ? { upload: true } : {}) };
     change({ pending: packet, issues: { ...issues, [id]: null } });
     try {
       if (files.length) upload.start(packet, files);
@@ -283,6 +349,13 @@ export function createClient({ vault, local = false, socket, deviceName, update 
 
   return {
     get state() { return state; }, start, close, pair, cancel, remove, select,
+    async browse(folder, query = '', offset = 0) {
+      return (await projectAction('folders', { folder, query, offset })).page;
+    },
+    async openProject({ folder, target }) {
+      const { added } = await projectAction(folder ? 'addProject' : 'switchProject', { folder, target });
+      change({ notice: { text: (added ? '已添加 ' : '已打开 ') + state.workspace } });
+    },
     begin(agent) {
       if (!state.permissions.manage || !state.agents.includes(agent) || state.pending) return;
       change({ newAgent: agent });

@@ -2,28 +2,30 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   Archive, ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Clock3, FilePenLine, Folder, GitBranch, SquarePen,
-  Inbox, Laptop, ListFilter, LoaderCircle, MessageSquareText, Search, SearchX, ShieldCheck, X,
+  Inbox, Laptop, ListFilter, LoaderCircle, MessageSquareText, Plus, Search, SearchX, ShieldCheck, X,
 } from 'lucide-preact';
 import { filterCards, filters, hasDraft, names, relative, statusText } from './view.js';
 import { NEW } from '../../src/mobile/attachments.js';
 import { Option, Sheet } from './sheet.jsx';
+import { ProjectOptions } from './projects.jsx';
 
 const filterIcons = { all: MessageSquareText, waiting: CircleAlert, working: Clock3, drafts: FilePenLine, archived: Archive };
 const branchName = key => key === null ? '全部分支' : key || '无分支';
 const empty = { waiting: '没有待处理的会话', working: '没有进行中的会话', drafts: '还没有草稿', archived: '没有已收起的会话' };
 
-function Filters({ s, value, change, close, project, query }) {
+function Filters({ s, client, value, change, close, project, query }) {
   const branches = [...new Set(s.cards.map(c => c.branch || ''))];
   const agents = [...new Set(s.cards.map(c => c.agent))];
   const pick = patch => { change({ ...value, ...patch }); close(); };
   const count = patch => filterCards(s, { ...value, query, ...patch }).length;
-  if (project) return <Sheet title={s.workspace || '共享项目'} close={close}>
-    <div class="optionGroup">
+  if (project) return <Sheet title={s.projects.length > 1 ? '项目与分支' : s.workspace || '共享项目'} close={close}>
+    <ProjectOptions client={client} s={s} close={close}/>
+    {!!s.cards.length && <div class="optionGroup">
       <h3>按分支查看会话</h3>
       {[null, ...branches].map(branch => <Option key={branch === null ? 'all' : 'b/' + branch}
         icon={branch === null ? Folder : GitBranch} picked={value.branch === branch}
         count={count({ branch })} onClick={() => pick({ branch })}>{branchName(branch)}</Option>)}
-    </div>
+    </div>}
   </Sheet>;
   return <Sheet title="筛选会话" close={close}>
     <div class="optionGroup">
@@ -61,7 +63,7 @@ function Row({ card, selected, now, draft, duplicate, choose }) {
 
 const initial = { agent: null, status: 'all', branch: null };
 
-export function Sidebar({ s, choose, search, setSearch, panel, setPanel }) {
+export function Sidebar({ s, client, choose, search, setSearch, panel, setPanel }) {
   const [value, setValue] = useState(initial);
   const [now, setNow] = useState(Date.now);
   const query = search === null ? '' : search;
@@ -77,6 +79,10 @@ export function Sidebar({ s, choose, search, setSearch, panel, setPanel }) {
   const total = archived ? s.archivedTotal : s.total;
   const shown = s.cards.filter(c => !!c.archived === archived).length;
   const hasNew = hasDraft(s, NEW);
+  const canPick = !!s.cards.length || s.projects.some(p => p.id !== s.project);
+  useEffect(() => {
+    if (panel === 'project' && !canPick) setPanel(null);
+  }, [panel, canPick]);
   useEffect(() => {
     if (archived && (!s.archivedTotal || !s.permissions.manage)) setValue(initial);
   }, [archived, s.archivedTotal, s.permissions.manage]);
@@ -116,14 +122,19 @@ export function Sidebar({ s, choose, search, setSearch, panel, setPanel }) {
       {search === null && <>
         <div class="brandRow"><h1>Vimber Pocket</h1>
           <button class="newButton" aria-label="新建会话" onClick={() => setPanel('new')}>
-            <SquarePen size={17}/>{hasNew ? '草稿' : '新建'}
+            <SquarePen size={17}/>{hasNew ? '草稿' : '新会话'}
           </button>
         </div>
         <section class="projects">
-          <h2>项目</h2>
-          <button class="projectRow" onClick={() => setPanel('project')} disabled={!s.cards.length}>
-            <Folder size={20}/><span>{s.workspace || (offline ? '正在连接 Mac' : '正在同步项目')}</span>
-            {s.cards.length > 0 && <ChevronRight size={16}/>}
+          <div class="projectHeader">
+            <h2>项目</h2>
+            <button class="textButton" aria-label="添加项目" onClick={() => setPanel('addProject')}>
+              <Plus size={17}/>添加项目
+            </button>
+          </div>
+          <button class="projectRow" onClick={() => setPanel('project')} disabled={!canPick}>
+            <Folder size={20}/><span dir="auto">{s.workspace || (offline ? '正在连接 Mac' : '正在同步项目')}</span>
+            {canPick && <ChevronRight size={16}/>}
           </button>
         </section>
       </>}
@@ -155,6 +166,6 @@ export function Sidebar({ s, choose, search, setSearch, panel, setPanel }) {
       {total > shown && <p class="faint">显示最近 {shown} 个会话，共 {total} 个</p>}
     </div>
     {(panel === 'filters' || panel === 'project') &&
-      <Filters s={s} query={query} value={value} change={setValue} project={panel === 'project'} close={() => setPanel(null)}/>}
+      <Filters s={s} client={client} query={query} value={value} change={setValue} project={panel === 'project'} close={() => setPanel(null)}/>}
   </aside>;
 }
