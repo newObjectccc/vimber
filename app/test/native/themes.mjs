@@ -249,7 +249,7 @@ async function drive(phase, checks) {
     const note = await invoke('create_consensus',{ws:state.ws,title:'确认样式'});
     await invoke('edit_consensus',{note:{id:note.id,ws:state.ws}, theme});
     await invoke('begin_draft',{cwd:state.ws,text:'草稿',theme});
-    await invoke('edit_config',{theme});
+    await invoke('edit_config',{theme, file:'config'});
     await wait(500);
     unchanged();
     await persist();

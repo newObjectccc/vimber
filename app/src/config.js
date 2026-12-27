@@ -28,10 +28,11 @@ export const KEYS = {
   ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`color${i}`, color])),
 };
 
-const ALIASES = { opacity: 'background_opacity', blur: 'background_blur', font: 'font_family', size: 'font_size', padding: 'window_padding_width' };
+const ALIASES = { opacity: 'background_opacity', transparent: 'background_opacity', blur: 'background_blur', font: 'font_family', size: 'font_size', padding: 'window_padding_width' };
 export const keyOf = name => Object.hasOwn(ALIASES, name) ? ALIASES[name] : name;
 
 export function parseValue(key, raw) {
+  if (raw.trim() === 'auto' && ['background_blur', 'font_size', 'window_padding_width', 'selection_background'].includes(key)) return { value: undefined };
   return Object.hasOwn(KEYS, key) ? KEYS[key](raw.trim()) : { error: '未知设置' };
 }
 
@@ -40,7 +41,7 @@ export function parseValue(key, raw) {
  * value that was in effect before. Included files are usually kitty themes, so
  * settings they have that we don't are skipped quietly.
  */
-export function parseConfig(lines, previous = {}) {
+export function parseConfig(lines, previous = {}, sources = {}) {
   const values = {}, errors = [];
   for (const { file, line, text, included, error } of lines) {
     const at = `${file} 第 ${line} 行`;
@@ -51,7 +52,11 @@ export function parseConfig(lines, previous = {}) {
     const key = keyOf(m[1]), raw = (m[2] ?? '').replace(/\s+#(?:\s.*)?$/, '');
     if (included && (!Object.hasOwn(KEYS, key) || raw === 'none')) continue;
     const parsed = parseValue(key, raw);
-    if (!parsed.error) values[key] = parsed.value;
+    if (!parsed.error) {
+      if (parsed.value === undefined) delete values[key];
+      else values[key] = parsed.value;
+      sources[key] = { file, line, included };
+    }
     else {
       errors.push(`${at}：${m[1]} ${parsed.error}`);
       if (Object.hasOwn(previous, key)) values[key] = previous[key];
@@ -148,24 +153,64 @@ export function fontChain(name, base) {
   return `"${name}",${base}`;
 }
 
-export const TEMPLATE = `# Vimber 外观配置，保存后自动生效。写法和 kitty.conf 一样。
-# 去掉行首的 # 启用；不写的项保持默认。在应用里可以用 :set 临时试效果。
+export const appearanceFile = 'appearance.conf';
+export const ALPHAS = [.5, .3, .75, 1];
+const colors = ['黑', '红', '绿', '黄', '蓝', '品红', '青', '白'];
+// 'auto' is a real selectable value when a single number or color cannot
+// represent the built-in behavior.
+const fields = [
+  ['background_opacity', '窗口不透明度', String(ALPHAS[0]), '0–1，越小越透明，可填 0.01、0.65、0.99'],
+  ['background_blur', '背景模糊', 'auto', '整数 0–100，0 关闭，可试 8', '系统毛玻璃'],
+  ['window_padding_width', '终端留白', 'auto', '0–200 px，填写数字后四边相同，面板留白限制在 8–40 px', '上下 10 / 左右 14 px'],
+  ['motion', '过渡动画', 'auto', 'auto 跟随系统的减弱动态效果偏好，off 关闭'],
+  ['font_family', '字体', 'Sarasa Mono SC', '内置窄体优先，缺字时依次回退到系统字体'],
+  ['font_size', '字号', 'auto', '6–72 px，填写数字后终端和只读视图共用', '终端 13 / 只读 14 px'],
+  ['foreground', '文字颜色', '#dddddd', '浅色背景会自动调整界面文字'],
+  ['background', '窗口底色', '#000000', '显式指定时面板和状态栏也跟随配色'],
+  ['cursor', '光标颜色', '#fcfcfa', '终端光标与界面插入符'],
+  ['cursor_text_color', '光标下文字', '#403e41', '指定窗口底色时默认跟随底色'],
+  ['selection_background', '选区颜色', 'auto', '指定颜色后终端选区使用 50% 不透明度', '终端 #fcfcfa 28% / 界面 #78dce8'],
+  ...DEFAULT_PALETTE.map((hex,i) => ['color' + i, 'ANSI ' + (i >= 8 ? '亮' : '') + colors[i % 8], hex, i > 0 && i < 7 ? '终端、预览和界面强调色' : '终端与预览']),
+];
+export const settings = fields.map(([id,label,value,detail,auto],i) => ({
+  id, label, value, detail, auto, section:i < 4 ? '窗口' : i < 6 ? '字体' : i < 11 ? '配色' : '终端调色板',
+  aliases: Object.keys(ALIASES).filter(k => ALIASES[k] === id),
+}));
+export const defaultValue = field => field.auto || field.value;
+export function effectiveValue(field, values) {
+  if (field.id === 'cursor_text_color') return values.cursor_text_color || values.background || field.value;
+  return String(values[field.id] ?? defaultValue(field));
+}
 
-# background_opacity 0.5      # 0 到 1
-# background_blur 8           # 模糊半径，0 关闭；不写时用系统毛玻璃
-# font_family Sarasa Mono SC
-# font_size 13
-# window_padding_width 14     # 终端四周留白
-# motion auto                 # auto 跟随系统的减弱动态效果设置，off 关闭过渡
+export function appearancePositions(lines) {
+  const positions = new Map();
+  for (const {file, included, line, text} of lines) {
+    if (file !== appearanceFile || included) continue;
+    const match = /^\s*(#\s*)?(\w+)\s+/.exec(text);
+    const key = match && keyOf(match[2]);
+    if (key && Object.hasOwn(KEYS,key) && (!match[1] || !positions.has(key))) positions.set(key,line);
+  }
+  return positions;
+}
 
-# 直接沿用整个 kitty 配置（字体、透明度、模糊、留白、配色一起跟着）
-# include ~/.config/kitty/kitty.conf
+function appearanceTemplate() {
+  const lines = [
+    '# Vimber · 外观 appearance.conf    快捷键见 keymaps.conf',
+    '# 以下是内置默认值。去掉行首的 # 后修改，:w 保存生效，:wq 保存退出。',
+    '# 重新注释可恢复之前的设置。此文件在 config 和其中的主题之后读取。',
+    '# 在画布输入 :set opacity=0.65 临时试用，:set opacity? 查询，:set opacity& 撤销试用。',
+    '# 不透明度未指定时沿用上次切换的预设。颜色可用 #rrggbb 或 #rgb。',
+    '# :colorscheme 打开主题选择器，:colo config 恢复下方配色。可选主题文件放在 themes/*.conf。',
+    '# 可在覆盖项之前引用 kitty 主题。相对路径以当前文件为准。',
+    '# include ~/.config/kitty/kitty.conf',
+  ];
+  let section;
+  for (const field of settings) {
+    if (section !== field.section) lines.push('', '# ── ' + (section = field.section));
+    const name = '# ' + field.id + ' ' + field.value;
+    lines.push(name.padEnd(36) + ' # 默认 ' + defaultValue(field) + ' · ' + field.label + '。' + field.detail);
+  }
+  return lines.join('\n') + '\n';
+}
 
-# Space C 或 :colorscheme 选内置配色，:colorscheme config 回到本文件。
-# 将单独的 kitty 配色文件放到同目录的 themes/*.conf，重新打开主题列表即可选择。
-# 配色：可以直接引用 kitty 主题文件
-# include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
-# foreground #dddddd
-# background #2d2a2e
-# color4 #fc9867
-`;
+export const TEMPLATE = appearanceTemplate();

@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
+import { keyHint, shortcut } from './bindings/runtime.js';
 import { forkLabel } from './fork-model.js';
 import { appendText, cardTitles, compositionId, interpolate, isNote } from './canvas.js';
 
@@ -61,11 +62,11 @@ export function reviewSender({
     modal.open(
       '分发预览',
       `<section class="kb-paper kb-review"><header><span class="kb-type">REVIEW</span>
-      <strong>分发预览 · ${cards.length} 个目标</strong><button id="kb-cancel">Esc</button></header>
+      <strong>分发预览 · ${cards.length} 个目标</strong><button id="kb-cancel">${esc(shortcut('review.cancel'))}</button></header>
       <div class="kb-sub">${esc(state.ws)}</div>
       <div class="kb-notice" hidden></div>
       <div class="kb-review-body"><div class="kb-targets"></div><pre></pre></div>
-      <footer><span role="status"></span><i></i><button id="kb-copy">复制本条 <kbd>⌘Y</kbd></button><button id="kb-confirm" disabled>正在检查</button></footer></section>`,
+      <footer><span role="status"></span><i></i><button id="kb-copy">复制本条 <kbd>${esc(keyHint('review.copy','⌘Y'))}</kbd></button><button id="kb-confirm" disabled>正在检查</button></footer></section>`,
       (e) => {
         if (e.key === 'Escape') cancel();
         else if (e.key === 'j' || e.key === 'ArrowDown') {
@@ -155,14 +156,15 @@ export function reviewSender({
       copyButton.disabled = busy || !rows[index].target.text;
       action.disabled = !done && (!ready || busy || !label());
       action.textContent = done ? '完成 ↵' : busy ? '正在提交…' : !ready ? '检查中…'
-        : !eligible ? '不可自动发送' : `确认发送 ${label()} 份  ⌘↵`;
+        : !eligible ? '不可自动发送' : `确认发送 ${label()} 份  ${keyHint('review.submit','⌘↵')}`;
       exit.disabled = busy;
       tip.textContent = done
         ? `已提交 ${rows.filter((r) => r.ok).length} 份` +
           (rows.some((r) => !r.ok && r.c.draft) ? ' · 其余草稿保留' : '')
         : busy
           ? '按顺序提交，请勿关闭窗口'
-          : (ready && !eligible ? '无可提交目标 · ⌘Y 复制 · Esc ' : 'j k 查看 · Space 勾选 · Esc ') +
+          : (ready && !eligible ? `无可提交目标 · ${keyHint('review.copy','⌘Y')} 复制 · ${shortcut('review.cancel')} `
+            : `${shortcut('review.down')} ${shortcut('review.up')} 查看 · ${shortcut('review.toggle')} 勾选 · ${shortcut('review.cancel')} `) +
             (resume ? '返回编辑' : '取消');
     }
     paint();

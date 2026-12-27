@@ -176,7 +176,7 @@ async function drive(evidence) {
     hints('YAZI', '多选', 'q', '⌘e', '⌘/');
     await snap('native-yazi');
     keys('M-;', ' ', ',');
-    await until(() => term.target === 'vc-config-nvim' && term.client !== null && term.text().includes('background_opacity'), 'config');
+    await until(() => term.target === 'vc-config-appearance-nvim' && term.client !== null && term.text().includes('background_opacity'), 'config');
     hints('CONFIG', ':wq', '放弃退出', '⌘;', '⌘/');
     await snap('native-config');
     keys('M-;');

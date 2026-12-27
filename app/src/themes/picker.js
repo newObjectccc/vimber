@@ -1,5 +1,6 @@
 import { DEFAULT_PALETTE, esc } from '../ansi.js';
 import { icon } from '../plugins/ui.js';
+import { shortcut } from '../bindings/runtime.js';
 import { activeTheme, appearance, catalogFor, editorTheme, findTheme, localThemes,
   matchesTheme, preferences, withoutColors } from './model.js';
 import './picker.css';
@@ -150,6 +151,17 @@ export function createThemes(dialog, button, host) {
     setCatalog();
   }
 
+  function hints() {
+    const scope = document.activeElement === query ? 'themeFind.' : 'theme.';
+    const [next, cancel] = dialog.querySelectorAll('footer span kbd');
+    next.textContent = shortcut(scope + 'down') + ' ' + shortcut(scope + 'up');
+    cancel.textContent = shortcut(scope + 'cancel');
+    $('[data-close]').title = '取消 · ' + cancel.textContent;
+    $('.th-find kbd').textContent = shortcut('theme.search');
+    $('[data-apply] kbd').textContent = shortcut(scope + 'apply');
+  }
+  dialog.addEventListener('focusin', hints);
+
   function open() {
     if (!host.available() || dialog.open || saving) return;
     host.prepare();
@@ -184,7 +196,7 @@ export function createThemes(dialog, button, host) {
       state.appearance = before;
       if (dialog.open) {
         rt.msg = '主题未保存';
-        alert('保存失败，请检查磁盘后重试。Esc 可取消。');
+        alert('保存失败，请检查磁盘后重试。' + shortcut('theme.cancel') + ' 可取消。');
         focusList();
       } else host.notice('主题保存失败，已还原配色', true);
       host.repaint();
@@ -217,25 +229,23 @@ export function createThemes(dialog, button, host) {
   function confirm() {
     if (draft && !apply.disabled) save(draft);
   }
-  dialog.addEventListener('keydown', e => {
-    e.stopPropagation();
-    if (saving) { e.preventDefault(); return; }
-    if (e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey) return;
-    const k = e.key, typing = e.target === query;
-    const i = rows.findIndex(t => t.id === draft?.[slot]);
-    if (e.ctrlKey && !['n','p','['].includes(k)) return;
-    if (k === 'Escape' || (e.ctrlKey && k === '[') || (!typing && k === 'q')) close();
-    else if (k === 'ArrowDown' || (!typing && k === 'j') || (e.ctrlKey && k === 'n')) move(i + 1);
-    else if (k === 'ArrowUp' || (!typing && k === 'k') || (e.ctrlKey && k === 'p')) move(i - 1);
-    else if (k === 'Enter' && !e.target.closest('button')) { if (!e.repeat) confirm(); }
-    else if (typing) return;
-    else if (k === '/') { query.focus(); query.select(); }
-    else if (k === 'g' || k === 'Home') move(0);
-    else if (k === 'G' || k === 'End') move(-1);
-    else if (draft?.system && ['h','l','ArrowLeft','ArrowRight'].includes(k)) showSlot(['h','ArrowLeft'].includes(k) ? 'light' : 'dark');
-    else return;
-    e.preventDefault();
-  });
+  // Use the same action ids as the settings dialog. Search has a separate
+  // binding scope so j/k, q and other printable characters stay editable.
+  function key(id) {
+    if (saving || !draft) return;
+    const i = rows.findIndex(t => t.id === draft[slot]);
+    switch (id.split('.')[1]) {
+      case 'cancel': return close();
+      case 'down': return move(i + 1);
+      case 'up': return move(i - 1);
+      case 'apply': return confirm();
+      case 'search': query.focus(); query.select(); return;
+      case 'first': return move(0);
+      case 'last': return move(-1);
+      case 'light': if (draft.system) showSlot('light'); return;
+      case 'dark': if (draft.system) showSlot('dark'); return;
+    }
+  }
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
   dialog.addEventListener('beforeinput', e => { if (saving) e.preventDefault(); });
   dialog.addEventListener('click', e => {
@@ -269,7 +279,9 @@ export function createThemes(dialog, button, host) {
   });
   button.onclick = open;
   return {
-    open, command, refresh, setCatalog,
+    open, command, refresh, setCatalog, key, hints, get saving() { return saving; },
+    settings: () => ({ current:preferences(state.appearance,catalog), defaults:preferences(null,catalog),
+      name:id => catalog.find(t => t.id === id)?.name || id }),
     selected, editor: () => editorTheme(state.appearance, catalog, systemMode()),
     values: () => appearance(rt.config, rt.overrides, selected(), !!draft),
   };

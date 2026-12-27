@@ -1,4 +1,5 @@
 import { esc } from '../ansi.js';
+import { keyHint } from '../bindings/runtime.js';
 import { resolvePlugins, SERVICES, localRouting } from './registry.js';
 import { inbox, pendingCounter, defaults, emptyData, matching, worker, closed, phaseName, sourceName } from './inbox.js';
 import { sandbox } from './demo.js';
@@ -189,18 +190,20 @@ export class PluginHost {
       daily ? this.dayFor(p, active && this.demo).count :
       active && this.demo ? inbox(this.data, p).pending.length : this.pendingCount(p);
     const caption = isStation(p) && count ? ` · ${count} 条 Issue 有变化` : count ? ` · ${count} 件待办${daily ? '和待回应会话' : ''}` : '';
-    const label = esc(`${p.view.title} · :${p.command}${p.keys.open ? ' · Space ' + p.keys.open.at(-1) : ''}${caption}`);
+    const shortcut = keyHint('plugin.' + p.id,p.keys.open ? 'Space ' + p.keys.open.at(-1) : '');
+    const label = esc(`${p.view.title} · :${p.command}${shortcut ? ' · ' + shortcut : ''}${caption}`);
     return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}"
       ${active ? 'aria-current="page"' : ''} aria-label="${label}" title="${label}">
       ${icon(p.view.icon, 17)}<span class="t">${esc(p.view.title)}</span>
-      ${count ? `<span class="vc-count">${count}</span>` : `<span class="a">${p.keys.open ? '␣ ' + p.keys.open.at(-1) : ':' + p.command}</span>`}
+      ${count ? `<span class="vc-count">${count}</span>` : `<span class="a">${esc(shortcut.replace(/^Space /,'␣ ') || ':' + p.command)}</span>`}
     </button>`;
   }
   manageEntry() {
     const active = this.panel === 'manager';
+    const key = esc(keyHint('menu.plugins','Space P'));
     return `<button type="button" tabindex="-1" class="vc-manage${active ? ' on' : ''}" data-manage
-      ${active ? 'aria-current="page"' : ''} aria-label="管理插件 · :plugins · Space P" title="管理插件 · :plugins · Space P">${icon('plugin', 14)}
-      插件${this.registry.issues.length || this.error ? ' · 检查配置' : ''}<span>␣ P</span></button>`;
+      ${active ? 'aria-current="page"' : ''} aria-label="管理插件 · :plugins · ${key}" title="管理插件 · :plugins · ${key}">${icon('plugin', 14)}
+      插件${this.registry.issues.length || this.error ? ' · 检查配置' : ''}<span>${key.replace(/^Space /,'␣ ')}</span></button>`;
   }
   command(name) {
     if (name === 'plugins') { this.manage(); return true; }

@@ -1,5 +1,7 @@
 import { isConsensus, pair, targets, filterLinkTargets, linkRows } from './consensus.js';
 import { html, text } from './canvas-dom.js';
+import { esc } from './ansi.js';
+import { shortcut, keyHint } from './bindings/runtime.js';
 import { icon } from './plugins/ui.js';
 
 // Reuse the field across searches, polling and saves. Replacing it with the
@@ -41,23 +43,27 @@ export function createLinkPicker(pop, { rt, graph, files, snaps, titleOf, highli
     if (!m.composing && input.value !== m.query) input.value = m.query;
     find('.link-clear').hidden = !m.query;
     find('kbd').hidden = m.searching || !!m.query;
+    text(find('kbd'),shortcut('links.search'));
     text(find('.link-count'), rows.length + ' / ' + all.length);
     const list = find('.link-list');
     list.setAttribute('aria-label', noun + '搜索结果');
     list.style.setProperty('--link-count', Math.max(1, all.length));
     const empty = m.query.trim() ? '没有匹配的' + noun + '，请更换关键词'
-      : m.detachOnly ? '没有可断开的连线' : sessions ? '先按 o 新建一个会话' : '先按 Space d 新建共识 Markdown';
+      : m.detachOnly ? '没有可断开的连线' : sessions ? '先按 ' + shortcut('canvas.new') + ' 新建一个会话' : '先按 ' + shortcut('menu.consensus') + ' 新建共识 Markdown';
     const content = linkRows(m.source, rows, selected?.id, files, snaps, rt.savingLinks, titleOf)
-      || '<div class="link-empty dim">' + empty + '</div>';
+      || '<div class="link-empty dim">' + esc(empty) + '</div>';
     if (list.html !== content) {
       html(list, content);
       list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
     }
     const action = m.detachOnly ? '断开' : '连接或断开';
+    const scope = m.searching ? 'linkFind' : 'links';
+    const step = shortcut(scope + '.down') + ' ' + shortcut(scope + '.up');
+    const select = keyHint('linkFind.up','↑',true) + ' ' + keyHint('linkFind.down','↓',true);
     text(find('.keys'), rt.savingLinks ? '正在保存连线…'
-      : rows.length && !selected ? '结果已变化，请用 ↑ ↓ 重新选择'
-      : m.searching ? '↑ ↓ / ⌃n ⌃p 选择　Enter ' + action + '　Esc 退出搜索'
-      : '/ 搜索　j k 选择　空格 / Enter ' + action + '　Esc 返回');
+      : rows.length && !selected ? '结果已变化，请用 ' + step + ' 重新选择'
+      : m.searching ? `${select} 选择　${shortcut('linkFind.toggle')} ${action}　${shortcut('linkFind.cancel')} 退出搜索`
+      : `${shortcut('links.search')} 搜索　${step} 选择　${keyHint('links.toggle','空格 / Enter',true)} ${action}　${shortcut('links.exit')} 返回`);
     if (m.searching && input !== document.activeElement) input.focus({ preventScroll: true });
   }
 
@@ -114,16 +120,6 @@ export function createLinkPicker(pop, { rt, graph, files, snaps, titleOf, highli
   }
   pop.addEventListener('input', e => {
     if (visible() && e.target.id === 'link-query' && !e.isComposing && !rt.links.composing) updateQuery(e.target.value);
-  });
-  pop.addEventListener('keydown', e => {
-    if (!visible() || e.target.id !== 'link-query') return;
-    e.stopPropagation();
-    if (e.isComposing || rt.links.composing || e.keyCode === 229 || e.metaKey || e.altKey) return;
-    const k = e.ctrlKey ? (e.key === '[' ? 'Escape' : 'C-' + e.key.toLowerCase()) : e.key;
-    if (!['ArrowDown','ArrowUp','C-n','C-p','Enter','Escape','Tab'].includes(k)) return;
-    e.preventDefault();
-    if (e.repeat && (k === 'Enter' || k === 'Escape')) return;
-    key(k === 'Tab' && e.shiftKey ? 'ArrowUp' : k);
   });
   pop.addEventListener('click', e => {
     if (!visible() || rt.links.composing) return;

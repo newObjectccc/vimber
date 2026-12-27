@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
+import { keyHint, shortcut } from './bindings/runtime.js';
 import { createDialog } from './composer.js';
 import { titleFrom } from './model.js';
 import { allCards, cardTitles, compositionId, distribute, interpolate, isNote } from './canvas.js';
@@ -75,7 +76,7 @@ export function createEditors({
       `<form class="kb-prompt"><label>${esc(title)}
         <input maxlength="500" autocomplete="off" spellcheck="false" /></label>
         <div class="kb-error" role="alert"></div>
-        <div class="kb-prompt-hint">${esc(hint)}　Enter 确认 · Esc 取消</div></form>`,
+        <div class="kb-prompt-hint">${esc(hint)}　${esc(shortcut('prompt.accept'))} 确认 · ${esc(shortcut('prompt.cancel'))} 取消</div></form>`,
       (e) => {
         if (e.key === 'Escape') {
           onCancel();
@@ -120,7 +121,7 @@ export function createEditors({
     };
     modal.open(
       title,
-      `<section class="kb-chooser"><header><strong>${esc(title)}</strong><button data-cancel>Esc</button></header>
+      `<section class="kb-chooser"><header><strong>${esc(title)}</strong><button data-cancel>${esc(shortcut('choose.cancel'))}</button></header>
       <div class="kb-options">${rows.map((r, i) => `<button data-item="${i}" aria-pressed="false"><b>${esc(r.name)}</b><small>${esc(r.text)}</small></button>`).join('')}</div>
       <div class="kb-prompt-hint">j k 选择 · Enter 使用　${esc(hint)}</div></section>`,
       (e) => {
@@ -174,7 +175,7 @@ export function createEditors({
     const t = list().find((t) => t.name === name);
     if (!t) return report('找不到模板「' + name + '」');
     if (cards.some((c) => state.external?.ids.includes(c.id))) return report('请先接回 Neovim 草稿 · :draftedit');
-    if (cards.some(isNote)) return report('请在便签编辑器里按 ⌘T 插入模板');
+    if (cards.some(isNote)) return report('请在便签编辑器里按 ' + keyHint('editor.template','⌘T') + ' 插入模板');
     edits.edit(state, '套用模板', () => distribute(cards, t.text));
     remember({ type: 'template', name });
     report(`已向 ${cards.length} 张卡片追加「${name}」，未发送`);
@@ -197,7 +198,7 @@ export function createEditors({
       list(),
       (t) => applyTemplate(cards, t.name),
       () => close(),
-      '编辑器中 ⇧⌘T 保存自定义模板'
+      '编辑器中 ' + keyHint('editor.saveTemplate','⇧⌘T') + ' 保存自定义模板'
     );
   }
 
@@ -290,8 +291,8 @@ export function createEditors({
     };
     const titleOf = cardTitles(state.cards);
     const subtitle = multi
-      ? cards.map((c) => c.agent + ' · ' + titleOf(c)).join(' / ') + '　⌘S 追加到各自草稿，Esc 保留共同草稿'
-      : (note ? 'Markdown 便签 · ⌘Enter 切换待办' : one.agent + ' · 只写草稿') + '　' + one.ws;
+      ? cards.map((c) => c.agent + ' · ' + titleOf(c)).join(' / ') + `　${keyHint('editor.save','⌘S')} 追加到各自草稿，${shortcut('editor.close')} 保留共同草稿`
+      : (note ? 'Markdown 便签 · ' + shortcut('editor.send') + ' 切换待办' : one.agent + ' · 只写草稿') + '　' + one.ws;
     active = modal.edit({
       inCard,
       title: multi ? '共同草稿 · ' + cards.length + ' 个会话' : titleOf(one),
@@ -442,7 +443,7 @@ export function createEditors({
     enter();
     modal.open(
       '插入项目路径',
-      `<section class="kb-chooser"><header><strong>插入项目路径</strong><button data-cancel>Esc</button></header>
+      `<section class="kb-chooser"><header><strong>插入项目路径</strong><button data-cancel>${esc(shortcut('file.cancel'))}</button></header>
       <input aria-label="相对路径" placeholder="输入文件名或子目录" spellcheck="false" />
       <div class="kb-options"></div><div class="kb-prompt-hint">Tab 进入目录 · ↑ ↓ 选择 · Enter 插入</div></section>`,
       (e) => {

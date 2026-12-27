@@ -3,6 +3,7 @@ import { reminders } from './follow-up.js';
 import { agentName } from '../canvas-dom.js';
 import { deadline } from './deadlines.js';
 import { esc } from '../ansi.js';
+import { shortcut } from '../bindings/runtime.js';
 import { cardTitles } from '../canvas.js';
 import { targetFor, SERVICES } from './registry.js';
 import { inbox, matching, closed, worker, halted, reviewing, progress, reviewConcern, statusLabel, choices, stages, badge, itemCode, sourceName, reviewBasis, sameVersion, hasNewerInput } from './inbox.js';
@@ -309,7 +310,7 @@ export function pipeline(h, r) {
           ${showCancel ? button('cancel', '停止流程', '', 'quiet danger tight') : ''}</div>
         <p>${pending ? '消息可能已经粘贴或发送。先看原会话，再回来选择「我核对过了」。不会重复发送。' : esc(r.message)}</p>
         ${r.phase === 'verdict' && hasNewerInput(r, h.data) ? '<p class="alert">已有新版本。本次只验收当前记录中的版本，更新内容将回到待派发。</p>' : ''}
-        ${draft && !pending && !h.demo ? '<p>复制后先看终端是否处于输入状态，再按 ⌘V 并发送。按 ⌘; 回画布，点卡片的流程标签，确认「我已发送」。</p>' : ''}
+        ${draft && !pending && !h.demo ? '<p>复制后先看终端是否处于输入状态，再按 ⌘V 并发送。按 ' + esc(shortcut('app.back')) + ' 回画布，点卡片的流程标签，确认「我已发送」。</p>' : ''}
         ${r.auto && worker(r) && !h.demo ? '<p>运行时请保持应用打开。异常退出后不会自动重复派发。</p>' : ''}
       </div>
       ${personalSteps(h,r)}

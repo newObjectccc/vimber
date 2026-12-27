@@ -1,6 +1,6 @@
 // API v1. Plugins contribute data to host-owned views. No plugin code runs in
 // the WebView. The built-in spec goes through exactly the same resolver.
-const hostCommands = new Set('ls help q w noh fps set colorscheme colo add rm new b shutdown resume rename restart kill plugins mobile mcp showall hideall only copy fork origin md mdpath link unlink note plan stop delete arrange registers draft drafts draftedit draftcancel clone send checked template check group'.split(' '));
+const hostCommands = new Set('ls help q w noh fps set colorscheme colo settings keys config appearance keymaps add rm new b shutdown resume rename restart kill plugins mobile mcp showall hideall only copy fork origin md mdpath link unlink note plan stop delete arrange registers draft drafts draftedit draftcancel clone send checked template check group'.split(' '));
 const hostKeys = new Set('fbntmxehpoacsdl');
 export const isHostCommand = command => hostCommands.has(command);
 const name = /^[a-z][a-z0-9-]{0,39}$/;

@@ -17,6 +17,14 @@ pub(crate) struct Entry {
     title: String,
     command: String,
     key: Option<char>,
+    hint: Option<String>,
+}
+
+fn shortcut(hint: &str) -> String {
+    if hint.is_empty() || hint.chars().count() > 96 || hint.chars().any(char::is_control) {
+        return String::new();
+    }
+    format!("    {}", hint.replace('&', "&&"))
 }
 
 fn label(entry: &Entry) -> Option<String> {
@@ -27,7 +35,8 @@ fn label(entry: &Entry) -> Option<String> {
     {
         return None;
     }
-    let shortcut = entry.key.map_or_else(String::new, |key| format!("    ␣ {key}"));
+    let shortcut = entry.hint.as_deref().map(shortcut)
+        .unwrap_or_else(|| entry.key.map_or_else(String::new, |key| format!("    ␣ {key}")));
     // Escape native mnemonic markers. Leader chords aren't OS accelerators.
     Some(format!(
         "{}    :{}{}",
@@ -43,7 +52,7 @@ pub(crate) fn selected(app: &AppHandle, event: tauri::menu::MenuEvent) {
     }
 }
 
-fn sync(app: &AppHandle, entries: Option<Vec<Entry>>, active: &str, enabled: bool) -> tauri::Result<()> {
+fn sync(app: &AppHandle, entries: Option<Vec<Entry>>, active: &str, enabled: bool, manager: &str) -> tauri::Result<()> {
     let Some(menu) = app.menu() else { return Ok(()) };
     if let Some(entries) = entries {
         // Construct the whole replacement first. Keep all of Tauri's native
@@ -69,7 +78,7 @@ fn sync(app: &AppHandle, entries: Option<Vec<Entry>>, active: &str, enabled: boo
         if count != 0 {
             submenu.append(&PredefinedMenuItem::separator(app)?)?;
         }
-        append(MANAGER, "管理插件…    ␣ P")?;
+        append(MANAGER, &format!("管理插件…{}", shortcut(manager)))?;
         let roots = menu.items()?;
         let old = roots.iter().position(|m| m.id().as_ref() == ROOT);
         let at = old
@@ -108,8 +117,9 @@ pub(crate) fn plugin_menu(
     entries: Option<Vec<Entry>>,
     active: Option<String>,
     enabled: bool,
+    manager: Option<String>,
 ) -> Result<(), String> {
-    sync(&app, entries, active.as_deref().unwrap_or_default(), enabled).map_err(|e| e.to_string())
+    sync(&app, entries, active.as_deref().unwrap_or_default(), enabled, manager.as_deref().unwrap_or("␣ P")).map_err(|e| e.to_string())
 }
 
 // Inspect and select real NSMenu items in isolated E2E builds. This command
@@ -154,8 +164,14 @@ fn menu_labels_render_names_and_reject_controls_or_invalid_ids() {
         title: "A & B".into(),
         command: "brief".into(),
         key: Some('w'),
+        hint: None,
     };
     assert_eq!(label(&entry).unwrap(), "A && B    :brief    ␣ w");
+    entry.hint = Some(",&".into());
+    assert_eq!(label(&entry).unwrap(), "A && B    :brief    ,&&");
+    entry.hint = Some("line\nother".into());
+    assert_eq!(label(&entry).unwrap(), "A && B    :brief");
+    entry.hint = None;
     entry.key = None;
     assert_eq!(label(&entry).unwrap(), "A && B    :brief");
     entry.id = MANAGER.into();

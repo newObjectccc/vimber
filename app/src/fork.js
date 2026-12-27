@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
+import { keyHint, originalLabel, shortcut } from './bindings/runtime.js';
 import { asItem } from './agent-status.js';
 import { isNote, isCover, allCards } from './canvas.js';
 import {
@@ -19,7 +20,8 @@ import {
 } from './fork-model.js';
 import './fork.css';
 
-const kb = (key) => `<kbd>${key}</kbd>`;
+const kb = key => `<kbd>${esc(key === '⌘↵' ? keyHint('fork.save',key) :
+  key === '⇧⌘↵' ? keyHint('fork.send',key) : originalLabel('fork',String(key)))}</kbd>`;
 const textField = (e) => e.target.closest?.('input,textarea');
 const tabName = (t) => targets.find(([id]) => id === t)?.[1] || t;
 const size = (n) => (n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KiB');
@@ -60,7 +62,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     };
     if (parent) return card.fork ? jump(find(card.fork.parent)) : notify('当前卡片没有上游分叉');
     const children = allCards(state).filter((x) => x.fork?.parent === card.id);
-    if (!children.length) return notify('还没有子卡 · Space F 从此处分叉');
+    if (!children.length) return notify(`还没有子卡 · ${shortcut('menu.fork')} 从此处分叉`);
     if (children.length === 1) return jump(children[0]);
     dialogs.choose(
       '选择分叉 · ' + card.title,
@@ -81,12 +83,12 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     modal.open(
       '分叉快照',
       `<section class="kb-paper fork-paper fork-archive" data-phase="origin" tabindex="-1" data-autofocus>
-      <header><span class="kb-type">ORIGIN</span><strong>分叉快照 · ${esc(card.title)}</strong><button>返回 Esc</button></header>
+      <header><span class="kb-type">ORIGIN</span><strong>分叉快照 · ${esc(card.title)}</strong><button>返回 ${esc(shortcut('snapshot.exit'))}</button></header>
       <div class="fork-details"><b>${esc(find(f.parent)?.title || '原卡已移除')}</b>　${esc(forkLabel(f))} · ${esc(f.messages)} 条 · ${size(f.bytes)}
       <div>来源　${esc(f.parentSid || f.parent)}　截止　${esc(f.through)}</div>
       <div>目录　${esc(tilde(card.cwd || card.ws))}　${f.branch ? esc(f.branch + ' @ ' + f.base.slice(0, 9)) : '共享'}</div></div>
       <pre tabindex="0">正在读取本地快照…</pre>
-      <footer>仅显示分叉时选中的文字，原卡后续消息不会改变这份快照。<i></i><button>定位原卡 [f</button></footer>
+      <footer>仅显示分叉时选中的文字，原卡后续消息不会改变这份快照。<i></i><button>定位原卡 ${esc(shortcut('snapshot.parent'))}</button></footer>
     </section>`,
       (e) => {
         if (['Escape', 'q'].includes(e.key)) dialogs.close();
@@ -113,9 +115,9 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
 
   async function open(card, names = [], point = null) {
     if (!card || isNote(card)) return notify('请先选择有对话记录的 Agent 卡片');
-    if (isCover(state, card) && rt.pane !== 'side') return notify('请先按 Enter 展开分组，选中具体会话');
+    if (isCover(state, card) && rt.pane !== 'side') return notify(`请先按 ${shortcut('canvas.read')} 展开分组，选中具体会话`);
     if (!card.sid && !card.fork) return notify('这张卡还没有会话记录，请先完成一轮对话');
-    if (rt.recording) return notify('请先按 q 结束宏录制');
+    if (rt.recording) return notify(`请先按 ${shortcut('canvas.record')} 结束宏录制`);
     if (rt.starting.has(card.id)) return notify('会话启动中，请稍后再分叉');
     const item = asItem(card);
     const reading = reader.card === card && rt.mode === 'read';
@@ -138,7 +140,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     modal.open(
       '读取分叉历史',
       `<section class="kb-prompt fork-loading" data-phase="fork-loading"><h3>分叉会话</h3>
-      <p role="status">正在核对 ${esc(tabName(card.agent))} 会话和已完成的回合…</p><button>取消 Esc</button></section>`,
+      <p role="status">正在核对 ${esc(tabName(card.agent))} 会话和已完成的回合…</p><button>取消 ${esc(shortcut('loading.cancel'))}</button></section>`,
       (e) => {
         if (e.key === 'Escape' || e.key === 'q') cancel();
         return true;
@@ -152,7 +154,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     } catch (err) {
       if (!loading.isConnected) return;
       loading.querySelector('p').textContent = String(err);
-      loading.querySelector('button').textContent = '返回 Esc';
+      loading.querySelector('button').textContent = '返回 ' + shortcut('loading.cancel');
       return;
     }
     if (!loading.isConnected) return;
@@ -177,7 +179,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       if (!discarded && (prompt.value.trim() || summaries.size)) {
         discarded = true;
         status.classList.add('problem');
-        status.textContent = '后续指令或摘要尚未保存。再按 Esc 丢弃编辑，或按 ⌘Enter 保存。';
+        status.textContent = `后续指令或摘要尚未保存。再按 ${shortcut('fork.exit')} 丢弃编辑，或按 ${shortcut('fork.save')} 保存。`;
         return;
       }
       cancel();
@@ -441,7 +443,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       if (asNote) notes.push('交接草稿把原文合成一条消息，确认发送后才交接。');
       if (turns.slice(0, opt.end + 1).some((t) => t.compacted)) notes.push('记录经过压缩，无法保证压缩前内容齐全。');
       if (length > 128 * 1024) notes.push('长历史可能超过目标模型的上下文窗口。');
-      if (!notes.length) notes.push('可按 v 核对将要带走的历史。');
+      if (!notes.length) notes.push(`可按 ${shortcut('fork.preview')} 核对将要带走的历史。`);
       const warning = $('.fork-warning');
       warning.textContent = notes.join(' ');
       discarded = false;
@@ -461,7 +463,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       $('.fork-grid').hidden = review;
       $('.fork-inspect').hidden = !review;
       $('footer').hidden = review;
-      close.textContent = review ? '返回 Esc' : '取消 Esc';
+      close.textContent = review ? '返回 ' + shortcut('snapshot.exit') : '取消 ' + shortcut('fork.exit');
       $('header strong').textContent = review ? '将要带走的文字' : '分叉会话';
       if (review) {
         const ctx = current(),
@@ -536,7 +538,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       if (result.errors.length) return notify(`已保存 ${cards.length} 张，未发送 · ${result.errors.join(' · ')}`);
       if (andSend) return keyboard.send(cards);
       const next = cards.every((c) => c.fork.method === 'draft') ? 'i 预览发送 · cc 编辑草稿'
-        : instruction.trim() ? 'Space s 预览发送' : 'i 进入 · cc 写草稿';
+        : instruction.trim() ? `${shortcut('menu.send')} 预览发送` : `${shortcut('canvas.interact')} 进入 · ${shortcut('canvas.draft')} 写草稿`;
       notify(`已保存 ${cards.length} 个分叉 · ${next} · :origin 查看快照`);
     }
     close.onclick = () => (review ? flipReview() : dismiss());

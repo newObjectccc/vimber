@@ -172,13 +172,13 @@ async function drive() {
     checkMotion(false);
     await snap('list');
     // Simulate a long catalog without relying on the machine's screen size.
-    $('#side').style.height='120px';
+    $('#side').style.maxHeight='120px';
     $('#side').scrollTop=$('#side').scrollHeight;
     ok($('#side').scrollTop>0,'scroll fixture');
     await cmd('decide');await active('提醒 & 决策');
     ok(h.panel==='today' && h.spec.id==='decide','command route');
     chord('P');await active('管理插件');
-    $('#side').style.removeProperty('height');
+    $('#side').style.removeProperty('max-height');
     checkMotion(false);
     await log('PASS clipped sidebar reveals current plugin and manager, no stale card highlight');
     await snap('manager');
@@ -221,7 +221,7 @@ async function drive() {
     chord('w');await active('Work Station');
     chord('v');await active('发布跟进');
     chord(',');
-    await until(()=>rt.view?.tool==='config' && window.__vc.term.target==='vc-config-nvim','config in private nvim');
+    await until(()=>rt.view?.tool==='config' && window.__vc.term.target==='vc-config-appearance-nvim','config in private nvim');
     key(';',{metaKey:true,code:'Semicolon'});
     await until(()=>rt.mode==='plugin' && h.panel==='today','return from config');
     await active('发布跟进');

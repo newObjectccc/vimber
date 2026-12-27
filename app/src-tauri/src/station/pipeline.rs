@@ -433,6 +433,7 @@ mod tests {
                 agent: leg.agent.clone(),
                 cwd: cwd.into(),
                 started_at: 123,
+                code_base: None,
             };
             store::save_json(&status, &format!("{}.run", leg.card), &json!(r)).unwrap();
         };

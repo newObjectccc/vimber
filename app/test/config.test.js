@@ -11,9 +11,9 @@ test('the untouched template changes nothing', () => {
   const { values, errors } = parseConfig(file(enabled));
   assert.deepEqual(errors, []);
   assert.equal(values.background_opacity, .5);
-  assert.equal(values.background_blur, 8);
+  assert.equal(values.background_blur, undefined); // auto uses the native system material
   assert.equal(values.font_family, 'Sarasa Mono SC');
-  assert.equal(values.background, '#2d2a2e');
+  assert.equal(values.background, '#000000');
 });
 
 test('kitty syntax: comments, colors, fonts, aliases', () => {

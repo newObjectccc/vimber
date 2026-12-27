@@ -1,4 +1,6 @@
 import { esc } from './ansi.js';
+import { keymap, shortcut, keyHint } from './bindings/runtime.js';
+import { ariaKeys } from './bindings/notation.js';
 import { cardTitles } from './canvas.js';
 import { agentName, html, text } from './canvas-dom.js';
 import { needsAttention } from './agent-status.js';
@@ -127,7 +129,7 @@ export function createSessionSwitcher(strip, dialog, host) {
     action('read').disabled = !row;
     action('locate').disabled = !row || row.archived;
     text(hint, stale && results.length ? '状态已变化，请重新选择' :
-      row?.archived ? '已收起 · 只读查看' : results.length ? `↑ ↓ 选择 · ${results.length} 个会话` : 'Esc 返回');
+      row?.archived ? '已收起 · 只读查看' : results.length ? `${shortcut('finder.up')} ${shortcut('finder.down')} 选择 · ${results.length} 个会话` : shortcut('finder.cancel') + ' 返回');
   }
 
   function paint(index, reset = false) {
@@ -170,7 +172,19 @@ export function createSessionSwitcher(strip, dialog, host) {
     select(stale ? null : choice || results[0]);
   }
 
+  let shownMap;
   function refresh() {
+    if (shownMap !== keymap) {
+      shownMap = keymap;
+      const button = strip.querySelector('#ss-search');
+      const aria = ariaKeys(keymap.byId.get('app.find').keys[0]);
+      if (aria) button.setAttribute('aria-keyshortcuts',aria);
+      else button.removeAttribute('aria-keyshortcuts');
+      text(button.querySelector('kbd'),keyHint('app.find','⌘K'));
+      text(action('locate').querySelector('kbd'),keyHint('finder.locate','⌘↵'));
+      text(action('read').querySelector('kbd'),keyHint('finder.read','↵'));
+      text(action('close'),shortcut('finder.cancel'));
+    }
     const { state } = host;
     // Native dialogs already make the rest of the window inert.
     const disabled = !host.available() && !document.querySelector('dialog[open]');
