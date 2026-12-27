@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { build } from 'vite';
+
+test('desktop builds expose the same commands apart from the native test driver', () => {
+  const rust = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  const handlers = [...rust.matchAll(/tauri::generate_handler!\[([^\]]+)\]/g)]
+    .map(([, list]) => list.split(',').map(name => name.trim()).filter(Boolean).sort());
+  assert.equal(handlers.length, 2);
+  const driver = new Set(['e2e_log','e2e_snapshot','plugin_menu::e2e_plugin_menu']);
+  const [testBuild, production] = handlers;
+  assert.deepEqual(testBuild.filter(name => !driver.has(name)), production);
+  assert.ok(production.includes('refresh_agents') && production.includes('read_consensus'));
+});
 
 // Vite serves separate ES modules in development. An editor chunk importing
 // the entry can pass those checks but leave EditorView undefined in WKWebView.

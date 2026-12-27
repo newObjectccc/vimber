@@ -155,6 +155,9 @@ impl Tmux {
     ) -> Result<(), String> {
         let mut cmd = self.command()?;
         cmd.args(["new-session", "-d", "-s", name, "-c", cwd, "-x", "160", "-y", "45"]);
+        // tmux takes the first pane's PATH from its client, even overriding
+        // a new-session -e PATH. CLI shims need the same PATH as discovery.
+        cmd.env("PATH", env::command_path());
         for (k, v) in vars {
             cmd.arg("-e").arg(format!("{k}={v}"));
         }

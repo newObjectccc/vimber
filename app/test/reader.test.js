@@ -96,7 +96,7 @@ test('read controls distinguish sources, active search, counts and pending gg', 
 });
 
 test('menus, prompts, prefixes and scrollable popups explain the next key and cancellation', () => {
-  check({ mode: 'picker' }, {}, 'NEW', '字母', '上次使用', 'Esc');
+  check({ mode: 'picker' }, {}, 'NEW', '字母', '↑ ↓', '打开选中项', 'Ctrl+R', 'Esc');
   check({ mode: 'flash' }, {}, 'FLASH', '卡片字母', 'Esc');
   check({ mode: 'confirm' }, {}, 'CONFIRM', 'y 确认', 'n Esc');
   check({ mode: 'cmd', cmd: ':' }, {}, 'COMMAND', '执行', 'Esc', '⌘/');

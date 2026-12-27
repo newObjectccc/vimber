@@ -133,7 +133,7 @@ export function guide(rt, { agent, inputMode, handoff, row, hasCards, hasWorkspa
     return tips('EDIT', [['Enter','确认'],EXIT], 'green');
   }
   if (rt.mode === 'confirm') return tips('CONFIRM', [['y', '确认'], ['n Esc', '取消']], 'red');
-  if (rt.mode === 'picker') return tips('NEW', [['字母', '选择 Agent'], ['Enter', '上次使用'], ['q Esc', '取消']], 'magenta');
+  if (rt.mode === 'picker') return tips('NEW', [['字母', '选择 Agent'], ['↑ ↓', '移动'], ['Enter', '打开选中项'], ['Ctrl+R', '重新检测'], ['q Esc', '取消']], 'magenta');
   if (rt.mode === 'flash') return tips('FLASH', [['卡片字母', '直达'], EXIT], 'yellow');
   if (rt.mode === 'session') {
     if (copying) return tips('HISTORY', [...COPY, BACK], 'magenta');

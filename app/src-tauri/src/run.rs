@@ -115,10 +115,15 @@ pub fn spawn(
         .0
         .into_iter()
         .find(|a| a.id == item.agent)
-        .ok_or_else(|| format!("未知的 agent：{}", item.agent))?;
+        .ok_or_else(|| agents::unavailable(&item.agent))?;
     let cwd = store::resolve_dir(&item.cwd)?;
     if sid.is_none() && (strict || previous.is_some() || item.started_at > 0 || restart || exists) {
-        let reason = if !def.command.is_empty() && def.resume.is_empty() {
+        if def.detected.is_some() && state == PaneState::Live {
+            return Err(format!("{} 不支持重启恢复。原进程仍在运行，按 i 接回", item.agent));
+        }
+        let reason = if def.detected.is_some() {
+            "仅支持接回运行中的终端，进程已退出"
+        } else if !def.command.is_empty() && def.resume.is_empty() {
             "未配置恢复命令"
         } else {
             "没有可核实的会话 ID"

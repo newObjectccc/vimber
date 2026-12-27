@@ -116,7 +116,8 @@ function targets(h) {
     <button type="button" data-op="new" class="${on(fresh)}" aria-pressed="${fresh}">新会话</button>
     <button type="button" data-op="existing" class="${on(!fresh)}" aria-pressed="${!fresh}">接续</button>
   </div>`;
-  const agent = `<select data-field="agent" aria-label="选择 Agent">${h.agents.map(a => opt(a.id, a.id + (a.available ? '' : ' · 未安装'), f.agent, !a.available)).join('')}</select>`;
+  const agent = `<select data-field="agent" aria-label="选择 Agent">${h.agents.map(a => opt(a.id,
+    (a.detected || a.id) + (!a.available ? a.issue ? ' · 需配置' : ' · 未安装' : a.detected ? ' · 终端' : ''), f.agent, !a.available)).join('')}</select>`;
   const choose = `<select data-field="card" aria-label="接续会话"${disable(!cards.length)}>${opt('', cards.length ? '选择要接续的会话' : '没有可接续的会话', f.card, true)}
     ${cards.map(c => opt(c.id, label(c), f.card)).join('')}</select>`;
   return `<div class="vc-grid">${step('工作区' + (f.mapped ? ' · 已匹配' : ''), workspace)}${step('目标', switcher)}</div>
