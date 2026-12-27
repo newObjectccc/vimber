@@ -2,13 +2,15 @@
 //! Mac desktop dependencies into the phone/tablet application.
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(any(mobile, test))]
+mod download;
 #[cfg(target_os = "ios")]
 mod ios;
 
 #[cfg(target_os = "android")]
-use android::{load_pairing, open_web_page, save_pairing};
+use android::{load_pairing, open_web_page, save_apk, save_pairing, transfer_active};
 #[cfg(target_os = "ios")]
-use ios::{load_pairing, open_web_page, save_pairing};
+use ios::{load_pairing, open_web_page, save_apk, save_pairing, transfer_active};
 
 #[cfg(mobile)]
 fn page_url(raw: &str) -> Result<String, String> {
@@ -34,10 +36,16 @@ pub fn run() {
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::init());
     builder
+        .manage(download::Inbox::default())
         .invoke_handler(tauri::generate_handler![
             load_pairing,
             save_pairing,
-            open_web_page
+            transfer_active,
+            open_web_page,
+            download::begin_apk,
+            download::write_apk,
+            download::discard_apk,
+            save_apk
         ])
         .run(tauri::generate_context!())
         .expect("Vimber Pocket");

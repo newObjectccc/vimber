@@ -178,6 +178,33 @@ test('revoking a folder grant invalidates selection, stale tokens, late history 
   assert((await send('folders')).error);
 });
 
+test('changing projects while an APK is opening releases the old read and rejects late requests', async () => {
+  const { ctx, device, list, send, sent, service } = await setup({ ...grant(), download: true });
+  const initial = list().project, target = list().projects[1].id;
+  const invoke = ctx.invoke, released = [];
+  let finish;
+  ctx.invoke = async (name, args) => {
+    if (name === 'pocket_history') return { revision: 'r', messages: [
+      { user: false, text: 'test.apk', apks: [{ key: 'test', name: 'test.apk', size: 8 }] },
+    ] };
+    if (name === 'pocket_apk_begin') return new Promise(resolve => { finish = resolve; });
+    if (name === 'pocket_apk_discard') return released.push(args.handle);
+    return invoke(name, args);
+  };
+  assert((await send('switchProject', { target })).ok);
+  await send('select', { id: 'b' });
+  const request = { id: 'b', tag: list().cards[0].tag, key: 'test', revision: 'r', offset: 0, project: target };
+  const reading = send('download', request);
+  assert.equal(typeof finish, 'function');
+  service.update({ ...device, projectRoot: undefined });
+  finish('handle in old scope');
+  await reading;
+  assert.equal(list().project, initial);
+  assert.deepEqual(released, ['handle in old scope']);
+  assert((await send('download', request)).error);
+  assert(!sent.some(m => m.type === 'apkChunk'));
+});
+
 test('a missing, replaced or unsaved directory leaves the previous project intact', async () => {
   for (const failure of ['removed', 'moved', 'save', 'revoked', 'offline']) {
     const { state, ctx, send, enter, list, service, device, events } = await setup();

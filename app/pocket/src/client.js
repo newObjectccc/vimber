@@ -1,9 +1,10 @@
 import { link } from '../../src/mobile/link.js';
 import { endpoint, mobileRequest, newId, readInvitation, validHostKey } from '../../src/mobile/wire.js';
-import { NEW, filesIssue } from '../../src/mobile/attachments.js';
+import { NEW, filesIssue, uploadLimits, supportedLimits } from '../../src/mobile/attachments.js';
 import { sender } from './transfer.js';
+import { downloader } from './download.js';
 import { mobileTitle } from '../../src/mobile/title.js';
-import { draftIssue } from './view.js';
+import { downloadHint, draftIssue } from './view.js';
 
 export const blank = () => ({
   stage: 'start', network: 'closed', name: '', workspace: '', cards: [], total: 0,
@@ -11,7 +12,7 @@ export const blank = () => ({
   id: null, messages: [], revision: null, request: null, partial: false, stream: '',
   pending: null, problem: '', notice: null, drafts: {}, issues: {}, previews: {}, outgoing: {},
   permissions: {}, error: '', demo: false, agents: [], newAgent: null, features: 1,
-  attachments: {}, transfer: null, deleteReview: null, archivedTotal: 0,
+  attachments: {}, uploadLimits, transfer: null, download: null, deleteReview: null, archivedTotal: 0,
 });
 const sentText = (text, files) => text || (files?.length ? '已发送 ' + files.length + ' 个附件' : '');
 const latestUser = messages => {
@@ -19,7 +20,7 @@ const latestUser = messages => {
     return sentText(messages[i].text.trim(), messages[i].attachments);
 };
 const uncertain = '未收到 Mac 回执，可能已经提交。请核对最新对话，避免重复操作。';
-export function createClient({ vault, local = false, socket, deviceName, update }) {
+export function createClient({ vault, local = false, socket, deviceName, update, apkStorage }) {
   const parked = new Map();
   let submittedAt = new Map(), projectRequest;
   let state = blank(), paired, conn, expiry, timeout, generation = 0;
@@ -28,6 +29,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     update?.(state);
   };
   const replace = delta => change({ ...blank(), ...delta });
+  const apk = downloader(apkStorage, msg => conn.post({ ...msg, project: state.project }), download => change({ download }));
   const arm = (ms = 18000) => { clearTimeout(timeout); timeout = setTimeout(lost, ms); };
   const upload = sender(
     msg => conn.post({ ...msg, project: state.project }),
@@ -44,6 +46,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
       try { conn.post(packet); arm(); } catch { lost(); }
     },
     error => failUpload(error),
+    (size, current, total) => conn.waitForChunk(size, current, total),
   );
   function failUpload(error) {
     if (!state.transfer) return;
@@ -52,6 +55,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
   }
   function close() {
     endProject({ error: '连接已关闭' });
+    apk.cancel();
     upload.cancel();
     ++generation;
     clearTimeout(expiry);
@@ -131,6 +135,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     if (state.network !== 'online') throw Error('请先连接 Mac');
     if (!state.projectRoot || !state.project) throw Error('请在 Mac 上允许添加项目');
     if (state.pending || state.switching) throw Error('请等待当前操作完成');
+    if (type !== 'folders' && downloadHint(state)) throw Error(downloadHint(state));
     endProject({ error: '已取消读取文件夹' });
     const op = newId();
     if (type !== 'folders') change({ switching: true });
@@ -147,6 +152,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
   function changeScope(project, projects, permissions) {
     const allowed = new Set(projects.map(p => p.id));
     if (state.project !== project) {
+      apk.cancel();
       if (state.transfer) failUpload('项目已变化，未发送附件');
       clearTimeout(timeout);
       const { cards, drafts, attachments, issues, outgoing, newAgent } = state;
@@ -155,7 +161,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
       submittedAt = saved?.submittedAt || new Map();
       parked.delete(project);
       state = { ...state, id: null, messages: [], revision: null, problem: '', stream: '', request: null, notice: null,
-        pending: null, transfer: null, partial: false, deleteReview: null, previews: {},
+        pending: null, transfer: null, download: null, partial: false, deleteReview: null, previews: {},
         cards: saved?.cards || [], newAgent: saved?.newAgent || null, issues: saved?.issues || {},
         drafts: saved?.drafts || {}, attachments: saved?.attachments || {}, outgoing: saved?.outgoing || {} };
     }
@@ -183,8 +189,9 @@ export function createClient({ vault, local = false, socket, deviceName, update 
 
   function select(id) {
     if (id && id !== NEW && !state.cards.some(c => c.id === id)) return;
+    apk.cancel();
     if (state.transfer && state.id !== id) failUpload('已取消传输，附件和草稿仍保留');
-    change({ id, messages: [], partial: false, problem: '', revision: null, request: null, notice: null,
+    change({ id, messages: [], partial: false, problem: '', revision: null, request: null, notice: null, download: null,
       stream: '', deleteReview: null });
     if (state.network === 'online') subscribe(id);
   }
@@ -192,6 +199,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
   function message(msg) {
     if (msg?.type === 'revoked') return void remove(true);
     if (msg?.type === 'result' && projectRequest && projectRequest.op === msg.op) return endProject(msg);
+    if ((msg?.type === 'apkChunk' || msg?.type === 'result') && apk.matches(msg)) return apk.receive(msg);
     if (msg?.type === 'result') return finish(msg);
     if (msg?.type === 'received') return upload.received(msg);
     if (msg?.type === 'list') {
@@ -206,11 +214,12 @@ export function createClient({ vault, local = false, socket, deviceName, update 
       const live = new Set(cards.filter(c => old.get(c.id)?.tag === c.tag || binding(c)).map(c => c.id));
       if (permissions.manage) live.add(NEW);
       const bound = cards.find(c => c.id === state.id && binding(c));
+      if (!live.has(state.id) || !permissions.download) apk.cancel();
       if (state.transfer && (!live.has(state.id) || !permissions.upload)) failUpload('权限或会话已变化，未发送附件');
       // A Mac may archive, replace, or unshare a conversation while offline.
       // Never reuse a stale preview, draft or pending action in a replacement.
       const retained = values => Object.fromEntries(Object.entries(values).filter(([id]) => live.has(id)));
-      const cleared = {};
+      const cleared = { uploadLimits: supportedLimits(msg.uploadLimits) };
       for (const key of ['previews', 'drafts', 'issues', 'outgoing', 'attachments']) cleared[key] = retained(state[key]);
       if (!permissions.upload) cleared.attachments = {};
       if (!permissions.erase || state.deleteReview?.version !== cards.find(c => c.id === state.id)?.version)
@@ -241,6 +250,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
       if (stream.length <= 12000) change({ stream, problem: '' });
     } else if (msg.type === 'history') {
       const { messages, revision, partial } = msg;
+      apk.sync(messages);
       const previews = { ...state.previews }, outgoing = { ...state.outgoing };
       if (messages.length) previews[state.id] = messages.at(-1).text.replace(/\s+/g, ' ').slice(0, 90);
       if (outgoing[msg.id] && submittedAt.get(msg.id) !== revision && latestUser(messages) === outgoing[msg.id]) {
@@ -249,7 +259,10 @@ export function createClient({ vault, local = false, socket, deviceName, update 
       }
       change({ messages, revision, partial, problem: '', previews, outgoing, stream: '' });
     } else if (msg.type === 'approval') change({ request: msg.request, stream: '' });
-    else if (msg.type === 'unavailable') change({ problem: '暂时无法读取原会话，请在 Mac 上接回后重试。', revision: null, stream: '' });
+    else if (msg.type === 'unavailable') {
+      apk.cancel();
+      change({ problem: '暂时无法读取原会话，请在 Mac 上接回后重试。', revision: null, stream: '' });
+    }
     else if (msg.type === 'removed' && (!msg.tag || msg.tag === state.cards.find(c => c.id === state.id)?.tag)) select(null);
   }
 
@@ -265,6 +278,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
           change({ network: status, error: '' });
           if (state.id) subscribe(state.id);
         } else {
+          apk.disconnect();
           lost();
           change({ network: status, request: null, revision: null, stream: '', deleteReview: null });
         }
@@ -332,7 +346,7 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     const card = state.cards.find(c => c.id === id);
     if ((!card && id !== NEW) || pending || state.switching || network !== 'online' || issues[id]?.uncertain) return false;
     const files = ['reply', 'create'].includes(body.type) ? state.attachments[id] || [] : [];
-    if (files.length && (!state.permissions.upload || filesIssue(files))) return false;
+    if (files.length && (!state.permissions.upload || filesIssue(files, state.uploadLimits))) return false;
     if (['reply', 'create'].includes(body.type) && (!state.permissions.reply || draftIssue(body.text) || (!body.text && !files.length))) return false;
     if (body.type === 'create' && (!state.permissions.manage || !state.agents.includes(body.agent) || id !== NEW)) return false;
     if (body.type === 'reply' && (!card || !revision || card.reason || request || state.outgoing[id])) return false;
@@ -371,12 +385,21 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     cancelReview() { change({ deleteReview: null }); },
     attach(files, id) {
       if (!id || id !== state.id || state.pending || !state.permissions.upload) return '无法添加附件，请重新选择会话';
-      const problem = files.length && filesIssue(files);
+      const problem = files.length && filesIssue(files, state.uploadLimits);
       if (problem) return problem;
       change({ attachments: { ...state.attachments, [id]: files } });
       return '';
     },
     cancelUpload: () => failUpload('已取消发送，附件和草稿仍保留'),
+    download(file) {
+      const { id, revision, permissions, network, cards, messages } = state;
+      const card = cards.find(c => c.id === id);
+      if (!card || !revision || !permissions.download || network !== 'online' ||
+          !messages.some(m => !m.user && m.apks?.includes(file))) return;
+      return apk.start({ id, revision, tag: card.tag }, file);
+    },
+    cancelDownload: () => apk.cancel(),
+    saveDownload: apk.save,
     draft(text) { if (state.id) change({ drafts: { ...state.drafts, [state.id]: text } }); },
     send() {
       const text = state.drafts[state.id]?.trim() || '';

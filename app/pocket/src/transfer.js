@@ -7,10 +7,8 @@ function encode(view) {
 }
 
 // Stop-and-wait makes each chunk a bounded allocation and makes cancellation
-// unambiguous until the final create/reply is sent. The shared relay accepts
-// at most 6 MiB per ten seconds, including the JSON envelope and control traffic.
-export function sender(post, progress, done, failed) {
-  const recent = [];
+// unambiguous until the final create/reply is sent.
+export function sender(post, progress, done, failed, waitForChunk) {
   let batch;
   const cancel = () => {
     if (!batch) return;
@@ -21,7 +19,7 @@ export function sender(post, progress, done, failed) {
   const start = (packet, files) => {
     const { id, op, revision, tag, agent } = packet;
     batch = { packet, files, total: files.reduce((n, f) => n + f.size, 0), sent: 0, index: 0, offset: 0 };
-    progress({ sent: 0, total: batch.total, name: files[0].name });
+    progress({ sent: 0, total: batch.total, name: files[0].name, index: 0, count: files.length });
     post({ type: 'beginUpload', id, op, revision, tag, agent,
       files: files.map(({ name, size }) => ({ name, size })) });
   };
@@ -46,22 +44,14 @@ export function sender(post, progress, done, failed) {
       const { index, offset, packet } = b;
       const file = b.files[index];
       const size = Math.min(CHUNK, file.size - offset);
-      progress({ sent: b.sent, total: b.total, name: file.name });
-      // Keep a sliding budget even if several small uploads are sent back to back.
-      const budget = Math.ceil(size / 3) * 4 + 1024;
-      while (b === batch) {
-        const now = Date.now();
-        while (recent.length && recent[0].at + 10250 <= now) recent.shift();
-        if (budget + recent.reduce((n, v) => n + v.bytes, 0) <= 5 * 1024 * 1024) break;
-        await new Promise(resolve => setTimeout(resolve, Math.min(500, recent[0].at + 10251 - now)));
-      }
+      progress({ sent: b.sent, total: b.total, name: file.name, index, count: b.files.length });
+      await waitForChunk?.(size, () => batch === b, b.total);
       if (batch !== b) return;
       const bytes = new Uint8Array(await file.slice(offset, offset + size).arrayBuffer());
       if (batch !== b) return;
       if (bytes.length !== size) throw Error();
       b.last = { index, offset, size };
       b.reading = false;
-      recent.push({ at: Date.now(), bytes: budget });
       post({ type: 'chunk', id: packet.id, op: packet.op, index, offset, data: encode(bytes) });
     } catch {
       if (b === batch) failed('未能读取或传输附件，请检查网络或重新选择文件');

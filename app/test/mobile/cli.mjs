@@ -58,7 +58,8 @@ async function submit(prompt) {
       assert.equal(readFileSync(dir, 'utf8'), 'original reply');
       answer += ' FILE_OK';
     } else {
-      assert.deepEqual(readdirSync(dir).sort(), ['1-photo.png', '2-notes.txt']);
+      assert.equal(readdirSync(dir).length, 12);
+      for (let i = 0; i < 10; i++) assert.equal(readFileSync(join(dir, (i + 3) + '-item-' + i + '.txt'), 'utf8'), 'row ' + i);
       assert.equal(readFileSync(join(dir, '1-photo.png')).readUInt32BE(), 0x89504e47);
       assert.deepEqual(readFileSync(join(dir, '2-notes.txt')), Buffer.alloc(230000, 71));
       answer += ' ALL_BYTES_OK';

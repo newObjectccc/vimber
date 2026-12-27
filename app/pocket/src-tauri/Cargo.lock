@@ -217,12 +217,14 @@ dependencies = [
 name = "canvas-pocket"
 version = "0.2.2"
 dependencies = [
+ "base64 0.23.1",
  "objc2",
  "objc2-foundation",
  "objc2-ui-kit",
  "security-framework",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-barcode-scanner",

@@ -1,13 +1,51 @@
 import { channel, endpoint } from './wire.js';
 
+// The relay counts all encrypted frames per sender (6 MiB and 160 frames
+// per 10 s). Keep headroom for history, control messages and the next chunk.
+// Only file transfers wait. A cancelled operation never queues data to send.
+export function transferBudget(now = () => performance.now()) {
+  const recent = [];
+  let nextChunk = 0;
+  const prune = at => {
+    while (recent.length && recent[0].at + 10250 <= at) recent.shift();
+  };
+  return {
+    record(bytes) {
+      const at = now();
+      prune(at);
+      recent.push({ at, bytes });
+      // Spread large transfers over the relay window so the progress bar
+      // doesn't freeze for ten seconds after every burst. Small files stay fast.
+      if (bytes >= 64 * 1024) nextChunk = at + Math.ceil(bytes * 540 / (256 * 1024));
+    },
+    delay(size, total) {
+      const at = now();
+      prune(at);
+      if (total > 3 * 1024 * 1024 && at < nextChunk) return Math.min(500, nextChunk - at);
+      const frame = Math.ceil(size / 3) * 4 + 1024;
+      if (recent.length < 135 && recent.reduce((n, v) => n + v.bytes, frame) <= 5 * 1024 * 1024) return 0;
+      return Math.min(500, recent[0].at + 10251 - at);
+    },
+  };
+}
+
 // No outbound queue: losing the connection must never replay a reply or decision.
 export function link({ relay, room, hostKey, secret, local = false, onState, onMessage, onError, socket = url => new WebSocket(url) }) {
   const role = hostKey ? 'host' : 'phone', url = endpoint(relay, local);
   let ws, retry, timeout, active, stopped = false, failures = 0, status, alive, lastSeen;
   const state = name => { if (status !== name) { status = name; onState?.(name); } };
+  const budget = transferBudget();
+  async function waitForChunk(size, current, total) {
+    while (current() && status === 'online') {
+      const ms = budget.delay(size, total);
+      if (!ms) return;
+      await new Promise(resolve => setTimeout(resolve, ms));
+    }
+  }
   const send = frame => {
     if (ws?.readyState !== 1 || ws.bufferedAmount > 768 * 1024) throw Error('连接已断开或繁忙');
     ws.send(frame);
+    if (secret && frame.byteLength) budget.record(frame.byteLength);
   };
   const post = payload => {
     if (status !== 'online' || stopped) throw Error('连接已断开');
@@ -94,5 +132,5 @@ export function link({ relay, room, hostKey, secret, local = false, onState, onM
     };
   }
   queueMicrotask(open);
-  return { post, stop, reconnect: open, get status() { return status; } };
+  return { post, stop, waitForChunk, reconnect: open, get status() { return status; } };
 }

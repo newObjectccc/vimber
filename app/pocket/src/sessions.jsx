@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Check, Laptop, MessageSquareText, WifiOff } from 'lucide-preact';
 import { backListener } from './native.js';
-import { selectedCard } from './view.js';
+import { downloadHint, selectedCard } from './view.js';
 import { Sidebar } from './list.jsx';
 import { Sheet } from './sheet.jsx';
 import { Management, NewSession } from './management.jsx';
@@ -23,6 +23,8 @@ function Settings({ client, s, close }) {
       <div>发送回复 <span>{s.permissions.reply ? '已允许' : '未允许'}</span></div>
       <div>Claude 单次审批 <span>{s.permissions.approve ? '已允许' : '未允许'}</span></div>
       <div>发送图片和文件 <span>{s.permissions.upload ? '已允许' : '未允许'}</span></div>
+      <div>下载 Agent 回复中的 APK <span>{s.permissions.download ? '已允许' :
+        s.permissions.download === false ? '未允许' : s.features ? '需更新 Mac' : '等待同步'}</span></div>
       <div>新建、收起和恢复 <span>{s.permissions.manage ? '已允许' : '未允许'}</span></div>
       <div>删除卡片 <span>{s.permissions.erase ? '需二次确认' : '未允许'}</span></div>
     </div>
@@ -49,7 +51,10 @@ export function Sessions({ client, s }) {
   const card = selectedCard(s);
   const online = s.network === 'online';
   const close = () => setPanel(null);
-  const choose = id => {
+  const unsaved = s.download?.stage === 'ready';
+  const inFlight = !!s.transfer || !!downloadHint(s);
+  const choose = (id, confirmed = false) => {
+    if (id !== s.id && inFlight && !confirmed) return setPanel({ leave: id });
     close();
     setReview(null);
     if (s.id !== id) client.select(id);
@@ -84,6 +89,9 @@ export function Sessions({ client, s }) {
     return () => clearTimeout(timer);
   }, [s.notice]);
   useEffect(() => {
+    if (panel?.leave !== undefined && !inFlight) close();
+  }, [panel, inFlight]);
+  useEffect(() => {
     if (review && (review.token !== s.request?.token || !online)) setReview(null);
     if ((!card && (panel?.url || ['thread', 'insert', 'archive'].includes(panel))) ||
         (panel === 'insert' && (s.request || !s.permissions.reply))) close();
@@ -107,7 +115,7 @@ export function Sessions({ client, s }) {
     const remove = backListener(back);
     window.addEventListener('keydown', key);
     return () => { remove?.(); window.removeEventListener('keydown', key); };
-  }, [review, s.deleteReview, panel, wide, card?.id, search !== null]);
+  }, [review, s.deleteReview, panel, wide, card?.id, search !== null, inFlight]);
 
   return <main class={'sessions' + (card ? ' detail' : '') + (collapsed && wide && card ? ' collapsed' : '')}>
     {!online && <div class="offline" role="status"><WifiOff size={17}/>
@@ -134,6 +142,17 @@ export function Sessions({ client, s }) {
         </div>
       </Sheet>}
     {panel === 'settings' && <Settings client={client} s={s} close={close}/>}
+    {panel?.leave !== undefined && inFlight && <Sheet title="离开当前会话？" close={close}>
+      {s.transfer && <p>离开会停止发送，草稿和已选附件会保留。</p>}
+      {unsaved ? <p>安装包还没保存。离开会丢弃临时文件，下次需要重新下载。</p> :
+        s.download?.stage === 'receiving' && <p>离开会停止下载，下次需要从头开始。</p>}
+      {s.download?.stage === 'saving' && <p>请先完成保存。</p>}
+      <div class="buttons"><button class="soft" onClick={close}>留在会话</button>
+        <button class="danger" disabled={s.download?.stage === 'saving'} onClick={() => choose(panel.leave, true)}>
+          {unsaved ? '丢弃并离开' : '停止并离开'}
+        </button>
+      </div>
+    </Sheet>}
     {panel === 'addProject' && <AddProject key={s.folderGrant} client={client} s={s} close={close} back={projectBack}/>}
     {panel === 'new' && <NewSession s={s} client={client} close={close}/>}
     {card && !card.fresh && (s.deleteReview || ['thread', 'archive'].includes(panel)) &&

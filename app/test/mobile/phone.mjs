@@ -1,6 +1,7 @@
 // Actual client + isolated local relay. Decode the Tauri window screenshot
 // instead of reading an internal pairing token from either endpoint.
 import { createInterface } from 'node:readline';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,7 +24,31 @@ const lines = createInterface({input:process.stdin});
 let store = null;
 const features = !!process.env.VC_TEST_FEATURES;
 const frames = new Map();
+let copy, length, expected;
 const client = createClient({
+  apkStorage: {
+    async begin(op, file) {
+      const data = readFileSync(join(project, 'build', 'Pocket 试用.apk'));
+      assert.equal(file.name, 'Pocket 试用.apk');
+      assert.equal(file.size, data.length);
+      expected = createHash('sha256').update(data).digest('hex');
+      copy = createHash('sha256');
+      length = 0;
+    },
+    async write(op, offset, data, sha256) {
+      assert.equal(offset, length);
+      const bytes = Buffer.from(data, 'base64');
+      copy.update(bytes);
+      length += bytes.length;
+      if (sha256) assert.equal(sha256, expected);
+    },
+    async save() {
+      assert.equal(copy.digest('hex'), expected);
+      console.error('PASS Codex APK', length, 'bytes, SHA-256', expected);
+      return true;
+    },
+    async discard() {},
+  },
   deviceName: 'iPhone', local: true, vault: { async load() { return store; }, async save(value) { store = value; } },
   update(s) {
     if (!s.stream) return;
@@ -59,13 +84,14 @@ async function manage(agent) {
   const files = [
     new File([PNG.sync.write(png)], 'photo.png', { type: 'image/png' }),
     new File([Buffer.alloc(230000, 71)], 'notes.txt', { type: 'text/plain' }),
+    ...Array.from({ length: 10 }, (_, i) => new File(['row ' + i], 'item-' + i + '.txt')),
   ];
   assert.equal(client.attach(files, NEW), '');
   client.draft('Mobile task ' + agent);
   assert(client.send());
   client.cancelUpload();
   assert.equal(current().pending, null);
-  assert.equal(current().attachments[NEW].length, 2);
+  assert.equal(current().attachments[NEW].length, files.length);
   assert.equal(current().drafts[NEW], 'Mobile task ' + agent);
   client.acknowledge();
   assert(client.send());
@@ -82,6 +108,15 @@ async function manage(agent) {
   console.error('new', agent, 'live previews', patches.map(s => s.length));
   assert(patches.length >= 2 && patches.every(t => !/PRIVATE-FIXTURE|esc to interrupt/.test(t)), 'live assistant text');
   console.error('PASS cancel and retry, create once, PNG + multi-chunk bytes and streamed text before final', agent);
+  if (agent === 'codex') {
+    const file = current().messages.at(-1).apks?.[0];
+    assert(file?.key && current().permissions.download);
+    await client.download(file);
+    await until(() => ['saved', 'failed'].includes(current().download?.stage), 'APK transfer',
+      85000 + Math.ceil(file.size / 1024 ** 2) * 5000);
+    assert.equal(current().download.stage, 'saved', current().download.error);
+    assert.equal(length, file.size);
+  }
   const tag = card().tag;
   frames.delete(id);
   const file = new File(['original reply'], 'reply.md');
@@ -130,7 +165,7 @@ async function run(rect) {
   out({ code: current().code });
   await until(() => current().cards.length === agents.length, 'expected scoped cards');
   assert(store && !store.includes(hostKey));
-  assert(!current().permissions.manage && !current().permissions.upload && !current().permissions.erase);
+  assert(!current().permissions.manage && !current().permissions.upload && !current().permissions.download && !current().permissions.erase);
   assert(!current().projectRoot);
   console.error('PASS QR, Mac approval, pairing record, scoped session list');
   const act = async text => {
@@ -185,7 +220,7 @@ async function run(rect) {
     }
   }
   if (features) {
-    await until(() => current().permissions.manage && current().permissions.upload && current().permissions.erase, 'new grants');
+    await until(() => current().permissions.manage && current().permissions.upload && current().permissions.download && current().permissions.erase, 'new grants');
     console.error('PASS Mac granted extra actions on the paired phone without re-pairing');
     const original = current().project;
     if (mode === 'fixture') {

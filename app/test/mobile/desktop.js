@@ -85,14 +85,16 @@ async function run() {
     await until(() => button('权限'), 'edit device permissions');
     button('权限').click();
     await until(() => button('保存权限'), 'permissions');
-    for (const n of [2, 3, 4]) {
-      const flag = panel.querySelectorAll('[type=checkbox]')[n];
+    const grant = text => [...panel.querySelectorAll('.grants label')]
+      .find(label => label.textContent.trim().startsWith(text)).querySelector('input');
+    for (const text of ['发送图片和文件', '下载 Agent 回复中的 APK', '新建、收起', '删除卡片']) {
+      const flag = grant(text);
       assert(!flag.checked && !flag.disabled, 'new permission defaults to off');
       flag.click();
       await wait(100);
     }
     if (config.projectRoot) {
-      const flag = panel.querySelectorAll('[type=checkbox]')[5];
+      const flag = grant('允许添加项目');
       assert(!flag.checked, 'a paired device must not inherit directory access');
       flag.click();
       await until(() => panel.querySelector('[aria-label="允许添加项目的文件夹"]'), 'project grant path');
@@ -108,7 +110,7 @@ async function run() {
   }
   // Desktop completion can precede the phone's last transcript refresh.
   // Revoke only after the phone has verified the reply and any hook result.
-  const deadline = Date.now() + (config.features ? 120000 : 30000);
+  const deadline = Date.now() + (config.features ? 180000 : 30000) + config.extraTime * 1000;
   const verified = async () => (await invoke('project_paths', { root: config.cwd, input: '.phone-verified' }))
     .includes('.phone-verified');
   while (!(await verified())) {

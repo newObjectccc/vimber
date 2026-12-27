@@ -10,14 +10,92 @@ const FAILED: &str = "无法访问钥匙串，请解锁设备后重试";
 #[link(name = "SafariServices", kind = "framework")]
 extern "C" {}
 
+use objc2::{define_class, msg_send, rc::Retained, runtime::ProtocolObject, MainThreadOnly};
+use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSString, NSURL};
+use objc2_ui_kit::{
+    UIApplication, UIDocumentPickerDelegate, UIDocumentPickerViewController, UIViewController,
+};
+use std::cell::RefCell;
+
+#[tauri::command]
+pub fn transfer_active(app: tauri::AppHandle, active: bool) -> Result<(), String> {
+    app.run_on_main_thread(move || {
+        if let Some(main) = objc2::MainThreadMarker::new() {
+            UIApplication::sharedApplication(main).setIdleTimerDisabled(active);
+        }
+    })
+    .map_err(|_| "无法设置屏幕常亮".into())
+}
+
+// UIDocumentPicker holds a weak delegate. Retain it on the main thread until
+// the picker reports a successful export or cancellation.
+thread_local! {
+    static EXPORT: RefCell<Option<(Retained<ExportDelegate>, tauri::async_runtime::Sender<bool>)>> = const { RefCell::new(None) };
+}
+
+fn completed(saved: bool) {
+    if let Some((_, sender)) = EXPORT.take() {
+        let _ = sender.try_send(saved);
+    }
+}
+
+define_class!(
+    #[unsafe(super = NSObject)]
+    #[thread_kind = MainThreadOnly]
+    struct ExportDelegate;
+    unsafe impl NSObjectProtocol for ExportDelegate {}
+    unsafe impl UIDocumentPickerDelegate for ExportDelegate {
+        #[unsafe(method(documentPicker:didPickDocumentsAtURLs:))]
+        fn picked(&self, _picker: &UIDocumentPickerViewController, urls: &NSArray<NSURL>) {
+            completed(!urls.is_empty());
+        }
+        #[unsafe(method(documentPickerWasCancelled:))]
+        fn cancelled(&self, _picker: &UIDocumentPickerViewController) {
+            completed(false);
+        }
+    }
+);
+
+#[tauri::command]
+pub async fn save_apk(
+    webview: tauri::Webview,
+    inbox: tauri::State<'_, crate::download::Inbox>,
+    op: String,
+) -> Result<bool, String> {
+    const ERROR: &str = "无法打开文件保存窗口，请重试";
+    let package = inbox.verified(&op)?;
+    let path = package.0.to_str().ok_or(ERROR)?.to_owned();
+    let (sender, mut result) = tauri::async_runtime::channel(1);
+    webview
+        .with_webview(move |view| {
+            // Tauri dispatches to the WebView's UIKit thread.
+            let Some(host) =
+                (unsafe { view.view_controller().cast::<UIViewController>().as_ref() })
+            else {
+                return;
+            };
+            if host.presentedViewController().is_some() || EXPORT.with(|v| v.borrow().is_some()) {
+                return;
+            }
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&path));
+            let picker = UIDocumentPickerViewController::initForExportingURLs_asCopy(
+                UIDocumentPickerViewController::alloc(host.mtm()),
+                &NSArray::from_slice(&[&*url]),
+                true,
+            );
+            let delegate: Retained<ExportDelegate> =
+                unsafe { msg_send![ExportDelegate::alloc(host.mtm()), init] };
+            picker.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+            EXPORT.set(Some((delegate, sender)));
+            host.presentViewController_animated_completion(&picker, true, None);
+        })
+        .map_err(|_| ERROR)?;
+    result.recv().await.ok_or_else(|| ERROR.into())
+}
+
 #[tauri::command(async)]
 pub fn open_web_page(webview: tauri::Webview, url: String) -> Result<(), String> {
-    use objc2::{
-        class, msg_send,
-        rc::{Allocated, Retained},
-    };
-    use objc2_foundation::{NSString, NSURL};
-    use objc2_ui_kit::UIViewController;
+    use objc2::{class, rc::Allocated};
 
     let url = crate::page_url(&url)?;
     webview

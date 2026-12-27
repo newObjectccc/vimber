@@ -1,9 +1,13 @@
 package dev.peterpeng.vimcanvas.pocket
 
 import android.app.Activity
+import android.content.Intent
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import android.view.WindowManager
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -25,6 +29,63 @@ class PageArgs { lateinit var url: String }
 
 @TauriPlugin
 class PocketVaultPlugin(private val owner: Activity) : Plugin(owner) {
+    @Command
+    fun transferActive(invoke: Invoke) {
+        val active = invoke.getArgs().getBoolean("active")
+        owner.runOnUiThread {
+            val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            if (active) owner.window.addFlags(flag) else owner.window.clearFlags(flag)
+            invoke.resolve()
+        }
+    }
+
+    private fun packageFile(invoke: Invoke): File {
+        val source = File(invoke.getArgs().getString("path")).canonicalFile
+        check(source.parentFile?.parentFile == File(owner.cacheDir, "pocket-incoming").canonicalFile)
+        check(source.isFile && source.extension.equals("apk", ignoreCase = true))
+        return source
+    }
+
+    @Command
+    fun saveApk(invoke: Invoke) {
+        owner.runOnUiThread {
+            try {
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/vnd.android.package-archive"
+                    putExtra(Intent.EXTRA_TITLE, packageFile(invoke).name)
+                }
+                startActivityForResult(invoke, intent, "saveResult")
+            } catch (_: Exception) {
+                invoke.reject("Cannot choose a destination")
+            }
+        }
+    }
+
+    @ActivityCallback
+    fun saveResult(invoke: Invoke, result: ActivityResult) {
+        if (result.resultCode != Activity.RESULT_OK) {
+            invoke.resolveObject(false)
+            return
+        }
+        // Copy on a worker thread. No storage or package installation permission.
+        Thread {
+            try {
+                val uri = checkNotNull(result.data?.data)
+                check(uri.scheme == "content")
+                val source = packageFile(invoke)
+                source.inputStream().use { input ->
+                    checkNotNull(owner.contentResolver.openOutputStream(uri, "wt")).use { output ->
+                        check(input.copyTo(output, 64 * 1024) == source.length())
+                    }
+                }
+                invoke.resolveObject(true)
+            } catch (_: Exception) {
+                invoke.reject("Cannot export package")
+            }
+        }.start()
+    }
+
     @Command
     fun openWebPage(invoke: Invoke) {
         val url = invoke.parseArgs(PageArgs::class.java).url

@@ -9,9 +9,9 @@ import { Composer, Issue } from './composer.jsx';
 import { renderReply, renderUser } from './markdown.js';
 import { openWebPage } from './native.js';
 import { Sheet } from './sheet.jsx';
-import { Files } from './files.jsx';
+import { Files, PackageFile } from './files.jsx';
 
-function Message({ msg, live = false }) {
+function Message({ msg, live = false, children }) {
   const html = useMemo(() => (msg.user ? renderUser : renderReply)(msg.text), [msg.user, msg.text]);
   const [feedback, setFeedback] = useState(null);
   const timer = useRef();
@@ -44,6 +44,7 @@ function Message({ msg, live = false }) {
       const button = e.target.closest('button[data-copy-code]');
       if (button) copy(button.closest('.codePanel').querySelector('code').textContent, button);
     }} dangerouslySetInnerHTML={{ __html: html }}/>
+    {children}
     {!live && <div class="replyTools">
       <button class="icon" aria-label="复制回复" onClick={() => copy(msg.text)}>
         {feedback?.copied && !feedback.button ? <Check size={16}/> : <Copy size={16}/>}
@@ -129,7 +130,10 @@ export function Thread({ client, s, card, review, back, wide, collapsed, toggle,
           {!card.fresh && !s.messages.length && !s.problem && !s.stream && !s.outgoing[card.id] && <div class="placeholder"><MessageSquareText size={28}/>
             <b>{card.binding ? '正在启动会话…' : s.revision ? '暂时没有可显示的对话' : s.network === 'online' ? '正在读取原会话…' : '等待连接 Mac'}</b>
           </div>}
-          {s.messages.map((m,i) => <Message key={i + '/' + m.user + '/' + (m.time || '')} msg={m}/>)}
+          {s.messages.map((m,i) => <Message key={i + '/' + m.user + '/' + (m.time || '')} msg={m}>
+            {!m.user && s.permissions.download && m.apks?.map((file, j) =>
+              <PackageFile key={file.key || j} file={file} s={s} client={client}/>)}
+          </Message>)}
           {s.outgoing[card.id] && <div class="userLine pending"><div dir="auto"
             dangerouslySetInnerHTML={{ __html: renderUser(s.outgoing[card.id]) }}/><small>已发往 Mac</small></div>}
           {s.problem && <div class="issue"><p>{s.problem}</p><button class="textButton" onClick={client.refresh}>重试</button></div>}
@@ -143,7 +147,7 @@ export function Thread({ client, s, card, review, back, wide, collapsed, toggle,
         {s.request ? <ShieldCheck size={18}/> : <ArrowDown size={18}/>}
       </button>}
     </div>
-    {!s.request ? <Composer s={s} card={card} client={client} panel={panel} setPanel={setPanel}/> :
+    {!s.request ? <Composer s={s} card={card} client={client} panel={panel} setPanel={setPanel} onSubmit={bottom}/> :
       <div class="approvalNote">仅对本次生效。超时后请在 Mac 上处理。</div>}
     {panel?.url && <Sheet title="查看网页" close={() => setPanel(null)}>
       <p>{s.demo ? '离线示例不会访问网页。' : '当前环境无法打开此网页，可以先复制网址。'}</p>

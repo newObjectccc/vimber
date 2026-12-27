@@ -77,12 +77,19 @@ parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, help="Tauri binary built with e2e,tauri/custom-protocol")
 parser.add_argument("--artifacts", type=Path, required=True)
 parser.add_argument("--features", action="store_true", help="exercise new grants, file transfer, streaming and card management")
+parser.add_argument("--apk", type=Path, help="test an existing APK with --features --installed codex")
 modes = parser.add_mutually_exclusive_group()
 modes.add_argument("--installed", nargs="+", choices=["codex", "claude", "pi"])
 modes.add_argument("--droid-fixture", action="store_true", help="also build the native Droid-shaped test TUI with Bun")
 modes.add_argument("--installed-approval", action="store_true",
                    help="use installed Claude with a loopback provider and two sandboxed permission requests")
 args = parser.parse_args()
+if args.apk and not (args.features and args.installed == ["codex"]):
+    parser.error("--apk requires --features --installed codex")
+if args.apk and (not args.apk.is_file() or args.apk.suffix.lower() != ".apk" or
+                 not 4 <= args.apk.stat().st_size <= 256 * 1024 * 1024):
+    parser.error("--apk expects a local APK up to 256 MiB")
+extra_time = 5 * (args.apk.stat().st_size // (1024 * 1024)) if args.apk else 0
 if args.features and args.installed_approval:
     parser.error("run approval tests separately")
 if args.installed_approval:
@@ -98,6 +105,15 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
     provider, env = setup(home, cwd)
     if args.installed and args.features:
         provider.stream_test = stream_test
+        if "codex" in agents:
+            # A real local package can replace this deterministic transfer fixture.
+            output = cwd / "build" / "Pocket 试用.apk"
+            output.parent.mkdir()
+            if args.apk:
+                shutil.copyfile(args.apk, output)
+            else:
+                output.write_bytes(b"PK\x03\x04" + bytes(range(256)) * 1000)
+            PARTS[-1] += "\n\n[下载安装包](build/Pocket%20试用.apk)"
     app = Desktop(home, args.binary.resolve(), str(artifacts), env)
     if args.features and not args.installed:
         root = home / "共享目录"
@@ -140,7 +156,7 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         settings = json.loads(phone.stdout.readline())
-        app.config.update(settings, installed=bool(args.installed), approval=args.installed_approval,
+        app.config.update(settings, installed=bool(args.installed), approval=args.installed_approval, extraTime=extra_time,
                           agents=agents, features=args.features)
 
         def arm_provider():
@@ -164,7 +180,7 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
             if phone.poll() not in (None, 0):
                 raise AssertionError("Mobile protocol test failed")
 
-        cards = app.run(1, (HERE / "desktop.js").read_text(), 265, on_event)
+        cards = app.run(1, (HERE / "desktop.js").read_text(), 265 + extra_time, on_event)
         assert phone.wait(timeout=12) == 0
         if args.installed_approval:
             assert (cwd / "vc-test-allow.txt").read_text() == "checked"

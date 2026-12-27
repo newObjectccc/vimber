@@ -70,6 +70,8 @@ function Grants({ ctx, value, change }) {
     {flag('reply', '允许在原会话回复')}
     {flag('approve', '允许单次审批 Claude 命令')}
     {flag('upload', '发送图片和文件到 Mac', value.reply)}
+    {flag('download', '下载 Agent 回复中的 APK')}
+    {value.download && <small>仅限共享项目内的 APK，每个最多 256 MiB。手机点下载后才开始传输。</small>}
     {flag('manage', '新建、收起、查看和恢复已收起的会话', value.reply)}
     {flag('erase', '删除卡片（需在手机确认）', value.manage)}
     {value.erase && <small>删除会停止相关进程并清除卡片和草稿，保留 CLI 历史。</small>}
@@ -248,7 +250,7 @@ function Panel({ api, dialog }) {
         const state = hub.connections.get(d.room)?.conn.status;
         return <div class="device" key={d.room}><Smartphone size={20}/>
           <div><b>{d.name}</b> <span class={state}>{labels[state] || '尚未连接'}</span>
-            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? '可回复' : '只读'}{d.approve ? ' · 可审批' : ''}{d.upload ? ' · 附件' : ''}{d.manage ? ' · 管理' : ''}{d.erase ? ' · 可删除' : ''}</p>
+            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? '可回复' : '只读'}{d.approve ? ' · 可审批' : ''}{d.upload ? ' · 上传' : ''}{d.download ? ' · APK 下载' : ''}{d.manage ? ' · 管理' : ''}{d.erase ? ' · 可删除' : ''}</p>
             {d.projectRoot && <p>可添加项目 · {ctx.tilde(d.projectRoot)}</p>}
           </div>
           {removing === d.room ? <><button onClick={() => setRemoving(null)}>取消</button><button class="danger" onClick={() => revoke(d)}>确认撤销</button></> :

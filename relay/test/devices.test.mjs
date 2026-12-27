@@ -19,7 +19,7 @@ async function until(check) {
   }
 }
 
-async function setup(t, tabletPermissions = {}) {
+async function setup(t, tabletPermissions = {}, apkStorage) {
   const hostKey = newId(), relay = createRelay({ hostKey });
   relay.server.listen(0, '127.0.0.1');
   await once(relay.server, 'listening');
@@ -62,7 +62,7 @@ async function setup(t, tabletPermissions = {}) {
     () => {}, options => link({ ...options, socket }));
   const clients = devices.map(({ name, room, secret }) => {
     let value = JSON.stringify({ room, secret, relay: address });
-    return createClient({ deviceName: name, socket, local: true,
+    return createClient({ deviceName: name, socket, local: true, apkStorage,
       vault: { async load() { return value; }, async save(next) { value = next; } } });
   });
   t.after(async () => {
@@ -83,6 +83,59 @@ async function setup(t, tabletPermissions = {}) {
   };
   return { clients, desktop, connection, devices, replies, decisions, ask, context };
 }
+
+test('only an opted-in device can pull an offered APK, and revocation stops an in-flight native read', async t => {
+  const saved = [], dropped = [];
+  const { clients: [phone, tablet], devices, desktop, context } = await setup(t, { reply: false }, {
+    async begin() {},
+    async write(op, offset, data, hash) { saved.push([offset, data, hash]); },
+    async save() { return true; },
+    async discard(op) { dropped.push(op); },
+  });
+  const invoke = context.invoke;
+  const apk = { name: 'demo.apk', key: 'visible-offer', size: 4 };
+  const chunk = { data: 'UEsDBA==', sha256: '0'.repeat(64) };
+  let complete, starts = 0, released = 0;
+  context.invoke = async (name, args) => {
+    if (name === 'pocket_history' && args.download)
+      return { revision: '1', messages: [{ user: false, text: 'demo.apk', apks: [apk] }] };
+    if (name === 'pocket_apk_begin') {
+      assert.equal(args.item.cwd, '/shared');
+      assert.equal(args.key, apk.key);
+      return 'handle-' + ++starts;
+    }
+    if (name === 'pocket_apk_chunk') {
+      assert.equal(args.offset, 0);
+      if (starts === 1) return new Promise(resolve => { complete = resolve; });
+      return chunk;
+    }
+    if (name === 'pocket_apk_discard') { released++; return; }
+    return invoke(name, args);
+  };
+  const grant = download => desktop.update({ ...devices[1], download });
+  const offer = () => tablet.state.messages[0]?.apks?.[0];
+  grant(true);
+  await until(offer);
+  assert(!tablet.state.permissions.reply);
+  assert(!phone.state.messages[0].apks);
+  await phone.download(offer());
+  await tablet.download({ ...offer() });
+  assert(!tablet.state.download && !phone.state.download);
+  assert.equal(starts, 0);
+  await tablet.download(offer());
+  await until(() => complete);
+  grant(false);
+  await until(() => dropped.length && released && !offer());
+  complete(chunk);
+  assert.deepEqual(saved, []);
+  grant(true);
+  await until(offer);
+  await tablet.download(offer());
+  await until(() => tablet.state.download?.stage === 'saved');
+  assert.equal(starts, 2);
+  assert.deepEqual(saved, [[0, chunk.data, chunk.sha256]]);
+  assert.equal(phone.state.network, 'online');
+});
 
 test('folder access stays on the granted device and drafts follow the matching project, including after reconnect', async t => {
   const { clients: [phone, tablet], devices, desktop, context } = await setup(t, {

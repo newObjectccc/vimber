@@ -4,6 +4,52 @@ import { webURL } from './markdown.js';
 import { scan, cancel, Format, checkPermissions, requestPermissions, openAppSettings } from '@tauri-apps/plugin-barcode-scanner';
 
 export const native = isTauri();
+// Serialize rapid cancel/retry transitions so an earlier call cannot keep
+// the screen on after the final transfer ends. No background wake lock.
+let idle = Promise.resolve();
+export function transferActive(active) {
+  if (native) idle = idle.then(() => invoke('transfer_active', { active })).catch(() => {});
+}
+
+export const apkStorage = __TEST_RELAY__ && !native ? browserStorage() : {
+  begin: (op, { name, size }) => invoke('begin_apk', { op, name, size }),
+  write: (op, offset, data, sha256) => invoke('write_apk', { op, offset, data, sha256 }),
+  save: op => invoke('save_apk', { op }),
+  discard: op => invoke('discard_apk', { op }),
+};
+
+// Only the loopback browser test has no native filesystem or document picker.
+// Production builds stream to the app cache and never assemble a Blob.
+function browserStorage() {
+  const files = new Map();
+  return {
+    async begin(op, file) { files.set(op, { file, chunks: [], offset: 0 }); },
+    async write(op, offset, data, sha256) {
+      const entry = files.get(op);
+      if (entry.offset !== offset) throw Error();
+      const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+      entry.chunks.push(bytes);
+      entry.offset += bytes.length;
+      if (!sha256) return;
+      const blob = new Blob(entry.chunks, { type: 'application/vnd.android.package-archive' });
+      const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+      const sum = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+      if (blob.size !== entry.file.size || sum !== sha256) throw Error();
+      entry.blob = blob;
+    },
+    async save(op) {
+      const { blob, file } = files.get(op);
+      const a = document.createElement('a');
+      a.download = file.name;
+      a.href = URL.createObjectURL(blob);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      return true;
+    },
+    async discard(op) { files.delete(op); },
+  };
+}
+
 export async function openWebPage(value) {
   const url = webURL(value);
   if (!url || !native) return false;

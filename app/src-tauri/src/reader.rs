@@ -154,16 +154,27 @@ pub fn conversation(agent: &str, sid: &str) -> Option<Reading> {
     parse_log(file, agent, sid)
 }
 
+// Clipboard and Pocket download offers share the same final-answer filter.
+pub(crate) fn final_answer(agent: &str, v: &Value) -> bool {
+    let m = if agent == "codex" {
+        &v["payload"]
+    } else {
+        &v["message"]
+    };
+    !hidden(v)
+        && !hidden(m)
+        && (m["phase"].is_null() || m["phase"] == "final_answer")
+        && !matches!(m["stopReason"].as_str(), Some("error" | "aborted"))
+}
+
 // Copy the last visible answer, never tool output, internal messages or the user's prompt.
 // Use the same file resolution, size bound and filtering as read-only browsing.
 fn reply(agent: &str, v: &Value) -> Option<String> {
-    let m = if agent == "codex" { &v["payload"] } else { &v["message"] };
-    if hidden(v) || hidden(m) || (!m["phase"].is_null() && m["phase"] != "final_answer")
-        || matches!(m["stopReason"].as_str(), Some("error" | "aborted"))
-    {
+    if !final_answer(agent, v) {
         return None;
     }
     if agent == "codex" && v["type"] == "event_msg" {
+        let m = &v["payload"];
         return match m["type"].as_str()? {
             "task_complete" => m["last_agent_message"].as_str().map(str::to_owned),
             "agent_message" => m["message"].as_str().map(str::to_owned),

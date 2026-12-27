@@ -12,7 +12,7 @@ export function access(device) {
   const reply = device.reply === true;
   const manage = reply && device.manage === true;
   return { reply, approve: device.approve === true, manage, upload: reply && device.upload === true,
-    erase: manage && device.erase === true };
+    download: device.download === true, erase: manage && device.erase === true };
 }
 
 // Treat incomplete or malformed Keychain data as unavailable. Never turn an
@@ -31,7 +31,7 @@ export function readSettings(raw, local = false) {
           (d.projectRoot !== undefined && !validProjectRoot(d.projectRoot)) ||
           typeof d.name !== 'string' || !d.name || d.name.length > 32 ||
           !Number.isSafeInteger(d.at) || typeof d.reply !== 'boolean' || typeof d.approve !== 'boolean' ||
-          ['manage', 'upload', 'erase'].some(k => d[k] !== undefined && typeof d[k] !== 'boolean') ||
+          ['manage', 'upload', 'download', 'erase'].some(k => d[k] !== undefined && typeof d[k] !== 'boolean') ||
           !validHostKey(d.room) || !validHostKey(d.secret) || rooms.has(d.room)) throw Error();
       rooms.add(d.room);
     }

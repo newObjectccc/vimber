@@ -1,11 +1,12 @@
 /** @jsxImportSource preact */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  ArchiveRestore, ArrowUp, CircleAlert, Clock3, CodeXml, FileText, GitBranch, Image, LoaderCircle, Plus, Quote, X,
+  ArchiveRestore, ArrowUp, CircleAlert, Clock3, CodeXml, FileText, GitBranch, Image, LoaderCircle, Package, Plus, Quote, X,
 } from 'lucide-preact';
 import { Option, Sheet } from './sheet.jsx';
 import { draftIssue, grantHelp, insertText, names } from './view.js';
 import { Files, Transfer } from './files.jsx';
+import { filesIssue, limitText } from '../../src/mobile/attachments.js';
 
 export function Issue({ issue, client }) {
   return <div class="issue" role="alert"><CircleAlert size={17}/><p>{issue.message}</p>
@@ -14,7 +15,7 @@ export function Issue({ issue, client }) {
   </div>;
 }
 
-export function Composer({ s, card, client, panel, setPanel }) {
+export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
   const id = card.id, draft = s.drafts[id] || '', issue = s.issues[id];
   const input = useRef(), caretAfterInsert = useRef(null);
   const pictures = useRef(), documents = useRef();
@@ -24,7 +25,7 @@ export function Composer({ s, card, client, panel, setPanel }) {
   const transfer = pending && s.transfer;
   const [stalled, setStalled] = useState(false);
   const sent = s.outgoing[id];
-  const error = draftIssue(draft);
+  const error = draftIssue(draft) || (files.length ? filesIssue(files, s.uploadLimits) : '');
   const reason = s.network !== 'online' ? '离线期间，草稿留在当前设备' :
     issue?.uncertain ? '请先核对上次发送结果' : pending ? '正在提交给 Mac' : s.pending ? '正在提交另一个会话的操作' :
     sent ? '已提交，等待同步对话' : !s.permissions.reply ? '此设备仅可查看对话' :
@@ -48,7 +49,7 @@ export function Composer({ s, card, client, panel, setPanel }) {
     }
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [draft, id, s.permissions.reply, panel, card.archived]);
+  }, [draft, id, s.permissions.reply, panel, card.archived, !!transfer, files.length, !!fileIssue, !!issue]);
   useEffect(() => {
     setStalled(false);
     if (!sent) return;
@@ -57,7 +58,7 @@ export function Composer({ s, card, client, panel, setPanel }) {
   }, [sent, id]);
 
   function submit() {
-    if (enabled) client.send();
+    if (enabled && client.send()) onSubmit();
   }
   function add(items) {
     if (client.state.id !== id || !items.length) return;
@@ -75,6 +76,11 @@ export function Composer({ s, card, client, panel, setPanel }) {
   function insert(kind, reply) {
     const el = input.current;
     if (!el || id !== client.state.id) return;
+    if (kind === 'apk' && !s.permissions.download) {
+      setPanel(null);
+      setFileIssue(s.permissions.download === false ? grantHelp(s, '下载 Agent 回复中的 APK') : '请先更新 Mac 上的 Vimber。');
+      return;
+    }
     const { text, caret } = insertText(draft, el.selectionStart, el.selectionEnd, kind, reply);
     // Restore focus after the modal has released the underlying editor.
     caretAfterInsert.current = caret;
@@ -100,7 +106,7 @@ export function Composer({ s, card, client, panel, setPanel }) {
     {s.permissions.reply && <div class="inputBar">
       <input type="file" hidden multiple accept="image/*" ref={pictures} aria-label="选择图片" onChange={picked}/>
       <input type="file" hidden multiple ref={documents} aria-label="选择文件" onChange={picked}/>
-      <Files files={files} disabled={!!s.pending} remove={i => setFileIssue(client.attach(files.filter((_, j) => j !== i), id))}/>
+      {!transfer && <Files files={files} disabled={!!s.pending} remove={i => setFileIssue(client.attach(files.filter((_, j) => j !== i), id))}/>}
       <textarea ref={input} aria-label="回复消息" autoCapitalize="sentences" autoComplete="off" enterKeyHint="enter"
         rows={1} value={draft} placeholder={working ? '先写下下一条消息' : card.fresh ? '描述你的任务' : '继续对话'}
         onPaste={e => {
@@ -131,11 +137,13 @@ export function Composer({ s, card, client, panel, setPanel }) {
       <div class="optionGroup">
         <Option icon={Image} disabled={!s.permissions.upload || !!s.pending} onClick={() => pick(pictures)}>图片</Option>
         <Option icon={FileText} disabled={!s.permissions.upload || !!s.pending} onClick={() => pick(documents)}>文件</Option>
+        <Option icon={Package} disabled={!!s.pending} onClick={() => insert('apk')}
+          count={s.permissions.download ? '插入请求' : '如何开启'}>向 {agent} 索取 APK</Option>
         <Option icon={CodeXml} onClick={() => insert('code')}>插入代码块</Option>
         <Option icon={Quote} disabled={!last} onClick={() => insert('quote', last)}>引用上一条回复</Option>
       </div>
       <p>{!s.permissions.upload ? grantHelp(s, '发送图片和文件到 Mac') :
-        `最多 6 个附件，合计 24 MiB。${s.demo ? '示例只展示文件信息。' : '发送后文件会保存在 Mac 上，供 Agent 读取。'}`}</p>
+        `${limitText(s.uploadLimits)}。${s.demo ? '示例只展示文件信息。' : '发送后文件会保存在 Mac 上，供 Agent 读取。'}`}</p>
     </Sheet>}
   </div>;
 }

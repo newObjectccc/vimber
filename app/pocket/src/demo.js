@@ -36,7 +36,7 @@ export function demoClient(update, exit) {
   const history = new Map(cards.map((card, i) => [card.id, conversations[i].map((text, j, a) =>
     ({ user: j % 2 === 0, text, time: new Date(card.at - (a.length - j - 1) * 60000).toISOString() }))]));
   let s = { ...blank(), demo: true, stage: 'sessions', network: 'online', name: 'MacBook Pro',
-    workspace: '漫游日记', permissions: { reply: true, approve: true, manage: true, upload: true, erase: true },
+    workspace: '漫游日记', permissions: { reply: true, approve: true, manage: true, upload: true, download: true, erase: true },
     features: 3, project: 'diary', projectRoot: '开发项目', projects: [demoFolder('diary')],
     agents: ['codex', 'claude', 'pi', 'droid'], cards, total: cards.length,
     previews: Object.fromEntries(cards.map(c => [c.id, c.preview])) };
@@ -63,11 +63,11 @@ export function demoClient(update, exit) {
     change({ id, messages: history.get(id) || [], request, revision: id ? 'example' : null, notice: null,
       stream: streams.get(id) || '', deleteReview: null });
   }
-  function add(id, user, text, attachments = []) {
-    history.set(id, [...history.get(id), { user, text, attachments, time: new Date().toISOString() }]);
+  function add(id, user, text, attachments = [], apks) {
+    history.set(id, [...history.get(id), { user, text, attachments, apks, time: new Date().toISOString() }]);
     changeCard(id, view => ({ previews: { ...view.previews, [id]: text }, ...(id === s.id ? { messages: history.get(id) } : {}) }));
   }
-  function reply(id, answer) {
+  function reply(id, answer, apks) {
     const status = (state, reason = '') => changeCard(id, view => ({ cards: view.cards.map(c => c.id !== id ? c :
       { ...c, status: state, at: Date.now(), reason, approval: false, eraseReason: reason && '请等本轮结束后再删除' }) }));
     status('working', '等待本轮回复完成');
@@ -79,7 +79,7 @@ export function demoClient(update, exit) {
     delay(() => {
       streams.delete(id);
       if (s.id === id) change({ stream: '' });
-      add(id, false, answer);
+      add(id, false, answer, [], apks);
       status('done');
       if (s.id !== id && s.cards.some(c => c.id === id)) change({ notice: { id, text: '示例会话已回复' } });
     }, 2160);
@@ -159,6 +159,12 @@ export function demoClient(update, exit) {
       }
       add(s.id, true, text, files);
       change({ drafts: { ...s.drafts, [key]: '' }, attachments: { ...s.attachments, [key]: [] } });
+      if (/安装包|\bapk\b/i.test(text)) {
+        reply(s.id, '连接 Mac 并开启下载权限后，Agent 提供的 APK 会像这样显示在回复下方。', [
+          { name: '漫游日记-1.8.0.apk', size: 13677284, issue: '离线示例，不含真实安装包' },
+        ]);
+        return true;
+      }
       reply(s.id, files.length ? `已在示例中显示 **${files.length} 个附件**。文件内容没有上传。\n\n连接 Mac 后，可以请 Agent 阅读文件或分析图片。` :
         '这是一条**离线示例**回复。连接 Mac 后，你可以继续同一个会话。\n\n试试打开 [键盘操作指南](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)。');
       return true;

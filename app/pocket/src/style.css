@@ -263,7 +263,16 @@ button span,button b { min-width:0; }
 .fileStrip,.sentFiles,.fileItem,.transferring { display:flex; align-items:center; gap:8px; }
 .fileStrip { overflow-x:auto; padding:0 7px 9px; scrollbar-width:none; }
 .fileStrip::-webkit-scrollbar { display:none; }
+.fileCount { display:block; margin:0 12px 6px; font-size:.81rem; }
+.fileSummary.soft {
+  grid-column:1/-1; justify-self:end; min-height:44px; max-width:100%; padding:8px 13px;
+  font-size:.91rem; background:var(--bubble);
+}
 .sentFiles { max-width:86%; flex-wrap:wrap; justify-content:flex-end; }
+.sentFiles.grouped {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));
+  width:min(86%,560px); align-items:stretch; scroll-margin-top:14px;
+}
 .fileItem { padding:7px 3px 7px 12px; border-radius:15px; background:var(--soft); max-width:min(100%,230px); flex:none; }
 .fileItem canvas { width:40px; height:40px; flex:none; border-radius:9px; }
 .fileItem div,.transferring div { min-width:0; text-align:left; }
@@ -273,8 +282,28 @@ button span,button b { min-width:0; }
 .sentFiles span { white-space:normal; overflow-wrap:anywhere; }
 .transferring { font-size:.88rem; padding:0 12px 8px; }
 .transferring div { flex:1; }
+.transferring .keepOpen { display:block; margin-top:2px; }
 .transferring progress { display:block; width:100%; height:6px; margin-top:6px; accent-color:var(--focus); }
 .transferring button { margin-left:5px; }
+.apk { margin:12px 0 6px; border:1px solid var(--line); border-radius:18px; padding:12px 13px; max-width:440px; }
+.apkRow,.apkIcon,.apkNote { display:flex; align-items:center; gap:9px; }
+.apkIcon { justify-content:center; background:var(--soft); width:40px; height:44px; border-radius:11px; flex:none; }
+.apkIcon.saved { color:var(--green); }
+.apkInfo { flex:1; min-width:0; overflow-wrap:anywhere; }
+.apk b,.apk small { display:block; }
+.apk b { font-size:.95rem; line-height:1.45; }
+.apk small { color:var(--sub); font-size:.8rem; margin-top:3px; font-variant-numeric:tabular-nums; }
+.apkButton,.apk .textButton { flex:none; font-size:.9rem; font-weight:550; }
+.apk .textButton { min-width:44px; color:var(--blue); }
+.apkButton { background:var(--soft); border-radius:22px; padding:0 11px; gap:5px; }
+.apkButton:not(:disabled):active { background:var(--selected); }
+@media (max-width:420px) {
+  .apkButton .lucide { display:none; }
+  .apkButton { min-width:57px; }
+}
+.apk progress { display:block; width:100%; height:6px; margin:10px 0 2px; accent-color:var(--focus); }
+.apkNote { border-top:1px solid var(--line); margin-top:10px; padding-top:5px; justify-content:space-between; }
+.apkNote small[role=alert] { color:var(--red); }
 .destructive { color:var(--red); }
 
 /* Device, conversation and approval sheets */

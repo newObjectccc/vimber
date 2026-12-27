@@ -12,8 +12,9 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::State;
 
-const CHUNK: usize = 192 * 1024;
-const TOTAL: usize = 24 * 1024 * 1024;
+pub(super) const CHUNK: usize = 192 * 1024;
+pub(super) const TOTAL: usize = 256 * 1024 * 1024;
+const MAX_FILES: usize = 20;
 const EXPIRED: &str = "附件传输已过期，请重新发送";
 const FAILED: &str = "无法保存附件，请检查 Mac 的可用空间";
 const PREFIX: &str = "请读取手机附件：";
@@ -107,11 +108,14 @@ fn token(s: &str) -> bool {
 impl Transfer {
     fn start(home: &Path, files: Vec<Part>, id: &str) -> Result<Self, String> {
         if files.is_empty()
-            || files.len() > 6
+            || files.len() > MAX_FILES
             || files.iter().any(|p| p.size == 0 || p.size > TOTAL)
             || files.iter().map(|p| p.size).sum::<usize>() > TOTAL
         {
-            return Err("一次可发送 1 至 6 个非空附件，合计最多 24 MiB".into());
+            return Err(format!(
+                "一次可发送 1 至 {MAX_FILES} 个非空附件，合计最多 {} MiB",
+                TOTAL / (1024 * 1024)
+            ));
         }
         let base = directory(home)?;
         let dir = base.join(format!(".partial-{id}"));
@@ -287,13 +291,21 @@ pub fn display(home: &Path, body: &str) -> Option<(String, Vec<serde_json::Value
     }
     let mut entries = fs::read_dir(dir)
         .ok()?
-        .take(7)
+        .take(MAX_FILES + 1)
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
-    if entries.is_empty() || entries.len() > 6 {
+    if entries.is_empty() || entries.len() > MAX_FILES {
         return None;
     }
-    entries.sort_by_key(|v| v.file_name());
+    // The generated names are numbered from 1. Lexical order puts 10 before 2.
+    entries.sort_by_key(|v| {
+        v.file_name()
+            .to_str()?
+            .split_once('-')?
+            .0
+            .parse::<usize>()
+            .ok()
+    });
     let mut files = vec![];
     let mut clean = text;
     let mut image = 1;
@@ -353,7 +365,7 @@ mod tests {
             vec![part("a", 1), part("b", TOTAL)],
             vec![part("a", 5), part("../outside", 1)],
             vec![part("line\nbreak", 8)],
-            (0..7).map(|_| part("a", 2)).collect(),
+            (0..=MAX_FILES).map(|_| part("a", 2)).collect(),
         ] {
             assert!(Transfer::start(&temp.0, parts, ID).is_err());
         }
@@ -365,6 +377,30 @@ mod tests {
         assert!(transfer.complete(ID).is_err());
         drop(transfer);
         assert_eq!(fs::read_dir(base).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn larger_batches_accept_the_exact_limit_and_replay_in_selection_order() {
+        let temp = Folder::new();
+        drop(Transfer::start(&temp.0, vec![part("large", TOTAL)], ID).unwrap());
+        let parts = (1..=MAX_FILES)
+            .map(|i| part(&format!("附件{i}.txt"), 1))
+            .collect();
+        let mut files = Transfer::start(&temp.0, parts, ID).unwrap();
+        for i in 0..MAX_FILES {
+            files.append(i, 0, "QQ==").unwrap();
+        }
+        files.complete(ID).unwrap();
+        let mut text = "按顺序看".to_owned();
+        files.add_to(&mut text);
+        let (prompt, chips) = display(&temp.0, &text).unwrap();
+        assert_eq!(prompt, "按顺序看");
+        assert_eq!(chips.len(), 20);
+        for (i, chip) in chips.iter().enumerate() {
+            assert_eq!(chip["name"], format!("附件{}.txt", i + 1));
+        }
+        fs::write(files.dir.join("21-other"), "x").unwrap();
+        assert!(display(&temp.0, &text).is_none());
     }
 
     #[test]

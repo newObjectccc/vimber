@@ -5,7 +5,8 @@ import { streamingText, streamChange } from './live.js';
 import { access } from './settings.js';
 import { availableAgents, blocked, manageCard, sharedCards, startCard, version } from './cards.js';
 import { receiver } from './receive.js';
-import { NEW } from './attachments.js';
+import { downloads } from './downloads.js';
+import { NEW, uploadLimits } from './attachments.js';
 import { browseFolders, openProject, projectCatalog } from './projects.js';
 export { sharedCards } from './cards.js';
 
@@ -60,9 +61,11 @@ export function host(context, config, changed, dial = link) {
     return card && card.id === u.id && tag(card) === u.tag && !action(s, card) &&
       s.selection.revision && s.selection.revision === u.revision && sent.get(card.id) !== u.revision;
   });
+  const apks = downloads(context, selected, post);
 
   function resetProject(s, scope) {
     uploads.cancel(s);
+    apks.cancel(s);
     s.folders = s.listing = s.review = s.selection = s.approval = null;
     s.device = scope === s.grant.scope ? s.grant : { ...s.grant, scope };
     s.lastList = '';
@@ -91,7 +94,7 @@ export function host(context, config, changed, dial = link) {
     };
     const list = cards(session).map(c => describe(c, false)).sort((a, b) => b.at - a.at);
     const archive = sharedCards(context, session.device, true);
-    const data = { type: 'list', name: config.name, permissions, features: 3, ...catalog, folderGrant: session.folderGrant,
+    const data = { type: 'list', name: config.name, permissions, uploadLimits, features: 3, ...catalog, folderGrant: session.folderGrant,
       agents: permissions.manage && state.workspaces.some(w => w.path === scope) ? availableAgents(context) : [],
       cards: list.slice(0, 180), total: list.length,
       archived: archive.slice(0, 120).map(c => describe(c, true)), archivedTotal: archive.length };
@@ -152,6 +155,7 @@ export function host(context, config, changed, dial = link) {
     if (!selection || s.reading) return;
     const card = selected(s, selection);
     if (!card) {
+      apks.cancel(s);
       s.selection = null;
       post(s, { type: 'removed', id: selection.id, tag: conversationTag(selection) });
       return;
@@ -163,15 +167,23 @@ export function host(context, config, changed, dial = link) {
       s.approval = JSON.stringify(request);
     }
     const snap = snaps.get(card.id);
-    const fingerprint = [snap?.eventAt, snap?.activity, statusOf(card)].join('/');
+    const { download } = access(s.device);
+    const fingerprint = [snap?.eventAt, snap?.activity, statusOf(card), download].join('/');
     if (selection.fingerprint === fingerprint && selection.next > Date.now()) return;
     s.reading = true;
     try {
-      const data = await invoke('pocket_history', { item: asItem(card), known: selection.revision || null });
-      if (!selected(s, selection)) return;
+      const known = selection.download === download ? selection.revision || null : null;
+      const data = await invoke('pocket_history', { item: asItem(card), known, download });
+      if (!selected(s, selection) || download !== access(s.device).download) return;
       selection.fingerprint = fingerprint;
       selection.next = Date.now() + (statusOf(card) === 'working' ? 950 : 4500);
       if (data) {
+        selection.download = download;
+        selection.apks = new Map();
+        if (download) for (const msg of data.messages) {
+          if (!msg.user) for (const file of msg.apks || []) if (file.key) selection.apks.set(file.key, file);
+        }
+        if (s.download && !selection.apks.has(s.download.key)) apks.cancel(s);
         post(s, { type: 'history', id: card.id, ...data });
         const tail = data.messages.at(-1);
         selection.lastAnswer = tail && !tail.user ? tail.text : '';
@@ -202,6 +214,7 @@ export function host(context, config, changed, dial = link) {
     if (type === 'select') {
       if (stale || s.switching) return;
       const card = find(s, id);
+      apks.cancel(s);
       if (s.upload && s.upload.id !== id && !(s.upload.id === NEW && !id)) uploads.cancel(s);
       s.review = null;
       s.wantsStream = message.stream === true;
@@ -214,6 +227,7 @@ export function host(context, config, changed, dial = link) {
     if (!validHostKey(op)) return;
     const ack = result => post(s, { type: 'result', op, id, ...result });
     const fail = err => {
+      if (s.download?.op === op) apks.cancel(s);
       if (s.upload?.op === op) uploads.cancel(s);
       const text = String(err?.message ?? err);
       ack({ error: /\/|\\/.test(text) ? '请在 Mac 端核对原会话' : text.slice(0, 140), uncertain: !!err?.uncertain });
@@ -242,6 +256,15 @@ export function host(context, config, changed, dial = link) {
       return;
     }
     if (stale || s.switching) return fail('项目已变化，请重新打开会话');
+    if (type === 'cancelDownload') {
+      if (s.download?.op === op) apks.cancel(s);
+      return;
+    }
+    if (type === 'download') {
+      try { await apks.read(s, message); }
+      catch (err) { fail(err); }
+      return;
+    }
     if (type === 'cancelUpload') {
       if (s.upload?.op === op) uploads.cancel(s);
       return;
@@ -361,6 +384,7 @@ export function host(context, config, changed, dial = link) {
       onState: status => {
         uploads.cancel(s);
         s.folders = s.listing = s.switching = null;
+        apks.cancel(s);
         s.review = null;
         s.selection = null;
         s.lastList = '';
@@ -374,6 +398,7 @@ export function host(context, config, changed, dial = link) {
     const s = connections.get(device.room);
     if (!s) return;
     uploads.cancel(s);
+    apks.cancel(s);
     try { post(s, { type: 'revoked' }); } catch { /* offline */ }
     connections.delete(device.room);
     s.conn.stop();
@@ -384,6 +409,11 @@ export function host(context, config, changed, dial = link) {
     const s = connections.get(device.room);
     if (!s || s.grant.scope !== device.scope) return;
     uploads.cancel(s);
+    if (!access(device).download) {
+      apks.cancel(s);
+      s.selection?.apks?.clear();
+      if (s.selection) s.selection.download = undefined;
+    }
     const rootChanged = s.grant.projectRoot !== device.projectRoot;
     s.grant = device;
     s.switching = s.review = null;

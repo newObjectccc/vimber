@@ -8,6 +8,9 @@ export const labels = {
 export const statusText = card => card.approval ? '待审批' : labels[card.status] || '同步中';
 export const filters = { all: '全部会话', waiting: '待处理', working: '进行中', drafts: '有草稿', archived: '已收起' };
 export const hasDraft = (s, id) => !!(s.drafts[id]?.trim() || s.attachments?.[id]?.length);
+export const downloadHint = s => s.download?.stage === 'ready' ? '请先保存或丢弃已下载的安装包。' :
+  s.download?.stage === 'saving' ? '正在保存安装包。' :
+    s.download?.stage === 'receiving' ? '请先完成或取消安装包下载。' : '';
 export const selectedCard = s => s.id === NEW && s.newAgent && s.permissions.manage
   ? { id: NEW, agent: s.newAgent, title: '新会话', fresh: true }
   : s.cards.find(c => c.id === s.id);
@@ -62,6 +65,11 @@ export function insertText(draft, start, end, kind, reply = '') {
   const before = draft.slice(0, start);
   const after = draft.slice(end);
   const prefix = before && !before.endsWith('\n') ? before + '\n' : before;
+  if (kind === 'apk') {
+    const request = '请把 Android 安装包放在当前项目里，在最终回复中用反引号写出 APK 的相对路径。Pocket 会显示下载按钮。';
+    const rest = draft.slice(start);
+    return { text: prefix + request + (rest && !rest.startsWith('\n') ? '\n' : '') + rest, caret: prefix.length + request.length };
+  }
   if (kind === 'code') {
     const code = draft.slice(start, end);
     return { text: prefix + '```\n' + code + '\n```\n' + after, caret: prefix.length + 4 + code.length };

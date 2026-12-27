@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { Archive, ArchiveRestore, GitBranch, RefreshCw, Settings2, Trash2 } from 'lucide-preact';
 import { Option, Sheet } from './sheet.jsx';
-import { grantHelp, hasDraft, names, statusText } from './view.js';
+import { downloadHint, grantHelp, hasDraft, names, statusText } from './view.js';
 import { NEW } from '../../src/mobile/attachments.js';
 
 const manageLabel = '新建、收起、查看和恢复已收起的会话';
@@ -11,7 +11,7 @@ export function NewSession({ client, s, close }) {
   const unavailable = s.network !== 'online' ? '请先连接 Mac，再选择 Agent。' :
     !s.permissions.manage ? grantHelp(s, manageLabel) :
       !s.agents.length ? '未找到可用 Agent。请在 Mac 上打开共享项目，检查已安装的 CLI。' :
-        s.pending ? '请等待当前操作完成。' : '';
+        s.pending ? '请等待当前操作完成。' : downloadHint(s);
   return <Sheet title={draft ? '继续新会话草稿' : '新建会话'} close={close}>
     <p>{unavailable || `在「${s.workspace}」选择 Agent。${draft ? '切换 Agent 会保留文字和附件。' : '发送第一条消息时才会创建卡片。'}`}</p>
     {!unavailable && <div class="optionGroup">
@@ -23,7 +23,7 @@ export function NewSession({ client, s, close }) {
 
 export function Management({ s, client, card, panel, setPanel }) {
   const close = () => setPanel(null);
-  const disabled = s.network !== 'online' || s.pending || s.issues[card.id]?.uncertain || s.outgoing[card.id];
+  const disabled = s.network !== 'online' || s.pending || s.issues[card.id]?.uncertain || s.outgoing[card.id] || downloadHint(s);
   const locked = !!(disabled || card.locked);
   const run = (type, token) => {
     close();
@@ -55,7 +55,7 @@ export function Management({ s, client, card, panel, setPanel }) {
       <p>{s.workspace}{card.branch && <span class="branch"><GitBranch size={15}/>{card.branch}</span>}</p>
     </div>
     <div class="optionGroup">
-      <Option icon={RefreshCw} disabled={!!s.pending} onClick={() => { close(); client.refresh(); }}>刷新会话</Option>
+      <Option icon={RefreshCw} disabled={!!s.pending || !!downloadHint(s)} onClick={() => { close(); client.refresh(); }}>刷新会话</Option>
       <Option icon={Settings2} onClick={() => setPanel('settings')}>连接与权限</Option>
       {s.permissions.manage && (card.archived
         ? <Option icon={ArchiveRestore} disabled={locked} onClick={() => run('restore')}>恢复到画布</Option>
@@ -64,7 +64,7 @@ export function Management({ s, client, card, panel, setPanel }) {
       {s.permissions.erase && <button class="option destructive" disabled={locked || !!card.eraseReason}
         onClick={() => run('prepareDelete')}><Trash2 size={19}/><span>删除卡片</span></button>}
     </div>
-    {!s.permissions.manage ? <p>{grantHelp(s, manageLabel)}</p> :
+    {downloadHint(s) ? <p>{downloadHint(s)}</p> : !s.permissions.manage ? <p>{grantHelp(s, manageLabel)}</p> :
       card.locked || card.eraseReason ? <p>{card.locked || card.eraseReason}</p> :
         !s.permissions.erase && <p>需要删除卡片时，{grantHelp(s, '删除卡片')}</p>}
   </Sheet>;

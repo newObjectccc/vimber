@@ -9,15 +9,17 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use tauri::State;
 
+pub mod apks;
 pub mod folders;
 pub mod permission;
 pub mod uploads;
 
 fn digest(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&Sha256::digest(bytes))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(not(feature = "e2e"))]
@@ -99,6 +101,8 @@ pub struct Messages {
     revision: String,
     messages: Vec<serde_json::Value>,
     partial: bool,
+    #[serde(skip)]
+    packages: apks::Catalog,
 }
 
 fn messages(
@@ -107,10 +111,12 @@ fn messages(
     sid: &str,
     revision: String,
     home: &Path,
+    apk_root: Option<&Path>,
 ) -> Result<Messages, String> {
     let (data, mut partial) = reader::read_tail(file).ok_or("对话暂时不可用")?;
     let mut remaining = 180 * 1024;
     let mut messages = vec![];
+    let mut packages = apks::Catalog::default();
     let first = if partial {
         data.iter()
             .position(|&b| b == b'\n')
@@ -149,6 +155,12 @@ fn messages(
             message["text"] = text.into();
             message["attachments"] = files.into();
         }
+        if let Some(root) = apk_root.filter(|_| !user && reader::final_answer(agent, &v)) {
+            let offers = packages.offers(root, &body);
+            if !offers.is_empty() {
+                message["apks"] = offers.into();
+            }
+        }
         let len = serde_json::to_vec(&message)
             .map_err(|_| "对话格式不支持")?
             .len();
@@ -164,6 +176,7 @@ fn messages(
         revision,
         messages,
         partial,
+        packages,
     })
 }
 
@@ -284,6 +297,7 @@ pub fn pocket_history(
     app: State<'_, App>,
     item: Item,
     known: Option<String>,
+    download: Option<bool>,
 ) -> Result<Option<Messages>, String> {
     let core = app.core()?;
     let (file, version) = source(core, &item)?;
@@ -291,7 +305,8 @@ pub fn pocket_history(
         return Ok(None);
     }
     let sid = item.sid.as_deref().ok_or("会话尚未启动")?;
-    let result = messages(file, &item.agent, sid, version, &core.home)?;
+    let root = (download == Some(true)).then(|| Path::new(&item.cwd));
+    let result = messages(file, &item.agent, sid, version, &core.home, root)?;
     binding(core, &item)?;
     Ok(Some(result))
 }
@@ -317,6 +332,7 @@ mod tests {
             "current",
             "v".into(),
             path.parent().unwrap(),
+            None,
         )
         .unwrap();
         fs::remove_file(path).unwrap();
@@ -348,6 +364,7 @@ mod tests {
             "",
             "v".into(),
             path.parent().unwrap(),
+            None,
         )
         .unwrap();
         fs::remove_file(path).unwrap();

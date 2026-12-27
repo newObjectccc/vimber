@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EditHistory } from '../src/canvas.js';
-import { NEW, CHUNK, LIMIT, filesIssue } from '../src/mobile/attachments.js';
+import { NEW, CHUNK, LIMIT, filesIssue, supportedLimits, uploadLimits } from '../src/mobile/attachments.js';
 import { manageCard, sharedCards, startCard, version } from '../src/mobile/cards.js';
 import { streamingText, streamChange } from '../src/mobile/live.js';
 import { mobileTitle } from '../src/mobile/title.js';
@@ -63,10 +63,10 @@ test('a URL with a Chinese path stays readable in the title and unchanged in the
 });
 
 test('old pairings only retain explicitly enabled actions', () => {
-  assert.deepEqual(access({ reply: true, approve: true }), { reply: true, approve: true, upload: false, manage: false, erase: false });
+  assert.deepEqual(access({ reply: true, approve: true }), { reply: true, approve: true, upload: false, download: false, manage: false, erase: false });
   for (const reply of [false, undefined, 'true']) {
     assert.deepEqual(access({ reply, upload: true, manage: true, erase: true }),
-      { reply: false, approve: false, upload: false, manage: false, erase: false });
+      { reply: false, approve: false, upload: false, download: false, manage: false, erase: false });
   }
   assert.equal(access({ reply: true, erase: true }).erase, false);
 });
@@ -146,7 +146,11 @@ test('upload only accepts bounded files and remains tied to the original grant, 
   const sample = { name: 'notes.txt', size: 3 };
   for (const name of ['', '..', 'a/b', 'a\\b', '\tbad', 'x'.repeat(513)]) assert(filesIssue([{ ...sample, name }]));
   for (const size of [0, -1, 1.7, LIMIT + 1]) assert(filesIssue([{ ...sample, size }]));
-  assert(filesIssue(Array(7).fill(sample)));
+  assert.equal(filesIssue(Array(20).fill(sample)), '');
+  assert.equal(filesIssue([{ ...sample, size: 256 * 1024 * 1024 }]), '');
+  assert.match(filesIssue(Array(21).fill(sample)), /20 个/);
+  assert.match(filesIssue(Array(7).fill(sample), supportedLimits()), /更新 Mac/);
+  assert.equal(filesIssue(Array(7).fill(sample), supportedLimits(uploadLimits)), '');
   assert(filesIssue([sample, { ...sample, size: LIMIT }]));
   const { ctx, s, calls } = setup();
   const store = receiver(ctx, () => true, () => true);
