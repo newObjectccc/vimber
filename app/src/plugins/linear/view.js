@@ -1,3 +1,4 @@
+import { markdown, needsPreview } from './markdown.js';
 import { esc, plain } from '../../ansi.js';
 import { icon, key, time, small, errorBox } from '../ui.js';
 import { roles, labels, priority, sessionInfo } from './activity.js';
@@ -134,6 +135,16 @@ function result(s) {
     }).join('')}</section>`;
 }
 
+// Agent status and draft updates can repaint the same Issue many times.
+const descriptions = new WeakMap();
+function description(item, compact) {
+  const entry = descriptions.get(item);
+  if (entry?.source === item.body && entry.compact === compact) return entry.html;
+  const html = markdown(item.body, {compact});
+  descriptions.set(item, {source:item.body, compact, html});
+  return html;
+}
+
 export function detail(s) {
   const row = s.row;
   if (!row) return blank(s, s.query);
@@ -141,7 +152,8 @@ export function detail(s) {
   const showBody = !row.removed && (!s.launch || s.expanded);
   const body = item.body || '';
   const ready = !s.launch && s.step === 'launch' && !updates.length;
-  const more = s.launch || body.length > 90 || body.split('\n').length > 3;
+  const more = s.launch || needsPreview(item);
+  const compact = more && !s.expanded;
   const toggle = (body || item.lastComment) && (ready || more) ?
     btn('expand',s.expanded?'收起详情':'展开详情','l','','ls-quiet' + (more?'':' ls-compact-only')) : '';
   return `<div class="ls-content${ready && !s.expanded ? ' ls-ready' : ''}">
@@ -152,8 +164,8 @@ export function detail(s) {
     <h2>${esc(item.title)}</h2>
     ${updates.length ? `<div class="ls-changes"><span>${updates.map(esc).join('　·　')}</span>
       ${btn('seen','已读','m','','ls-quiet')}</div>` : ''}
-    ${showBody && body ? `<div class="ls-body ${s.expanded?'expanded':''}">${esc(s.expanded ? body : body.slice(0,520))}</div>` : ''}
-    ${item.lastComment && (!s.launch || updates.length || s.expanded) ? `<p class="ls-comment"><b>近期评论</b>${esc(item.lastComment)}</p>` : ''}
+    ${showBody && body ? `<div class="ls-md ls-body ${compact ? 'compact' : 'expanded'}">${description(item, compact)}</div>` : ''}
+    ${item.lastComment && (!s.launch || updates.length || s.expanded) ? `<div class="ls-comment"><b>近期评论</b><div class="ls-md${compact ? ' compact' : ''}">${markdown(item.lastComment, {compact})}</div></div>` : ''}
     ${s.launch ? result(s) : row.removed ? '<p class="ls-muted">可能已完成或改派。按 m 移除此提醒。</p>' : prepare(s)}
   </div>`;
 }
@@ -189,9 +201,9 @@ export function editorPage(s, doc) {
   const consensus = !first && s.docs.consensus.body.trim();
   const context = s.hasReference ? `<aside class="ls-reference" tabindex="-1" data-ls-reference aria-label="对照资料">
     <div class="ls-subhead"><h3>对照资料</h3><span class="vc-spacer"></span>${btn('resume-edit','回到编辑','Esc','','ls-quiet')}</div>
-    ${consensus ? `<h4>共识.md</h4><p>${esc(consensus)}</p>` : ''}
-    ${item.body ? `<h4>${esc(item.code)} · 需求描述</h4><p>${esc(item.body)}</p>` : ''}
-    ${item.lastComment ? `<h4>近期评论</h4><p>${esc(item.lastComment)}</p>` : ''}
+    ${consensus ? `<h4>共识.md</h4><div class="ls-md">${markdown(consensus, {reference:true, local:true})}</div>` : ''}
+    ${item.body ? `<h4>${esc(item.code)} · 需求描述</h4><div class="ls-md">${markdown(item.body, {reference:true})}</div>` : ''}
+    ${item.lastComment ? `<h4>近期评论</h4><div class="ls-md">${markdown(item.lastComment, {reference:true})}</div>` : ''}
   </aside>` : '';
   const tip = first ? '希望交付什么？有哪些约定、范围和限制？' : '写下操作步骤、预期结果，以及希望 Agent 遵循的流程。';
   return `<section class="ls-station ls-edit">
