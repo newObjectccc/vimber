@@ -220,9 +220,24 @@ async function drive(phase) {
       ok(!dialog.open && rt.mode === 'normal','old config keys released');
       $('#settings-open').click(); ok(dialog.open,'button available without keyboard shortcut');
       search('menu.config'); key('Enter'); await opened('keys','map menu.config none');
-      await send("g/^map/s/^/# /"); await send('wq'); await normal();
+      await send("g/^map/s/^/# /");
+      // Model an old keymap which didn't know a recently installed agent.
+      await send('g/^# map agent\\.codex /d'); await send('w');
+      await until(() => !bindings.positions.has('agent.codex') && api.keymap.leader === ' ','older keymap');
+      term.send('A pending-change'); await wait(240);
+      meta(','); search('agent.codex'); key('Enter');
+      await opened('keys','pending-change');
+      await until(() => rt.msg.includes('保留已有内容'),'missing shortcut in live file');
+      ok(term.text().includes('INSERT') && !bindings.positions.has('agent.codex'),'preserved live edit');
+      await send('q!'); await normal();
       await log('PASS disabled both entry bindings and recovered with the settings button');
       await until(() => api.keymap.leader === ' ' && api.keymap.label('canvas.down') === 'j','restored defaults');
+      await cmd('keys agent.codex'); key('Enter'); await opened('keys','map agent.codex');
+      await until(() => bindings.positions.has('agent.codex'),'added shortcut');
+      await send("echo 'ADDED-' . line('.')");
+      ok(term.text().includes('ADDED-' + bindings.positions.get('agent.codex')),'cursor on new agent');
+      await send('q'); await normal();
+      await log('PASS discovered agent kept open buffer intact then appended a comment and jumped to its line');
       key('?'); ok(rt.help,'default help'); key('Escape');
       key(' '); key('，',{code:'Comma'}); await opened('appearance','background_opacity');
       await send('q'); await normal();
@@ -247,6 +262,10 @@ for (const phase of [1,2]) {
     const log = read('e2e.log');
     console.log(log.trim());
     assert.ok(log.includes('DONE ' + phase),'unfinished phase ' + phase);
+    if (phase === 2) {
+      assert.equal((read('keymaps.conf').match(/^# map agent\.codex /gm) || []).length,1);
+      assert.ok(!read('keymaps.conf').includes('pending-change'));
+    }
     assert.equal(read('config'),legacy);
     assert.equal(read('colors.conf'),'color4 #abc123\n');
   } finally {

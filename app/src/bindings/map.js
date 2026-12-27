@@ -9,6 +9,7 @@ const terminal = new Set(['agent','tool','external','config']);
 const canRegister = new Set(['canvas.yank','canvas.preview','canvas.copyDraft','canvas.paste',
   'canvas.copyCard','canvas.copyGroup','canvas.copyProject']);
 const title = '# 快捷键 · keymaps.conf';
+const leaderDefault = '# mapleader <Space>                  # 默认 <Space> · 菜单前缀，改成 , 可用 ,, 打开配置';
 const intro = `${title}
 # 在 Neovim 用 / 搜索操作，删掉行首的 # 后改键，:w 保存，重新注释恢复默认。
 # 例  map canvas.draft <Leader>j    # 先按前缀，再按 j 打开草稿
@@ -18,13 +19,14 @@ const intro = `${title}
 # <CR> 回车   <Esc> 退出   <Tab> 制表   <Space> 空格   <lt> 小于号   <Hash> 井号
 # 大小写不同，连续按键写在一起。交换键位可同时修改两行，再保存一次。
 # 同模式的重复键和前缀冲突会报告行号，保留上次可用的整套键位。外观见 appearance.conf。
-# mapleader <Space>                  # 默认 <Space> · 菜单前缀，改成 , 可用 ,, 打开配置
+${leaderDefault}
 `;
 
 // Default comments are actual editable declarations. The same registry drives
 // dispatch, hints, documentation, and the search dialog.
 export function mapTemplate(rows, missingOnly = null) {
   const lines = missingOnly ? [] : [intro];
+  if (missingOnly?.has('mapleader')) lines.push('',leaderDefault);
   let section;
   for (const row of rows) {
     if (missingOnly && !missingOnly.has(row.id)) continue;

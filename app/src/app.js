@@ -378,7 +378,8 @@ function settingsTable() {
 }
 
 const configLocation = () => configPath.replace(/[^/]+$/,rt.view?.file || appearanceFile);
-async function editConfig(file = appearanceFile, row) {
+const ensureConfig = () => invoke('create_config', { text:TEMPLATE, bindings:mapTemplate(catalog(agents,plugins.registry.active)) });
+async function editConfig(file = appearanceFile, row, item) {
   if (plugins.visible) {
     const panel = plugins.panel;
     plugins.exit(); rt.configPanel = panel;
@@ -394,12 +395,27 @@ async function editConfig(file = appearanceFile, row) {
     // in a different program during the one-second watch interval.
     await loadConfig();
     if (rt.view !== opened) return;
-    const extra = file === keyFile ? bindings.supplement() : '';
-    const [target,located] = await invoke('edit_config',{ file, row:row || null, extra, theme: themes.editor() });
+    // Recreate missing template files only on an explicit edit. create_config
+    // uses create_new so an existing file (including an empty one) stays intact.
+    if (file !== 'config' && !configLines.some(l => !l.included && l.file === file)) {
+      await ensureConfig();
+      await loadConfig();
+      if (rt.view !== opened) return;
+    }
+    const targetLine = file === keyFile ? bindings.editorTarget(item?.id) : {};
+    const { extra = '', extraRow } = targetLine;
+    if (item?.id) row = file === keyFile ? targetLine.row : positions.get(item.id);
+    const [target,located] = await invoke('edit_config',{
+      file, row:row || null, extra, extraRow:extraRow || null, theme:themes.editor(),
+    });
     if (rt.view !== opened) return;
-    if (row && !located) rt.msg = `保留当前编辑位置 · 查看 ${file} 第 ${row} 行可用 :${row}`;
     await term.open(target);
     if (extra) await loadConfig();
+    if (rt.view !== opened) return;
+    if (extraRow) row = bindings.positions.get(item.id);
+    opened.row = row;
+    if (row && !located) rt.msg = `保留当前编辑位置 · 查看 ${file} 第 ${row} 行可用 :${row}`;
+    else if (item?.code && !row) rt.msg = '保留已有内容 · 可在文件末尾添加 ' + item.code;
   } catch (err) {
     if (rt.view !== opened) return;
     closeSession();
@@ -2602,7 +2618,7 @@ async function start() {
   await plugins.start();
   configPath = info.dataDir + '/' + appearanceFile;
   try {
-    configPath = await invoke('create_config', { text:TEMPLATE, bindings:mapTemplate(catalog(agents,plugins.registry.active)) });
+    configPath = await ensureConfig();
   } catch (err) { rt.msg = '无法创建配置文件 · ' + err; }
   await themes.refresh();
   await loadConfig();

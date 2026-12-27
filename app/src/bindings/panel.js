@@ -187,7 +187,7 @@ export function createSettings(host) {
     if (!item) return;
     close(false);
     if (item.picker) return host.pickTheme();
-    host.edit(item.file,item.line);
+    host.edit(item.file,item.line,item);
   }
   function key(id) {
     if (id === 'settings.close') return close();

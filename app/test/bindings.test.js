@@ -103,6 +103,24 @@ test('changing leader, exchanging motions, counts, operator objects, named regis
   assert.equal(lookup(m,',w','inbox').row.plugin,'work-station');
 });
 
+test('a minimal user file gets only missing defaults with exact edit targets', () => {
+  const r = createBindings();
+  for (const body of ['', 'map canvas.down <Down>\n', '# mapleader ,\n']) {
+    r.update(lines(body),agents,plugins);
+    const suffix = r.supplement();
+    assert.equal(suffix.includes('# mapleader '),!body.includes('mapleader'));
+    assert.equal(suffix.includes('# map canvas.down '),!body.includes('canvas.down'));
+    for (const id of ['mapleader','canvas.down','agent.codex','plugin.work-station']) {
+      const {row,extraRow} = r.editorTarget(id);
+      assert.equal(row || extraRow,1 + (row ? body : suffix).split('\n').findIndex(s => s.includes(id + ' ')));
+      assert.equal(!!row,body.includes(id));
+    }
+    r.update(lines(body + suffix),agents,plugins);
+    assert.equal(r.supplement(),'');
+    assert.deepEqual(r.errors,[]);
+  }
+});
+
 test('bindings reload atomically and support disabled, optional and later-installed actions', () => {
   const r = createBindings();
   const before = mapTemplate(catalog());
@@ -116,6 +134,12 @@ test('bindings reload atomically and support disabled, optional and later-instal
   assert.equal(lookup(keymap,'<F8>','picker').row.agent,'extra');
   assert.equal(lookup(keymap,'<Space>j').row.plugin,'work-station');
   assert.match(r.supplement(),/agent.codex/);
+  const added = r.editorTarget('agent.codex');
+  assert.equal(added.row,undefined);
+  assert.match(added.extra.split('\n')[added.extraRow - 1],/^# map agent\.codex/);
+  const current = r.editorTarget('canvas.down');
+  assert.equal(current.row,parseMaps(lines(body)).positions.get('canvas.down'));
+  assert.equal(current.extraRow,undefined);
   assert.doesNotMatch(r.supplement(),/canvas.down|plugin.work-station/);
   assert.ok(r.supplement().split('\n').every(s => !s || s.startsWith('#')));
   r.update(lines(body + 'map canvas.up <Down>'),agents,plugins);

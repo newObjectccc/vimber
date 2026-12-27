@@ -1,5 +1,5 @@
 import { catalog } from './catalog.js';
-import { compile, defaultMap, isMap, mapTemplate, parseMaps, resolve, suggestions } from './map.js';
+import { compile, defaultMap, isMap, keyFile, mapTemplate, parseMaps, resolve, suggestions } from './map.js';
 import { display, displayStroke, eventStroke } from './notation.js';
 
 // Live ES binding shared by host-owned labels. Replacing the whole map keeps
@@ -37,8 +37,19 @@ export function createBindings() {
     return true;
   }
   function supplement() {
+    if (!parsed.positions.size) return mapTemplate(registry);
     const missing = new Set(registry.map(d => d.id).filter(id => !parsed.positions.has(id)));
+    if (!parsed.positions.has('mapleader')) missing.add('mapleader');
     return mapTemplate(registry, missing);
+  }
+  // Newly discovered actions may be absent in last version's template. The
+  // native editor adds this relative line to the real file length on append.
+  function editorTarget(id) {
+    const extra = supplement();
+    const row = parsed.positions.get(id);
+    const extraRow = id && !row && extra ? parseMaps(extra.split('\n').map((text,i) =>
+      ({ file:keyFile, text, line:i + 1 }))).positions.get(id) : undefined;
+    return { row, extra, extraRow };
   }
   function accept(scope,e,recording = false) {
     if (pending?.scope !== scope) pending = null;
@@ -78,7 +89,7 @@ export function createBindings() {
     return result || { unbound:token };
   }
   return {
-    update, accept, supplement, cancel:() => { pending = null; },
+    update, accept, supplement, editorTarget, cancel:() => { pending = null; },
     get pending() { return pending; }, get errors() { return errors; },
     get positions() { return parsed.positions; }, get inputs() { return parsed.inputs; },
   };

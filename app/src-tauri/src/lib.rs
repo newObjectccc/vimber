@@ -309,13 +309,20 @@ fn read_config(app: State<'_, App>) -> Result<Vec<config::Line>, String> {
 
 /// The config file in nvim, in its own tmux session.
 #[tauri::command(async)]
-fn edit_config(app: State<'_, App>, file: String, row: Option<usize>, extra: Option<String>, theme: Option<String>) -> Result<(String, bool), String> {
+fn edit_config(
+    app: State<'_, App>,
+    file: String,
+    row: Option<usize>,
+    extra: Option<String>,
+    extra_row: Option<usize>,
+    theme: Option<String>,
+) -> Result<(String, bool), String> {
     let core = app.core()?;
     let (path, name) = config::editor(&core.home, &file)?;
-    let row = row.filter(|n| *n > 0);
+    let mut row = row.filter(|n| *n > 0);
     match core.tmux.state(&name)? {
         tmux::PaneState::Live => {
-            let located = row.is_none_or(|n| config::locate(&core.tmux, &name, n));
+            let located = extra_row.is_none() && row.is_none_or(|n| config::locate(&core.tmux, &name, n));
             return Ok((name, located));
         }
         tmux::PaneState::Dead => core.tmux.kill(&name)?,
@@ -323,7 +330,12 @@ fn edit_config(app: State<'_, App>, file: String, row: Option<usize>, extra: Opt
     }
     let program = env::which("nvim").ok_or("PATH 里找不到 nvim")?;
     if file == config::KEYS {
-        config::supplement(&path, extra.as_deref().unwrap_or(""))?;
+        let extra = extra.as_deref().unwrap_or("");
+        if let Some(offset) = config::supplement(&path, extra)? {
+            if let Some(n) = extra_row.filter(|n| (1..=extra.lines().count()).contains(n)) {
+                row = Some(offset + n);
+            }
+        }
     }
     let mut argv = vec![program.display().to_string(), "-c".into(), config::REMEMBER_EDITOR.into()];
     themes::nvim_args(&mut argv, theme.as_deref());
@@ -332,7 +344,7 @@ fn edit_config(app: State<'_, App>, file: String, row: Option<usize>, extra: Opt
     argv.push(path.display().to_string());
     let vars = [("VIMBER_CONFIG_FILE", path.display().to_string())];
     core.tmux.spawn(&name, &core.home.display().to_string(), &vars, &argv, false)?;
-    Ok((name, true))
+    Ok((name, extra_row.is_none() || row.is_some()))
 }
 
 /// `None` is the system's frosted material. A radius replaces it with a plain

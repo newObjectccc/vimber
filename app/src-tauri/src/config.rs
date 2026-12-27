@@ -81,18 +81,20 @@ pub fn read_all(home: &Path) -> Vec<Line> {
 
 /// New plugins and agents appear after first launch. Add their *commented*
 /// declarations only on opening the editor, never over an unsaved buffer.
-pub fn supplement(path: &Path, extra: &str) -> Result<(), String> {
+/// On success the offset is the number of lines preceding the new block.
+pub fn supplement(path: &Path, extra: &str) -> Result<Option<usize>, String> {
     use std::io::Write;
-    if extra.is_empty() { return Ok(()); }
+    if extra.is_empty() { return Ok(None); }
     if extra.lines().any(|s| !s.is_empty() && !s.starts_with('#')) {
         return Err("补充说明只允许注释".into());
     }
     let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if !metadata.file_type().is_file() { return Ok(()); }
+    if !metadata.file_type().is_file() { return Ok(None); }
     let body = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let mut file = fs::OpenOptions::new().append(true).open(path).map_err(|e| e.to_string())?;
-    let separator = if body.ends_with('\n') { "" } else { "\n" };
-    file.write_all(format!("{separator}{extra}").as_bytes()).map_err(|e| e.to_string())
+    let separator = if body.is_empty() || body.ends_with('\n') { "" } else { "\n" };
+    file.write_all(format!("{separator}{extra}").as_bytes()).map_err(|e| e.to_string())?;
+    Ok(Some(body.lines().count()))
 }
 
 fn expand(path: &Path, text: &str, depth: usize, out: &mut Vec<Line>) {
@@ -146,6 +148,21 @@ mod tests {
     }
 
     #[test]
+    fn appended_shortcuts_have_a_stable_offset_and_do_not_follow_symlinks() {
+        let dir = std::env::temp_dir().join(format!("vc-settings-offset-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let keys = dir.join(KEYS);
+        create(&keys, "").unwrap();
+        assert_eq!(supplement(&keys, "# first\n").unwrap(), Some(0));
+        assert_eq!(supplement(&keys, "\n# second\n").unwrap(), Some(1));
+        let link = dir.join("other");
+        std::os::unix::fs::symlink(&keys, &link).unwrap();
+        assert_eq!(supplement(&link, "# third").unwrap(), None);
+        assert_eq!(fs::read_to_string(&keys).unwrap(), "# first\n\n# second\n");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn separates_files_and_never_loads_an_included_keymap() {
         let dir = std::env::temp_dir().join(format!("vc-settings-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
@@ -156,7 +173,7 @@ mod tests {
         assert!(editor(&dir, "../file").is_err());
         create(&keys, "include config").unwrap();
         assert!(supplement(&keys, "# note\nmap x y").is_err());
-        supplement(&keys, "# map x y\n").unwrap();
+        assert_eq!(supplement(&keys, "# map x y\n").unwrap(), Some(1));
         let lines = read_all(&dir);
         assert_eq!(lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(),
             ["opacity 0.7", "opacity 0.3", "include config", "# map x y"]);
