@@ -65,12 +65,17 @@ export class PluginHost {
     this.dialog.addEventListener('close', () => {
       if (this.dialog.open) return;
       this.dialog.innerHTML = ''; this.onSubmit = null;
+      if (this.panel === 'codediff') {
+        this.diff?.focus();
+        this.host.guide();
+      }
     });
   }
 
   get visible() { return !!this.panel; }
   get daily() { return this.spec?.view.kind === 'dailyBrief'; }
-  get home() { return this.daily ? 'today' : 'inbox'; }
+  get home() { return this.spec?.view.kind === 'codeDiff' ? 'codediff' : this.daily ? 'today' : 'inbox'; }
+  get codediff() { return this.registry.active.find(p => p.view.kind === 'codeDiff'); }
   get arranging() { return this.jobs.get(this.spec?.id); }
   get organizing() { return !!this.arranging; }
   get briefError() { return this.briefErrors.get(this.spec?.id); }
@@ -169,7 +174,7 @@ export class PluginHost {
     const p = row.plugin;
     const active = this.visible && this.panel !== 'manager' && this.spec?.id === p.id;
     const daily = p.view.kind === 'dailyBrief';
-    const count = daily ? this.dayFor(p, active && this.demo).count :
+    const count = p.view.kind === 'codeDiff' ? 0 : daily ? this.dayFor(p, active && this.demo).count :
       active && this.demo ? inbox(this.data, p).pending.length : this.pendingCount(p);
     const caption = count ? ` · ${count} 件待办${daily ? '和待回应会话' : ''}` : '';
     const label = esc(`${p.view.title} · :${p.command}${p.keys.open ? ' · Space ' + p.keys.open.at(-1) : ''}${caption}`);
@@ -221,6 +226,12 @@ export class PluginHost {
     const changed = spec.id !== this.spec?.id;
     this.spec = spec;
     this.returnPanel = '';
+    if (this.home === 'codediff') {
+      this.diffCard = this.host.currentSession?.();
+      this.diff?.destroy(); this.diff = null;
+      this.demo = false; this.panel = 'codediff'; this.pendingKey = false;
+      this.enter(); return;
+    }
     if (!this.samples.has(spec.id)) this.samples.set(spec.id, sandbox(spec));
     this.sample = this.samples.get(spec.id);
     const first = !inbox(this.real, spec).all.length && !this.feeds.length && !this.real.runs.length && !this.real.hidden.length;
@@ -255,11 +266,13 @@ export class PluginHost {
   }
   exit() {
     this.cancelLeader();
+    this.diff?.destroy(); this.diff = null;
     this.panel = ''; this.pendingKey = false;
     this.toast.hidden = true; this.page.innerHTML = '';
     this.host.exit();
   }
   back() {
+    if (this.panel === 'codediff') return this.exit();
     if (this.panel === 'manager') {
       if (this.returnPanel && this.spec?.enabled) {
         this.panel = this.returnPanel; this.returnPanel = ''; this.paint(); this.host.render();
@@ -322,6 +335,19 @@ export class PluginHost {
 
   paint({ search = false, scroll = false, top = false } = {}) {
     if (!this.visible) return;
+    if (this.panel === 'codediff') {
+      if (this.diff || this.diffLoading) return;
+      this.page.innerHTML = '<div class="vc-blank" role="status">正在读取会话改动…</div>';
+      this.diffLoading = import('./codediff/view.js').then(({ Codediff }) => {
+        if (this.panel !== 'codediff') return;
+        this.diff = new Codediff(this);
+        this.diff.start(this.diffCard);
+      }).catch(() => {
+        if (this.panel === 'codediff') this.page.innerHTML = errorBox('加载 Codediff 失败，按 Esc 返回后重试。');
+      }).finally(() => { this.diffLoading = null; });
+      return;
+    }
+    if (this.diff) { this.diff.destroy(); this.diff = null; }
     if (!this.views) {
       this.page.innerHTML = '<div class="vc-blank" role="status">正在打开…</div>';
       this.loading ||= Promise.all([import('./views.js'), import('./panels.js'), import('./actions.js'), import('./day-actions.js')])
@@ -433,7 +459,10 @@ export class PluginHost {
     } catch (error) {
       form.querySelector('.vc-dialog-error').innerHTML = errorBox(error);
       form.querySelector('.vc-dialog-error').scrollIntoView({ block: 'nearest' });
-    } finally { this.submitting = false; submit.disabled = false; submit.textContent = label; }
+    } finally {
+      this.submitting = false; submit.disabled = false; submit.textContent = label;
+      if (this.panel === 'codediff') this.host.guide();
+    }
   }
 
   async syncSource(source, config = {}, silent = false) {
@@ -485,9 +514,11 @@ export class PluginHost {
   keydown(e) {
     if (e.isComposing || e.keyCode === 229) return;
     if (this.dialog.open) {
+      if (this.panel === 'codediff') { this.diff?.dialogKey(e); return; }
       if (e.metaKey && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) this.dialog.querySelector('form')?.requestSubmit(); }
       return;
     }
+    if (this.panel === 'codediff' && !this.pendingKey && this.diff?.key(e)) return;
     const input = e.target.closest?.('input,textarea,select');
     if (this.panel === 'today' && !this.demo && !input && !e.target.isContentEditable &&
         e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && (e.code === 'KeyV' || e.key === 'v')) {
@@ -545,6 +576,7 @@ export class PluginHost {
   }
 
   help() {
+    if (this.panel === 'codediff') return this.diff?.where() || '会话改动';
     if (this.panel === 'manager') return '修改 JSON 后重新加载';
     if (this.panel === 'today') return this.demo ? '今日示例 · 不调用 Agent' : '今天';
     if (this.panel === 'handoff') return '确认派发';

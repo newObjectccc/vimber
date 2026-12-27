@@ -1,6 +1,10 @@
 # 给 Vimber 写自己的工作台
 
-**插件 API v1** 支持在侧栏顶部注册每日简报或资料列表、命令和快捷键，声明数据来源、整理偏好、项目映射、默认 Agent 和复审方式。宿主管理视图、授权、任务与会话。插件文件使用 JSON，不能执行脚本、直接读令牌、发送按键、启动进程或任意访问网络。内置 Work Station 和自定义视图经过同一个注册表。
+**插件 API v1** 支持在侧栏顶部注册每日简报或资料列表、命令和快捷键，声明数据来源、整理偏好、项目映射、默认 Agent 和复审方式。宿主管理视图、授权、任务与会话。插件文件使用 JSON，不能执行脚本、直接读令牌、发送按键、启动进程或任意访问网络。内置 Work Station、Codediff 和自定义视图经过同一个注册表。
+
+## Codediff
+
+[内置清单](codediff.json) 注册 `Space g` 和 `:diff`。使用方法见 [用 Codediff 审阅一个会话](../README.md#用-codediff-审阅一个会话)。插件管理可停用这个入口。个人覆盖可通过 `"extends": "codediff@0.1"` 重命名或改键。`codeDiff` 仅供随应用发布的清单使用，不支持派生或交由本地清单注册。
 
 ## 先看今天
 
@@ -129,7 +133,7 @@
 | `id` / `command` | 1 至 40 位，以小写英文字母开头，可含小写字母、数字和连字符。命令省略前导 `:`。不可覆盖宿主命令。 |
 | `version` | 两段或三段数字，最长 24 字符。更改版本后同步更新继承方。 |
 | `keys.open` | `<Space>` 加一个小写字母。预留 `f b n t m x e h p o a c s d l`。重名命令和按键会报错，停用的注册也保留名称。 |
-| `view` | 位置为 `sidebar.top`。内置 `work-station@0.1` 现使用 `dailyBrief`，派生视图默认跟随。保留列表请显式写 `"view": {"kind":"taskList"}`。标题最多 36 个 UTF-16 单元，图标可用 `sunrise`、`inbox`、`layers`、`bookmark`。 |
+| `view` | 位置为 `sidebar.top`。内置 `work-station@0.1` 现使用 `dailyBrief`，派生视图默认跟随。保留列表请显式写 `"view": {"kind":"taskList"}`。标题最多 36 个 UTF-16 单元，图标可用 `sunrise`、`inbox`、`layers`、`bookmark`、`diff`。 |
 | `opts.briefPrompt` | 可选的单行整理偏好，最多 400 个 UTF-16 单元。显示在整理确认页，可编辑。不能触发自动调用。 |
 | `opts.sessions` | `all` 为默认，`workspace` 仅展示当前工作区的普通会话。已派发的流程仍按插件和资料范围显示。 |
 | `opts.sources` | 默认空数组，最多 16 项且不可重复。手动任务在所有视图共享，其他任务由来源筛选。数据归宿主所有，同一条任务不会因在两个插件显示而获得两次派发权。 |
@@ -210,6 +214,7 @@ node plugins/check.mjs plugins/examples/triage.json plugins/examples/focus.json 
 | `manual` · `hide` · `original` | 标题、正文、项目、URL、可选先前版本，或 `{id,version,hidden}`，或 `{id,version?}` | 编辑、归档与恢复要匹配原版本。只有指定仍存在的精确版本才能打开已归档的原文链接。 |
 | `archiveBrief` | `{items:[{id,version}]}` | 本地整组归档，事务内核对每条资料的存在、版本及占用情况。任意一条失效则全部保留。 |
 | `preview` · `preflight` | `plan` 或 `{workspace,id,isolated}` | 预览返回原文组成的 `prompt` 和需要手动操作的提示 `manual`。自动模式另查 Git HEAD、分支及可选工作树路径。预览不会创建会话、分支或工作树。 |
+| `codediff` | 持久化的会话卡 ID 和固定类型的 `action` | 内置视图以 `list`、`patch` 读取本地状态，`stage`、`commit` 核对预览后写入，`preview`、`sync` 先核对远端再确认操作。宿主解析工作树和分支。 |
 | `dispatch` | `plan` 包含 UUID、插件、任务引用、工作区、Agent、目标卡片和会话、补充条件、复审及执行选项 | 一条主任务和最多五条关联资料。相同 ID 与相同计划重试返回原记录。目标或版本变化会拒绝。自动模式还需预览得到的基线与分支。 |
 | `action` | `action {id,seq,kind,summary?,verification?,reviewStatus?}` | 旧序号、非法步骤或重复提交被拒绝。操作包括 sent、deliver、reviewed、accept、sendBack、recheck、useNew、takeOver、cancel。 |
 | `prompt` · `copyPrompt` · `patch` · `revealWorktree` | 按流程 ID 查看或复制开发 / 复审材料、冻结差异、定位目录 | 复制只在显式操作下发生，未自动粘贴或发送。 |

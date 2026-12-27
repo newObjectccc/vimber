@@ -115,6 +115,7 @@ test('the offline authoring check accepts the kit and fails closed on duplicates
   const result=check(example('triage'),example('focus'),example('personal'),'--feed',example('triage.feed'));
   assert.equal(result.status,0,result.stderr);
   assert.match(result.stdout,/focus@1.0/);
+  assert.match(result.stdout,/codediff@0.1 :diff <Space>g/);
   assert.equal(check(example('focus'),example('focus')).status,1);
   const file = join(dir,'local.json'), item={id:'PAY-1',title:'本地任务'};
   for (const due of ['2028-02-29','2026-12-26T13:00:00+08:00','2026-12-26T13:00:00.001Z']) {

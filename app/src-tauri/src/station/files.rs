@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+const CODEDIFF: &str = include_str!("../../../plugins/codediff.json");
 const BUILTIN: &str = include_str!("../../../plugins/work-station.json");
 const EXAMPLE: &str = include_str!("../../../plugins/examples/triage.json");
 const FEED: &str = include_str!("../../../plugins/examples/triage.feed.json");
@@ -89,7 +90,10 @@ pub fn lock(home: &Path, key: &str) -> Result<Lease, String> {
 }
 
 pub fn scan(home: &Path) -> Vec<Value> {
-    let mut out = vec![json!({"file":"work-station.json", "builtin":true, "content":BUILTIN})];
+    let mut out = vec![
+        json!({"file":"work-station.json", "builtin":true, "content":BUILTIN}),
+        json!({"file":"codediff.json", "builtin":true, "content":CODEDIFF}),
+    ];
     let entries = dir(home, "plugins").and_then(|p| fs::read_dir(p).map_err(|_| "插件目录不可读".into()));
     match entries {
         Ok(list) => {
@@ -246,17 +250,17 @@ mod tests {
         let preview = derive(&home, manual, false).unwrap();
         let child: Value = serde_json::from_str(preview["content"].as_str().unwrap()).unwrap();
         assert_eq!(child["opts"]["sources"], json!([]));
-        assert_eq!(scan(&home).len(), 2);
+        assert_eq!(scan(&home).len(), 3);
         fs::remove_dir_all(home).unwrap();
     }
     #[test]
     fn examples_do_not_overwrite_or_follow_links() {
         let home = super::super::test_dir();
-        assert_eq!(scan(&home).len(), 1);
+        assert_eq!(scan(&home).len(), 2);
         install(&home, "triage").unwrap();
         install(&home, "personal").unwrap();
         assert!(install(&home, "triage").is_err());
-        assert_eq!(scan(&home).len(), 3);
+        assert_eq!(scan(&home).len(), 4);
         assert!(feed(&home, "file.../plugins/personal").is_err());
         assert_eq!(feed(&home, "file.triage").unwrap(), FEED);
         std::os::unix::fs::symlink(home.join("plugins/personal.json"), home.join("feeds/link.json")).unwrap();

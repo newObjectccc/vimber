@@ -37,9 +37,9 @@ function validate(spec) {
   required(text(id, 40) && name.test(id) && !reserved(id), 'id 应为小写字母开头的短名称');
   required(text(version, 24) && /^\d+\.\d+(\.\d+)?$/.test(version), 'version 需要精确版本号');
   fields(view, ['slot', 'kind', 'title', 'icon'], 'view');
-  required(view.slot === 'sidebar.top' && ['taskList', 'dailyBrief'].includes(view.kind), '仅支持 sidebar.top 下的 dailyBrief 或 taskList');
+  required(view.slot === 'sidebar.top' && ['taskList', 'dailyBrief', 'codeDiff'].includes(view.kind), '不支持的插件视图');
   required(text(view.title, 36), '缺少或过长的视图标题');
-  required(['inbox', 'layers', 'bookmark', 'sunrise'].includes(view.icon), '未知的图标');
+  required(['inbox', 'layers', 'bookmark', 'sunrise', 'diff'].includes(view.icon), '未知的图标');
   required(text(command, 40) && name.test(command) && !isHostCommand(command), '命令无效或与应用冲突');
   fields(keys, ['open'], 'keys');
   required(keys.open == null || (typeof keys.open === 'string' && /^<Space>[a-z]$/.test(keys.open) && !hostKeys.has(keys.open.at(-1))), '快捷键无效或与应用冲突');
@@ -70,6 +70,9 @@ export function resolvePlugins(files, switches = {}) {
   const issues = [], entries = new Map(), derived = [], patches = [], patched = new Set();
   const reject = (file, err) => issues.push({ file, message: String(err.message || err) });
   const register = (file, spec, builtin, previous, parent = previous?.parent) => {
+    // Only the shipped view can reach the native Git actions. A local
+    // override can customize its entry, but can't hand it to another view.
+    required((spec.view.kind === 'codeDiff') === (builtin && spec.id === 'codediff'), 'codeDiff 仅供内置 Codediff 使用');
     for (const p of entries.values()) {
       if (p === previous) continue;
       required(spec.id !== p.id, '重复 id ' + spec.id + '，继承请使用 extends');
@@ -100,6 +103,7 @@ export function resolvePlugins(files, switches = {}) {
       required(patch.id && patch.version && patch.command, '派生插件需要自己的 id、version 和 command');
       const p = bases.get(ref);
       required(p, '派生插件需要完整的固定版本插件 ' + String(ref));
+      required(p.view.kind !== 'codeDiff', 'Codediff 不支持派生');
       const base = { ...p.spec, keys: {} };
       register(file, validate(merge(base, patch)), false, undefined, ref);
     } catch (e) { reject(file, e); }

@@ -1,0 +1,8 @@
+{
+  "api": 1,
+  "id": "codediff",
+  "version": "0.1",
+  "view": { "slot": "sidebar.top", "kind": "codeDiff", "title": "Codediff", "icon": "diff" },
+  "command": "diff",
+  "keys": { "open": "<Space>g" }
+}
