@@ -219,6 +219,7 @@ mod tests {
             cwd: "/ws/sub".into(),
             root: "/ws".into(),
             git_dir: "/ws/.git".into(),
+            common: "/ws/.git".into(),
             base: None,
             private_branch: None,
         };

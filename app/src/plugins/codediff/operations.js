@@ -98,6 +98,7 @@ function stage(v, hunk) {
 }
 
 export async function act(v, name) {
+  if (v.status.readOnly) return v.h.notice('当前仅供审阅。按 Esc 回到会话后再操作 Git。');
   if (v.status.busy) return v.h.notice('仓库有冲突或 Git 操作尚未结束，请在终端处理后按 r 刷新',true);
   try {
     if (name === 'commit') return commit(v);
@@ -145,6 +146,7 @@ export function choose(v) {
 
 export function dialogKey(v,e) {
   const { h } = v, k = e.key;
+  if (v.dialog === 'repository') return v.picker?.key(e);
   if (k === 'Escape' || (e.ctrlKey && k === '[')) {
     e.preventDefault();
     if (!h.submitting) h.dialog.close();
@@ -158,8 +160,10 @@ export function dialogKey(v,e) {
     const el = h.dialog.querySelector('.cd-staged') || h.dialog.querySelector('.vc-dialog-body');
     el.scrollBy(0,el.clientHeight * (k === 'd' ? .7 : -.7));
   } else if (k === 'Enter') {
-    if (!e.metaKey && e.target.tagName === 'TEXTAREA') return;
+    if (!e.metaKey && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' ||
+      e.target.matches('button[type=button]'))) return;
     e.preventDefault();
-    if (!e.repeat && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !h.submitting) h.dialog.querySelector('form').requestSubmit();
+    if (!e.repeat && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !h.submitting &&
+      h.dialog.querySelector('button[type=submit]:enabled')) h.dialog.querySelector('form').requestSubmit();
   }
 }

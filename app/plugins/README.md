@@ -6,6 +6,10 @@
 
 [内置清单](codediff.json) 注册 `Space g` 和 `:diff`。使用方法见 [用 Codediff 审阅一个会话](../README.md#用-codediff-审阅一个会话)。插件管理可停用这个入口。个人覆盖可通过 `"extends": "codediff@0.1"` 重命名或改键。`codeDiff` 仅供随应用发布的清单使用，不支持派生或交由本地清单注册。
 
+审阅页中，`b` 切换会话，`w` 浏览工作树，`B` 管理本地分支，`4` 查看与本地 `main` 的已提交差异。宿主从保存的会话卡定位仓库，返回该仓库内的分支和工作树标识。跨目录审阅和分支对比使用只读预览。暂存、提交和远端操作始终绑定原会话目录。
+
+创建分支、创建独立工作树或在指定目录切换分支需先预览，再以同一组选择和确认值请求执行。宿主重新核对分支、提交和目录。前端不能传任意路径或 Git 参数。已有分支按本地引用选择，创建时只接受新分支名、起点标识和是否创建独立目录。
+
 ## 默认的 Work Station
 
 `Space w` 打开宿主内置的 Linear 双会话页面。浏览器授权只申请 `read` 权限。选择 Issue，写共识和验收两份 Markdown，明确启动后由两个 Agent 分别执行和监听验收。界面保留会话回复，合并与验收判断都由 Agent 负责。参见[键盘操作和数据边界](../README.md#第一次用-work-station)。
@@ -230,7 +234,7 @@ node plugins/check.mjs plugins/examples/triage.json plugins/examples/focus.json 
 | `manual` · `hide` · `original` | 标题、正文、项目、URL、可选先前版本，或 `{id,version,hidden}`，或 `{id,version?}` | 编辑、归档与恢复要匹配原版本。只有指定仍存在的精确版本才能打开已归档的原文链接。 |
 | `archiveBrief` | `{items:[{id,version}]}` | 本地整组归档，事务内核对每条资料的存在、版本及占用情况。任意一条失效则全部保留。 |
 | `preview` · `preflight` | `plan` 或 `{workspace,id,isolated}` | 预览返回原文组成的 `prompt` 和需要手动操作的提示 `manual`。自动模式另查 Git HEAD、分支及可选工作树路径。预览不会创建会话、分支或工作树。 |
-| `codediff` | 持久化的会话卡 ID 和固定类型的 `action` | 内置视图以 `list`、`patch` 读取本地状态，`stage`、`commit` 核对预览后写入，`preview`、`sync` 先核对远端再确认操作。宿主解析工作树和分支。 |
+| `codediff` | 持久化的会话卡 ID 和固定类型的 `action` | `repository`、`stats` 读取本地分支、工作树和可见行状态。`list`、`patch` 支持只读目标和 `compare` 范围。`branchPlan`、`branchApply` 预览并确认创建或切换。`stage`、`commit` 核对预览后写入，`preview`、`sync` 核对远端并确认操作。 |
 | `dispatch` | `plan` 包含 UUID、插件、任务引用、工作区、Agent、目标卡片和会话、补充条件、复审及执行选项 | 一条主任务和最多五条关联资料。相同 ID 与相同计划重试返回原记录。目标或版本变化会拒绝。自动模式还需预览得到的基线与分支。 |
 | `action` | `action {id,seq,kind,summary?,verification?,reviewStatus?}` | 旧序号、非法步骤或重复提交被拒绝。操作包括 sent、deliver、reviewed、accept、sendBack、recheck、useNew、takeOver、cancel。 |
 | `prompt` · `copyPrompt` · `patch` · `revealWorktree` | 按流程 ID 查看或复制开发 / 复审材料、冻结差异、定位目录 | 复制只在显式操作下发生，未自动粘贴或发送。 |

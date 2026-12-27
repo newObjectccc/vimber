@@ -1,13 +1,16 @@
-//! Codediff is an official host view. The renderer selects a persisted
-//! session, never a working directory, reference, URL or Git command.
+//! Codediff is an official host view. A persisted card anchors every request.
+//! Existing local refs and checkouts are selected only by host-issued keys.
 mod actions;
+mod branches;
 mod command;
 mod evidence;
+mod repository;
 mod review;
 
 use super::{db, files, model::digest};
-use crate::{history, run::Run, store};
+use crate::{history, run::Run, store, tmux::Tmux};
 pub(crate) use command::initial_head;
+use repository::Inventory;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -21,6 +24,7 @@ pub enum Scope {
     Work,
     Session,
     Staged,
+    Compare,
 }
 
 #[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
@@ -38,14 +42,27 @@ pub enum Direction {
     deny_unknown_fields
 )]
 pub enum Action {
+    Repository,
+    Stats {
+        keys: Vec<String>,
+    },
+    BranchPlan {
+        change: branches::Change,
+    },
+    BranchApply {
+        change: branches::Change,
+        confirm: String,
+    },
     List {
         preview: Option<Scope>,
         path: Option<String>,
+        target: Option<String>,
     },
     Patch {
         token: String,
         scope: Scope,
         path: String,
+        target: Option<String>,
     },
     Stage {
         token: String,
@@ -74,7 +91,7 @@ fn oid(s: &str) -> bool {
     matches!(s.len(), 40 | 64) && s.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Target {
     id: String,
     agent: String,
@@ -82,6 +99,7 @@ struct Target {
     cwd: PathBuf,
     root: PathBuf,
     git_dir: PathBuf,
+    common: PathBuf,
     base: Option<String>,
     // Only a known fork or dispatch with a matching branch is labelled
     // as a private worktree. An arbitrary cwd override is not attribution.
@@ -130,7 +148,8 @@ impl Target {
             base = run.code_base;
         }
         let mut private_branch = None;
-        if let (Some(start), Some(branch)) = (card["fork"]["base"].as_str(), card["fork"]["branch"].as_str()) {
+        if let (Some(start), Some(branch)) = (card["fork"]["base"].as_str(), card["fork"]["branch"].as_str())
+        {
             if cwd != ws && oid(start) {
                 base = Some(start.to_owned());
                 private_branch = Some(branch.to_owned());
@@ -150,13 +169,7 @@ impl Target {
             }
         }
         let cwd = PathBuf::from(cwd);
-        let paths = command::read(&cwd, &["rev-parse", "--show-toplevel", "--absolute-git-dir"])?;
-        let mut lines = paths.lines();
-        let root = PathBuf::from(lines.next().unwrap_or_default());
-        let git_dir = PathBuf::from(lines.next().unwrap_or_default());
-        if !cwd.starts_with(&root) || !root.is_dir() || !git_dir.is_absolute() || lines.next().is_some() {
-            return Err("无法确认会话的 Git 根目录".into());
-        }
+        let (root, git_dir, common) = Self::paths(&cwd)?;
         Ok(Self {
             id: id.into(),
             agent: agent.into(),
@@ -164,52 +177,79 @@ impl Target {
             cwd,
             root,
             git_dir,
+            common,
             base: base.filter(|b| oid(b)),
             private_branch,
         })
     }
+
+    fn paths(cwd: &Path) -> Result<(PathBuf, PathBuf, PathBuf), String> {
+        let paths = command::read(
+            cwd,
+            &[
+                "rev-parse",
+                "--path-format=absolute",
+                "--show-toplevel",
+                "--absolute-git-dir",
+                "--git-common-dir",
+            ],
+        )?;
+        let mut lines = paths.lines();
+        let root = PathBuf::from(lines.next().unwrap_or_default());
+        let git_dir = PathBuf::from(lines.next().unwrap_or_default());
+        let common = PathBuf::from(lines.next().unwrap_or_default());
+        if !cwd.starts_with(&root)
+            || lines.next().is_some()
+            || [&root, &git_dir, &common]
+                .iter()
+                .any(|p| !p.is_absolute() || !p.is_dir())
+        {
+            return Err("无法确认会话的 Git 根目录".into());
+        }
+        Ok((root, git_dir, common.canonicalize().map_err(|_| STALE)?))
+    }
 }
 
-pub(super) fn handle(home: &Path, conn: &Connection, card: &str, action: Action) -> Result<Value, String> {
+pub(super) fn handle(
+    home: &Path,
+    conn: &Connection,
+    tmux: &Tmux,
+    card: &str,
+    action: Action,
+) -> Result<Value, String> {
     let target = Target::resolve(home, conn, card)?;
     use Action::*;
+    let token = match &action {
+        Repository => return Ok(json!(Inventory::read(&target)?)),
+        Stats { keys } => return Inventory::read(&target)?.stats(&target, keys),
+        BranchPlan { change } => return change.prepare(home, conn, tmux, &target, None),
+        BranchApply { change, confirm } => return change.prepare(home, conn, tmux, &target, Some(confirm)),
+        List {
+            preview,
+            path,
+            target: key,
+        } => return review::inspect(&target, key.as_deref(), *preview, path.as_deref(), None),
+        Patch {
+            token,
+            scope,
+            path,
+            target: key,
+        } => return review::inspect(&target, key.as_deref(), Some(*scope), Some(path), Some(token)),
+        Stage { token, .. } | Commit { token, .. } | Preview { token, .. } | Sync { token, .. } => token,
+    };
     // Different cards can point to the same index. Re-read the status
     // under the lease on every write, not just when opening a preview.
     let _lock = if matches!(action, Stage { .. } | Commit { .. } | Sync { .. }) {
-        Some(files::lock(home, &format!("codediff:{}", target.git_dir.display()))?)
+        Some(files::lock(
+            home,
+            &format!("codediff:{}", target.git_dir.display()),
+        )?)
     } else {
         None
     };
-    let mut status = review::Status::read(&target)?;
-    let token = match &action {
-        List { preview, path } => {
-            status.relate(&target);
-            let mut data = json!(status);
-            // Return the first patch in this same request. Opening the
-            // panel should not need to run status twice on a large repo.
-            if let Some(scope) = *preview {
-                if let Some(selected) = status.preferred(scope, path.as_deref()) {
-                    if let Ok(patch) = status.preview(&target, scope, selected) {
-                        data["preview"] = json!({"path":selected,"patch":patch});
-                    }
-                }
-            }
-            return Ok(data);
-        }
-        Stage { token, .. }
-        | Patch { token, .. }
-        | Commit { token, .. }
-        | Preview { token, .. }
-        | Sync { token, .. } => token,
-    };
+    let status = review::Status::read(&target)?;
     if *token != status.token {
         return Err(STALE.into());
-    }
-    if let Patch { scope, path, .. } = action {
-        if scope == Scope::Session {
-            status.relate(&target);
-        }
-        return status.preview(&target, scope, &path);
     }
     if status.busy {
         return Err("仓库有冲突或其他 Git 操作尚未完成。请先在终端处理，再按 r 刷新".into());
@@ -225,7 +265,9 @@ pub(super) fn handle(home: &Path, conn: &Connection, card: &str, action: Action)
         } => status.stage(&target, scope, &path, &stamp, undo, hunk),
         Commit { message, .. } => status.commit(&target, &message),
         Preview { direction, .. } => status.sync(&target, direction, None),
-        Sync { direction, confirm, .. } => status.sync(&target, direction, Some(&confirm)),
+        Sync {
+            direction, confirm, ..
+        } => status.sync(&target, direction, Some(&confirm)),
         _ => unreachable!(),
     }
 }

@@ -63,6 +63,10 @@ fn failure(bytes: &[u8]) -> String {
         "这个会话的目录不在 Git 工作树中"
     } else if has(&["index.lock", "another git process"]) {
         "暂存区正在使用，请等其他 Git 操作结束后刷新"
+    } else if has(&["would be overwritten by checkout", "would be overwritten by switch"]) {
+        "切换会覆盖本地文件，Git 已中止操作。可以为该分支另建独立工作树"
+    } else if has(&["already checked out at", "already used by worktree", "already used by work tree"]) {
+        "分支已在其他工作树中检出，按 w 刷新后可直接查看"
     } else if has(&[
         "non-fast-forward",
         "fetch first",

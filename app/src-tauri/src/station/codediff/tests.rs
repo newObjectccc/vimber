@@ -1,6 +1,8 @@
 use super::*;
 use std::{fs, process::Command};
 
+mod worktrees;
+
 fn git(dir: &Path, args: &[&str]) -> String {
     let r = Command::new("/usr/bin/git")
         .current_dir(dir)
@@ -69,7 +71,8 @@ impl Fixture {
         initial_head(self.repo.to_str().unwrap()).unwrap()
     }
     fn run(&self, request: Value) -> Result<Value, String> {
-        handle(&self.home, &self.conn, "a", serde_json::from_value(request).unwrap())
+        let tmux = Tmux { socket: format!("cd-test-{}", std::process::id()), conf: "/dev/null".into() };
+        handle(&self.home, &self.conn, &tmux, "a", serde_json::from_value(request).unwrap())
     }
     fn list(&self) -> Value {
         self.run(json!({"kind":"list"})).unwrap()

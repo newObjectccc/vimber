@@ -1,4 +1,10 @@
-use super::{command, digest, evidence::Edits, oid, Scope, Target, STALE};
+use super::{
+    command, digest,
+    evidence::Edits,
+    oid,
+    repository::{Entry, Inventory},
+    Scope, Target, STALE,
+};
 use crate::station::git;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -16,6 +22,8 @@ pub(super) struct File {
     pub submodule: bool,
     related: bool,
     committed: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    change: String,
 }
 
 impl File {
@@ -43,6 +51,82 @@ pub(super) struct Status {
     private: bool,
     log_found: bool,
     partial: bool,
+    read_only: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comparison: Option<Comparison>,
+}
+
+#[derive(Serialize)]
+struct Comparison {
+    count: u64,
+    log: String,
+}
+
+pub(super) fn inspect(
+    t: &Target,
+    key: Option<&str>,
+    scope: Option<Scope>,
+    path: Option<&str>,
+    token: Option<&str>,
+) -> Result<Value, String> {
+    let compare = scope == Some(Scope::Compare);
+    // Keep the original session review available even if inventory is
+    // unsupported or another checkout is being updated concurrently.
+    let inventory = if compare || key.is_some() {
+        Some(Inventory::read(t)?)
+    } else if token.is_none() {
+        Inventory::read(t).ok()
+    } else {
+        None
+    };
+    let entry = inventory.as_ref().map(|r| r.find(key)).transpose()?;
+    let other;
+    let mut status;
+    let mut target = t;
+    if compare {
+        let main = inventory
+            .as_ref()
+            .and_then(|r| r.main.as_deref())
+            .ok_or("没有本地 main 分支，无法对比")?;
+        status = Status::compare(t, entry.ok_or(STALE)?, main, token.is_none())?;
+    } else if let Some(id) = key {
+        let tree = entry.ok_or(STALE)?;
+        if scope == Some(Scope::Session) {
+            return Err("请先回到会话目录查看本会话的编辑记录".into());
+        }
+        other = tree.checkout(t)?;
+        target = &other;
+        status = Status::read(target)?;
+        tree.check(&status)?;
+        status.read_only = true;
+        status.token = digest(format!("review:{id}:{}", status.token));
+    } else {
+        status = Status::read(t)?;
+        if token.is_none() || scope == Some(Scope::Session) {
+            status.relate(t);
+        }
+    }
+    if let Some(previous) = token {
+        if previous != status.token {
+            return Err(STALE.into());
+        }
+        return status.preview(target, scope.ok_or(STALE)?, path.ok_or(STALE)?);
+    }
+    let mut data = json!(status);
+    if let (Some(repo), Some(item)) = (&inventory, entry) {
+        if item.check(&status).is_ok() {
+            data["location"] = repo.location(t, item, status.comparison.as_ref().map(|c| c.count));
+        }
+    }
+    // Avoid a second status scan for the first visible file.
+    if let Some(scope) = scope {
+        if let Some(selected) = status.preferred(scope, path) {
+            if let Ok(patch) = status.preview(target, scope, selected) {
+                data["preview"] = json!({"path":selected,"patch":patch});
+            }
+        }
+    }
+    Ok(data)
 }
 
 fn parse(raw: &str) -> Result<Status, String> {
@@ -125,6 +209,97 @@ pub(super) struct Patch {
 }
 
 impl Status {
+    fn compare(t: &Target, entry: &Entry, main: &str, with_log: bool) -> Result<Self, String> {
+        if entry.name == "main" {
+            return Err("请选择要与 main 对比的分支".into());
+        }
+        if !oid(&entry.head) {
+            return Err("分支还没有提交，暂时无法对比".into());
+        }
+        let base = command::read(&t.root, &["merge-base", main, &entry.head])
+            .map_err(|_| "没有找到与 main 的共同祖先，请检查本地提交历史")?;
+        let base = base.trim();
+        if !oid(base) {
+            return Err(INVALID.into());
+        }
+        let range = format!("{main}..{}", entry.head);
+        let count = if with_log {
+            command::read(&t.root, &["rev-list", "--count", &range, "--"])?
+                .trim()
+                .parse()
+                .map_err(|_| INVALID)?
+        } else {
+            0
+        };
+        let log = if count > 0 {
+            command::read(&t.root, &["log", "-10", "--format=%h %s", &range, "--"]).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        // Diff two immutable commits. Neither the index nor untracked
+        // files can affect this list, including when the branch is checked out.
+        let raw = command::read(
+            &t.root,
+            &[
+                "diff",
+                "--raw",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-relative",
+                "--no-abbrev",
+                "--find-renames=50%",
+                "--ignore-submodules=none",
+                "-z",
+                base,
+                &entry.head,
+                "--",
+            ],
+        )?;
+        let mut files = BTreeMap::new();
+        let mut rows = raw.split_terminator('\0');
+        while let Some(header) = rows.next() {
+            let parts: Vec<_> = header.strip_prefix(':').ok_or(INVALID)?.split(' ').collect();
+            let [before, after, _, _, status] = parts[..] else {
+                return Err(INVALID.into());
+            };
+            let change = status.get(..1).ok_or(INVALID)?;
+            let old = if matches!(change, "R" | "C") {
+                Some(rows.next().ok_or(INVALID)?.into())
+            } else {
+                None
+            };
+            let path = rows.next().ok_or(INVALID)?;
+            files.insert(
+                path.to_owned(),
+                File {
+                    old,
+                    change: change.into(),
+                    committed: true,
+                    submodule: before == "160000" || after == "160000",
+                    ..File::default()
+                },
+            );
+            if files.len() > 12000 {
+                return Err("超过 12,000 个文件，请在终端核对分支差异".into());
+            }
+        }
+        Ok(Self {
+            token: digest(format!("compare:{}:{main}:{base}:{}", entry.key, entry.head)),
+            root: entry
+                .root
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
+            branch: entry.label().into(),
+            head: entry.head.clone(),
+            base: base.into(),
+            files,
+            read_only: true,
+            comparison: Some(Comparison { count, log }),
+            ..Self::default()
+        })
+    }
+
     pub fn read(t: &Target) -> Result<Self, String> {
         let raw = command::read(
             &t.root,
@@ -232,6 +407,7 @@ impl Status {
                 Scope::Work => f.pending(),
                 Scope::Session => f.related || self.private,
                 Scope::Staged => !f.index.is_empty(),
+                Scope::Compare => !f.change.is_empty(),
             })
             .min_by_key(|(name, f)| (Some(name.as_str()) != requested, !f.related))
             .map(|(name, _)| name.as_str())
@@ -253,6 +429,10 @@ impl Status {
         let file = self.files.get(path).ok_or(STALE)?;
         let staged = scope == Scope::Staged || scope == Scope::Work && file.work.is_empty();
         let range = scope == Scope::Session && !self.base.is_empty();
+        let compare = scope == Scope::Compare;
+        if compare != self.comparison.is_some() {
+            return Err(STALE.into());
+        }
         if (scope == Scope::Session && !self.private && !file.related)
             || (scope == Scope::Staged && file.index.is_empty())
             || (scope == Scope::Work && !file.pending())
@@ -299,7 +479,10 @@ impl Status {
             kind = "new";
         } else {
             args.push("--find-renames=50%");
-            if range {
+            if compare {
+                args.extend(["--ignore-submodules=none", &self.base, &self.head]);
+                kind = "compare";
+            } else if range {
                 args.push(&self.base);
                 kind = "range";
             } else if staged || (scope == Scope::Session && file.work.is_empty()) {
@@ -309,14 +492,15 @@ impl Status {
                 kind = "partial";
             }
             args.extend(["--", path]);
-            if kind == "staged" || range {
+            if kind == "staged" || range || compare {
                 if let Some(old) = file.old.as_deref() {
                     args.push(old);
                 }
             }
         }
         let text = command::patch(&t.root, &args, extra)?;
-        let hunks = !file.conflict
+        let hunks = !self.read_only
+            && !file.conflict
             && !range
             && file.old.is_none()
             && (if kind == "staged" { &file.index } else { &file.work }) == "M"

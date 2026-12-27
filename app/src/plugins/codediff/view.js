@@ -1,7 +1,9 @@
-import { button, blank, bar, fileRow, shell, tools, code, footer } from './render.js';
-import { groups, SCOPES, parseReview, undoStage, visibleName } from './model.js';
+import { button, blank, bar, fileRow, shell, tools, code, footer, locationNote } from './render.js';
+import { branchLabel, groups, SCOPES, parseReview, undoStage, visibleName } from './model.js';
 import { act, choose, dialogKey } from './operations.js';
+import { browse, history } from './repository.js';
 import './style.css';
+import './repository.css';
 
 const clamp = (n, length) => Math.max(0, Math.min(n, length-1));
 
@@ -32,6 +34,7 @@ export class Codediff {
 
   start(card) {
     this.h.diffCard = this.card = card;
+    this.target = this.origin = this.picker = null;
     this.h.toast.hidden = true;
     this.scope = 'work'; this.path = ''; this.filter = '';
     this.keys = ''; this.inCode = false; this.full = false;
@@ -57,6 +60,7 @@ export class Codediff {
 
   destroy() {
     this.version++;
+    this.picker = null;
     this.next = null;
     this.resize.disconnect();
     cancelAnimationFrame(this.scrollFrame);
@@ -69,7 +73,8 @@ export class Codediff {
 
   where() {
     if (!this.card) return '选择会话';
-    const location = this.status && this.h.host.tilde(this.status.root);
+    const s = this.status;
+    const location = s && (s.root ? this.h.host.tilde(s.root) : branchLabel(s.branch,s.head));
     return [this.h.host.title(this.card), location && (this.path ? location+'/'+visibleName(this.path) : location),
       this.status?.busy ? 'Git 操作未结束' : ''].filter(Boolean).join(' · ');
   }
@@ -78,26 +83,31 @@ export class Codediff {
     const guide = (name,keys) => ({name, color:'blue', keys});
     if (this.h.dialog.open) {
       if (this.dialog === 'choose') return guide('SESSION',[['↑ ↓','选择'],['Enter','查看改动'],['Esc','取消']]);
+      if (this.dialog === 'repository') return guide('GIT',[['↑ ↓','选择'],['Enter','查看'],['⇧Enter','对比 main'],['⌥Enter','核对切换'],['⌥ ← →','换列表'],['Esc','返回']]);
+      if (this.dialog === 'history') return guide('LOG',[['Ctrl u/d','滚动'],['Esc','返回']]);
       return guide('GIT',this.h.submitting ? [['…','Git 处理中']] :
         [['⌘Enter',this.dialog],['Ctrl u/d','查看详情'],['Esc','取消']]);
     }
     if (this.searching) return guide('FILTER',[['↑ ↓','选择'],['Enter','查看文件'],['Esc','清除筛选']]);
     if (this.keys) return guide('DIFF',[[this.keys === 'g' ? 'g' : 'c',this.keys === 'g' ? '到开头' : '跳到相邻改块'],['Esc','取消']]);
     if (this.loading || this.busy) return guide('DIFF',[['…',this.busy || '读取本地 Git']]);
-    if (!this.status) return guide('DIFF',[['b','选会话'],['r','刷新'],['Esc','画布'],['?','帮助']]);
-    if (!this.rows.length) return guide('DIFF',[['b','选会话'],['1 2 3','范围'],['r','刷新'],['p P','拉取 / 推送'],
-      ['Esc',this.filter ? '清除筛选' : '画布'],['?','帮助']]);
-    const stage = this.file && this.scope !== 'session' && !this.status.busy && this.patch &&
+    const back = this.filter ? '清除筛选' : this.origin ? '回会话' : '画布';
+    if (!this.status) return guide('DIFF',[['b','选会话'],['r','刷新'],['Esc',back],['?','帮助']]);
+    const places = [['w','工作树'],['B','分支'],['4','对比 main']];
+    if (!this.rows.length) return guide('DIFF',[['b','选会话'],...places,['r','刷新'],
+      ...(!this.status.readOnly && !this.status.busy ? [['p P','拉取 / 推送']] : []),['Esc',back],['?','帮助']]);
+    const stage = !this.status.readOnly && this.file && this.scope !== 'session' && !this.status.busy && this.patch &&
       !this.file.submodule && !this.data.tooLong && (this.undo || this.patch.kind !== 'protected');
     const keys = this.inCode ? [['j k','逐行'],['⌃d ⌃u','半页'],['[c ]c','改块'],['J K','切文件'],['v','视图']] :
-      [['j k','选文件'],['Enter','看代码'],['/','筛选'],['1 2 3','范围']];
+      [['j k','选文件'],['Enter','看代码'],['/','筛选'],...places];
     if (stage) {
       keys.push(['s',this.undo ? '取消暂存' : '暂存文件']);
       if (this.activePatch.hunks) keys.push(['S',this.undo ? '撤出改块' : '暂存改块']);
     }
-    if (!this.inCode && !this.status.busy) keys.push(['c','提交'],['p P','拉取 / 推送']);
+    if (!this.inCode && !this.status.readOnly && !this.status.busy) keys.push(['c','提交'],['p P','拉取 / 推送']);
+    if (this.status.comparison?.count) keys.push(['L','提交记录']);
     if (this.scope === 'session' && this.inCode) keys.push(['1','工作区']);
-    keys.push(['r','刷新'],['Esc',this.inCode ? '文件' : this.filter ? '清除筛选' : '画布'],['?','帮助']);
+    keys.push(['r','刷新'],['Esc',this.inCode ? '文件' : back],['?','帮助']);
     return guide(this.inCode ? 'CODE' : 'DIFF',keys);
   }
 
@@ -105,6 +115,10 @@ export class Codediff {
     return [
       ['b  /  r','切换会话 · 按文件路径筛选 · 刷新本地改动'],
       ['1  2  3','工作区全部未提交 · 本会话相关 · 所有已暂存'],
+      ['w  B','浏览工作树 · 管理本地分支，搜索名称、路径或提交号'],
+      ['4  L','与 main 对比已提交改动 · 最近的分支提交'],
+      ['工作树与分支','Enter 查看，Shift Enter 对比 main。Esc 回原会话。查看不会切换目录的分支。'],
+      ['新建与切换','选中未检出的分支按 ⌥Enter 预览切换，核对分支和目录后按 ⌘Enter。'],
       ['j k  gg G','选择文件或逐行读代码 · 到开头或末尾'],
       ['Enter l  h Tab','进入代码 · 回文件栏 · 切换焦点'],
       ['J K  ⌃d ⌃u','切文件 · 下翻或上翻半页'],
@@ -128,15 +142,20 @@ export class Codediff {
       if (!this.status) this.$('code').innerHTML = blank('正在读取改动…');
       await this.h.host.flush();
       if (this.version !== id) return;
-      const status = await this.rpc('list',{preview:this.scope,path:this.path || null});
+      const status = await this.rpc('list',{target:this.target,preview:this.scope,path:this.path || null});
       if (this.version !== id) return;
       this.status = status;
       this.sets = groups(status);
-      this.$('actions').innerHTML = button('pull','拉取','p','pull')+button('push','推送','P','push')+
-        button('commit','提交'+(this.sets.staged.length ? ' '+this.sets.staged.length : ''),'c','commit','cd-primary');
+      const loc = status.location;
+      this.$('actions').innerHTML = status.readOnly ?
+        button('origin','回到会话 · '+branchLabel(loc.sessionBranch,loc.sessionHead),'Esc','back','cd-origin') :
+        button('pull','拉取','p','pull')+button('push','推送','P','push')+
+          button('commit','提交'+(this.sets.staged.length ? ' '+this.sets.staged.length : ''),'c','commit','cd-primary');
+      this.$('location').hidden = !status.readOnly;
+      this.$('location').innerHTML = status.readOnly ? locationNote(status,this.h.host.tilde) : '';
       this.list();
     } catch (e) {
-      if (this.version === id) this.empty(String(e),'按 r 重试，或按 b 切换会话。');
+      if (this.version === id) this.empty(String(e),this.origin?'按 Esc 回到会话，或重新选择工作树和分支。':'按 r 重试，或按 b 切换会话。');
     } finally {
       if (this.version === id) { this.loading = false; this.h.host.guide(); }
     }
@@ -148,10 +167,11 @@ export class Codediff {
     this.searching = false; this.filter = '';
     this.$('query').hidden = true; this.$('query input').value = '';
     this.el.classList.add('cd-empty');
+    this.$('location').hidden = true;
     this.focus();
     this.$('belt').innerHTML = this.$('actions').innerHTML = this.$('tools').innerHTML = this.$('foot').innerHTML = '';
     this.$('code').innerHTML = blank(title, detail, this.card ? 'alert':'branch') +
-      `<div class="cd-center">${button('choose','选择会话','b','layers','cd-primary')}${this.card ? button('reload','刷新','r','sync') : ''}</div>`;
+      `<div class="cd-center">${this.origin ? button('origin','回到会话','Esc','back','cd-primary')+button('trees','工作树','w','layers')+button('branches','分支','B','branch') : button('choose','选择会话','b','layers','cd-primary')}${this.card ? button('reload','刷新','r','sync') : ''}</div>`;
   }
 
   list() {
@@ -166,13 +186,14 @@ export class Codediff {
     this.$('files-count').textContent = this.rows.length;
     this.$('files').innerHTML = this.rows.map((f,k) => fileRow(f,this.scope,s.private,k,k === this.index)).join('');
     const n = this.sets.work.filter(f => f.related).length;
-    const explanation = s.busy ? 'Git 操作未结束 · 只读' :
+    const explanation = s.comparison ? '共同祖先 '+s.base.slice(0,8)+' → '+s.head.slice(0,8) :
+      s.busy ? 'Git 操作未结束 · 只读' : s.readOnly ? '独立审阅 · 不改变会话目录' :
       this.scope === 'session' && s.base ? `从 ${s.base.slice(0,8)} 对比到工作树，包含已提交改动` :
       s.private ? '会话独立工作树' : n ? `本会话编辑过 ${n} 个文件` :
       this.sets.session.length ? `可回看 ${this.sets.session.length} 个会话文件` :
       s.logFound ? '未匹配到本会话的编辑记录' : '暂无可核实的会话编辑记录';
     this.$('info').textContent = explanation + (s.partial ? ' · 仅近期' : '');
-    this.$('info').title = '标记表示该会话曾编辑文件，其他会话也可能改了同一文件。直接通过终端写入的改动可能没有标记。';
+    this.$('info').title = s.readOnly ? explanation : '标记表示该会话曾编辑文件，其他会话也可能改了同一文件。直接通过终端写入的改动可能没有标记。';
     this.select(this.index,false,true);
   }
 
@@ -194,11 +215,17 @@ export class Codediff {
       this.$('files').removeAttribute('aria-activedescendant');
       this.pane(false);
       this.$('tools').replaceChildren();
+      const s = this.status;
+      const ahead = s.location?.ahead;
       const empty = this.filter ? ['没有匹配的文件','按 Esc 清除筛选'] :
+        s.comparison ? [ahead?'没有文件差异':'没有待合入 main 的提交',ahead?'提交之间的改动已相互抵消。':'main 已包含这个分支的提交。此处不包含未提交改动。'] :
         this.scope === 'session' ? ['没有匹配的会话改动','按 1 查看工作区全部未提交改动。终端写入不一定有编辑记录。'] :
-        this.scope === 'staged' ? ['还没有暂存改动','按 1 回工作区，用 s 暂存文件或用 S 暂存改块。'] :
-        ['工作区干净',this.sets.session.length ? '按 2 回看会话中的已提交改动。' : '没有未提交改动。按 r 刷新或按 b 切换会话。'];
-      this.$('code').innerHTML = blank(...empty,this.filter ? 'search':'check');
+        this.scope === 'staged' ? ['还没有暂存改动',s.readOnly?'按 1 查看该工作树的改动。':'按 1 回工作区，用 s 暂存文件或用 S 暂存改块。'] :
+        ['工作区干净',ahead ? `有 ${ahead} 个提交尚未进入 main。` :
+          this.sets.session.length ? '按 2 回看会话中的已提交改动。' : '这个目录没有未提交改动。'];
+      const actions = !this.filter && this.scope === 'work' ?
+        (ahead ? button('compare','对比 main','4','diff','cd-primary') : button('trees','查看工作树','w','layers')+button('branches','管理分支','B','branch')) : '';
+      this.$('code').innerHTML = blank(...empty,this.filter ? 'search':'check')+(actions?`<div class="cd-center">${actions}</div>`:'');
       return;
     }
     if (enter) this.pane(true);
@@ -214,7 +241,7 @@ export class Codediff {
     }
     this.$('code').replaceChildren();
     this.$('tools').innerHTML = tools(this.file,null,null,this.isSplit(),this.full);
-    this.next = {scope:this.scope,path:this.path,token:this.status.token};
+    this.next = {target:this.target,scope:this.scope,path:this.path,token:this.status.token};
     this.h.host.guide();
     void this.preview();
   }
@@ -351,8 +378,45 @@ export class Codediff {
     this.h.host.guide();
   }
 
+  // An inspection never changes the selected card or its persisted cwd.
+  // Preserve the original file and filter even across multiple inspections.
+  async inspect(target, scope, restore = null) {
+    if (target || scope === 'compare') {
+      this.origin ||= {scope:this.scope, path:this.path, filter:this.filter, index:this.index};
+    } else this.origin = null;
+    this.target = target;
+    this.scope = scope;
+    this.index = restore?.index || 0;
+    this.path = restore?.path || '';
+    this.filter = restore?.filter || '';
+    this.searching = this.inCode = this.full = false;
+    this.el.classList.remove('cd-reading','cd-wide');
+    this.$('query').hidden = !this.filter;
+    this.$('query input').value = this.filter;
+    this.status = this.file = this.patch = this.data = null;
+    this.rows = []; this.lines = [];
+    for (const name of ['files','tools','foot','info','actions','belt']) this.$(name).replaceChildren();
+    this.$('location').hidden = true;
+    this.h.toast.hidden = true;
+    await this.reload();
+    this.focus();
+  }
+
+  backToSession() { return this.inspect(null,this.origin?.scope || 'work',this.origin); }
+
   switchTo(scope) {
     if (!this.status || this.loading) return;
+    const s = this.status;
+    if (scope === 'compare') {
+      if (s.comparison) return;
+      if (s.location && !s.location.main) return this.h.notice('没有本地 main 分支，无法对比',true);
+      if (s.branch === 'main') return browse(this,'branches', {compare:true});
+      if (!s.head) return this.h.notice('还没有提交，暂时无法对比');
+      return void this.inspect(this.target,scope);
+    }
+    if (!s.root) return this.h.notice('此分支尚未检出。按 B 可创建独立工作树，按 Esc 回会话。');
+    if (scope === 'session' && this.target) return this.h.notice('按 Esc 回到会话后再查看会话改动。');
+    if (s.comparison) return void this.inspect(this.target,scope);
     this.scope = scope;
     this.filter = ''; this.searching = false;
     this.$('query').hidden = true;
@@ -365,12 +429,20 @@ export class Codediff {
     this.keys = '';
     if (cd === 'close') return this.h.exit();
     if (cd === 'choose') return choose(this);
+    if (cd === 'origin') return void this.backToSession();
     if (this.loading) return;
+    if (cd === 'trees' || cd === 'branches') return browse(this,cd);
     if (cd === 'reload') { this.h.toast.hidden = true; return void this.reload(); }
     if (!this.status) return;
     if (this.searching) this.searching = false;
     if (cd === 'scope') this.switchTo(scope);
     if (cd === 'work') this.switchTo('work');
+    if (cd === 'compare') this.switchTo('compare');
+    if (cd === 'history') history(this);
+    if (cd === 'copy-root' && this.status.root) {
+      this.h.host.invoke('clipboard_write',{text:this.status.root})
+        .then(()=>this.h.notice('已复制工作树完整路径'),error=>this.h.notice(error,true));
+    }
     if (cd === 'file') this.select(+idx,true);
     if (cd === 'find') this.search(true);
     if (cd === 'view' && this.patch) { this.layout = !this.split; this.drawPatch(true); }
@@ -407,10 +479,15 @@ export class Codediff {
     }
     if (escKey && this.inCode) { this.pane(false); return stop(); }
     if (escKey && (this.searching || this.filter)) { this.search(false); return stop(); }
+    if (escKey && this.origin) { void this.backToSession(); return stop(); }
     if (escKey || k === 'q' || k === ':' || k === ' ' || e.ctrlKey && k === 'h') return false;
     if ((this.loading && k!=='b') || e.repeat && !['j','k','J','K','ArrowDown','ArrowUp','n','N','u','d'].includes(k)) return stop();
     if (e.target.tagName === 'BUTTON' && k === 'Enter' && this.el.contains(e.target)) return true;
     if (!e.ctrlKey && k === 'b') { choose(this); return stop(); }
+    if (!e.ctrlKey && this.card && (k === 'w' || k === 'B')) {
+      browse(this,k === 'w' ? 'trees' : 'branches');
+      return stop();
+    }
     if (!e.ctrlKey && k === 'r') { this.click({cd:'reload'}); return stop(); }
     if (!this.status) return stop();
     if (e.ctrlKey || k === 'PageUp' || k === 'PageDown') {
@@ -422,7 +499,8 @@ export class Codediff {
       }
       return stop();
     }
-    if ('123'.includes(k)) this.switchTo(Object.keys(SCOPES)[+k-1]);
+    if ('1234'.includes(k)) this.switchTo(Object.keys(SCOPES)[+k-1]);
+    else if (k === 'L' && this.status.comparison) history(this);
     else if (k === 'Tab') this.pane(!this.inCode);
     else if (k === 'h' || k === 'ArrowLeft') this.pane(false);
     else if (['l','Enter','ArrowRight'].includes(k)) this.pane(true);

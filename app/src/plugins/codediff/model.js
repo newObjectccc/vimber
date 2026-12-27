@@ -1,7 +1,7 @@
 // One filename can have both an index and a worktree delta. Never conflate
 // the session filter with the full contents of Git's shared staging area.
 const collator = new Intl.Collator('zh-Hans', { numeric:true });
-export const SCOPES = { work: '工作区', session: '本会话', staged: '暂存区' };
+export const SCOPES = { work: '工作区', session: '本会话', staged: '暂存区', compare:'对比 main' };
 export const stateName = { A:'新增', M:'修改', R:'重命名', D:'删除', '?':'未跟踪', U:'冲突', T:'类型变化', C:'复制', '=':'已提交' };
 
 export function groups(status) {
@@ -11,6 +11,7 @@ export function groups(status) {
     work: rows.filter(f => f.work || f.index),
     session: rows.filter(f => f.related || status.private),
     staged: rows.filter(f => f.index),
+    compare: rows.filter(f => f.change),
   };
 }
 
@@ -20,8 +21,26 @@ export function visibleName(text) {
 }
 
 export function fileState(file, scope) {
+  if (scope === 'compare') return file.change;
   if (file.conflict) return 'U';
   return scope === 'staged' ? file.index : file.work || file.index || '=';
+}
+
+export function branchLabel(name, head) {
+  return !name || name === '(detached)' ? 'HEAD · '+head.slice(0,8) : visibleName(name);
+}
+
+// A checkout has a physical location, a branch may not. A detached tree
+// appears only under worktrees. A branch checked out twice still has one ref.
+export function locations(entries, trees, query = '') {
+  const seen = new Set();
+  const terms = query.toLowerCase().trim().split(/\s+/);
+  return entries.filter(e => {
+    if (trees ? !e.root : !e.name || !e.head || seen.has(e.name)) return false;
+    if (!terms.every(term => [e.name,e.root,e.head].some(s => s?.toLowerCase().includes(term)))) return false;
+    seen.add(e.name);
+    return true;
+  });
 }
 
 export function undoStage(file, scope) {

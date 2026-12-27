@@ -28,7 +28,7 @@ impl Status {
     ) -> Result<Value, String> {
         // A base..worktree diff can include committed lines. Always operate
         // on a displayed index..worktree or HEAD..index patch, never a range.
-        if scope == Scope::Session {
+        if !matches!(scope, Scope::Work | Scope::Staged) {
             return Err("请按 1 或 3 核对实际差异后再暂存".into());
         }
         let file = self.files.get(path).ok_or(STALE)?;

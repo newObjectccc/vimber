@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolvePlugins } from '../src/plugins/registry.js';
 import { deriveFields } from '../src/plugins/panels.js';
-import { groups, parsePatch, parseReview, rows, undoStage, visibleName } from '../src/plugins/codediff/model.js';
-import { code, fileRow, footer, stagedList } from '../src/plugins/codediff/render.js';
+import { branchLabel, fileState, groups, locations, parsePatch, parseReview, rows, undoStage, visibleName } from '../src/plugins/codediff/model.js';
+import { bar, code, fileRow, footer, locationNote, stagedList } from '../src/plugins/codediff/render.js';
+import { act } from '../src/plugins/codediff/operations.js';
 
 const builtin = file => ({file, builtin:true, content:readFileSync(new URL('../plugins/'+file,import.meta.url),'utf8')});
 const manifests = [builtin('work-station.json'),builtin('codediff.json')];
@@ -118,4 +119,50 @@ test('special and oversized diffs show an explanation without exposing a hunk op
     assert.match(code({kind},data,false,f),msg);
     assert.doesNotMatch(footer(f,'work',{kind},data,{base:''}),/data-cd="hunk"/);
   }
+});
+
+test('worktrees retain their paths while the branch picker deduplicates local heads and searches across fields', () => {
+  const entries=[
+    {name:'main',root:'/me/atlas',head:'e87295da'},
+    {name:'feat/Search',root:'/me/目录 A',head:'f83d963a'},
+    {name:'feat/Search',root:'/me/目录 B',head:'f83d963a'},
+    {name:'',root:'/me/detached',head:'0aa7e825cdb'},
+    {name:'unborn',root:'/me/new',head:''},
+    {name:'free',root:null,head:'e87295da'},
+  ];
+  assert.deepEqual(locations(entries,true),entries.slice(0,5));
+  assert.deepEqual(locations(entries,false),[entries[0],entries[1],entries[5]]);
+  assert.deepEqual(locations(entries,false,' SEARCH 目录 b f83D '),[entries[2]]);
+  assert.deepEqual(locations(entries,true,'free'),[]);
+  assert.equal(branchLabel('',entries[3].head),'HEAD · 0aa7e825');
+});
+
+test('comparison files are separate from staged and session files, and branch labels render literally', () => {
+  const s={branch:'feat/<u>&\u202e',head:'e87295da',base:'0aa7e825',root:null,readOnly:true,
+    location:{key:'a',current:false,trees:3},comparison:{count:2},files:{'src/new':{change:'R',old:'src/old'}}};
+  const sets=groups(s);
+  assert.deepEqual([sets.work.length,sets.session.length,sets.staged.length,sets.compare.length],[0,0,0,1]);
+  assert.equal(fileState(sets.compare[0],'compare'),'R');
+  const html=bar(s,sets,'compare',p=>p)+locationNote(s,p=>p);
+  assert.match(html,/工作树 3/);
+  assert.match(html,/data-scope="compare" aria-pressed="true"/);
+  assert.match(html,/data-scope="work"[^>]+disabled/);
+  assert.match(html,/仅已提交 · 未检出/);
+  assert.match(html,/2 个提交/);
+  assert.doesNotMatch(html,/<u>|\u202e/);
+  assert.match(html,/&lt;u&gt;&amp;\\u202e/);
+});
+
+test('foreign and committed reviews disable write controls and reject write keys before invoking Git', async () => {
+  const status={readOnly:true,base:'abc',head:'def'};
+  const notices=[];
+  const view={status,h:{notice:s=>notices.push(s)},rpc:()=>assert.fail('unexpected Git request')};
+  for(const scope of ['work','staged','compare']){
+    const html=footer({index:'M',work:'M'},scope,{kind:scope,hunks:true},parsePatch(sample),status);
+    assert.doesNotMatch(html,/data-cd="(stage|hunk)"/);
+    if(scope==='compare')assert.match(html,/abc → def/);
+  }
+  for(const action of ['stage','hunk','commit','push','pull'])await act(view,action);
+  assert.equal(notices.length,5);
+  assert.ok(notices.every(s=>s.includes('审阅')&&s.includes('Esc')));
 });

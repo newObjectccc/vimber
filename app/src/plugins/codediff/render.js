@@ -1,6 +1,6 @@
 import { esc } from '../../ansi.js';
 import { icon } from '../ui.js';
-import { fileState, rows, SCOPES, stateName, undoStage, visibleName } from './model.js';
+import { branchLabel, fileState, rows, SCOPES, stateName, undoStage, visibleName } from './model.js';
 
 const kbd = k => k ? `<kbd>${k}</kbd>` : '';
 export const button = (op, text, key, glyph = '', cls = '', title = '') =>
@@ -20,6 +20,7 @@ export function shell(title, agent, spec) {
     ${button('close','','','x','cd-icon','回到画布 · Esc')}
   </header>
   <div class="cd-belt"></div>
+  <div class="cd-location" hidden></div>
   <div class="cd-content">
     <aside class="cd-rail">
       <div class="cd-list-title"><strong>改动文件</strong><span class="cd-files-count"></span>${button('find','筛选','/','search')}</div>
@@ -36,15 +37,41 @@ export function shell(title, agent, spec) {
 }
 
 export function bar(s, sets, scope, tilde) {
-  const labels = Object.keys(SCOPES).map((key,i) =>
-    `<button type="button" data-cd="scope" data-scope="${key}" aria-pressed="${key === scope}">
-      ${kbd(i+1)}${SCOPES[key]}<small>${sets[key].length}</small></button>`).join('');
-  const branch = s.branch === '(detached)' ? 'HEAD · '+s.head.slice(0,8) : s.branch;
-  const detail = [tilde(s.root), branch, s.upstream || '未关联上游', s.head.slice(0,8)].join(' · ');
+  const labels = Object.keys(SCOPES).map((key,i) => {
+    const compare = key === 'compare';
+    const disabled = !compare && (!s.root || key === 'session' && s.location?.current === false);
+    const title = compare ? (s.branch === 'main' ? '选择分支与 main 对比' : '只看从共同祖先到当前提交的差异') :
+      disabled ? (s.root ? '回到原会话查看编辑记录' : '该分支还没有工作树') : SCOPES[key];
+    const show = !disabled && compare === !!s.comparison;
+    return `<button type="button" data-cd="scope" data-scope="${key}" aria-pressed="${key === scope}" title="${title}" ${disabled?'disabled':''}>
+      ${kbd(i+1)}${SCOPES[key]}${show ? '<small>'+sets[key].length+'</small>' : ''}</button>`;
+  }).join('');
+  const branch = branchLabel(s.branch,s.head);
+  const detail = [s.root ? visibleName(tilde(s.root)) : '未检出', branch, s.head.slice(0,8), s.upstream].filter(Boolean).join(' · ');
   return `<nav class="cd-tabs" aria-label="差异范围">${labels}</nav>
-    <div class="cd-branch" title="${esc(detail)}">${icon('branch',15)}<span>${esc(branch)}</span>
-      ${s.upstream ? `<small title="与本地上游记录比较 · ${esc(s.upstream)}">↑${s.ahead}　↓${s.behind}</small>` : '<small>无上游</small>'}
-    </div>${button('reload','','r','sync','cd-icon','刷新本地改动')}`;
+    <div class="cd-locations">
+      ${button('trees','工作树'+(s.location?' '+s.location.trees:''),'w','layers','','浏览工作树')}
+      <button type="button" class="cd-button cd-branch" data-cd="branches" aria-label="管理分支 · ${esc(branch)}" title="${esc(detail)} · 管理分支 B">
+        ${icon('branch',15)}<span>${esc(branch)}</span>
+        ${s.comparison ? '' : s.upstream ? `<small title="与本地上游记录比较 · ${esc(s.upstream)}">↑${s.ahead}　↓${s.behind}</small>` : '<small>无上游</small>'}
+        ${icon('down',12)}${kbd('B')}
+      </button>
+      ${button('reload','','r','sync','cd-icon','刷新本地改动')}
+    </div>`;
+}
+
+export function locationNote(s,tilde) {
+  const name = branchLabel(s.branch,s.head);
+  const path = s.root ? visibleName(tilde(s.root)) : '未检出';
+  const text = s.comparison ? `main … ${name} · 仅已提交 · ${path}` : `${name} · ${path}`;
+  const count = s.comparison?.count;
+  return `${icon('eye',15)}<strong>只读</strong><span class="vc-trunc" title="${esc(text)}">${esc(text)}</span>`+
+    (s.root ? button('copy-root','','','copy','cd-icon','复制工作树完整路径') : '')+
+    '<span class="vc-spacer"></span>'+
+    (count ? button('history',count+' 个提交','L','commit') :
+      !s.comparison && s.location?.ahead ? button('compare','对比 main · '+s.location.ahead+' 个提交','4','diff') : '')+
+    (s.comparison && s.root ? button('work','工作区','1','folder') : '')+
+    (!s.root ? button('branches','管理此分支','B','branch') : '');
 }
 
 export function fileRow(f, scope, priv, index, on) {
@@ -78,8 +105,9 @@ export function footer(f, scope, patch, data, status) {
   const before = {
     new:'新文件', staged:'HEAD → 暂存区', work:'暂存区 → 工作树',
     partial:'暂存区 → 工作树', range:status.base.slice(0,8)+' → 工作树',
+    compare:status.base.slice(0,8)+' → '+(status.head || '').slice(0,8),
   };
-  const allowed = scope !== 'session' && !status.busy && !f.submodule && (undo || patch.kind !== 'protected');
+  const allowed = !status.readOnly && ['work','staged'].includes(scope) && !status.busy && !f.submodule && (undo || patch.kind !== 'protected');
   return `<span class="cd-compare">${esc(before[patch.kind] || '')}</span>
     ${data.hunks.length ? `<div class="cd-steps">${button('prev','','','chevron','cd-icon','上一改块 · [c')}<span aria-live="polite" class="cd-progress"></span>${button('next','','','chevron','cd-icon','下一改块 · ]c')}</div>` : ''}
     <span class="vc-spacer"></span>
