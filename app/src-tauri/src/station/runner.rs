@@ -153,6 +153,7 @@ impl Runtime {
         &self,
         home: &Path,
         cwd: &str,
+        card: &str,
         review: bool,
         prompt: String,
         tick: impl FnMut(Option<&str>) -> Result<(), String>,
@@ -176,7 +177,7 @@ impl Runtime {
             ])
             .arg(&schema.0)
             .arg("-");
-        Self::execute(cmd, prompt, Duration::from_secs(3600), tick)?.receipt(review)
+        Self::execute(cmd, prompt, Duration::from_secs(3600), Some(card), tick)?.receipt(review)
     }
 
     /// A briefing is never run in a project or attached to an agent. Only a
@@ -254,7 +255,7 @@ impl Runtime {
             cmd.args(["--disable", name]);
         }
         cmd.arg("--output-schema").arg(&schema.0).arg("-");
-        let out = Self::execute(cmd, prompt, Duration::from_secs(100), tick)?;
+        let out = Self::execute(cmd, prompt, Duration::from_secs(100), None, tick)?;
         if !out.complete || out.sid.is_none() || out.message.len() > 128 * 1024 {
             return Err("没有收到完整的整理结果".into());
         }
@@ -265,6 +266,7 @@ impl Runtime {
         mut cmd: Command,
         prompt: String,
         timeout: Duration,
+        card: Option<&str>,
         mut tick: impl FnMut(Option<&str>) -> Result<(), String>,
     ) -> Result<Stream, String> {
         tick(None)?;
@@ -275,6 +277,7 @@ impl Runtime {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|_| "启动 Codex 失败，请检查 CLI 版本和路径")?;
+        let job = card.map(|id| crate::resources::track(id, child.id()));
         let mut stdin = child.stdin.take().unwrap();
         let writer = thread::spawn(move || stdin.write_all(prompt.as_bytes()));
         let stdout = child.stdout.take().unwrap();
@@ -349,6 +352,7 @@ impl Runtime {
             }
             let _ = child.wait();
         }
+        drop(job);
         drop(rx);
         outcome?;
         reader.join().map_err(|_| BAD)?;

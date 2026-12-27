@@ -127,6 +127,13 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 多项目全览会跟随窗口大小和侧栏宽度调整。手动缩放、居中或上下平移会退出自动适应。在画布上按 `za` 恢复全览。在侧栏按 `za` 只折叠或展开当前项目的列表。
 
+### 左下角的资源监控
+
+按 `⌃h` 进入项目栏，用 `j` / `k` 切换会话。左下角会高亮跟随，点击内存行可以直接定位卡片。项目列表和资源列表分别滚动。按 `Space e` 隐藏侧栏，或窗口不可见时，资源采样暂停。
+
+- **会话内存** 约每秒更新一次，曲线保留最近 30 秒。每行合计该会话的 Agent、关联的 Neovim、Yazi 和子进程的常驻内存（RSS）。共享页可能重复计入。面板包含隐藏项目中的画布会话，排除收起项、便签和共识。`≥` 表示部分数据缺失，`—` 表示暂无读数。
+- **磁盘空间** 约每 3 秒读取一次 macOS 用户主目录所在卷的总容量和当前用户可用空间。进度条显示已用比例。可用量同时低于 10 GB 和 5% 时显示黄色提醒，同时低于 5 GB 和 2% 时显示红色提醒。容量使用十进制 MB、GB。
+
 ## 让 AI 使用画布
 
 点底栏 **MCP** 或输入 `:mcp`，为客户端选择「单会话只读」「项目只读」或「项目可提案」。生成并复制个人配置，保持桌面运行。连接后可让 AI 先用 `get_capabilities` 核对权限，再列出进度或规划一组会话、共识和连线。所有变更都需在桌面确认，发送前可以核对目标、工作目录和消息全文。
@@ -403,9 +410,12 @@ python3 -B test/fork/comprehension.py --artifacts "$out" --port 35871 --model qw
 npm run build
 (cd src-tauri && cargo build --release --locked --features tauri/custom-protocol,e2e)
 python3 test/native/keyboard.py
+python3 -B test/native/resources.py src-tauri/target/release/vim-canvas
 node test/reader.e2e.mjs
 node test/native/motion.mjs src-tauri/target/release/vim-canvas 96
 ```
+
+资源回归用独立的 tmux 会话启动本地测试进程，申请并释放 64 MiB 内存，以 `ps` 和 `df` 交叉核对读数。截图和日志保存在主 checkout 的 `.e2e/runs/resources-*/`。
 
 性能回归使用临时目录里的合成终端预览。最后一个参数可以改为 `240`。保持测试窗口可见，脚本逐帧发出 72 次方向键，核对每一步落点、连按后进入的只读会话、首尾跳转和最后保存的位置。`keyLayoutMs` 统计按键分发到同步布局完成的耗时，`frameMs` 统计相邻帧回调的间隔。两项均以毫秒表示。窗口被遮挡、帧回调暂停时应重新测量。
 
