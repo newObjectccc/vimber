@@ -218,6 +218,10 @@ pub struct Run {
     pub evidence: Evidence,
     pub changed: Vec<Item>,
     pub review_inputs: Vec<Item>,
+    /// Older archived flows predate personal reminders. Don't turn the
+    /// user's entire archive into today's queue during an upgrade.
+    #[serde(default)]
+    pub track_follow_up: bool,
 }
 
 impl Run {
@@ -256,6 +260,7 @@ impl Run {
             evidence: Evidence::default(),
             changed: vec![],
             review_inputs: vec![],
+            track_follow_up: true,
         };
         run.transition(Phase::Draft, "已保存派发草稿，尚未发送");
         run

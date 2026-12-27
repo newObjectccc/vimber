@@ -240,6 +240,7 @@ async function drive() {
     await choose('发布跟进');
     await until(()=>!h.syncing && h.day.today.length===1,'load local issue');
     await h.act('prepare',{id:h.day.today[0].id});
+    if (!h.form.adjusting) await h.act('adjust');
     if (h.form.workspace!==state.ws) {
       const ws=$('[data-field=workspace]');
       ws.value=state.ws; ws.dispatchEvent(new Event('change',{bubbles:true}));
@@ -251,10 +252,12 @@ async function drive() {
     list.value='s1';list.dispatchEvent(new Event('change',{bubbles:true}));
     ok(h.form.card==='s1','selection changed');
     await snap('identity-target');
-    await h.act('dispatch');
+    await h.act('adjust');
+    ok($('.db-proposal').textContent.includes('继续「#2 核对退款入口」'),'identity lost on return from adjustments');
+    await h.act('preview-plan');
     await until(()=>$('dialog[open] .vc-prompt'),'draft confirmation');
     ok($('.vc-summary').textContent.includes('接续「#2 核对退款入口」'),'ambiguous confirmation');
-    ok(!$('.vc-prompt').textContent.includes('#2 核对退款入口') && !h.real.runs.length,'label leaked into prompt or submitted early');
+    ok(!$('dialog .vc-prompt').textContent.includes('#2 核对退款入口') && !h.real.runs.length,'label leaked into prompt or submitted early');
     await snap('identity-confirm');
     $('dialog form').requestSubmit();
     await until(()=>!h.dialog.open && h.panel==='flow' && h.run?.phase==='draft','draft saved');

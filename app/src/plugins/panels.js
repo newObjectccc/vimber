@@ -179,7 +179,7 @@ export function manualFields(i = {}) {
     <p class="vc-sub">只保存在本机，派发前可再次预览。</p>`;
 }
 
-export function previewFields(h, plan, prompt, base) {
+export function previewFields(h, plan, prompt, base, sending = false) {
   const card = h.state.cards.find(c => c.id === plan.card);
   return `<div class="vc-summary">
     <p>${icon('folder')} ${esc(plan.workspace)}</p>
@@ -191,5 +191,6 @@ export function previewFields(h, plan, prompt, base) {
   <pre class="vc-code vc-prompt">${esc(prompt)}</pre>
   ${plan.auto ? `<div class="vc-note warning">${icon('alert')}<span>会调用本机 Codex 并消耗模型额度。${plan.isolated ? '开发将在新的工作树中进行，原目录的未提交内容不会带入。' : '开发可修改此工作区。'}${plan.review ? '交付后会重读来源，并将原文、差异和验证记录交给新的只读会话。' : ''}请确认项目及其 CLI 配置可信。</span></div>
     <label class="vc-check"><input type="checkbox" name="confirm" required>${plan.isolated ? '已核对内容，同意创建并保留本地分支和工作树' : '已核对发送内容，且执行期间独占此工作区'}</label>` :
+    sending ? '<p class="vc-text">确认后将发送到当前会话，可能消耗模型额度。交付与复审需要你确认。</p>' :
     '<p class="vc-text">只建立关联并保存草稿，不自动向终端输入。下一步可复制内容并打开目标会话。</p>'}`;
 }

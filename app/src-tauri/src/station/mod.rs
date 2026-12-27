@@ -83,6 +83,7 @@ enum Operation {
     },
     Original {
         id: String,
+        version: Option<String>,
     },
     Patch {
         id: String,
@@ -201,8 +202,8 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
         }
         Hide { id, version, hidden } => db::write(&mut conn, |c| db::hide(c, &id, &version, hidden))?,
         ArchiveBrief { items } => db::archive_brief(&mut conn, &items)?,
-        Original { id } => {
-            let item = db::item(&conn, &id)?;
+        Original { id, version } => {
+            let item = db::original(&conn, &id, version.as_deref())?;
             if !item.url.starts_with("https://") {
                 return Err("此任务缺少可打开的原文地址".into());
             }

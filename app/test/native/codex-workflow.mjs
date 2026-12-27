@@ -218,12 +218,25 @@ const driver = async (isolated,changes) => {
     $('dialog form').requestSubmit();
     await until(() => !$('dialog[open]'));
     if (!h.form.notes.includes('只有一行')) throw new Error('adoption lost edited notes');
-    const toggle = $('[data-field=auto]');
-    if (!toggle) throw new Error('Codex option not available');
-    toggle.click();
-    if (!$('[data-field=isolated]') || $('[data-field=isolated]').checked) throw new Error('unexpected isolation default');
-    if (isolated) $('[data-field=isolated]').click();
-    await h.act('dispatch');
+    if (isolated) {
+      if (!$('[data-op=quick-auto]') || !$('details .vc-prompt')?.textContent.includes('只有一行')) {
+        throw new Error('reviewed instructions missing from simple proposal');
+      }
+      await h.act('quick-auto');
+      if (!h.dialog.open || h.real.runs.length || state.cards.length) throw new Error('quick auto started before consent');
+      h.dialog.close();
+      await h.act('quick-auto');
+      await log('PASS quick isolated path, dismiss, consent still required');
+    } else {
+      if (!h.form.adjusting) await h.act('adjust');
+      const toggle = $('[data-field=auto]');
+      if (!toggle) throw new Error('Codex option not available');
+      toggle.click();
+      if (!$('[data-field=isolated]') || $('[data-field=isolated]').checked) throw new Error('unexpected isolation default');
+      await h.act('adjust');
+      if (!h.form.auto || !$('[data-op=dispatch]')) throw new Error('missing consent button');
+      await h.act('dispatch');
+    }
     await until(() => $('dialog[open]') || !h.toast.hidden);
     if (!$('dialog[open]')) throw new Error(h.toast.textContent);
     if (isolated && !$('.vc-summary').innerText.includes('vim-canvas/')) throw new Error('no branch in preview');

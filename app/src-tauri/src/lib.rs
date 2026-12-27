@@ -246,6 +246,30 @@ fn complete_dir(input: String) -> Vec<String> {
     store::complete_dir(&input)
 }
 
+/// A synchronous Tauri command runs on the UI thread. The returned path
+/// still goes through resolve_dir and the normal workspace registration.
+#[tauri::command]
+fn choose_project() -> Result<Option<String>, String> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel};
+    let mtm = MainThreadMarker::new().ok_or("请在主窗口选择项目")?;
+    let panel = NSOpenPanel::openPanel(mtm);
+    panel.setCanChooseFiles(false);
+    panel.setCanChooseDirectories(true);
+    panel.setCanCreateDirectories(false);
+    panel.setAllowsMultipleSelection(false);
+    let result = panel.runModal();
+    if result == NSModalResponseCancel {
+        return Ok(None);
+    }
+    if result == NSModalResponseOK {
+        if let Some(path) = panel.URL().and_then(|url| url.path()) {
+            return Ok(Some(path.to_string()));
+        }
+    }
+    Err("无法选择项目，请直接输入目录".into())
+}
+
 #[tauri::command(async)]
 fn resolve_dir(input: String) -> Result<String, String> {
     store::resolve_dir(&input)
@@ -494,7 +518,7 @@ pub fn run() {
             pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, delivery::pocket_reply,
             pocket::permission::pocket_requests, pocket::permission::pocket_decide,
             plugin_menu::plugin_menu, plugin_menu::e2e_plugin_menu,
-            pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
+            pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, choose_project, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
@@ -515,7 +539,7 @@ pub fn run() {
         pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, delivery::pocket_reply,
         pocket::permission::pocket_requests, pocket::permission::pocket_decide,
         plugin_menu::plugin_menu,
-        pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, resolve_dir, create_config, read_config, edit_config, set_blur
+        pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, choose_project, resolve_dir, create_config, read_config, edit_config, set_blur
     ]);
 
     builder

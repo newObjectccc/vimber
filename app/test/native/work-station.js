@@ -72,13 +72,16 @@
     assert(rejected === 3, 'unsupported requests were accepted');
     key('h', {ctrlKey:true}); key('g'); key('g');
     assert($('#mode').innerText === 'SIDEBAR' && $('#hints').innerText.includes('打开插件'), 'missing plugin-specific key hints');
-    key('Enter'); await until(() => h.panel === 'today' && $('.db-first'), 'plugin sidebar Enter');
+    key('Enter'); await until(() => h.panel === 'today' && $('.db-empty'), 'plugin sidebar Enter');
+    assert(!h.demo && $(op('add')) && $(op('sandbox')), 'first run needs a live start and opt-in demo');
     key('?'); assert(rt.help, 'plugin help did not open');
     key('q'); assert(!rt.help && h.panel === 'today', 'help exit changed active plugin');
     key('Escape');
     await log('sidebar hints, Enter, help and return to canvas checked');
     key(' '); key('w');
-    await until(() => h.demo && $('.db-first'), 'Space w');
+    await until(() => h.panel === 'today' && !h.demo && $('.db-empty'), 'Space w');
+    await doIt('sandbox');
+    await until(() => h.demo && $('.db-first'), 'explicit example');
     assert(!$('#waitn').textContent.includes('暂无待处理'), 'empty terminal counter contradicts brief');
     assert(h.day.today.length === 3 && h.day.risks.length === 1 && h.day.waiting.length === 1 &&
       h.day.running.length === 2 && h.day.rest.length === 1 && !$('.vc-inbox'), 'today grouping or session state');
@@ -91,11 +94,12 @@
     await until(() => $('.vc-search'),'daily search');
     key('Escape'); key('Escape');
     await until(() => h.panel === 'today' && $('.db-first'),'exit search to today');
-    key('j'); assert(h.cursor==='sample-finance', 'daily navigation missed second action');
+    key('j'); assert(h.cursor==='demo-ask', 'waiting question missing from keyboard queue');
+    key('j'); assert(h.cursor==='sample-finance', 'daily navigation missed reply');
     key('Enter'); await until(()=>$('dialog [name=reply]'), 'reply preview');
     assert($('dialog [name=reply]').value.includes('UTC'), 'reply draft');
     await snap('reply'); await click('dialog [data-op=dismiss]');
-    key('k'); key('l'); await until(()=>$('.db-evidence'), 'source material');
+    key('k'); key('k'); key('l'); await until(()=>$('.db-evidence'), 'source material');
     assert(document.querySelectorAll('.db-original').length===2,'missing grouped sources');
     await snap('proof');
     key('Escape'); await doIt('risks');
@@ -106,10 +110,23 @@
     await doIt('prepare');
     assert(h.panel === 'handoff' && h.form.card==='demo-original' && h.form.related.length===1 &&
       !h.form.auto && !h.form.notes && h.form.suggestion.includes('并发重试'), 'handoff not prefilled safely');
+    assert($('.db-proposal') && !$('[data-field=workspace]') && $('.db-steps').innerText.includes('支付组'), 'simple plan missing or cluttered');
     await snap('handoff');
     await doIt('adopt'); await form();
     assert(h.form.notes.includes('并发重试'), 'advice needs explicit user approval');
-    key('Escape'); await doIt('library');
+    await doIt('dispatch'); await phase('doing');
+    assert($('.db-resume').innerText.includes('11:00'), 'missing reply deadline while running');
+    await doIt('deliver'); await doIt('reviewed'); await doIt('accept');
+    await doIt('back');
+    assert($('.db-first').innerText.includes('回复支付组') && h.day.responses.length === 1, 'acceptance swallowed a reply');
+    await snap('follow-up');
+    await doIt('response'); await until(() => $('dialog [name=reply]'), 'draft a reply');
+    await click('dialog [data-op=dismiss]');
+    assert(h.day.responses.length===1,'draft was treated as a reply');
+    await doIt('response-done'); assert(!h.day.responses.length,'response still open');
+    await doIt('response-undo'); assert(h.day.responses.length===1,'undo lost response');
+    await log('PASS compact handoff, active deadline, acceptance, remaining reply and undo');
+    await doIt('reset-demo'); await doIt('library');
     await log('PASS today, exact reference, risk, snooze/undo, waiting agent, reply, existing session and preview');
     const initial=h.selected;
     key('j'); assert(h.selected !== initial, 'j did not move');
@@ -140,11 +157,31 @@
     await doIt('sources'); await snap('sources'); await doIt('close');
     assert(h.panel==='today' && !h.demo && $('.db-empty'),'empty live view');
     await snap('empty');
+    // Stand in for the Mac clipboard without reading or changing the user's data.
+    const hostInvoke = h.host.invoke;
+    let reads=0, text='支付回调需要重试\n保留 <input> & 订单号。';
+    h.host.invoke=(cmd,...args)=>cmd==='clipboard_read' ? (++reads,text) : hostInvoke(cmd,...args);
+    try {
+      key('v',{code:'KeyV',metaKey:true});
+      await until(()=>$('dialog [name=body]')?.value===text,'quick paste');
+      assert(reads===1 && !h.real.items.length && !h.real.runs.length,'paste persisted or read twice');
+      key('v',{code:'KeyV',metaKey:true});
+      assert(reads===1,'input paste intercepted');
+      await snap('paste-confirm');
+      await click('dialog [data-op=dismiss]');
+      text='用'.repeat(16001);
+      await doIt('paste-task');
+      assert(reads===2 && !h.dialog.querySelector('[name=body]').value && h.dialog.innerText.includes('16000'),
+        'expected a length warning and no partial paste');
+      await click('dialog [data-op=dismiss]');
+      assert(!h.real.items.length && !h.real.runs.length,'cancel wrote a new item');
+      await log('PASS explicit paste, plain text, no paste in editor, long input and no writes on cancel');
+    } finally { h.host.invoke=hostInvoke; }
     await doIt('add');
     await form({ title:'退款回调需要保证幂等', body:'并发回调时只允许一次退款，覆盖超时重试、重复通知与失败恢复。', project:'PAY' });
     assert(h.day.today.length===1 && h.day.today[0].pinned && !h.day.today[0].date, 'manual intent became a deadline');
     await doIt('prepare');
-    assert(!h.form.workspace && $(op('dispatch')).disabled && $(op('new-workspace')), 'no project should require a directory');
+    assert(!h.form.workspace && !$(op('dispatch')) && $(op('new-workspace')) && $(op('choose-project')), 'no project should require a directory');
     await snap('first-task');
     await doIt('new-workspace');
     set('dialog [name=path]', h.host.home+'/not-a-project');
@@ -153,6 +190,9 @@
     assert(!state.workspaces.length && !state.cards.length && !h.real.runs.length, 'invalid path created a project');
     await form({path:h.host.home+'/checkout'});
     assert(h.form.workspace===state.workspaces[0].path && state.ws === h.form.workspace, 'first project not selected');
+    assert($('.db-proposal') && !h.real.runs.length,'adding a workspace should open the proposal without dispatch');
+    assert(!$(op('quick-auto')) && $(op('dispatch')).textContent.includes('保存草稿'),'plain folder incorrectly offers isolated automation');
+    await doIt('adjust');
     await doIt('new-workspace'); await form({path:h.host.home+'/storefront'});
     assert(state.workspaces.length===2 && h.form.workspace===state.workspaces[1].path, 'second project not selected');
     set('[data-field=workspace]', state.workspaces[0].path);
@@ -167,13 +207,15 @@
     set('[data-field=agent]', 'fixture');
     await doIt('notes'); await form({notes:'在独立会话复核测试结果。'});
     await snap('manual');
-    await doIt('dispatch');
+    await doIt('adjust');
+    await until(() => $(op('dispatch')) && !$(op('dispatch')).disabled,'updated proposal');
+    key('Enter',{metaKey:true});
     await until(() => $('dialog[open] .vc-prompt'), 'preview');
     assert($('.vc-prompt').textContent.includes('在独立会话'), 'dispatch misses user notes');
     await snap('preview');
     await click('dialog [data-op=dismiss]');
     assert(!state.cards.length && !h.real.runs.length, 'preview dispatched without confirmation');
-    await doIt('dispatch'); await form(); await phase('draft');
+    await doIt('dispatch'); await phase('draft');
     const first = h.run;
     assert(state.cards.length === 1 && state.cards[0].agent === 'fixture' && state.cards[0].startedAt === 0, 'unexpected terminal');
     await doIt('canvas'); await snap('canvas-planned');

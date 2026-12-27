@@ -1,6 +1,7 @@
-import { inbox, isSessionCard, closed, hasNewerInput, reviewing, reviewConcern, worker, statusLabel } from './inbox.js';
+import { inbox, isSessionCard, closed, hasNewerInput, reviewBasis, reviewing, reviewConcern, worker, statusLabel } from './inbox.js';
 import { targetFor } from './registry.js';
 import { dayKey, clock, deadline } from './deadlines.js';
+import { reminders, personalRequest } from './follow-up.js';
 
 const keysIn = text => [...new Set((text?.match(/(?<![A-Za-z0-9_-])[A-Za-z][A-Za-z0-9]{0,19}-\d{1,12}(?![A-Za-z0-9_-])/g) || [])
   .map(k => k.toUpperCase()))];
@@ -13,9 +14,6 @@ const anchor = i => !!i.code && (i.source === 'linear.mine' || i.source.startsWi
 const isBusy = s => ['working', 'starting'].includes(s);
 const interrupted = (s, note) => ['interrupted', 'error', 'blocked'].includes(s) || (s === 'exited' && !!note);
 const isWaiting = (s, note) => s === 'waiting' || interrupted(s,note);
-// An uncertain delivery needs inspection even before a session exists.
-// It must never be used to match a ticket or to continue a conversation.
-export const showInBrief = c => isSessionCard(c) || (!c.kind && c.deliveryPending);
 function sessionPrompt(state, note) {
   if (state === 'interrupted') return '核对中断原因';
   if (state === 'blocked') return statusLabel[state];
@@ -76,7 +74,7 @@ function facts(items, now) {
 
 function runSignal(run, cards, status, detail, related, data, now) {
   const card = cards.get(reviewing(run) ? run.reviewCard : run.card);
-  const state = card && status(card), newer = hasNewerInput(run, data);
+  const state = card?.deliveryPending ? 'verify' : card && status(card), newer = hasNewerInput(run, data);
   const note = card && detail(card);
   const attention = {
     draft: '确认开发草稿', reviewDraft: '确认复审草稿', paused: '核对变更', uncertain: '核对运行结果',
@@ -85,11 +83,13 @@ function runSignal(run, cards, status, detail, related, data, now) {
   const guided = run.phase === 'doing' || run.phase === 'reviewLive';
   const finished = guided && ['done', 'exited', 'idle', 'saved'].includes(state);
   const missing = guided && !card;
-  const prompt = attention || (guided && isWaiting(state,note) ? sessionPrompt(state,note) :
+  const prompt = state === 'verify' ? statusLabel.verify : attention || (guided && isWaiting(state,note) ? sessionPrompt(state,note) :
     missing ? '找回原会话' : finished ? '核对本轮结果' : newer ? '原文有变化' : related.length ? '有新增资料' : '');
   const current = run.reviewInputs?.length ? run.reviewInputs : run.inputs;
-  const signal = facts([...current, ...related], now);
-  const blocked = ['paused', 'uncertain'].includes(run.phase) || (run.phase === 'verdict' && reviewConcern(run)) ||
+  // A separate reminder owns the user's deadline. Don't count that same
+  // deadline as another risk in the background progress column.
+  const signal = facts([...current.filter(i => !personalRequest(i)), ...related], now);
+  const blocked = state === 'verify' || ['paused', 'uncertain'].includes(run.phase) || (run.phase === 'verdict' && reviewConcern(run)) ||
     (guided && interrupted(state,note));
   const risk = blocked ? prompt : newer ? '原文有变化' : signal.risk;
   return { ...signal, id: run.id, run, card, related, agent: run.agent, ws: run.workspace, newer, risk, prompt,
@@ -100,7 +100,7 @@ export function checkStamp(items) {
   return JSON.stringify(items.map(i => [i.id, i.version]).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-function topic(items, index, spec, state, status, detail, memory, insights, now) {
+function topic(items, index, spec, state, status, detail, memory, insights, now, revised) {
   const item = items[0], id = item.id, stamp = checkStamp(items);
   const key = anchor(item) ? item.code.toUpperCase() : singleKey(item.title + '\n' + (item.body || ''));
   const target = targetFor(spec, item.project, state.workspaces, state.ws);
@@ -112,9 +112,11 @@ function topic(items, index, spec, state, status, detail, memory, insights, now)
   const until = mark?.choice === 'later' && mark.until > now && (!signal.date || signal.date.at > now) ? mark.until : 0;
   const pinned = mark?.choice === 'pin' || (mark?.choice === 'later' && !until);
   const text = item.title + '\n' + (item.body || '').slice(0,180);
-  const hint = decisionWords.test(text) ? 'personal' : !anchor(item) && requestWords.test(text) ? 'reply' :
+  const request = personalRequest(item);
+  const hint = request === 'decision' || decisionWords.test(text) ? 'personal' :
+    request === 'reply' || (!anchor(item) && !isMail(item) && requestWords.test(text)) ? 'reply' :
     items.every(isMail) ? 'personal' : 'delegate';
-  const intent = suggestion?.intent || hint;
+  const intent = hint === 'personal' && (request === 'decision' || decisionWords.test(text)) ? 'personal' : suggestion?.intent || hint;
   const reply = intent === 'reply', personal = intent === 'personal';
   const cardState = match && status(match);
   const busy = isBusy(cardState) || isWaiting(cardState,match && detail(match));
@@ -123,16 +125,55 @@ function topic(items, index, spec, state, status, detail, memory, insights, now)
   // day. A modification date or an old forwarded "today" is not a deadline.
   const requested = items.find(i => isMail(i) && i.received && dayKey(Date.parse(i.received)) === dayKey(now) &&
     /(?:请|麻烦|需要).{0,8}(?:今天|今日|下班前).{0,18}(?:回复|给出|确认|答复|审批)|(?:请|麻烦).{0,8}(?:回复|确认).{0,10}(?:今天|今日)之?前|\b(?:reply|respond|confirm|approve)\b.{0,18}\b(?:today|by eod)\b/i.test(i.title + '\n' + (i.body || '').split('\n')[0]));
-  const today = signal.due || pinned || !!risk || !!requested || ['first','next'].includes(suggestion?.order);
+  const updated = items.some(i => revised.has(i.id));
+  const today = signal.due || pinned || !!risk || !!requested || updated || ['first','next'].includes(suggestion?.order);
   // The model can surface work but can never put an overdue date out of sight.
   const rank = signal.date?.overdue ? 0 : signal.risk ? 1 : pinned ? 2 : suggestion?.order === 'first' ? 3 :
     risk ? 4 : signal.due ? 5 : requested || suggestion?.order === 'next' ? 6 : signal.date?.unknown ? 7 : 8;
-  return { id, items, stamp, item, key, match, cardState, busy, ...signal, suggestion, requested, pinned, until, reply, personal, hint, risk, today, rank };
+  return { id, items, stamp, item, key, match, cardState, busy, ...signal, suggestion, requested, updated, pinned, until, reply, personal, hint, risk, today, rank };
 }
 
 const order = (a,b) => a.rank - b.rank || Number(b.suggestion?.order === 'first') - Number(a.suggestion?.order === 'first') ||
   (a.date?.at ?? Infinity) - (b.date?.at ?? Infinity) ||
   (a.item.priority || 5) - (b.item.priority || 5);
+
+// Only the first item gets a large call to action. Keep source ordering for
+// ties and never let an AI preference outrank a deadline or a blocked run.
+function attentionRank(entry) {
+  if (entry.state === 'verify') return 0;
+  if (entry.date?.overdue) return 1;
+  if (entry.risk && entry.risk !== 'AI 提醒') return 2;
+  if (entry.intent || (entry.run && entry.waiting)) return 3;
+  if (entry.pinned || entry.suggestion?.order === 'first') return 4;
+  if (entry.waiting) return 5;
+  return 6;
+}
+
+export function attentionOrder(a, b) {
+  const diff = attentionRank(a) - attentionRank(b);
+  if (diff) return diff;
+  return (a.date?.at ?? Infinity) - (b.date?.at ?? Infinity);
+}
+
+function personalQueue(data, spec, state, now) {
+  // A newer sync or a restored source belongs to the current topic. A
+  // superseded request must not reappear when that topic is archived.
+  const visible = new Set(data.items.map(i => i.id));
+  const hidden = new Map(data.hidden.map(i => [i.id,i.version]));
+  const seen = new Set(), result = [];
+  for (const run of data.runs) {
+    if (closed(run) && run.phase !== 'accepted') continue;
+    for (const reminder of reminders(run,state)) {
+      const { item, done } = reminder;
+      if (done || seen.has(item.id) || (item.source !== 'manual' && !spec.opts.sources.includes(item.source))) continue;
+      if (run.phase === 'accepted' && (visible.has(item.id) || (hidden.has(item.id) && hidden.get(item.id) !== item.version))) continue;
+      result.push({ ...reminder, ...facts([item], now) });
+    }
+    // Runs are newest first. Even a newer FYI replaces an older request.
+    for (const i of reviewBasis(run)) seen.add(i.id);
+  }
+  return result;
+}
 
 export function briefing({ data, spec, state, status, detail = () => '', now = Date.now(), insights }) {
   const day = dayKey(now);
@@ -141,7 +182,9 @@ export function briefing({ data, spec, state, status, detail = () => '', now = D
   const { active, pending } = inbox(data, spec);
   const { topics, related } = groupSources(pending, active);
   const sessions = state.cards.filter(isSessionCard);
-  const cards = new Map(sessions.map(c => [c.id, c]));
+  // A claimed card with a missing send receipt still belongs to its flow.
+  // It must never be considered a free session or offered for continuation.
+  const cards = new Map(state.cards.filter(c=>!c.kind && (c.deliveryPending || isSessionCard(c))).map(c => [c.id,c]));
   const reserved = new Set(data.runs.filter(r => !closed(r)).flatMap(r => [r.card, r.reviewCard]));
   const inScope = c => !reserved.has(c.id) && (spec.opts.sessions !== 'workspace' || c.ws === state.ws);
   const free = sessions.filter(inScope);
@@ -155,7 +198,8 @@ export function briefing({ data, spec, state, status, detail = () => '', now = D
     const key = singleKey(c.title);
     if (key && !c.stationRun) add(index, key, c);
   }
-  const all = topics.map(items => topic(items, index, spec, state, status, detail, memory, insights, now)).sort(order);
+  const revised = new Set(pending.filter(r => r.prior && personalRequest(r.item)).map(r => r.id));
+  const all = topics.map(items => topic(items, index, spec, state, status, detail, memory, insights, now, revised)).sort(order);
   // Multiple messages sharing a key without an authoritative issue should
   // not disappear behind one session, even if its title matches them all.
   const matched = new Map();
@@ -179,8 +223,10 @@ export function briefing({ data, spec, state, status, detail = () => '', now = D
   const today = all.filter(t => t.today && !t.busy && !t.until);
   const rest = all.filter(t => !t.today && !t.busy && !t.until);
   const later = all.filter(t => t.until && !t.busy).sort((a,b) => a.until - b.until);
-  const risks = [...all.filter(t => !t.busy && t.risk), ...checks, ...signals.filter(s => s.risk)];
-  return { day, now, all, today, rest, later, checks, waiting, running, risks, count: today.length + checks.length + waiting.length };
+  const responses = personalQueue(data,spec,state,now);
+  const queue = [...today,...checks,...waiting,...responses].sort(attentionOrder);
+  const risks = [...queue, ...later, ...running].filter(t => t.risk);
+  return { day, now, all, today, rest, later, checks, waiting, running, responses, queue, risks, count: queue.length };
 }
 
 export function chooseDay(view, topic, choice) {
@@ -203,6 +249,7 @@ export function revisit(t,now) {
 export function dueText(t) {
   if (t.until) return clock(t.until) + ' 再看';
   if (t.date) return t.date.label;
+  if (t.updated) return '原文已更新';
   if (t.requested) return '来信提到今天';
   if (t.pinned) return '我选的今天';
   return '未设期限';

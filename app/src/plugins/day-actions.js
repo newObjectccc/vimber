@@ -1,5 +1,7 @@
 import { esc } from '../ansi.js';
+import { previewProposal } from './handoff.js';
 import { chooseDay } from './brief.js';
+import { personalRequest, reminders, responseKey, setAnswered } from './follow-up.js';
 import { ref, sourceName } from './inbox.js';
 import { clock } from './deadlines.js';
 import { evidence, question } from './day-view.js';
@@ -23,9 +25,10 @@ export function dayKeydown(h,e) {
   const k = e.key;
   if (k === 'Enter' && e.target.tagName === 'BUTTON') return;
   const t = h.day.all.find(t => t.id === h.cursor);
+  const followUp = h.day.responses.some(r => r.id === h.cursor);
   const step = ['j','ArrowDown'].includes(k) ? 1 : ['k','ArrowUp'].includes(k) ? -1 : 0;
-  const action = { '/':'search', a:'add', g:'arrange', l:t ? 'evidence' : 'signal',
-    s:t && !t.until ? 'later' : '', Enter:t ? (t.until ? 'unmark' : t.reply ? 'reply' : t.personal ? 'decide' : 'prepare') : 'signal' }[k];
+  const action = { '/':'search', a:'add', g:'arrange', l:t ? 'evidence' : followUp ? 'response' : 'signal',
+    s:t && !t.until ? 'later' : '', Enter:t ? (t.until ? 'unmark' : t.reply ? 'reply' : t.personal ? 'decide' : 'prepare') : followUp ? 'response' : 'signal' }[k];
   if (step) {
     e.preventDefault(); document.activeElement?.blur();
     h.keyboardDay = true; setCursor(h,step); return;
@@ -53,7 +56,7 @@ export async function pinManual(h,id) {
   const topic = h.day.all.find(t => t.items.some(i => i.id === id));
   if (!topic) { h.notice('已加入相关流程的资料。'); return; }
   await mark(h,topic,'pin');
-  h.notice('已加入今天 · 可在依据中调整');
+  h.notice('已加入今天');
 }
 
 function prepare(h,t) {
@@ -72,22 +75,60 @@ function prepare(h,t) {
   }
   f.suggestion = !t.reply && !t.personal && t.suggestion?.draft;
   f.prepared = true;
+  f.adjusting = f.workspace ? (f.target === 'existing' ? !f.card : !f.agent) : h.state.workspaces.length > 0;
+  h.proposal = null;
   h.panel = 'handoff'; h.paint({top:true}); h.host.render();
+  if (f.workspace) return previewProposal(h);
+}
+
+// A reply in a grouped recommendation does not finish the implementation.
+export function handledInputs(t) {
+  if (t.items.length < 2 || (!t.reply && !t.personal)) return t.items;
+  const intent = t.reply ? 'reply' : 'decision';
+  const matches = t.items.filter(i => personalRequest(i) === intent);
+  if (matches.length) return [matches.find(i => i.id === t.suggestion?.source) || matches[0]];
+  return [t.items.find(i => i.id === t.suggestion?.source) || t.item];
 }
 
 function reply(h,t) {
-  const draft = t.reply && t.suggestion?.draft || '';
-  h.ask('准备回复', evidence(t.items,h.day.now,h.demo,t.suggestion) +
-    `<label>${draft ? '建议草稿 · 请先核对' : '写一段回复'}<textarea name="reply" rows="5" required maxlength="4000" placeholder="也可以回到今天，用 Codex 整理并起草回复。">${esc(draft)}</textarea></label>
-     <p class="vc-text">这里只准备文字。复制后回到原应用确认并发送。</p>`, '复制草稿', async values => {
+  const key = [h.spec.id,h.demo,t.stamp].join('/');
+  const draft = h.replyDrafts.get(key) ?? (t.reply && t.suggestion?.draft || '');
+  const grouped = t.items.length > 1 && !t.reply;
+  h.ask(h.demo ? '示例 · 准备回复' : '准备回复', evidence(t.items,h.demo ? h.sample.now : Date.now(),h.demo,t.suggestion) +
+    `<label>${draft ? '回复草稿 · 可以改' : '写下你的回复'}<textarea name="reply" rows="4" required maxlength="4000" placeholder="写好后，复制到原应用发送。">${esc(draft)}</textarea></label>
+     <p class="vc-text">只复制文字。请在原应用发送。${grouped ? '相关开发任务仍需单独处理。' : '发完再点「我已回复」。'}</p>`, '复制回复', async values => {
     const text = values.get('reply').trim();
-    if (!text) throw new Error('草稿为空');
+    if (!text) throw new Error('请先写下要回复的内容。');
     try { await navigator.clipboard.writeText(text); }
     catch {
       h.dialog.querySelector('textarea').select(); throw new Error('已选中草稿，请按 ⌘C 复制。');
     }
-    h.notice('已复制，没有向外发送。');
+    h.copiedReply = t.stamp;
+    h.paint();
+    const inline = h.page.querySelector('.db-copied');
+    if (inline) inline.scrollIntoView({block:'nearest'});
+    else h.notice('已复制，请回到原应用发送。');
   });
+  // Keep an unsent edit across Escape or a visit to the original app, in
+  // memory only. Never treat a clipboard operation as a sent message.
+  h.dialog.querySelector('textarea').addEventListener('input', e => h.replyDrafts.set(key,e.target.value));
+}
+
+export function responseAction(h,op,id) {
+  if (op === 'response-undo') return setAnswered(h,h.undoResponse,false);
+  const m = h.panel === 'flow' ? reminders(h.run,h.state).find(r => r.id === id) : h.day.responses.find(r => r.id === id);
+  if (!m) throw new Error('这件事有变化，请先看最新内容。');
+  if (op === 'response-flow') return h.showRun(m.run.id);
+  if (op === 'response-done' || op === 'response-restore') return setAnswered(h,m,op === 'response-done');
+  if (m.intent === 'decision') {
+    return h.ask('请在原应用做决定', evidence([m.item],h.demo ? h.sample.now : Date.now(),h.demo) +
+      '<p class="vc-text">这里不会替你审批。处理完后，可以在这里关掉提醒。</p>',
+      '我已处理',() => setAnswered(h,m,true));
+  }
+  const draft = h.demo && m.item.id === 'sample-2' ?
+    (m.run.phase === 'accepted' ? '重复退款的修改已经验收。建议先核对灰度数据，确认没有新增重复退款后再决定是否放量。' :
+    '已发现两笔重复退款。建议暂缓放量，等排查和验证完成后再确认。') : '';
+  return reply(h,{items:[m.item],stamp:responseKey(m.item),reply:true,suggestion:{draft}});
 }
 
 function readSignal(h,s) {
@@ -109,12 +150,13 @@ function readSignal(h,s) {
 export async function dayAction(h,op,id) {
   const d = h.day, t = d.all.find(t => t.id === id), s = [...d.checks,...d.waiting,...d.running].find(s => s.id === id);
   if (id) h.cursor = id;
+  if (op.startsWith('response')) return responseAction(h,op,id);
   switch (op) {
     case 'library': h.resetFilter(); h.panel = 'inbox'; break;
     case 'risks': h.onlyRisk = !h.onlyRisk; h.expanded = ''; break;
-    case 'jump-later': case 'jump-wait': case 'jump-check':
+    case 'jump-later':
       h.onlyRisk = false; h.paint();
-      h.cursor = (op === 'jump-wait' ? d.waiting : op === 'jump-check' ? d.checks : d.later)[0]?.id;
+      h.cursor = d.later[0]?.id;
       cursors(h).find(el=>el.dataset.cursor === h.cursor)?.scrollIntoView({block:'center'});
       h.keyboardDay = true; setCursor(h); return;
     case 'signal': return readSignal(h,s);
@@ -127,15 +169,21 @@ export async function dayAction(h,op,id) {
         '<p class="vc-text">请在原应用中处理。这里不会代你确认或审批。</p>');
     case 'reply': return reply(h,t);
     case 'more': h.showMore = true; break;
-    case 'rest': h.showRest = !(h.showRest ?? !d.today.length); break;
+    case 'rest': h.showRest = !(h.showRest ?? !d.queue.length); break;
     case 'rest-more': h.restLimit += 16; break;
     case 'pin': case 'later': case 'unmark': return mark(h,t,op === 'unmark' ? t.until ? 'pin' : null : op);
     case 'handled': {
-      if (h.demo || !t) return;
-      const items = t.items.map(ref);
-      const list = t.items.map(i => `<p class="vc-copyable">${esc(sourceName(i.source))} · ${esc(i.title)}</p>`).join('');
-      return h.ask('在本地标记为已处理？',`<p class="vc-text">将以下 ${items.length} 条资料一起归档，所有本地视图都会同步。可以在「全部资料」的归档中逐条恢复。来源状态不变。</p>${list}`,
+      if (!t) return;
+      const sources = handledInputs(t), items = sources.map(ref);
+      const list = sources.map(i => `<p class="vc-copyable">${esc(sourceName(i.source))} · ${esc(i.title)}</p>`).join('');
+      return h.ask(t.reply ? '已在原应用回复？' : '在本地标记为已处理？',`<p class="vc-text">只在本机归档以下 ${items.length} 条资料。${items.length < t.items.length ? '其余资料会保留。' : ''}可以在「全部资料」中恢复。不会改变外部应用。</p>${list}`,
         '确认已处理',async () => {
+          if (h.demo) {
+            h.data.items = h.data.items.filter(i => !items.some(r => r.id === i.id));
+            h.data.hidden.push(...sources);
+            h.expanded = ''; h.paint(); h.host.render();
+            h.notice('示例中已处理，重置示例可以重新体验。'); return;
+          }
           if (!h.dayFor(h.spec).all.some(a => a.stamp === t.stamp && !a.busy)) throw new Error('资料或会话有变化，请重新核对。');
           await h.rpc('archiveBrief',{items}); h.expanded = ''; await h.refresh();
           h.notice('已在本地归档，可从「全部资料」恢复。');

@@ -176,7 +176,7 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
     })
 }
 
-fn blocked(screen: &str) -> bool {
+pub(crate) fn blocked(screen: &str) -> bool {
     let lower = screen.to_lowercase();
     [
         "would you like to",

@@ -99,6 +99,8 @@ const forkSource = () => rt.pane === 'side' ? findCard(rt.sideKey) : cur();
 const plugins = new PluginHost($('station'), {
   state, invoke, render, tilde, byId, agents: () => agents, status: statusOf, home: '',
   detail(c) { return details.get(c.id) || ''; },
+  refreshSessions: refresh,
+  inputBusy(c) { return !!(rt.recording || state.external?.ids?.includes(c.id) || rt.starting.has(c.id) || stopping.has(c.id) || shuttingDown); },
   notice(text) { rt.msg = text; render(); },
   enter() {
     clearTimeout(guideTimer); rt.guide = null;
@@ -1721,7 +1723,8 @@ function helpHtml() {
     ['Space t  Space e', '切换窗口透明度 · 显示或隐藏侧栏'],
     ['Space ,  :set', '编辑外观配置 · 查看或试用设置'],
     ['⌘;  Esc', '回到画布 · 返回上一层'],
-    ['今天  j k  Enter  l', '选择 · 进入下一步 · 展开依据或查看会话'],
+    ['今天  j k  Enter  l', '选择 · 进入下一步 · 看原文或查看会话'],
+    ['今天  ⌘V', '从剪贴板粘贴文字，先预览再加入今天'],
     ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
     ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
   groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', extensionKeys]);
@@ -1982,7 +1985,7 @@ function guideContext() {
 
 function currentGuide(help = rt.help) {
   if (plugins.visible && !help && !rt.cmd) {
-    const keys = plugins.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '依据'], ['/', '搜索'], ['g','AI 整理']] :
+    const keys = plugins.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '原文'], ['/', '搜索'], ['g','AI 整理'], ...(plugins.demo ? [] : [['⌘V','粘贴']])] :
       plugins.panel === 'handoff' ? [['⌘↵','预览']] :
       plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
     return { name: plugins.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Space','菜单'], ['Esc', '返回'], ['?', '帮助']] };

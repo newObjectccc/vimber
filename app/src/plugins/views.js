@@ -1,7 +1,11 @@
+import { proposalView } from './handoff-view.js';
+import { reminders } from './follow-up.js';
+import { agentName } from '../canvas-dom.js';
+import { deadline } from './deadlines.js';
 import { esc } from '../ansi.js';
 import { cardTitles } from '../canvas.js';
 import { targetFor, SERVICES } from './registry.js';
-import { inbox, matching, closed, worker, halted, progress, reviewConcern, statusLabel, choices, stages, badge, itemCode, sourceName, reviewBasis, sameVersion, hasNewerInput } from './inbox.js';
+import { inbox, matching, closed, worker, halted, reviewing, progress, reviewConcern, statusLabel, choices, stages, badge, itemCode, sourceName, reviewBasis, sameVersion, hasNewerInput } from './inbox.js';
 import { icon, button, small, provider, check, on, opt, disable, time, key, titleLink, block, errorBox } from './ui.js';
 
 const priority = ['', '紧急', '高', '中', '低'];
@@ -106,7 +110,7 @@ function targets(h) {
   const workspace = `<div class="vc-inline">
     <select data-field="workspace" aria-label="工作区" title="${esc(f.workspace)}">${opt('', '选择工作区', f.workspace, true)}
       ${state.workspaces.map(w => opt(w.path, state.workspaces.filter(x => x.name === w.name).length > 1 ? w.path : w.name, f.workspace)).join('')}</select>
-    ${!h.demo ? small('new-workspace', '添加工作区', 'plus') : ''}
+    ${!h.demo ? small('choose-project','选项目文件夹','folder')+small('new-workspace', '输入项目路径', 'plus') : ''}
   </div>`;
   const switcher = `<div class="vc-seg">
     <button type="button" data-op="new" class="${on(fresh)}" aria-pressed="${fresh}">新会话</button>
@@ -174,6 +178,7 @@ function editor(h, row) {
   const stale = f.related.some(link => !other.some(o => sameVersion(o.item,link)));
   const lostTarget = !fresh && f.card && !choices(h.state,h.data,f.workspace).some(c => c.id === f.card);
   const allowed = !!f.workspace && (fresh ? h.agents.some(a => a.available && a.id === f.agent) : !!f.card) && !stale && !lostTarget;
+  if (h.panel === 'handoff' && !f.adjusting) return proposalView(h,row,other,allowed);
   const label = h.demo ? '模拟派发' : f.auto ? '预览自动派发' : '预览派发';
   return `<div class="vc-editor">
     <div class="vc-detail-body" data-scroll="detail">
@@ -190,8 +195,10 @@ function editor(h, row) {
           <p>${f.isolated ? '从当前提交新建本地分支，不带入未提交修改。验收后保留工作树。' : '直接在所选目录执行，需要干净、独占的 Git 工作区。'}</p>` : ''}` : ''}
       </div>
     </div>
-    <footer class="vc-footer"><span>${h.demo ? '示例 · 不会调用 Agent' : f.auto ? '确认前不会启动' : '不回写来源'}</span>
-      <span class="vc-spacer"></span>${button('dispatch', label, 'right', 'primary arrow', disable(!allowed))}</footer>
+    <footer class="vc-footer">${h.panel === 'handoff' ?
+      `<span>确认前不会发送</span><span class="vc-spacer"></span>${button('adjust','查看安排','right','primary arrow',disable(!allowed))}` :
+      `<span>${h.demo ? '示例 · 不会调用 Agent' : f.auto ? '确认前不会启动' : '不回写来源'}</span>
+      <span class="vc-spacer"></span>${button('dispatch', label, 'right', 'primary arrow', disable(!allowed))}`}</footer>
   </div>`;
 }
 
@@ -222,13 +229,16 @@ export function actions(h, r) {
     if (r.phase === 'paused') return confirm('useNew', '按新版继续复审', 'right');
     if (r.phase === 'reviewing') return confirm('reviewed', '模拟复审完成', 'check');
     if (r.phase === 'verdict') return confirm('accept', '确认验收', 'check');
-    return confirm('back', '回到任务列表', 'back');
+    return action('back', '回到今天', 'back',!reminders(r,h.state).some(m => !m.done));
   }
   const view = action('canvas', '定位画布', 'flow');
   if (closed(r)) return view + (r.phase === 'accepted' && h.data.hidden.some(i => sameVersion(i, reviewBasis(r)[0]))
     ? action('reopen', '主任务移回待派发', 'back') : '');
   const cancel = button('cancel', '停止流程', '', 'quiet danger');
   const manual = r.phase === 'draft' || r.phase === 'reviewDraft';
+  if (manual && h.host.byId(reviewing(r) ? r.reviewCard : r.card)?.deliveryPending) {
+    return view + action('confirm-receipt','我核对过了','check') + confirm('open-session','打开原会话核对','terminal');
+  }
   if (manual) return view + action('draft', '查看草稿', 'doc') + action('sent', '我已发送', 'check') + confirm('handoff', '复制并打开会话', 'terminal');
   if (['doing', 'reviewLive'].includes(r.phase)) return view + action('draft', '查看材料', 'doc') + action('open-session', '进入会话', 'terminal') +
     (r.phase === 'doing' ? confirm('deliver', '确认交付', 'check') : confirm('reviewed', '记录复审结论', 'check'));
@@ -263,10 +273,27 @@ export function versionDiff(before, after) {
       ? '<p class="vc-sub">标题和正文未变，来源版本或其他字段有更新。请核对原文。</p>' : '');
 }
 
+function personalSteps(h,r) {
+  const steps = reminders(r,h.state);
+  return steps.map(({ id, item, intent, done }) => {
+    const time = deadline(item,h.demo ? h.sample.now : Date.now());
+    const tag = intent === 'reply' ? '回复' : '决定';
+    const attrs = `data-id="${esc(id)}"`;
+    return `<div class="db-resume vc-row vc-wrap">
+      ${icon(done ? 'check' : 'clock',17)}
+      <span>${done ? '已处理' : (time ? esc(time.label)+' · ' : '')+'等你'+tag}</span>
+      <strong>${esc(item.title)}</strong><span class="vc-spacer"></span>
+      ${done ? button('response-restore','恢复提醒','back','quiet',attrs) :
+      button('response',intent === 'reply' ? '写回复' : '看原文',intent === 'reply' ? 'reply' : 'eye',r.phase === 'accepted' ? 'primary' : 'outline',attrs)
+      + button('response-done',intent === 'reply' ? '我已回复' : '我已处理','check','quiet',attrs)}</div>`;
+  }).join('');
+}
+
 export function pipeline(h, r) {
   const work = h.state.workspaces.find(w => w.path === r.workspace);
   const draft = r.phase === 'draft' || r.phase === 'reviewDraft';
-  const status = badge(r);
+  const pending = !h.demo && draft && h.host.byId(reviewing(r) ? r.reviewCard : r.card)?.deliveryPending;
+  const status = pending ? 'alert' : badge(r);
   const showCancel = !closed(r) && !worker(r);
   const stepInfo = r.verdict ? r.verdict : r.delivery ? r.delivery : '';
   return `<div class="vc-run">
@@ -276,14 +303,15 @@ export function pipeline(h, r) {
     <div class="vc-run-main" data-scroll="pipeline">${graph(r)}
       <div class="vc-run-note ${status}">
         <div class="vc-row">${icon(halted(r) || reviewConcern(r) ? 'alert' : r.phase === 'accepted' ? 'check' : 'clock', 18)}
-          <strong>${progress(r)}</strong><span class="vc-spacer"></span>
+          <strong>${pending ? '需要核对发送结果' : progress(r)}</strong><span class="vc-spacer"></span>
           ${r.origin ? button('previous', '查看上一轮', 'back', 'quiet tight') : ''}
           ${showCancel ? button('cancel', '停止流程', '', 'quiet danger tight') : ''}</div>
-        <p>${esc(r.message)}</p>
+        <p>${pending ? '消息可能已经粘贴或发送。先看原会话，再回来选择「我核对过了」。不会重复发送。' : esc(r.message)}</p>
         ${r.phase === 'verdict' && hasNewerInput(r, h.data) ? '<p class="alert">已有新版本。本次只验收当前记录中的版本，更新内容将回到待派发。</p>' : ''}
-        ${draft && !h.demo ? '<p>复制后先看终端是否处于输入状态，再按 ⌘V 并发送。按 ⌘; 回画布，点卡片的流程标签，确认「我已发送」。</p>' : ''}
+        ${draft && !pending && !h.demo ? '<p>复制后先看终端是否处于输入状态，再按 ⌘V 并发送。按 ⌘; 回画布，点卡片的流程标签，确认「我已发送」。</p>' : ''}
         ${r.auto && worker(r) && !h.demo ? '<p>运行时请保持应用打开。异常退出后不会自动重复派发。</p>' : ''}
       </div>
+      ${personalSteps(h,r)}
       ${r.feedback ? block('上一轮复审意见', `<div class="vc-copyable">${esc(r.feedback)}</div>`, draft) : ''}
       ${r.worktree ? `<div class="vc-report"><div class="vc-row">
         ${icon('folder', 15)} <strong>独立工作树</strong> ${esc(r.evidence.branch)}

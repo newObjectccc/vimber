@@ -2,7 +2,7 @@ import { esc } from '../ansi.js';
 import { resolvePlugins, SERVICES, localRouting } from './registry.js';
 import { inbox, pendingCounter, defaults, emptyData, matching, worker, closed, phaseName, sourceName } from './inbox.js';
 import { sandbox } from './demo.js';
-import { briefing, showInBrief } from './brief.js';
+import { briefing } from './brief.js';
 import { dayKey } from './deadlines.js';
 import { MANAGE } from './menu.js';
 import { projectRuns, policy, effectiveStatus, pairs } from './canvas.js';
@@ -25,7 +25,7 @@ export class PluginHost {
     this.dayCache = new Map();
     this.insights = new Map();
     this.jobs = new Map(); this.briefErrors = new Map();
-    this.forms = new Map();
+    this.forms = new Map(); this.replyDrafts = new Map();
     this.syncErrors = new Map();
     this.syncingSources = new Set();
     this.tab = 'all'; this.search = ''; this.panel = ''; this.demo = false;
@@ -52,7 +52,7 @@ export class PluginHost {
       if (e.target.closest('[data-op="dismiss"]') && !this.submitting) this.dialog.close();
       const original = e.target.closest('[data-op="original"]');
       if (original && !this.demo && !this.submitting) {
-        this.rpc('original',{id:original.dataset.id}).catch(err => {
+        this.rpc('original',{id:original.dataset.id,version:original.dataset.version}).catch(err => {
           if (this.dialog.open) this.dialog.querySelector('.vc-dialog-error').innerHTML = errorBox(err);
         });
       }
@@ -144,9 +144,10 @@ export class PluginHost {
       })]);
     const old = this.dayCache.get(spec.id);
     if (old && old.stamp === stamp && old.data === this.real && spec === old.spec &&
-        old.insights === insights && old.memory === state.pluginDay && old.routes === state.pluginRoutes) return old.value;
+        old.insights === insights && old.memory === state.pluginDay && old.routes === state.pluginRoutes &&
+        old.responses === state.pluginResponses) return old.value;
     const value = build();
-    this.dayCache.set(spec.id, { stamp, spec, insights, data: this.real, memory: state.pluginDay, routes: state.pluginRoutes, value });
+    this.dayCache.set(spec.id, { stamp, spec, insights, data: this.real, memory: state.pluginDay, routes: state.pluginRoutes, responses:state.pluginResponses, value });
     return value;
   }
 
@@ -223,8 +224,8 @@ export class PluginHost {
     if (!this.samples.has(spec.id)) this.samples.set(spec.id, sandbox(spec));
     this.sample = this.samples.get(spec.id);
     const first = !inbox(this.real, spec).all.length && !this.feeds.length && !this.real.runs.length && !this.real.hidden.length;
-    this.demo = !live && this.canDemo && first && !this.host.state.pluginLive?.[spec.id] &&
-      (!this.daily || !this.host.state.cards.some(showInBrief));
+    // Daily views always open on the user's day. Examples are opt-in.
+    this.demo = !this.daily && !live && this.canDemo && first && !this.host.state.pluginLive?.[spec.id];
     this.panel = this.home; this.runId = ''; this.pendingKey = false;
     this.resetDay();
     if (changed || !this.selected) this.resetFilter();
@@ -289,6 +290,7 @@ export class PluginHost {
   }
 
   resetDay() {
+    this.undoResponse = null; this.copiedReply = '';
     this.expanded = ''; this.cursor = ''; this.onlyRisk = false; this.showMore = false;
     this.showRest = null; this.restLimit = 8; this.dayScroll = 0; this.keyboardDay = false;
   }
@@ -466,23 +468,40 @@ export class PluginHost {
     if (this.acting || this.dialog.open) return;
     this.toast.hidden = true;
     this.acting = true;
+    const trigger = ['dispatch','quick-auto'].includes(op) && this.page.querySelector('[data-op="'+op+'"]');
+    const caption = trigger && trigger.innerHTML;
+    if (trigger) { trigger.disabled = true; trigger.textContent = '正在处理…'; }
     try {
       if (!this.views) await this.loading;
       if (this.visible && this.views) await this.views.operate(this, op, data);
     }
     catch (error) { this.notice(error, true); }
-    finally { this.acting = false; }
+    finally {
+      this.acting = false;
+      if (trigger?.isConnected) { trigger.disabled = false; trigger.innerHTML = caption; }
+    }
   }
 
   keydown(e) {
     if (e.isComposing || e.keyCode === 229) return;
     if (this.dialog.open) {
-      if (e.metaKey && e.key === 'Enter') { e.preventDefault(); this.dialog.querySelector('form')?.requestSubmit(); }
+      if (e.metaKey && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) this.dialog.querySelector('form')?.requestSubmit(); }
       return;
     }
     const input = e.target.closest?.('input,textarea,select');
+    if (this.panel === 'today' && !this.demo && !input && !e.target.isContentEditable &&
+        e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && (e.code === 'KeyV' || e.key === 'v')) {
+      e.preventDefault(); this.cancelLeader();
+      if (!e.repeat) this.act('paste-task');
+      return;
+    }
     if (e.metaKey && e.key === 'Enter' && ['inbox','handoff'].includes(this.panel)) {
-      e.preventDefault(); this.page.querySelector('[data-op="dispatch"],[data-op="pipeline"]')?.click(); return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (this.panel === 'handoff' && this.form.adjusting) this.page.querySelector('[data-op="adjust"]')?.click();
+      else if (this.panel === 'handoff') this.act('preview-plan');
+      else this.page.querySelector('[data-op="dispatch"],[data-op="pipeline"]')?.click();
+      return;
     }
     if (e.metaKey || e.altKey) return;
     if (this.pendingKey) {

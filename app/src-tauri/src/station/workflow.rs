@@ -109,7 +109,11 @@ fn validate_target(home: &Path, p: &Dispatch) -> Result<Option<String>, String> 
 pub fn preview(conn: &Connection, p: Dispatch) -> Result<Value, String> {
     let selected = inputs(conn, &p.items)?;
     let run = Run::new(p, selected);
-    Ok(json!({"prompt":run.prompt(false)}))
+    let prompt = run.prompt(false);
+    // Don't offer one-click submission if the task text itself could trip
+    // the terminal's approval guard after a paste. The draft stays intact.
+    let manual = run.attached && crate::delivery::blocked(&prompt);
+    Ok(json!({"prompt":prompt, "manual":manual}))
 }
 
 pub fn prompt(conn: &Connection, id: &str, review: bool) -> Result<String, String> {
@@ -280,6 +284,9 @@ pub fn action(home: &Path, a: Action) -> Result<Run, String> {
         }
         Kind::SendBack if r.phase == Verdict && !r.verdict.is_empty() => return send_back(home, &mut conn, &mut r),
         Kind::Accept if r.phase == Verdict => {
+            // Active flows created before personal reminders were introduced
+            // should retain today's outstanding requests on acceptance too.
+            r.track_follow_up = true;
             if r.auto && !r.evidence.digest.is_empty() {
                 git::verify(r.cwd(), &r.evidence)?;
             }

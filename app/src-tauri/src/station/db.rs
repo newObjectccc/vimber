@@ -135,10 +135,17 @@ pub fn feed(conn: &Connection, source: &str) -> Result<Option<FeedState>, String
 }
 
 pub fn item(conn: &Connection, id: &str) -> Result<Item, String> {
+    original(conn, id, None)
+}
+
+// A reply reminder can outlive local task archival. Only open its exact,
+// still-connected version. Hidden inputs must never become dispatchable.
+pub fn original(conn: &Connection, id: &str, version: Option<&str>) -> Result<Item, String> {
     decode(
         conn.query_row(
-            "SELECT data FROM items WHERE id=?1 AND present AND NOT hidden",
-            [id],
+            "SELECT data FROM items WHERE id=?1 AND present AND
+             ((?2 IS NULL AND NOT hidden) OR json_extract(data,'$.version')=?2)",
+            params![id, version],
             |r| r.get(0),
         )
         .optional()
@@ -248,6 +255,8 @@ fn archive_brief_is_atomic_and_uses_the_confirmed_versions() {
     assert!(archive_brief(&mut c, &[a.clone(), a.clone()]).is_err());
     assert!(item(&c, &a.id).is_ok() && item(&c, &b.id).is_ok());
     archive_brief(&mut c, &[a.clone(), b.clone()]).unwrap();
+    assert!(original(&c, &a.id, Some("unrelated")).is_err());
+    assert_eq!(original(&c, &a.id, Some(&a.version)).unwrap().version, a.version);
     assert!(item(&c, &a.id).is_err() && item(&c, &b.id).is_err());
     hide(&c, &a.id, &a.version, false).unwrap();
     assert!(item(&c, &a.id).is_ok() && item(&c, &b.id).is_err());

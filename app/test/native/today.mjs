@@ -61,8 +61,7 @@ async function drive() {
     h.updateDay();
     ok(h.day.checks.length===1 && !h.day.waiting.length && !h.day.running.length &&
       h.day.risks.length===1 && !$('.db-first').innerText.includes('fixture draft'),'pending receipt classification');
-    await h.act('jump-check');
-    ok(h.cursor===original.id,'jump to uncertain receipt');
+    ok(h.cursor===original.id && $('.db-first').dataset.cursor===original.id,'uncertain receipt must be first');
     await snap('pending');
     await h.act('signal',{id:original.id});
     await until(()=>rt.mode==='read' && !reader.loading,'read uncertain input');

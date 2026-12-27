@@ -22,7 +22,7 @@ export function sandbox(spec) {
   });
   const items = [
     { ...item('linear.mine', 'PAY-248', '修复重试导致的重复退款', '退款请求超时后重试，同一订单只退款一次。补充并发回归测试，记录验证命令。', 'PAY', 1, 3), due:dayKey(now) },
-    { ...item('outlook.flagged', 'Outlook', '灰度异常 · PAY-248', '灰度期间已出现 2 笔重复退款。请在 11:00 放量前确认是否可以继续。', '', 2, 1), due:at(11), received:at(8,42) },
+    { ...item('outlook.flagged', 'Outlook', '回复支付组，确认是否继续放量', '灰度期间已出现 2 笔重复退款。请在 11:00 放量前确认是否可以继续。涉及 PAY-248。', '', 2, 1), due:at(11), received:at(8,42) },
     { ...item('feishu.my_tasks', '483', '空购物车增加返回入口', '购物车为空时提供返回商品列表的入口，并保留之前的筛选。', 'WEB', 3, 2), due:String(+new Date(at(16,30))) },
     item('linear.mine', 'WEB-316', '保留切换分类前的筛选项', '从详情返回后仍能看到原先的筛选条件。', 'WEB', 4, 1),
     { ...item('outlook.flagged', 'Outlook', '确认对账报表的时区', '请确认下周上线的对账报表按北京时间还是 UTC 导出，财务需要先统一口径。', '', 2, 1),
@@ -48,7 +48,7 @@ export function sandbox(spec) {
     const inputs = plan.items.map(v => items.find(i => i.id === v.id));
     const before = state.cards.find(c => c.id === plan.card)?.status;
     const busy = ['waiting','working'].includes(before);
-    const r = { ...plan, inputs, seq: 0, history: [], attached: !!plan.card, card: plan.card || newId(),
+    const r = { ...plan, inputs, seq: 0, history: [], attached: !!plan.card, card: plan.card || newId(), trackFollowUp:true,
       evidence: {}, changed: [], reviewInputs: [], before, sid: busy ? null : newId(), auto: plan.agent === 'codex' && !plan.card };
     if (!plan.card) state.cards.push({ id:r.card, ws:r.workspace, title:inputs[0].title, agent:r.agent, stationRun:r.id });
     data.runs.unshift(r);
@@ -79,7 +79,7 @@ export function sandbox(spec) {
         break;
       case 'useNew': r.reviewInputs = r.changed; r.changed = []; break;
       case 'reviewed':
-        r.verdict = '示例复审通过。已逐项对照需求和变更，等待你最终确认。';
+        r.verdict = '示例复审通过，已逐项对照需求和变更。';
         return event(r, 'verdict', '独立复审已完成，请验收。');
       case 'accept':
         data.items = data.items.filter(i => !r.inputs.some(t => t.id === i.id));
@@ -99,7 +99,7 @@ export function sandbox(spec) {
       order, action, why, quote, draft, source: sources.find(i => i.body.includes(quote)).id,
     });
   };
-  suggested(['sample-1','sample-2'], '放量前，先解决重复退款', '灰度期间已有 2 笔重复退款。支付组在等你的结论，建议先复现超时重试，验证同一订单只退款一次。',
+  suggested(['sample-1','sample-2'], '先查清为什么重复退款', '已有 2 笔重复退款。11:00 前，你要回复支付组能否继续放量。',
     '灰度期间已出现 2 笔重复退款', '请先复现超时重试导致的重复退款，验证并发重试时同一订单只退款一次。附上回归结果和仍可能影响放量的风险。', 'first');
   suggested(['sample-finance'], '回复财务，敲定报表时区', '财务需要在报表上线前统一导出口径。', '财务需要先统一口径',
     '建议导出时明确标注时区，并与后台筛选保持一致。你们现在对账使用的是北京时间还是 UTC？确认后我再同步给开发。');
