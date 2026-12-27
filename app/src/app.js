@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { W, H, STEP, OPP, freeSpot, nearest, order, bbox, previewLines, titleFrom } from './model.js';
 import { plain, esc, setColors } from './ansi.js';
-import { text as setText, html as setHtml, classes, previewCache, cardBody, directions, sideSelection, revealSide, minimap, agentName } from './canvas-dom.js';
+import { text as setText, html as setHtml, classes, previewCache, cardBody, directions, minimap, agentName } from './canvas-dom.js';
 import { agentState, asItem, singleFlight, needsAttention, resumeCandidate } from './agent-status.js';
 import { agentChoice, agentMenu, missingAgent } from './agent-picker.js';
 import './agent-picker.css';
@@ -25,6 +25,7 @@ import './style.css';
 import { createThemes } from './themes/picker.js';
 import { createSessionSwitcher } from './session-switcher.js';
 import './session-switcher.css';
+import { sidebarModel, createSidebar } from './sidebar.js';
 import { createSidebarMenu, menuButton, neighborAfterDelete, rowActions } from './sidebar-menu.js';
 import './sidebar-menu.css';
 import { resourceMonitor } from './resources.js';
@@ -113,7 +114,7 @@ const badge = (c, status) => {
 const kb = createKeyboard({ state, rt, cur, openWorkspace, statusOf, follow, fitAll, move, render,
   confirm, persist, graph, openSession, stopCard, pick, refresh, statuses, snaps, openExternal, renderGuide, canArchive,
   sessionRule: c => plugins.session(c), titleOf: c => titleOf(c), editorTheme: () => themes.editor(),
-  sidebarNeighbor: c => neighborAfterDelete(sideRows(), c) });
+  sidebarNeighbor: c => neighborAfterDelete(sideModel.rows, c) });
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
 
 const forks = createForks({ state, rt, reader, keyboard: kb, agents: () => agents, render, persist, go: goto, tilde });
@@ -259,6 +260,7 @@ function visitSession(row, locate) {
   rt.pane = 'canvas'; rt.msg = '';
   if (state.cur && state.cur !== c.id) { rt.back.push(state.cur); rt.fwd = []; }
   if (locate) {
+    revealSelection = true;
     if (isCover(state, c)) groupOf(state, c).folded = false;
     goto(c); follow(true); render();
   } else {
@@ -1297,34 +1299,27 @@ $('world').addEventListener('dblclick', e => {
 });
 
 /* ---------- sidebar ---------- */
-function sideRows() {
-  const rows = plugins.rows();
-  for (const w of state.workspaces) {
-    rows.push({ key: 'ws:' + w.path, ws: w.path, type: 'ws' });
-    if (state.folded[w.path]) continue;
-    for (const c of order(inWs(w.path))) rows.push({ key: c.id, ws: w.path, type: 'open', c });
-    for (const c of state.archive.filter(x => x.ws === w.path)) rows.push({ key: c.id, ws: w.path, type: 'old', c });
-  }
-  return rows;
-}
-
-const sideIndex = rows => {
-  const i = rows.findIndex(r => r.key === rt.sideKey);
-  return i >= 0 ? i : Math.max(0, rows.findIndex(r => r.key === 'ws:' + state.ws));
-};
+const sidebar = createSidebar($('side'), renderSideHeader, renderSideCard);
+let revealSelection = false;
+let sideModel = sidebarModel(state, [], attention);
+const sideIndex = () => sideModel.indices.get(rt.sideKey) ?? sideModel.indices.get('ws:' + state.ws) ?? 0;
 
 /* The canvas follows whatever the sidebar cursor is on. */
 function sideTo(i, explicit = false) {
-  const rows = sideRows(), row = rows[Math.max(0, Math.min(rows.length - 1, i))];
+  const { rows } = sideModel, row = rows[Math.max(0, Math.min(rows.length - 1, i))];
   if (!row) return;
   rt.sideKey = row.key;
-  if (row.type === 'plugin') return;
-  if (!explicit && state.shownWorkspaces && !shownPaths(state).includes(row.ws)) return;
+  revealSelection = true;
+  if (row.type === 'plugin') return 'navigate';
+  if (!explicit && state.shownWorkspaces && !shownPaths(state).includes(row.ws)) return 'navigate';
+  const same = state.ws === row.ws;
   openWorkspace(row.ws);
   if (row.type === 'open') goto(row.c);
+  if (same) return 'navigate';
 }
 
 function focusSide() {
+  revealSelection = true;
   state.sideHidden = false;
   rt.pane = 'side';
   const ws = state.ws || state.workspaces[0]?.path;
@@ -1362,7 +1357,7 @@ function openRowMenu(row, el) {
   const detail = kindOf(row.c) + (row.type === 'old' ? ' · 已收起' : ' · 画布中');
   showSideMenu(el?.querySelector('.side-more'), titleOf(row.c), detail, actions, key => {
     // Polling can replace or reorder DOM rows while the menu is up.
-    const live = sideRows().find(r => r.c === row.c && r.type === row.type);
+    const live = sideModel.rows.find(r => r.c === row.c && r.type === row.type);
     const action = actionsFor(live).find(item => item.key === key);
     if (!action || !menuAvailable() || plugins.acting || plugins.submitting) return;
     if (rt.mode === 'session') closeSession();
@@ -1376,7 +1371,7 @@ function openRowMenu(row, el) {
 }
 
 function sideKeys(a, b, n) {
-  const rows = sideRows(), i = sideIndex(rows), row = rows[i];
+  const { rows } = sideModel, i = sideIndex(), row = rows[i];
   if (!row) return 'bad';
   if (a === 'j') return sideTo(i + n);
   if (a === 'k') return sideTo(i - n);
@@ -1387,7 +1382,7 @@ function sideKeys(a, b, n) {
     return 'bad';
   }
   if (row.c && row.key === rt.sideKey) {
-    if (a === 'm' && !isConsensus(row.c)) return openRowMenu(row, $('side').rows[i]);
+    if (a === 'm' && !isConsensus(row.c)) return openRowMenu(row, sidebar.anchor(row.key));
     const action = actionsFor(row).find(item => item.key === a);
     if (action) return runRowAction(row, action.command);
   }
@@ -1871,6 +1866,7 @@ function handle(k) {
     else if (k === 'C-i') hop(rt.fwd, rt.back);
     else if (k === 'C-r') kb.history(true);
     else if (k === 'C-d' || k === 'C-u') {
+      if (rt.pane === 'side') return render(sideTo(sidebar.halfPage(sideIndex(), k === 'C-d' ? 1 : -1)));
       delete rt.cam.fit;
       rt.cam.y += (k === 'C-d' ? 1 : -1) * half;
     }
@@ -2138,7 +2134,7 @@ $('side').addEventListener('contextmenu', e => {
   const row = e.target.closest('[data-side-card]');
   if (!row || !menuAvailable()) return;
   e.preventDefault();
-  openRowMenu(sideRows().find(r => r.c?.id === row.dataset.sideCard), row);
+  openRowMenu(sideModel.rows[sideModel.indices.get(row.sideKey)], row);
 });
 $('side').addEventListener('click', e => {
   if (!menuAvailable()) return;
@@ -2146,8 +2142,8 @@ $('side').addEventListener('click', e => {
   const action = e.target.closest('[data-projects]')?.dataset.projects;
   const row = e.target.closest('.row');
   if (!row && !action) return;
-  const i = [...$('side').querySelectorAll('.row')].indexOf(row);
-  const target = sideRows()[i];
+  const i = sideModel.indices.get(row?.sideKey);
+  const target = sideModel.rows[i];
   if (!target && !action) return;
   if (e.target.closest('.side-more')) {
     if (target?.c?.id === row.dataset.sideCard) openRowMenu(target, row);
@@ -2190,10 +2186,8 @@ addEventListener('resize', () => { follow(); render(); });
 // at a fixed window size. Leave manual scrolling alone on ordinary polls.
 const sidebarResize = new ResizeObserver(() => {
   if (state.sideHidden) return;
-  const side = $('side');
-  side.scrolled = null;
-  revealSide(side, true, plugins.visible);
-  resources.reveal();
+  sidebar.resize();
+  resources.resize();
 });
 sidebarResize.observe($('side'));
 sidebarResize.observe($('memory-list'));
@@ -2208,6 +2202,7 @@ const CANVAS_HELP = [
   ['共识生效范围', '同一工作区，已连线的会话下次提问时读取已保存内容。断开不清除历史'],
   ['⌃h   ⌃l', '项目栏 / 画布 · Space e 显示或隐藏侧栏'],
   ['侧栏 j k   h l   za', '选择 · 折叠 / 展开 · 切换折叠'],
+  ['侧栏 ⌃d ⌃u   gg G', '下 / 上半页 · 跳到首行 / 末行'],
   ['侧栏 x / X', '切换项目显隐 / 只看该项目 · 点击眼睛或按住 ⌥ 点击'],
   [':showall  :only  :hideall', '同时显示全部项目 / 只看当前 / 隐藏全部。隐藏保留后台会话和连线'],
   ['侧栏 Enter   i   l', '只读 · 进入交互 · 回画布或放回历史卡片'],
@@ -2287,37 +2282,42 @@ function helpGroups() {
   return groups;
 }
 
+function renderSideHeader(el, head) {
+  const { w, ws, waiting } = head, on = !plugins.visible && ws === state.ws;
+  const shown = shownPaths(state).includes(ws), folded = !!state.folded[ws];
+  classes(el, `row ws${on ? ' on' : ''}${shown ? '' : ' layer-off'}`);
+  if (el.title !== tilde(w.path)) el.title = tilde(w.path);
+  setHtml(el, `<button class="project-fold" title="${folded ? '展开' : '折叠'}项目列表 · za" aria-expanded="${!folded}">${folded ? '▸' : '▾'}</button><span class="t workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</span>`
+    + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${head.count}</span>${eyeButton(esc(w.name), shown)}`);
+}
+
+function renderSideCard(el, row) {
+  const c = row.c, old = row.type === 'old', status = statusOf(c);
+  const title = titleOf(c);
+  if (el.title !== title) el.title = title;
+  el.classList.toggle('old', old);
+  el.classList.add('row');
+  if (isConsensus(c)) {
+    setHtml(el, `<span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(title)}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span>`);
+    return;
+  }
+  el.dataset.sideCard = c.id;
+  setHtml(el, `<span class="s-${status}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
+    + `<span class="t">${esc(title)}</span>${c.deliveryPending ? '<em>核对</em>' : c.draft ? '<em>稿</em>' : ''}`
+    + (old ? `<span class="a">收起 · ${esc(['note','planned','saved'].includes(status) ? age(c.archivedAt) : status)}</span>`
+      : isNote(c) ? '<span class="a">便签</span>' : agentName(c)) + menuButton(title));
+}
+
 function renderSide(navigating) {
-  const side = $('side');
-  const current = reader.card?.id || state.cur;
-  if (navigating) return sideSelection(side, side.html, -1, side.cardRows.get(current));
-  const rows = sideRows(), active = rt.pane === 'side' && rt.mode !== 'session';
-  classes(side, active ? 'active' : '');
-  const paths = shownPaths(state);
-  let heading = state.workspaces.length ? `<div class="project-toolbar"><b>项目 <small>${paths.length} / ${state.workspaces.length}</small></b>
+  classes($('side'), rt.pane === 'side' && rt.mode !== 'session' ? 'active' : '');
+  if (navigating) return;
+  const paths = shownPaths(state), entries = plugins.rows();
+  sideModel = sidebarModel(state, entries, attention);
+  const heading = state.workspaces.length ? `<div class="project-toolbar"><b>项目 <small>${paths.length} / ${state.workspaces.length}</small></b>
     <button data-projects="all" title="显示全部项目 · :showall">全显</button>
     <button data-projects="only" title="只看当前项目 · :only" ${state.ws ? '' : 'disabled'}>只看当前</button></div>` : '';
-  let html = plugins.manageEntry() + rows.map(r => {
-    if (r.type === 'plugin') return plugins.sidebar(r, false);
-    const w = wsOf(r.ws), on = !plugins.visible && r.ws === state.ws;
-    if (r.type === 'ws') {
-      const waiting = all().filter(c => c.ws === r.ws && attention(c)).length;
-      const head = heading; heading = '';
-      const shown = paths.includes(r.ws), folded = !!state.folded[r.ws];
-      return head + `<div class="row ws${on ? ' on' : ''}${shown ? '' : ' layer-off'}" title="${esc(tilde(w.path))}"><button class="project-fold" title="${folded ? '展开' : '折叠'}项目列表 · za" aria-expanded="${!folded}">${folded ? '▸' : '▾'}</button><span class="t workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</span>`
-        + (waiting ? `<span class="s-waiting">● ${waiting}</span>` : '') + `<span class="a">${inWs(r.ws).length}</span>${eyeButton(esc(w.name), shown)}</div>`;
-    }
-    const c = r.c, old = r.type === 'old', status = statusOf(c);
-    if (isConsensus(c)) return `<div class="row${old ? ' old' : ''}"><span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(titleOf(c))}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span></div>`;
-    return `<div class="row${old ? ' old' : ''}" data-side-card="${esc(c.id)}"><span class="s-${status}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
-      + `<span class="t">${esc(titleOf(c))}</span>${c.deliveryPending ? '<em>核对</em>' : c.draft ? '<em>稿</em>' : ''}`
-      + (old ? `<span class="a">收起 · ${esc(['note','planned','saved'].includes(status) ? age(c.archivedAt) : status)}</span>`
-        : isNote(c) ? '<span class="a">便签</span>' : agentName(c)) + menuButton(titleOf(c)) + '</div>';
-  }).join('');
-  if (!state.workspaces.length) html += '<div class="row hint">:add ~/项目目录</div>';
-  side.cardRows = new Map();
-  rows.forEach((r, i) => { if (r.c && r.ws === state.ws) side.cardRows.set(r.c.id, i); });
-  sideSelection(side, html, active ? sideIndex(rows) : -1, plugins.visible ? -1 : side.cardRows.get(current));
+  const hint = state.workspaces.length ? '' : '<div class="row hint">:add ~/项目目录</div>';
+  sidebar.update(sideModel, plugins.manageEntry() + entries.map(r => plugins.sidebar(r, false)).join('') + heading + hint);
 }
 
 function age(at) {
@@ -2528,8 +2528,8 @@ function tabsHtml() {
 }
 
 function guideContext() {
-  const rows = rt.pane === 'side' ? sideRows() : [];
-  const card = reader.card || (rows.length ? rows[sideIndex(rows)]?.c : cur());
+  const row = rt.pane === 'side' ? sideModel.rows[sideIndex()] : null;
+  const card = reader.card || (row ? row.c : cur());
   return {
     agent: rt.view?.tool === 'agent' ? byId(rt.view.id)?.agent : card?.agent,
     inputMode: rt.view && snaps.get(rt.view.id)?.inputMode,
@@ -2537,7 +2537,7 @@ function guideContext() {
     handoff: card?.planned && card.fork?.method === 'draft',
     cover: isCover(state, card), note: isNote(card), markdown: isConsensus(card), plan: !!card?.planned, macros: state.macros, external: state.external,
     dialog: $('kb-layer').querySelector('[data-phase]')?.dataset.phase || ($('kb-editor') ? 'composer' : ''),
-    row: rows[sideIndex(rows)]?.type, hasCards: !!cur(), hasWorkspace: !!state.ws,
+    row: row?.type, hasCards: !!cur(), hasWorkspace: !!state.ws,
     log: reader.log, canLog: canReadLog(reader.card), hasPane: reader.snap?.exists, archived: reader.archived,
     finding: reader.finding, query: reader.query, copying: rt.copying.includes(term.target),
   };
@@ -2572,7 +2572,7 @@ function currentGuide(help = rt.help) {
   return hints;
 }
 
-function renderGuide() {
+function renderGuide(cursorOnly = false) {
   const c = reader.card || (rt.pane === 'side' ? findCard(rt.sideKey) : cur());
   const { name, color, keys:labels } = currentGuide();
   const keys = keymap.inputs.size && rt.bindingHints
@@ -2596,7 +2596,7 @@ function renderGuide() {
   if ($('where').title !== $('where').textContent) $('where').title = $('where').textContent;
   setText($('showcmd'), (rt.recording ? '● REC @' + rt.recording.name + '  ' : '')
     + (rt.visual ? '已选 ' + kb.selected().length + ' 张　' : '') + display(rt.toks));
-  const { pending } = switcher.refresh();
+  const { pending } = switcher.refresh(cursorOnly === true);
   const showNext = pending && rt.mode === 'normal' && !sideMenu.open && !rt.help && !rt.pop && !rt.cmd && !keys.some(([key]) => key === shortcut('project.pending'));
   setText($('waitn'), showNext ? shortcut('project.pending') + ' 下一个待处理' : '');
   if (!dragLink?.moved) setText($('cmdp'), rt.help ? '' : rt.cmd || '');
@@ -2651,7 +2651,7 @@ function render(reason) {
     : !state.ws ? '<b>项目已全部隐藏</b><p>会话仍在后台运行，可在左栏点击眼睛恢复。</p><button data-projects="all">显示全部项目　:showall</button>'
     : esc(`${shortcut('canvas.new')} 新建会话　${shortcut('menu.plan')} 先写草稿　${shortcut('menu.note')} 新建便签　${shortcut('menu.consensus')} 新建共识　${shortcut('app.hint')} 查看按键`);
   setHtml(empty, hint);
-  renderGuide();
+  renderGuide(navigating);
 
   const pop = $('pop');
   const sideAction = rt.mode === 'confirm' && !rt.help && rt.pane === 'side' && rt.confirm.action;
@@ -2681,10 +2681,15 @@ function render(reason) {
   if (rt.help) rt.help.paint(helpGroups());
   else if (rt.links) linkPicker.paint();
   showFps(!!state.fps);
-  revealSide($('side'), !state.sideHidden, plugins.visible);
-  if (!state.sideHidden) resources.select(reader.card?.id || (rt.pane === 'side' ? rt.sideKey : state.cur));
+  if (!navigating && !state.sideHidden) sidebar.measure();
+  const selected = rt.pane === 'side' && !session ? sideModel.rows[sideIndex()]?.key : null;
+  const focus = reader.card?.id || state.cur;
+  const force = revealSelection || reason === 'navigate';
+  revealSelection = false;
+  sidebar.select(selected, sideModel.indices.has(focus) ? focus : 'ws:' + state.ws, plugins.visible, force);
+  if (!state.sideHidden) resources.select(reader.card?.id || (rt.pane === 'side' ? rt.sideKey : state.cur), force);
   if (sideAction) {
-    const top = $('side').selected?.getBoundingClientRect().top || 40;
+    const top = $('side').querySelector('.row.sel')?.getBoundingClientRect().top || 40;
     pop.style.setProperty('--row-top', Math.max(32, Math.min(top - 6, $('main').clientHeight - pop.offsetHeight - 6)) + 'px');
   }
 

@@ -301,3 +301,12 @@ test('a transient empty or partial Neovim write never replaces the last good key
   assert.equal(keymap.leader,' ');
   assert.equal(keymap.label('canvas.down'),'j');
 });
+
+test('sidebar paging is independent of canvas and reader shortcuts', () => {
+  const map = build('map side.halfDown <PageDown>\nmap side.halfUp <PageUp>');
+  assert.deepEqual(map.errors, []);
+  assert.equal(lookup(map, '<PageDown>', 'side').row.id, 'side.halfDown');
+  assert.equal(lookup(map, '<PageUp>', 'side').row.id, 'side.halfUp');
+  assert.equal(lookup(map, '<C-d>', 'canvas').row.id, 'canvas.halfDown');
+  assert.equal(lookup(map, '<C-u>', 'read').row.id, 'read.halfUp');
+});

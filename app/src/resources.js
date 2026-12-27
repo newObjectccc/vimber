@@ -1,4 +1,5 @@
 import { text } from './canvas-dom.js';
+import { rowWindow, revealRow, followingRow, rowPosition } from './list-window.js';
 
 const GB = 1e9, MB = 1e6, WINDOW_MS = 30_000;
 
@@ -65,7 +66,7 @@ export function memoryView(cards, titleOf, statusOf, snaps, fresh, projects = ne
 
 // A gap is a new series, never a fabricated sample. Fixed time scale and a
 // minimum vertical range keep tiny variations from looking like large spikes.
-export function trend(history, at, value) {
+function sample(history, at, value) {
   const last = history.at(-1);
   if (last && (at < last.at || at - last.at > 3000)) history.length = 0;
   if (history.length && at - last.at < 500) {
@@ -73,6 +74,10 @@ export function trend(history, at, value) {
     at = last.at;
   } else history.push({ at, value });
   while (history[0].at < at - WINDOW_MS) history.shift();
+}
+
+function plot(history) {
+  const { at, value } = history.at(-1);
   const values = history.map(s => s.value);
   const min = Math.min(...values), max = Math.max(...values);
   const range = Math.max(8 * MB, max * .08, max - min);
@@ -83,23 +88,46 @@ export function trend(history, at, value) {
   return { path, y: y(value) };
 }
 
-function createRow(id) {
+export function trend(history, at, value) {
+  sample(history, at, value);
+  return plot(history);
+}
+
+// Offscreen sessions keep the same short sample history as visible ones.
+// Only materialize a path for rows that will actually be displayed.
+export function recordMemory(series, rows, at) {
+  const next = new Map();
+  for (const { card, memory } of rows) {
+    if (!memory) continue;
+    const previous = series.get(card.id);
+    const history = previous && !memory.partial && !previous.partial && previous.started === card.startedAt
+      ? previous.history : [];
+    if (!history.length || previous.at !== at) sample(history, at, memory.bytes);
+    next.set(card.id, { history, started: card.startedAt, partial: memory.partial, at });
+  }
+  return next;
+}
+
+function createRow() {
   const el = document.createElement('button');
   el.type = 'button';
   el.tabIndex = -1;
-  el.dataset.memoryCard = id;
   el.innerHTML = `<span class="memory-name"></span>
     <svg viewBox="0 0 52 16" aria-hidden="true" preserveAspectRatio="none"><path/><circle cx="50" cy="8" r="1.8"/></svg>
     <span class="memory-number"></span>`;
   return { el, name: el.firstElementChild, value: el.lastElementChild,
-    path: el.querySelector('path'), point: el.querySelector('circle'), history: [] };
+    path: el.querySelector('path'), point: el.querySelector('circle') };
 }
 
 export function resourceMonitor(root, invoke, locate) {
   const list = root.querySelector('#memory-list'), count = root.querySelector('#memory-count');
   const total = root.querySelector('#memory-total'), disk = root.querySelector('#disk-usage');
   const track = disk.querySelector('.disk-track');
-  const nodes = new Map();
+  const viewport = document.createElement('div');
+  viewport.className = 'memory-rows';
+  const slots = [];
+  let rows = [], indices = new Map(), series = new Map();
+  let pitch = 0, lastReveal = 0;
   let selected, sampledAt, pendingDisk = false, nextDisk = 0;
   // Locating a session should never leave keyboard focus on a meter button.
   list.addEventListener('mousedown', e => { if (e.button === 0) e.preventDefault(); });
@@ -130,15 +158,53 @@ export function resourceMonitor(root, invoke, locate) {
     const info = memoryView(state.cards, titleOf, statusOf, snaps, sampledAt != null, projects);
     text(count, info.rows.length ? String(info.rows.length) : '');
     text(total, info.total);
-    const keep = new Set();
-    let next = list.firstElementChild;
-    for (const { card, value, memory, title, label, project } of info.rows) {
+    rows = info.rows;
+    series = recordMemory(series, rows, sampledAt);
+    indices = new Map(rows.map((row, i) => [row.card.id, i]));
+    list.style.setProperty('--count', rows.length);
+    if (!rows.length) viewport.remove();
+    else if (!viewport.parentNode) list.append(viewport);
+    resize();
+  }
+
+  // Fit whole rows even with large type and the shortest supported window.
+  function measure() {
+    const height = list.getBoundingClientRect().height;
+    if (!height) return;
+    const preferred = parseFloat(getComputedStyle(list).fontSize) * 2.1;
+    const next = height / Math.max(1, Math.round(height / preferred));
+    if (pitch === next) return;
+    const position = pitch && rowPosition(list.scrollTop, pitch);
+    pitch = next;
+    viewport.style.setProperty('--pitch', pitch + 'px');
+    if (position) list.scrollTop = position * pitch;
+  }
+
+  function paint() {
+    const [first, end] = rowWindow(rows.length, pitch, list.scrollTop, list.getBoundingClientRect().height);
+    // Reuse the buttons and SVG nodes in reading order even on large jumps.
+    while (slots.length > end - first) slots.pop().el.remove();
+    while (slots.length < end - first) {
+      const row = createRow();
+      slots.push(row);
+      viewport.append(row.el);
+    }
+    for (let i = first; i < end; i++) {
+      const { card, value, memory, title, label, project } = rows[i];
       const { id, agent } = card;
-      keep.add(id);
-      let row = nodes.get(id);
-      if (!row) { row = createRow(id); nodes.set(id, row); }
-      if (row.el !== next) list.insertBefore(row.el, next);
-      next = row.el.nextElementSibling;
+      const row = slots[i - first];
+      if (row.index !== i) {
+        row.index = i;
+        row.el.style.setProperty('--index', i);
+      }
+      if (row.selected !== (id === selected)) {
+        row.selected = id === selected;
+        if (row.selected) row.el.setAttribute('aria-current', 'true');
+        else row.el.removeAttribute('aria-current');
+      }
+      if (row.data === rows[i]) continue;
+      row.data = rows[i];
+      if (row.el.dataset.memoryCard !== id) row.el.dataset.memoryCard = id;
       text(row.name, label);
       text(row.value, value);
       const detail = memory ? `RSS ${value} · ${memory.processes} 个进程${memory.partial ? '（部分进程无法读取）' : ''}` :
@@ -146,34 +212,37 @@ export function resourceMonitor(root, invoke, locate) {
       const hint = `${title} · ${agent} · ${project} (${card.ws})\n${detail}\n点击定位会话`;
       if (row.el.title !== hint) row.el.title = hint;
       row.el.classList.toggle('inactive', !memory);
-      if (!memory || memory.partial || row.partial || row.started !== card.startedAt) row.history.length = 0;
-      row.partial = memory?.partial;
-      if (memory && (row.at !== sampledAt || !row.history.length)) {
-        const line = trend(row.history, sampledAt, memory.bytes);
+      if (memory) {
+        const line = rows[i].line ??= plot(series.get(id).history);
         if (row.path.getAttribute('d') !== line.path) row.path.setAttribute('d', line.path);
         if (row.point.getAttribute('cy') !== line.y) row.point.setAttribute('cy', line.y);
-        row.at = sampledAt;
       }
-      row.started = card.startedAt;
-    }
-    for (const [id, row] of nodes) {
-      if (!keep.has(id)) { row.el.remove(); nodes.delete(id); }
     }
   }
 
   function reveal() {
-    selected?.scrollIntoView({ block: 'nearest' });
+    if (indices.has(selected)) revealRow(list, indices.get(selected) * pitch, pitch);
+    lastReveal = list.scrollTop;
+    paint();
   }
 
-  function select(id) {
-    const target = nodes.get(id)?.el;
-    if (target === selected) return;
-    selected?.removeAttribute('aria-current');
-    selected = target;
-    if (selected) {
-      selected.setAttribute('aria-current', 'true');
-      reveal();
+  function resize() {
+    const follow = followingRow(list, lastReveal);
+    measure();
+    if (follow) reveal();
+    else {
+      lastReveal = null;
+      paint();
     }
   }
-  return { update, select, reveal, pollDisk, sampled(at) { sampledAt = at; } };
+
+  function select(id, force) {
+    const target = indices.has(id) ? id : null;
+    if (!force && target === selected) return;
+    selected = target;
+    reveal();
+  }
+
+  list.addEventListener('scroll', paint, { passive: true });
+  return { update, select, resize, pollDisk, sampled(at) { sampledAt = at; } };
 }

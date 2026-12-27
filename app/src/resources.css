@@ -38,19 +38,29 @@
   margin: 5px -8px 10px 0;
   padding-right: 8px;
   min-height: 0;
-  max-height: 12.6em;
+  height: min(12.6em, calc(var(--count, 0) * 2.1em));
   overflow: hidden auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
   scrollbar-width: thin;
 }
 #memory-list:empty { margin-bottom: 5px; }
+.memory-rows {
+  --pitch: 2.1em;
+  position: relative;
+  overflow: clip;
+  height: calc(var(--count) * var(--pitch));
+}
 #memory-list button {
+  position: absolute;
+  top: calc(var(--index) * var(--pitch));
+  left: 0;
   width: 100%;
   display: flex;
   align-items: center;
   padding: 0 4px;
   gap: 5px;
-  height: 2.1em;
+  height: var(--pitch);
   border-radius: 4px;
   font: inherit;
   color: inherit;

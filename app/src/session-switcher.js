@@ -172,8 +172,8 @@ export function createSessionSwitcher(strip, dialog, host) {
     select(stale ? null : choice || results[0]);
   }
 
-  let shownMap;
-  function refresh() {
+  let shownMap, counts;
+  function refresh(cursorOnly = false) {
     if (shownMap !== keymap) {
       shownMap = keymap;
       const button = strip.querySelector('#ss-search');
@@ -188,7 +188,10 @@ export function createSessionSwitcher(strip, dialog, host) {
     const { state } = host;
     // Native dialogs already make the rest of the window inert.
     const disabled = !host.available() && !document.querySelector('dialog[open]');
-    const index = sessionIndex(state, host, dialog.open);
+    // Moving the sidebar cursor does not change totals. Still refresh the
+    // buttons after a key prefix, and always rebuild an open finder.
+    const index = cursorOnly && !dialog.open && counts ? { counts } : sessionIndex(state, host, dialog.open);
+    counts = index.counts;
     for (const button of triggers) {
       const key = button.dataset.scope, count = index.counts[key];
       if (button.disabled !== disabled) button.disabled = disabled;
