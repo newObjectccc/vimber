@@ -13,6 +13,7 @@ import { fpsMeter } from './fps.js';
 import { createMotion } from './motion.js';
 import { KEYS, TEMPLATE, keyOf, parseValue, parseConfig, themeVars, windowColor, fontChain } from './config.js';
 import './style.css';
+import { createThemes } from './themes/picker.js';
 import { createSessionSwitcher } from './session-switcher.js';
 import './session-switcher.css';
 import { createSidebarMenu, menuButton, neighborAfterDelete, rowActions } from './sidebar-menu.js';
@@ -38,7 +39,7 @@ import './consensus.css';
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
 const ALPHAS = [.5, .3, .75, 1];
 const TOOLS = { i: 'agent', e: 'nvim', y: 'yazi' };
-const COLOR = { markdown: 'var(--magenta)', note: 'var(--magenta)', planned: 'var(--blue)', error: 'var(--orange)', blocked: 'var(--orange)', working: 'var(--yellow)', waiting: 'var(--red)', done: 'var(--green)', idle: '#727072', interrupted: 'var(--magenta)', exited: 'var(--orange)', saved: '#403e41', starting: 'var(--blue)' };
+const COLOR = { markdown: 'var(--magenta)', note: 'var(--magenta)', planned: 'var(--blue)', error: 'var(--orange)', blocked: 'var(--orange)', working: 'var(--yellow)', waiting: 'var(--red)', done: 'var(--green)', idle: 'var(--dim)', interrupted: 'var(--magenta)', exited: 'var(--orange)', saved: 'var(--line)', starting: 'var(--blue)' };
 const LABEL = { markdown: 'MD 共识', note: '◇ 便签', planned: '○ 待启动', error: '✕ 请求失败', blocked: '✕ 无法启动', working: '● working', waiting: '● waiting', done: '● 本轮结束', idle: '● idle', interrupted: '● interrupted', exited: '✕ 已退出', saved: '◌ 休眠', starting: '… 启动中' };
 
 const $ = id => document.getElementById(id);
@@ -71,7 +72,8 @@ let mobile, mcp;
 const mobilePanel = $('mobile-panel'), mcpPanel = $('mcp-panel');
 const sideMenu = $('side-menu');
 const showSideMenu = createSidebarMenu(sideMenu, () => { updatePluginMenu(); renderGuide(); });
-const panelOpen = () => mobilePanel.open || mcpPanel.open || sideMenu.open;
+const themePanel = $('theme-picker');
+const panelOpen = () => mobilePanel.open || mcpPanel.open || sideMenu.open || themePanel.open;
 
 /* ---------- lookup ---------- */
 const byId = id => state.cards.find(c => c.id === id);
@@ -97,7 +99,7 @@ const badge = (c, status) => {
 };
 const kb = createKeyboard({ state, rt, cur, openWorkspace, statusOf, follow, fitAll, move, render,
   confirm, persist, graph, openSession, stopCard, pick, refresh, statuses, snaps, openExternal, renderGuide, canArchive,
-  sessionRule: c => plugins.session(c), titleOf: c => titleOf(c),
+  sessionRule: c => plugins.session(c), titleOf: c => titleOf(c), editorTheme: () => themes.editor(),
   sidebarNeighbor: c => neighborAfterDelete(sideRows(), c) });
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
 
@@ -130,7 +132,7 @@ const plugins = new PluginHost($('station'), {
   leader(k) {
     clearTimeout(guideTimer); rt.guide = null; rt.toks = [];
     if (k === ' ') { rt.toks = [' ']; suggestKeys(); }
-    else if (k === 't' || k === 'e') {
+    else if (k === 'C' || k === 't' || k === 'e') {
       leader(k);
       if (k === 't') plugins.notice(rt.msg);
     } else if (k === ',') {
@@ -233,7 +235,25 @@ const switcher = createSessionSwitcher($('session-strip'), finder, {
 
 /* ---------- appearance ---------- */
 /* The step picked with <Space>t is remembered; the config file overrides it. */
-const look = () => ({ ...(state.alpha && { background_opacity: ALPHAS[state.alpha] }), ...rt.config, ...rt.overrides });
+const canPickTheme = () => menuAvailable() && !rt.recording && !plugins.acting && !plugins.submitting;
+const themes = createThemes(themePanel, $('theme-button'), {
+  state, rt, persist, list: () => invoke('list_themes'), focusTerm: () => term.focus(),
+  available: canPickTheme,
+  prepare() {
+    plugins.cancelLeader();
+    clearTimeout(guideTimer);
+    rt.toks = []; rt.guide = null; rt.pop = '';
+  },
+  repaint() {
+    applyAppearance().catch(err => { rt.msg = String(err); renderGuide(); });
+    render('theme');
+  },
+  notice(text, error) {
+    if (plugins.visible) plugins.notice(text, error);
+    else { rt.msg = text; renderGuide(); }
+  },
+});
+const look = () => ({ ...(state.alpha && { background_opacity: ALPHAS[state.alpha] }), ...themes.values() });
 const opacity = (v = look()) => v.background_opacity ?? ALPHAS[0];
 
 let paintedBackground;
@@ -255,6 +275,7 @@ async function applyAppearance() {
   themed.forEach(name => root.setProperty(name, vars[name]));
   setColors(v);
   previews.reset();
+  if (reader.card && !reader.hits.length) reader.paint();
   root.setProperty('--read-size', (v.font_size || 14) + 'px');
   if (v.window_padding_width === undefined) {
     root.removeProperty('--term-margin'); root.removeProperty('--ui-padding');
@@ -278,6 +299,7 @@ function loadConfig() {
     /* A saved change to a setting wins over an earlier :set. */
     for (const key of Object.keys(rt.overrides)) if (values[key] !== previous[key]) delete rt.overrides[key];
     rt.configRaw = raw; rt.config = values;
+    themes.setCatalog();
     if (errors.length) rt.msg = errors.length > 1 ? `${errors[0]}（共 ${errors.length} 处）` : errors[0];
     await applyAppearance();
   })().catch(err => { rt.msg = `配置：${err}`; }).finally(() => { loadingConfig = null; });
@@ -301,8 +323,14 @@ function setCommand(arg) {
   applyAppearance().then(render, err => { rt.msg = String(err); render(); });
 }
 
-const settingsTable = () => table(Object.keys(KEYS).filter(k => !/^color\d/.test(k) || look()[k]).map(k =>
-  [k, String(look()[k] ?? '默认'), k in rt.overrides ? ':set' : k in rt.config ? '配置文件' : k in look() ? '<Space>t' : '']));
+function settingsTable() {
+  const theme = themes.selected(), values = look();
+  return table([['colorscheme', theme.name, 'Space C'], ...Object.keys(KEYS)
+    .filter(k => !/^color\d/.test(k) || values[k]).map(k => [
+      k, String(values[k] ?? '默认'), k in rt.overrides ? ':set' :
+        k in theme.values && theme.id !== 'config' ? '主题' : k in rt.config ? '配置文件' : k in values ? '<Space>t' : '',
+    ])]);
+}
 
 /* The config file in nvim; :q goes back to the canvas. */
 async function editConfig() {
@@ -311,7 +339,7 @@ async function editConfig() {
   term.close();
   render();
   try {
-    const target = await invoke('edit_config');
+    const target = await invoke('edit_config', { theme: themes.editor() });
     if (rt.view !== opened) return;
     await term.open(target);
   } catch (err) {
@@ -717,10 +745,10 @@ async function openSession(id, tool = 'agent', from = null) {
   render();
   try {
     let target = `vc-${id}`;
-    if (isConsensus(c)) target = await invoke('edit_consensus', { note: { id, ws: c.ws } });
+    if (isConsensus(c)) target = await invoke('edit_consensus', { note: { id, ws: c.ws }, theme: themes.editor() });
     else if (tool === 'agent') await startAgent(c);
     else {
-      target = await invoke('spawn_tool', { id, tool, cwd: c.cwd || c.ws });
+      target = await invoke('spawn_tool', { id, tool, cwd: c.cwd || c.ws, theme: tool === 'nvim' ? themes.editor() : null });
       c.toolOpened = true;
     }
     if (rt.view !== opened) return;
@@ -1287,7 +1315,7 @@ function dirsHtml() {
 }
 
 function runCommand(v) {
-  if (plugins.command(v)) return;
+  if (themes.command(v) || plugins.command(v)) return;
   if (plugins.visible) {
     if (!v) return;
     if (v === 'q') return plugins.back();
@@ -1434,6 +1462,7 @@ $('fps').addEventListener('click', () => { state.fps = !state.fps; render(); });
 /* ---------- normal mode keys ---------- */
 function leader(k) {
   rt.pop = '';
+  if (k === 'C') return themes.open();
   if (k === 'F') return forks.open(forkSource());
   if (plugins.key(k)) return;
   const c = cur();
@@ -1596,7 +1625,7 @@ function scrollPop(k) {
 
 function suggestKeys() {
   const hint = prefixGuide(rt, guideContext());
-  if (hint && plugins.visible) hint.rows = hint.rows.filter(([k]) => 'et,?'.includes(k));
+  if (hint && plugins.visible) hint.rows = hint.rows.filter(([k]) => 'eCt,?'.includes(k));
   if (hint && hint.title === 'Space') hint.rows = [...plugins.shortcuts(), ...hint.rows];
   if (hint) guideTimer = setTimeout(() => { rt.guide = hint; render(); }, 290);
 }
@@ -1715,6 +1744,12 @@ addEventListener('keydown', e => {
   if (panelOpen()) return;
   if (rt.mobileBusy && (rt.mode === 'normal' || e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (!initialized) return;
+  if (e.metaKey && e.shiftKey && !e.ctrlKey && !e.altKey && !e.isComposing &&
+      e.keyCode !== 229 && e.code === 'Comma' && canPickTheme()) {
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) themes.open();
+    return;
+  }
   if (switcher.keydown(e)) return;
   const helpChord = e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Slash' || e.key === '/');
   if (plugins.dialog.open || rt.savingLinks || rt.creatingNote || dragLink) return;
@@ -1852,6 +1887,7 @@ const COMMAND_HELP = [
   [':resume [all]   :restart   :kill', '接回 / 重启 / 停止进程'],
   [':ls   :b 3   :w   :noh', '列表 / 跳转 / 保存布局 / 清除搜索'],
   [':shutdown', '停止 tmux 进程。工作台自动流程请单独停止'],
+  ['Space C   :colorscheme   :colo', '主题 · j k 预览 / Enter 应用 / Esc 还原'],
   ['Space t   Space m   :fps', '透明度 / 小地图 / 帧率显示'],
   ['Space ,', '用 nvim 编辑配置，保存生效'],
   [':set opacity=0.7   :set   :set blur&', '临时改外观 / 查看设置 / 恢复配置值'],
@@ -1868,6 +1904,7 @@ function helpHtml() {
   if (rt.mode === 'visual') groups.unshift(['选区操作', VISUAL_HELP]);
   const extensionKeys = [...plugins.registry.active.map(p => [':' + p.command + '  ' + (p.keys.open || ''), p.view.title]),
     [':plugins  Space P', '插件管理 · 创建派生插件或重新加载'],
+    ['Space C  :colorscheme', '预览和选择主题 · 跟随系统'],
     ['Space t  Space e', '切换窗口透明度 · 显示或隐藏侧栏'],
     ['Space ,  :set', '编辑外观配置 · 查看或试用设置'],
     ['⌘;  Esc', '回到画布 · 返回上一层'],
@@ -2130,6 +2167,10 @@ function guideContext() {
 }
 
 function currentGuide(help = rt.help) {
+  if (themePanel.open) return {
+    name: 'THEME', color: 'blue',
+    keys: [['j k / ↑ ↓', '预览'], ['/','搜索'], ['Enter','应用'], ['Esc','取消']],
+  };
   if (sideMenu.open) return {
     name: 'MENU', color: 'blue',
     keys: [['j k / ↑ ↓', '选择'], ['Enter', '执行'], ['字母', '直接操作'], ['Esc', '取消']],
@@ -2153,7 +2194,10 @@ function renderGuide() {
     /Hooks need review|UserPromptSubmit hooks/.test(plain(snaps.get(c.id)?.screen || ''));
   const where = reviewing ? '共识需要信任 vc-consensus.sh · 请核对 Review hooks，或稍后用 /hooks 设置'
     : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${titleOf(c)} [${c.archivedAt ? '已收起' : statusOf(c)}]` : '';
-  setText($('where'), sideMenu.open ? sideMenu.getAttribute('aria-label') : rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
+  const scheme = themes.selected();
+  $('theme-button').title = '主题 · ' + scheme.name + ' · Space C 或 ⌘⇧,';
+  $('theme-button').disabled = !canPickTheme();
+  setText($('where'), themePanel.open ? '预览 · ' + scheme.name : sideMenu.open ? sideMenu.getAttribute('aria-label') : rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
     : plugins.visible ? (plugins.panel === 'manager' ? '插件管理' : plugins.spec?.view.title || '工作台') + ' · ' + plugins.help()
     : rt.msg || (rt.mode === 'busy' ? '正在处理…' : rt.view?.tool === 'config' ? tilde(configPath) : where));
   $('where').classList.toggle('message', !!rt.msg && !rt.help);
@@ -2240,7 +2284,7 @@ function render(reason) {
     pop.style.setProperty('--row-top', Math.max(32, Math.min(top - 6, $('main').clientHeight - pop.offsetHeight - 6)) + 'px');
   }
 
-  if (rt.savingLinks || rt.mcpBusy || rt.mobileBusy) return;
+  if (reason === 'theme' || rt.savingLinks || rt.mcpBusy || rt.mobileBusy) return;
   if (navigating) {
     // Don't serialize and send every preview over IPC on every key repeat.
     // A full render (including the regular poll) always saves immediately.
@@ -2279,6 +2323,7 @@ async function start() {
   restoreFilter(state);
   fixFocus(state);
   configPath = await invoke('create_config', { text: TEMPLATE });
+  await themes.refresh();
   await loadConfig();
   if (shownPaths(state).length > 1) rt.cam = { ...rt.cam, fit: true, ...state.boardCam };
   else if (state.ws) rt.cam = state.cams[state.ws] ? { ...state.cams[state.ws] } : homeCam();
@@ -2297,7 +2342,7 @@ async function start() {
       plugins.session(c).blocked || plugins.bindings.has(c.id) && !closed(plugins.bindings.get(c.id).run))),
     async edit(fn) {
       if (!['normal', 'read', 'session'].includes(rt.mode) || rt.recording || rt.cmd || rt.savingLinks ||
-          rt.creatingNote || rt.starting.size || shuttingDown || resumeBatch || stopping.size ||
+          rt.creatingNote || rt.starting.size || shuttingDown || resumeBatch || stopping.size || themePanel.open ||
           rt.mcpBusy || rt.mobileBusy || dragLink || finder.open || mcpPanel.open || plugins.dialog.open)
         throw Error('Mac 正在编辑画布，请稍后重试');
       rt.mobileBusy = true;
@@ -2317,7 +2362,7 @@ async function start() {
     focusWorkspace: openWorkspace, position() { fixFocus(state); rt.last = null; fitAll(); },
     canOpen: () => menuAvailable() && rt.mode !== 'plugin',
     async approval(apply) {
-      if (rt.mode !== 'normal' || rt.recording || rt.savingLinks || rt.creatingNote || rt.starting.size ||
+      if (rt.mode !== 'normal' || rt.recording || rt.savingLinks || rt.creatingNote || rt.starting.size || themePanel.open ||
         shuttingDown || resumeBatch || stopping.size || rt.mcpBusy || rt.mobileBusy) throw 'DESKTOP_BUSY';
       rt.mcpBusy = true;
       try {

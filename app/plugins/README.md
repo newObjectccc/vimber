@@ -38,6 +38,7 @@
 
 | 在插件里操作 | 预期结果 |
 |---|---|
+| `Space C` 或 `:colorscheme` | 原地预览[配色](../THEMES.md)。`Esc` 还原，`Enter` 确定。插件保留当前视图，`colo` 和 `colorscheme` 是宿主命令。 |
 | `Space t` 或 `:set opacity=0.75` | 透出同一扇窗口背后的内容。调整背景时，文字与图标保持清晰。确认框有单独的高遮挡背景。 |
 | `:set motion=off` 或 `:set motion=auto` | 立即关闭进入视图、按钮和对话框的过渡，或跟随系统的「减弱动态效果」。`:set motion&` 恢复文件设置。 |
 | `Space e` | 收起或恢复侧栏，插件布局随可用宽度调整。 |

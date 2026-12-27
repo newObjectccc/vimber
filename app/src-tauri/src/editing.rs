@@ -21,7 +21,7 @@ fn draft_path(home: &Path, target: &str) -> Result<PathBuf, String> {
 }
 
 #[tauri::command(async)]
-pub fn begin_draft(app: State<'_, App>, cwd: String, text: String) -> Result<String, String> {
+pub fn begin_draft(app: State<'_, App>, cwd: String, text: String, theme: Option<String>) -> Result<String, String> {
     let core = app.core()?;
     let cwd = store::resolve_dir(&cwd)?;
     let nvim = env::which("nvim").ok_or("没有找到 nvim，草稿已留在编辑器")?;
@@ -43,16 +43,16 @@ pub fn begin_draft(app: State<'_, App>, cwd: String, text: String) -> Result<Str
         .map_err(|e| e.to_string())?;
     file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
     drop(file);
-    let argv = vec![
+    let mut argv = vec![
         nvim.display().to_string(),
         "-n".into(),
         "-i".into(),
         "NONE".into(),
         "-c".into(),
         "setlocal noundofile nobackup nowritebackup".into(),
-        "--".into(),
-        path.display().to_string(),
     ];
+    crate::themes::nvim_args(&mut argv, theme.as_deref());
+    argv.extend(["--".into(), path.display().to_string()]);
     if let Err(err) = core.tmux.spawn(&target, &cwd, &[], &argv, false) {
         let _ = fs::remove_file(path);
         return Err(err);

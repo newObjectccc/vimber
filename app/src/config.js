@@ -67,6 +67,18 @@ const luminance = channels => channels.reduce((sum, c, i) => {
   const n = c / 255;
   return sum + [.2126, .7152, .0722][i] * (n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4);
 }, 0);
+export const lightBackground = hex => !!hex && luminance(rgb(hex)) > .3;
+// Small app labels sit on tinted surfaces. Keep the Neovim/ANSI palette
+// untouched and adjust only UI roles that would fade into the window.
+function readable(color, base, light, minimum = 5) {
+  const bg = luminance(base) + .05, end = light ? [0, 0, 0] : [255, 255, 255];
+  for (let step = 0; step <= 20; step++) {
+    const candidate = mix(color, end, step / 20);
+    const fg = luminance(candidate) + .05;
+    if ((light ? bg / fg : fg / bg) >= minimum) return candidate;
+  }
+  return end;
+}
 // A filled command, mode label or selection can be much darker than the
 // window. Choose its text using the fill, independently of the window scheme.
 const onFill = channels => luminance(channels) > .179 ? '#000' : '#fff';
@@ -78,23 +90,25 @@ const onFill = channels => luminance(channels) > .179 ? '#000' : '#fff';
 export function themeVars(values) {
   const vars = {};
   const bg = values.background;
-  const light = bg && luminance(rgb(bg)) > .3;
+  const light = lightBackground(bg);
   const fg = values.foreground || (light ? '#202124' : undefined);
   if (fg) vars['--fg'] = fg;
   if (bg) {
     const base = rgb(bg), bar = light ? mix(base, rgb(fg), .06) : mix(base, [0, 0, 0], .2);
     vars['--scheme'] = light ? 'light' : 'dark';
-    if (light) vars['--workspace-tone'] = '52%';
+    if (light) vars['--workspace-tone'] = '70%';
     vars['--panel'] = base.join(',');
     vars['--bar'] = bar.join(',');
     vars['--ink'] = `rgb(${bar.join(',')})`;
   }
   if (fg || bg) {
     const front = rgb(fg || '#dddddd'), back = rgb(bg || '#1b1a1d');
-    vars['--dim'] = `rgb(${mix(front, back, .4).join(',')})`;
+    const dim = mix(front, back, .4);
+    vars['--dim'] = css(values.roles ? readable(dim, back, light, 4.5) : dim);
     vars['--line'] = `rgb(${mix(back, front, .16).join(',')})`;
     vars['--card-line'] = `rgb(${mix(back, front, .16).join(',')})`;
-    vars['--old'] = `rgb(${mix(front, back, .55).join(',')})`;
+    const archived = mix(front, back, .55);
+    vars['--old'] = css(values.roles ? readable(archived, back, light, 4.5) : archived);
   }
   /* Light themes often have pale accents, too faint for the small labels here. */
   if (light) vars['--agent-tint'] = '38%';
@@ -102,9 +116,18 @@ export function themeVars(values) {
     const color = values['color' + (i + 1)];
     if (!color && !bg) continue;
     const channels = rgb(color || DEFAULT_PALETTE[i + 1]);
-    const fill = light ? mix(channels, rgb(fg), .4) : channels;
-    if (light || color) vars['--' + name] = light ? css(fill) : color;
+    const role = values.roles?.[name];
+    const fill = role ? readable(rgb(role), rgb(bg), light) : light ? mix(channels, rgb(fg), .4) : channels;
+    if (light || color) vars['--' + name] = light || role ? css(fill) : color;
     vars['--on-' + name] = onFill(fill);
+  }
+  if (values.roles) {
+    if (light) vars['--paper-strength'] = '1.4';
+    vars['--agent-blue'] = css(readable(rgb(values.color12), rgb(bg), light));
+    vars['--agent-orange'] = vars['--orange'];
+    vars['--agent-green'] = vars['--green'];
+    vars['--agent-purple'] = vars['--magenta'];
+    vars['--agent-yellow'] = vars['--yellow'];
   }
   if (values.cursor) vars['--caret'] = values.cursor;
   if (values.selection_background) {
@@ -138,6 +161,8 @@ export const TEMPLATE = `# Vimber 外观配置，保存后自动生效。写法�
 # 直接沿用整个 kitty 配置（字体、透明度、模糊、留白、配色一起跟着）
 # include ~/.config/kitty/kitty.conf
 
+# Space C 或 :colorscheme 选内置配色，:colorscheme config 回到本文件。
+# 将单独的 kitty 配色文件放到同目录的 themes/*.conf，重新打开主题列表即可选择。
 # 配色：可以直接引用 kitty 主题文件
 # include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 # foreground #dddddd

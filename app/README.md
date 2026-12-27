@@ -63,6 +63,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 | `:kill` / `:shutdown` | 确认后停止这张卡片的进程 / 所有 tmux 进程。Work Station 自动流程需在流程页单独停止 |
 | `:fps` / 状态栏 FPS 按钮 | 帧率和最慢帧显示开关 |
 | `:set motion=off` / `:set motion=auto` | 关闭过渡 / 跟随 macOS 的“减弱动态效果”设置 |
+| `Space C` / `:colorscheme` / `⌘⇧,` | 选择主题，`j k` 预览，`Enter` 应用，`Esc` 取消 |
 | `<Space>,` / `:set` | 编辑外观配置 / 临时改外观 |
 
 ## 只读浏览
@@ -240,6 +241,8 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 ## 外观
 
+点底栏 **主题** 或按 `Space C` 直接预览 Tokyo Night、Catppuccin、Gruvbox 和 Everforest 的 12 套深浅配色。按 `/` 搜索，也可以输入 `:colo tokyonight-moon`。勾选 **跟随系统** 可分别指定浅色和深色。`:colo config` 恢复个人配置。详见[主题列表、Neovim 联动与个人配色](THEMES.md)。
+
 配置文件是 `~/.vim-canvas/config`，首次启动时生成（全部注释掉，外观不变）。`<Space>,` 用 nvim 打开它，`:wq` 保存后约 1 秒内生效，用别的编辑器保存也一样。写法和 kitty.conf 相同：
 
 ```conf
@@ -251,15 +254,15 @@ window_padding_width 14     # 终端四周留白
 include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 ```
 
-- 想和 kitty 完全一致，只写一行 `include ~/.config/kitty/kitty.conf` 即可，之后改 kitty 配置这里也跟着变。
-- 颜色项：`foreground`、`background`、`cursor`、`cursor_text_color`、`selection_background`、`color0` 到 `color15`。界面跟着主题走，强调色取 `color6`。
+- 要跟随 kitty，可写入 `include ~/.config/kitty/kitty.conf`，选择过固定配色后用 `:colo config` 切回。
+- 颜色项：`foreground`、`background`、`cursor`、`cursor_text_color`、`selection_background`、`color0` 到 `color15`。个人配置的界面强调色取 `color6`，内置主题单独处理界面状态色。
 - 内置和派生视图共用画布的透明窗口、模糊、字体、选区和配色，表单跟随背景的深浅。进入视图、按钮和对话框的过渡也遵循 `motion`，在插件内可以直接用 `:set motion=off` 关闭。界面基准字号在 12–18 px 内变化，配置的插件内容留白在 8–40 px 内变化，小窗口的详情栏进一步收紧。终端继续使用原配置。
 - `include` 的主题文件里，本应用没有的设置直接忽略；自己写错的行会提示文件和行号，并沿用原值。
 - `:set opacity=0.8`（别名 `opacity` `blur` `font` `size` `padding`，或用全名）只在本次运行有效；`:set` 查看当前值，`:set opacity&` 回到配置值。
 - `<Space>t` 照旧在几档透明度间切换并记住；配置文件里写了 `background_opacity` 时，重启后以配置为准。
 - `motion auto` 默认跟随系统。按下移动键时，标题、侧栏和快捷键提示立即更新，焦点框随按键节奏移动。同一画布上的远距离跳转也有过渡，跨多屏时只滑入目标区域。连续按键可随时改变方向，跨项目直接定位。写入 `motion off` 可持续关闭过渡，`:set motion&` 恢复配置值。
 - 也可以单击会话卡选中，双击只读查看，再按 `q` 回画布。双击共识卡仍然用 Neovim 编辑。
-- nvim、yazi 和各 agent 有自己的配色，不受这里影响。
+- 勾选 **新开的 Neovim 跟随主题** 后，新的编辑器会尝试加载已安装的同款配色。默认关闭。已有的编辑器和应用外的 Neovim 保持原样。终端 ANSI 调色板会同步，yazi 和各 Agent 自己指定的真彩色仍由它们控制。
 - `background_blur` 调用 macOS 私有接口（kitty 用的是同一个）；系统以后如果移除它，只有这一项失效。
 
 ## 会话怎么托管
@@ -330,6 +333,9 @@ node plugins/check.mjs plugins/examples/triage.json plugins/examples/focus.json 
 # 使用本机 nvim 和离线会话替身，不调用线上模型。测试构建只用于本机验证。
 (cd src-tauri && cargo build --release --features e2e,tauri/custom-protocol)
 python3 test/consensus_e2e.py
+node test/native/themes.mjs ../.e2e/runs
+# 若本机 lazy 目录包含上述四个主题，可用实际插件离线验收
+VC_THEME_RUNTIME="$HOME/.local/share/nvim/lazy" node test/native/themes.mjs ../.e2e/runs
 ```
 
 在 `app/` 下运行接入测试，需要 macOS、tmux、Python 3.9+ 以及上述构建环境。使用临时 HOME、独立 tmux 服务、空白项目和带 `e2e` 功能的测试构建。

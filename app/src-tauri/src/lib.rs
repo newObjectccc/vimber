@@ -18,6 +18,7 @@ mod reader;
 mod run;
 mod station;
 mod store;
+mod themes;
 mod tmux;
 
 use std::fs;
@@ -133,7 +134,7 @@ fn create_consensus(app: State<'_, App>, ws: String, title: String) -> Result<co
 
 /// A document has its own editor so it never replaces a project's nvim buffer.
 #[tauri::command(async)]
-fn edit_consensus(app: State<'_, App>, note: consensus::Note) -> Result<String, String> {
+fn edit_consensus(app: State<'_, App>, note: consensus::Note, theme: Option<String>) -> Result<String, String> {
     let core = app.core()?;
     let path = note.existing_file(&core.home)?;
     let name = note.target();
@@ -141,7 +142,9 @@ fn edit_consensus(app: State<'_, App>, note: consensus::Note) -> Result<String, 
         return Ok(name);
     }
     let editor = env::which("nvim").ok_or("找不到 nvim，请先安装 Neovim，再按 e 打开已创建的文件")?;
-    let argv = vec![editor.display().to_string(), "--".into(), path.display().to_string()];
+    let mut argv = vec![editor.display().to_string()];
+    themes::nvim_args(&mut argv, theme.as_deref());
+    argv.extend(["--".into(), path.display().to_string()]);
     core.tmux.kill(&name)?;
     core.tmux.spawn(&name, &note.ws, &[], &argv, false)?;
     Ok(name)
@@ -175,7 +178,7 @@ fn spawn_agent(app: State<'_, App>, item: poll::Item, restart: bool, strict: Opt
 
 /// nvim or yazi in the card's directory, kept alive until the program quits.
 #[tauri::command(async)]
-fn spawn_tool(app: State<'_, App>, id: String, tool: String, cwd: String) -> Result<String, String> {
+fn spawn_tool(app: State<'_, App>, id: String, tool: String, cwd: String, theme: Option<String>) -> Result<String, String> {
     if tool != "nvim" && tool != "yazi" {
         return Err(format!("未知的工具：{tool}"));
     }
@@ -188,7 +191,9 @@ fn spawn_tool(app: State<'_, App>, id: String, tool: String, cwd: String) -> Res
     }
     let program = env::which(&tool).ok_or_else(|| format!("PATH 里找不到 {tool}"))?;
     let mut argv = vec![program.display().to_string()];
-    if tool == "yazi" {
+    if tool == "nvim" {
+        themes::nvim_args(&mut argv, theme.as_deref());
+    } else {
         // yazi asks the terminal at startup whether it can show images; with no
         // client attached yet nobody answers and previews are disabled.
         let wait = r#"i=0; while [ "$("$0" display -p '#{session_attached}')" = 0 ] && [ $i -lt 100 ]; do sleep 0.02; i=$((i+1)); done; exec "$1""#;
@@ -301,7 +306,7 @@ fn read_config(app: State<'_, App>) -> Result<Vec<config::Line>, String> {
 
 /// The config file in nvim, in its own tmux session.
 #[tauri::command(async)]
-fn edit_config(app: State<'_, App>) -> Result<String, String> {
+fn edit_config(app: State<'_, App>, theme: Option<String>) -> Result<String, String> {
     let core = app.core()?;
     let name = "vc-config-nvim".to_string();
     match core.tmux.state(&name)? {
@@ -310,7 +315,9 @@ fn edit_config(app: State<'_, App>) -> Result<String, String> {
         tmux::PaneState::Missing => {}
     }
     let program = env::which("nvim").ok_or("PATH 里找不到 nvim")?;
-    let argv = [program.display().to_string(), config::path(&core.home).display().to_string()];
+    let mut argv = vec![program.display().to_string()];
+    themes::nvim_args(&mut argv, theme.as_deref());
+    argv.extend(["--".into(), config::path(&core.home).display().to_string()]);
     core.tmux.spawn(&name, &core.home.display().to_string(), &[], &argv, false)?;
     Ok(name)
 }
@@ -530,7 +537,7 @@ pub fn run() {
             pocket::permission::pocket_requests, pocket::permission::pocket_decide, pocket::pocket_stop, delivery::pocket_create,
             pocket::uploads::pocket_begin, pocket::uploads::pocket_chunk, pocket::uploads::pocket_discard,
             plugin_menu::plugin_menu, plugin_menu::e2e_plugin_menu,
-            pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, choose_project, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
+            pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, choose_project, resolve_dir, create_config, read_config, themes::list_themes, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
@@ -552,7 +559,7 @@ pub fn run() {
         pocket::permission::pocket_requests, pocket::permission::pocket_decide, pocket::pocket_stop, delivery::pocket_create,
         pocket::uploads::pocket_begin, pocket::uploads::pocket_chunk, pocket::uploads::pocket_discard,
         plugin_menu::plugin_menu,
-        pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, choose_project, resolve_dir, create_config, read_config, edit_config, set_blur
+        pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, choose_project, resolve_dir, create_config, read_config, themes::list_themes, edit_config, set_blur
     ]);
 
     builder

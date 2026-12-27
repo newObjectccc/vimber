@@ -12,6 +12,7 @@
       <nav id="session-strip" aria-label="跨项目会话"></nav>
     </div>
     <dialog id="session-finder" aria-label="查找会话"></dialog>
+    <dialog id="theme-picker" aria-labelledby="th-title"></dialog>
     <dialog id="side-menu" aria-label="卡片操作"></dialog>
     <div id="side"></div>
     <div id="canvas">
@@ -34,7 +35,7 @@
     </div>
     <div id="pop"></div>
   </div>
-  <div id="bar"><span id="mode"></span><span id="where"></span><span id="showcmd"></span><button type="button" id="mcp-button" title="本机 MCP 客户端与提案（:mcp）">MCP</button><button type="button" id="mobile-button" title="配对手机与平板（:mobile）">移动端</button><span id="fps" title="帧率显示（:fps）">FPS</span><span id="waitn"></span></div>
+  <div id="bar"><span id="mode"></span><span id="where"></span><span id="showcmd"></span><button type="button" id="theme-button" aria-haspopup="dialog" aria-controls="theme-picker" aria-keyshortcuts="Meta+Shift+," title="选择主题 · Space C 或 ⌘⇧,">主题</button><button type="button" id="mcp-button" title="本机 MCP 客户端与提案（:mcp）">MCP</button><button type="button" id="mobile-button" title="配对手机与平板（:mobile）">移动端</button><span id="fps" title="帧率显示（:fps）">FPS</span><span id="waitn"></span></div>
   <div id="cmdline"><span id="cmdp"></span><input id="cmdi" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" tabindex="-1"><div id="hints" aria-label="常用按键"></div></div>
 </div>
 <dialog id="mobile-panel" aria-label="移动设备"></dialog>

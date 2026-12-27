@@ -68,7 +68,7 @@ export const VISUAL_HELP = [
 ];
 
 const GUIDES = {
-  ' ': [['d','新建共识 Markdown'],['l','管理共识连线'],['o','新建便签'],['p','先写草稿'],['c','找回草稿'],['n','新建会话'],['F','分叉会话'],['a','交给新会话'],['D','复制配置'],['T','模板'],['s','预览发送'],['x','收起'],['e','侧栏'],['b','列表'],['f','搜索'],['t','透明度'],['m','小地图'],[',','配置'],['?','帮助']],
+  ' ': [['d','新建共识 Markdown'],['l','管理共识连线'],['o','新建便签'],['p','先写草稿'],['c','找回草稿'],['n','新建会话'],['F','分叉会话'],['a','交给新会话'],['D','复制配置'],['T','模板'],['s','预览发送'],['x','收起'],['e','侧栏'],['b','列表'],['f','搜索'],['C','主题'],['t','透明度'],['m','小地图'],[',','配置'],['?','帮助']],
   g: [['g','第一张'],['l','管理共识连线'],['t','下个项目'],['T','上个项目']],
   z: [['f','分组'],['c','折叠组'],['O','展开组'],['d','解散组'],['o','缩小'],['i','放大'],['a','适应画布'],['z','居中']],
   c: [['c','编辑草稿'],['i','选择范围']],
@@ -94,7 +94,7 @@ export function prefixGuide(rt, { cover, markdown, note, macros = {}, hasCards =
   const key = reg ? prefix.slice(2) : prefix;
   let rows = Object.hasOwn(GUIDES, key) ? GUIDES[key] : null;
   if (key === ' ' && !hasCards) {
-    const allowed = hasWorkspace ? 'dopcnetm,?' : 'etm,?';
+    const allowed = hasWorkspace ? 'dopcneCtm,?' : 'eCtm,?';
     rows = rows.filter(([k]) => allowed.includes(k));
   }
   if (key === ' ' && (markdown || note || cover)) {
@@ -215,5 +215,6 @@ export const TOOL_HELP = [
   ['⇧Enter', '在 Agent 输入框换行'],
   ['⌘u', '翻终端历史 · / 查找 · v 选择 · y 复制 · q 退出'],
   ['⌘r', '确认后重启当前 Agent，接回已保存的对话'],
+  ['⌘⇧,', '切换主题 · 取消或应用后回到终端'],
   ['⌘/', '任意模式打开或关闭帮助，保留终端原有的 ?'],
 ];

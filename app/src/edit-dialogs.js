@@ -24,6 +24,7 @@ export function createEditors({
   edits,
   persist,
   openExternal,
+  editorTheme,
   openWorkspace,
   follow,
   statusOf,
@@ -337,7 +338,7 @@ export function createEditors({
         };
         modal.open('启动 Neovim', '<section class="kb-prompt">正在打开 Neovim…</section>', () => true);
         try {
-          const target = await invoke('begin_draft', { text, cwd: one.ws });
+          const target = await invoke('begin_draft', { text, cwd: one.ws, theme: editorTheme?.() });
           state.external = { target, ids: cards.map((c) => c.id), before: text };
           if (!(await persist())) throw new Error('无法保存外部编辑引用，先用 :w 重试保存');
           close();
