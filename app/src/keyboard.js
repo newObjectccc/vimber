@@ -4,6 +4,7 @@ import { forkPositions } from './fork-model.js';
 import { isConsensus, connected, setLinked } from './consensus.js';
 import { workspaceHint } from './visibility.js';
 import { plain } from './ansi.js';
+import { shortcut } from './bindings/runtime.js';
 import {
   EditHistory,
   allCards,
@@ -156,7 +157,7 @@ export function createKeyboard(api) {
   }
   function drafts() {
     const rows = draftList(state);
-    if (!rows.length) return report('本项目还没有草稿 · cc 编辑本卡 · Space p 新建任务');
+    if (!rows.length) return report(`本项目还没有草稿 · ${shortcut('canvas.draft')} 编辑本卡 · ${shortcut('menu.plan')} 新建任务`);
     choose(
       '本项目的草稿 · ' + rows.length,
       rows,
@@ -189,7 +190,7 @@ export function createKeyboard(api) {
     edit([c]);
   }
   function clone(c) {
-    if (isConsensus(c)) return report('共识可连接多个会话 · Space l 管理连线');
+    if (isConsensus(c)) return report(`共识可连接多个会话 · ${shortcut('menu.links')} 管理连线`);
     if (!c) return report('请先选卡');
     if (rt.pane === 'side') {
       openWorkspace(c.ws);
@@ -208,7 +209,7 @@ export function createKeyboard(api) {
     }
   }
   function handoff(c) {
-    if (isConsensus(c)) return report('先按 o 新建会话，再用 Space l 连线共识');
+    if (isConsensus(c)) return report(`先按 ${shortcut('canvas.new')} 新建会话，再用 ${shortcut('menu.links')} 连线共识`);
     if (!c) return report('请先选卡');
     const text = isNote(c) ? c.body : c.draft;
     if (!text?.trim()) return report('没有可交接的内容 · cc 编辑草稿');
@@ -270,7 +271,7 @@ export function createKeyboard(api) {
     if (!c) return report('请先选卡');
     if (!api.canArchive(c)) return report(rt.msg);
     if (isConsensus(c)) return report('共识用 dd 收起，保留原文件 · :mdpath 查看位置');
-    if (connected(api.graph, c).length) return report('请先用 Space l 断开共识，或用 dd 收起卡片');
+    if (connected(api.graph, c).length) return report(`请先用 ${shortcut('menu.links')} 断开共识，或用 ${shortcut('canvas.archive')} 收起卡片`);
     if (locked(c)) return report('请先退出 Neovim 草稿');
     if (rt.starting.has(c.id)) return report('正在启动，请稍后重试');
     const name = api.titleOf(c) || '未命名';
@@ -345,7 +346,7 @@ export function createKeyboard(api) {
   }
   function fold(close) {
     const g = groupOf(state, cur());
-    if (!g) return report('未分组 · v 多选后按 g 创建分组');
+    if (!g) return report(`未分组 · ${shortcut('canvas.visual')} 多选后按 ${shortcut('visual.makeGroup')} 创建分组`);
     edits.edit(state, close ? '折叠分组' : '展开分组', () => {
       g.folded = close;
       if (close) state.cur = members(state, cur())[0].id;
@@ -362,7 +363,7 @@ export function createKeyboard(api) {
     rt.toks = [];
     const ids = style === 'group' ? members(state, c).map((x) => x.id) : [c.id];
     rt.visual = { style: style === 'group' ? 'pick' : style, ids: new Set(ids), anchor: c.id };
-    if (style === 'group' && !c.group) rt.msg = '这张卡还未分组 · Space 勾选 · g 创建分组';
+    if (style === 'group' && !c.group) rt.msg = `这张卡还未分组 · ${shortcut('visual.toggle')} 勾选 · ${shortcut('visual.makeGroup')} 创建分组`;
   }
   function visualKey(k) {
     const v = rt.visual;
@@ -406,7 +407,7 @@ export function createKeyboard(api) {
       if (v.style === 'block') v.ids = new Set(rectangle(here(), byId(v.anchor), cur()));
       return;
     }
-    if (!cards.length) return report('请按 Space 勾选卡片');
+    if (!cards.length) return report(`请按 ${shortcut('visual.toggle')} 勾选卡片`);
     if ((prefix === 'z' && k === 'd') || k === 'D') return ungroup(cards);
     if (prefix === 'z' && k !== 'f') return report('zf 分组 · zd 移出分组');
     if (k === 'g' || (k === 'f' && prefix === 'z')) return createGroup(cards);
@@ -432,7 +433,9 @@ export function createKeyboard(api) {
       return;
     }
     if (['H', 'J', 'K', 'L'].includes(k)) return shift(cards, k.toLowerCase(), n, false);
-    rt.msg = 'Space 勾选 · a 全选 · = 排列 · g 分组 · c 指令 · S 分发 · d 收起 · Esc 退出';
+    rt.msg = [['toggle','勾选'],['all','全选'],['arrange','排列'],['makeGroup','分组'],
+      ['draft','指令'],['send','分发'],['archive','收起'],['exit','退出']]
+      .map(([id,label]) => shortcut('visual.' + id) + ' ' + label).join(' · ');
   }
 
   function navigation(k, n, record = true) {
@@ -453,7 +456,7 @@ export function createKeyboard(api) {
     edits.edit(state, '移动卡片', () => {
       steps = translate(all(), cards, dir, n);
     });
-    if (steps < n) rt.msg = '前方有卡片 · Ctrl+w H/J/K/L 交换 · =a 排列';
+    if (steps < n) rt.msg = `前方有卡片 · ${['Left','Down','Up','Right'].map(s => shortcut('canvas.swap' + s)).join('/')} 交换 · ${shortcut('canvas.arrange')} 排列`;
     if (record && steps) remember({ type: 'shift', dir, n: steps });
     rt.last = null;
     follow();
@@ -523,7 +526,7 @@ export function createKeyboard(api) {
   function macro(k, n) {
     if (rt.recording) return report('录制时不嵌套宏');
     const name = k === '@' ? previousMacro : k;
-    if (!/^[a-z]$/.test(name) || !state.macros[name]?.length) return report('没有该宏 · qa 开始，q 结束');
+    if (!/^[a-z]$/.test(name) || !state.macros[name]?.length) return report(`没有该宏 · ${shortcut('canvas.record')}a 开始，${shortcut('canvas.record')} 结束`);
     previousMacro = name;
     runOps(state.macros[name], n, '回放 @' + name);
   }
@@ -612,11 +615,11 @@ export function createKeyboard(api) {
       /^(stop|kill|delete|checked|draft|send|restart|resume|clone|check|template)(?: |$)/.test(v) &&
       v !== 'resume all'
     ) {
-      report('请按 Enter 展开分组，再选择具体卡片');
+      report(`请按 ${shortcut('canvas.read')} 展开分组，再选择具体卡片`);
       return true;
     }
     if (isConsensus(c) && !cover && /^(rename|restart|resume)(?: |$)/.test(v) && v !== 'resume all') {
-      report('共识用 e 编辑，首行是标题 · Space l 管理连线');
+      report(`共识用 ${shortcut('canvas.nvim')} 编辑，首行是标题 · ${shortcut('menu.links')} 管理连线`);
       return true;
     }
     let m;
@@ -683,7 +686,7 @@ export function createKeyboard(api) {
           c.title = m[1];
           c.named = true;
         });
-    } else if (isNote(c) && /^(resume|restart)$/.test(v)) report('Markdown 便签没有进程 · Space a 交给新会话');
+    } else if (isNote(c) && /^(resume|restart)$/.test(v)) report(`Markdown 便签没有进程 · ${shortcut('menu.handoff')} 交给新会话`);
     else return false;
     return true;
   }
@@ -693,7 +696,7 @@ export function createKeyboard(api) {
       c = cur();
     if (k === ' ') {
       if (b === 'D' && rt.pane === 'side') clone(current());
-      else if (isCover(state, c) && ['a', 'D'].includes(b)) report('请先按 Enter 展开分组，再选择具体卡片');
+      else if (isCover(state, c) && ['a', 'D'].includes(b)) report(`请先按 ${shortcut('canvas.read')} 展开分组，再选择具体卡片`);
       else if (b === 'c') drafts();
       else if (b === 'o') note();
       else if (b === 'a') handoff(c);
@@ -719,7 +722,7 @@ export function createKeyboard(api) {
       if (k === '@') macro(b, n);
       else if (/^[a-z]$/.test(b)) {
         rt.recording = { name: b, ops: [] };
-        rt.msg = '录制移动、排布、粘贴、套模板 · q 结束';
+        rt.msg = `录制移动、排布、粘贴、套模板 · ${shortcut('canvas.record')} 结束`;
       } else return 'bad';
     } else if (k === '.') {
       if (last) runOps([last], n, '重复编辑');

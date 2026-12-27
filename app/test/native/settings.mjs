@@ -65,7 +65,7 @@ async function drive(phase) {
       return until(() => !rt.cmd,'completed command ' + str);
     };
     const meta = k => key(k,{metaKey:true});
-    const opened = (name,contains) => until(() => term.target === 'vc-config-' + name && term.client !== null &&
+    const opened = (name,contains) => until(() => term.target === 'vc-config-' + name + (name === 'nvim' ? '' : '-nvim') && term.client !== null &&
       term.text().includes(contains),'Neovim ' + name + ' ' + contains);
     const normal = () => until(() => rt.mode === 'normal','canvas');
     const send = async line => { term.send('\x1b:' + line + '\r'); await wait(200); };
@@ -116,11 +116,22 @@ async function drive(phase) {
       ok(!dialog.open,'close search');
       await cmd('keys canvas.draft');
       ok(dialog.open && selected().innerText.includes('cc'),':keys search');
-      key('Enter'); await opened('keys','mapleader');
+      key('Enter'); await opened('keys','canvas.draft');
+      ok(!rt.msg.includes('保留当前编辑位置'),'already open editor jumps to the matching action');
+      await send("echo 'MATCH-' . line('.')");
+      const line = bindings.positions.get('canvas.draft');
+      ok(term.text().includes('MATCH-' + line),'correct target line in live editor');
+      term.send('A in-progress'); await wait(240);
+      meta(','); search('canvas.arrange'); key('Enter');
+      await opened('keys','in-progress');
+      ok(rt.msg.includes('保留当前编辑位置') && term.text().includes('INSERT'),'insert mode and unsaved text protected');
+      await send('undo');
+      await log('PASS live Neovim jumps to the selected line only in Normal mode');
       await send("call append(line('$'), ['mapleader ,','map canvas.down <Down>','map canvas.draft <Leader>j','map app.find <D-f>','map side.menu ;'])");
       await send('w');
       await until(() => api.keymap.leader === ',','keymap reload');
       await send('q'); await normal();
+      ok([...document.querySelectorAll('#directions .rel:not([hidden])')].some(el => el.textContent === '↓'),'mapped card directions');
       ok($('#ss-search kbd').innerText.toLowerCase() === '⌘f','header hint');
       ok(labels().includes('↓') && labels().includes(',j'),'tips reflect new bindings');
       key('j'); ok(api.state.cur === 'k0','old movement removed');

@@ -1,4 +1,6 @@
 import { esc } from '../ansi.js';
+import { keymap, shortcut as binding, keyHint } from '../bindings/runtime.js';
+import { menuTitle } from '../bindings/map.js';
 import { cardTitles } from '../canvas.js';
 import { agentName } from '../canvas-dom.js';
 import { SERVICES, localRouting } from './registry.js';
@@ -25,7 +27,7 @@ const information = {
 
 const pageTop = (title, glyph, sub, buttons) => `<header class="vc-head">
   <h1>${icon(glyph, 20)}${title}</h1><span class="vc-head-note">${sub}</span>
-  <span class="vc-spacer"></span>${buttons}${small('close', '返回 · Esc', 'x')}</header>`;
+  <span class="vc-spacer"></span>${buttons}${small('close', '返回 · ' + binding('station.back'), 'x')}</header>`;
 
 export function manager(h) {
   const { plugins, issues } = h.registry;
@@ -34,7 +36,7 @@ export function manager(h) {
     button('folder', '插件目录', 'folder', 'quiet', 'data-folder="plugins"') + button('reload', '重新加载', 'sync', 'outline') +
     (plugins.some(p=>!p.parent) ? button('derive', '创建派生插件', 'plus', 'primary') : ''));
   return top + `<main class="vc-page-body" data-scroll="manager"><div class="vc-content">
-    <p class="vc-text">插件共用窗口外观。${key('Space t')} 调透明度，${key('Space ,')} 编辑配置。停用后仍保留已派任务和会话。</p>
+    <p class="vc-text">插件共用窗口外观。${key(binding('menu.opacity'))} 调透明度，${key(binding('menu.config'))} 编辑配置。停用后仍保留已派任务和会话。</p>
     ${h.error ? errorBox(h.error) : ''}
     ${h.menuError ? errorBox('系统插件菜单暂不可用，仍可使用侧栏或命令。' + h.menuError) : ''}
     ${issues.map(i => errorBox(i.file + ' · ' + i.message)).join('')}
@@ -53,7 +55,7 @@ export function manager(h) {
           ${p.enabled ? button('open-plugin', '打开', 'right', 'quiet', attr) : ''}
           ${button('toggle', p.enabled ? '停用' : '启用', '', 'outline', attr)}
         </div>
-        <p class="vc-text">${esc(p.file)}　${key(':' + p.command)} ${p.keys.open ? key(p.keys.open.replace('<Space>', 'Space ')) : ''}</p>
+        <p class="vc-text">${esc(p.file)}　${key(':' + p.command)} ${key(keyHint('plugin.' + p.id,p.keys.open?.replace('<Space>',menuTitle(keymap) + ' ') || ''))}</p>
         ${p.parent ? `<p class="vc-sub">继承自 ${esc(p.parent)}</p>` : ''}
         <div class="vc-row vc-wrap">${p.opts.sources.map(s => provider(s)).join('')}
           <span class="vc-spacer"></span>${Object.hasOwn(h.switches, p.id) ? button('reset-switch', '跟随配置', 'sync', 'quiet tight', attr) : ''}
@@ -87,7 +89,7 @@ export function deriveFields(h) {
   <label>侧栏与菜单名称<input name="title" maxlength="36" placeholder="例如 My Focus" value="My Focus${n===1?'':' '+n}" required></label></div>
   <div class="vc-grid">
     <label>插件标识与命令<input name="id" pattern="[a-z][a-z0-9\\-]{0,39}" title="以小写字母开头，可包含小写字母、数字和连字符" maxlength="40" value="focus${n===1?'':'-'+n}" required></label>
-    <label>Space 后的按键（可选）<input name="key" maxlength="1" pattern="[a-z]" placeholder="留空不绑定" value="${shortcut}"></label>
+    <label>${esc(menuTitle(keymap))} 后的按键（可选）<input name="key" maxlength="1" pattern="[a-z]" placeholder="留空不绑定" value="${shortcut}"></label>
   </div>
   <div class="vc-derive-preview" aria-label="入口预览" data-preview></div>
   <label class="vc-check"><input type="checkbox" name="custom">单独选择来源</label>
@@ -116,7 +118,7 @@ export function previewDerived(form, registry) {
     }
     preview.innerHTML = `<div class="vc-row">${icon(base.view.icon,18)}
       <strong class="vc-trunc">${esc(data.get('title').trim() || '入口名称')}</strong><span class="vc-spacer"></span>
-      ${id ? key(':' + id) : ''}${shortcut ? key('Space '+shortcut) : ''}</div>
+      ${id ? key(':' + id) : ''}${shortcut ? key(menuTitle(keymap)+' '+shortcut) : ''}</div>
       <p>${base.view.kind==='dailyBrief' ? '每日简报' : '资料列表'} · ${esc(base.opts.agent)} · ${base.opts.workflow==='implement-then-review' ? '开发后独立复审' : '仅开发'}</p>
       ${custom.checked ? '' : `<div class="vc-row vc-wrap">沿用来源 ${sources.length ? sources.map(s=>provider(s)).join('') : '仅手动添加'}</div>`}`;
   };

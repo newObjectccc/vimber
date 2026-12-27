@@ -1,4 +1,5 @@
 import { esc, plain } from '../ansi.js';
+import { keyHint } from '../bindings/runtime.js';
 import { cardTitles } from '../canvas.js';
 import { agentName } from '../canvas-dom.js';
 import { icon, button, small, provider, disable } from './ui.js';
@@ -206,8 +207,9 @@ function noFocus(h,d) {
   else if (!h.demo && !h.feeds.length && !d.rest.length && !d.running.length) {
     top = '今天想先做什么？';
     const names = h.spec.opts.sources.map(sourceName);
-    copy = '按 ⌘V 粘贴邮件或需求，确认后再加入今天。' + (names.length ? '也可从 ' + names.join('、') + ' 收集。' : '');
-    actions = button('paste-task','粘贴第一件事','copy','primary arrow','title="从剪贴板粘贴文字 · ⌘V"') + (names.length ? button('sources','连接来源','layers','outline') : '')
+    const paste = keyHint('station.paste','⌘V');
+    copy = '按 ' + paste + ' 粘贴邮件或需求，确认后再加入今天。' + (names.length ? '也可从 ' + names.join('、') + ' 收集。' : '');
+    actions = button('paste-task','粘贴第一件事','copy','primary arrow','title="从剪贴板粘贴文字 · ' + esc(paste) + '"') + (names.length ? button('sources','连接来源','layers','outline') : '')
       + (h.canDemo ? button('sandbox','试试示例','play','quiet') : '');
   } else if (!d.rest.length) {
     top = d.running.length ? '先让 Agent 继续' : '当前资料里没有待办';

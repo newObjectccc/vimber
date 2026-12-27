@@ -309,11 +309,15 @@ fn read_config(app: State<'_, App>) -> Result<Vec<config::Line>, String> {
 
 /// The config file in nvim, in its own tmux session.
 #[tauri::command(async)]
-fn edit_config(app: State<'_, App>, file: String, row: Option<usize>, extra: Option<String>, theme: Option<String>) -> Result<String, String> {
+fn edit_config(app: State<'_, App>, file: String, row: Option<usize>, extra: Option<String>, theme: Option<String>) -> Result<(String, bool), String> {
     let core = app.core()?;
     let (path, name) = config::editor(&core.home, &file)?;
+    let row = row.filter(|n| *n > 0);
     match core.tmux.state(&name)? {
-        tmux::PaneState::Live => return Ok(name),
+        tmux::PaneState::Live => {
+            let located = row.is_none_or(|n| config::locate(&core.tmux, &name, n));
+            return Ok((name, located));
+        }
         tmux::PaneState::Dead => core.tmux.kill(&name)?,
         tmux::PaneState::Missing => {}
     }
@@ -321,13 +325,14 @@ fn edit_config(app: State<'_, App>, file: String, row: Option<usize>, extra: Opt
     if file == config::KEYS {
         config::supplement(&path, extra.as_deref().unwrap_or(""))?;
     }
-    let mut argv = vec![program.display().to_string()];
+    let mut argv = vec![program.display().to_string(), "-c".into(), config::REMEMBER_EDITOR.into()];
     themes::nvim_args(&mut argv, theme.as_deref());
-    if let Some(n) = row.filter(|n| *n > 0) { argv.push(format!("+{n}")); }
+    if let Some(n) = row { argv.push(format!("+{n}")); }
     argv.push("--".into());
     argv.push(path.display().to_string());
-    core.tmux.spawn(&name, &core.home.display().to_string(), &[], &argv, false)?;
-    Ok(name)
+    let vars = [("VIMBER_CONFIG_FILE", path.display().to_string())];
+    core.tmux.spawn(&name, &core.home.display().to_string(), &vars, &argv, false)?;
+    Ok((name, true))
 }
 
 /// `None` is the system's frosted material. A radius replaces it with a plain

@@ -220,7 +220,7 @@ async function drive() {
     chord('w');await active('Work Station');
     chord('v');await active('发布跟进');
     chord(',');
-    await until(()=>rt.view?.tool==='config' && window.__vc.term.target==='vc-config-appearance','config in private nvim');
+    await until(()=>rt.view?.tool==='config' && window.__vc.term.target==='vc-config-appearance-nvim','config in private nvim');
     key(';',{metaKey:true,code:'Semicolon'});
     await until(()=>rt.mode==='plugin' && h.panel==='today','return from config');
     await active('发布跟进');

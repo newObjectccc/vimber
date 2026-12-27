@@ -62,7 +62,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     };
     if (parent) return card.fork ? jump(find(card.fork.parent)) : notify('当前卡片没有上游分叉');
     const children = allCards(state).filter((x) => x.fork?.parent === card.id);
-    if (!children.length) return notify('还没有子卡 · Space F 从此处分叉');
+    if (!children.length) return notify(`还没有子卡 · ${shortcut('menu.fork')} 从此处分叉`);
     if (children.length === 1) return jump(children[0]);
     dialogs.choose(
       '选择分叉 · ' + card.title,
@@ -115,9 +115,9 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
 
   async function open(card, names = [], point = null) {
     if (!card || isNote(card)) return notify('请先选择有对话记录的 Agent 卡片');
-    if (isCover(state, card) && rt.pane !== 'side') return notify('请先按 Enter 展开分组，选中具体会话');
+    if (isCover(state, card) && rt.pane !== 'side') return notify(`请先按 ${shortcut('canvas.read')} 展开分组，选中具体会话`);
     if (!card.sid && !card.fork) return notify('这张卡还没有会话记录，请先完成一轮对话');
-    if (rt.recording) return notify('请先按 q 结束宏录制');
+    if (rt.recording) return notify(`请先按 ${shortcut('canvas.record')} 结束宏录制`);
     if (rt.starting.has(card.id)) return notify('会话启动中，请稍后再分叉');
     const item = asItem(card);
     const reading = reader.card === card && rt.mode === 'read';
@@ -443,7 +443,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       if (asNote) notes.push('交接草稿把原文合成一条消息，确认发送后才交接。');
       if (turns.slice(0, opt.end + 1).some((t) => t.compacted)) notes.push('记录经过压缩，无法保证压缩前内容齐全。');
       if (length > 128 * 1024) notes.push('长历史可能超过目标模型的上下文窗口。');
-      if (!notes.length) notes.push('可按 v 核对将要带走的历史。');
+      if (!notes.length) notes.push(`可按 ${shortcut('fork.preview')} 核对将要带走的历史。`);
       const warning = $('.fork-warning');
       warning.textContent = notes.join(' ');
       discarded = false;
@@ -538,7 +538,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       if (result.errors.length) return notify(`已保存 ${cards.length} 张，未发送 · ${result.errors.join(' · ')}`);
       if (andSend) return keyboard.send(cards);
       const next = cards.every((c) => c.fork.method === 'draft') ? 'i 预览发送 · cc 编辑草稿'
-        : instruction.trim() ? 'Space s 预览发送' : 'i 进入 · cc 写草稿';
+        : instruction.trim() ? `${shortcut('menu.send')} 预览发送` : `${shortcut('canvas.interact')} 进入 · ${shortcut('canvas.draft')} 写草稿`;
       notify(`已保存 ${cards.length} 个分叉 · ${next} · :origin 查看快照`);
     }
     close.onclick = () => (review ? flipReview() : dismiss());

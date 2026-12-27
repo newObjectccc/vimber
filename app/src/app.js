@@ -387,8 +387,9 @@ async function editConfig(file = appearanceFile, row) {
     await loadConfig();
     if (rt.view !== opened) return;
     const extra = file === keyFile ? bindings.supplement() : '';
-    const target = await invoke('edit_config',{ file, row:row || null, extra, theme: themes.editor() });
+    const [target,located] = await invoke('edit_config',{ file, row:row || null, extra, theme: themes.editor() });
     if (rt.view !== opened) return;
+    if (row && !located) rt.msg = `保留当前编辑位置 · 查看 ${file} 第 ${row} 行可用 :${row}`;
     await term.open(target);
     if (extra) await loadConfig();
   } catch (err) {
@@ -2190,7 +2191,7 @@ function cardContent(card, status, folded) {
     const source = card.body || '';
     const body = !card.named && /^\s*#+\s/.test(source) && source.trim().includes('\n')
       ? source.replace(/^\s*#+[^\n]*\n/, '') : source;
-    return `<div class="body markdown">${noteHtml(body) || '<span class="dim">cc 写便签</span>'}</div>`;
+    return `<div class="body markdown">${noteHtml(body) || '<span class="dim">' + esc(shortcut('canvas.draft')) + ' 写便签</span>'}</div>`;
   }
   const draft = card.draft?.trim();
   const preview = previews.get(card);
@@ -2200,7 +2201,7 @@ function cardContent(card, status, folded) {
     ? `<div class="fork-empty"><b>${esc(card.fork.messages)} 条历史 · ${card.fork.branch ? '独立工作树' : '共享目录'}</b>
       <span>${esc(shortcut('canvas.read'))} 看历史 · ${esc(shortcut('project.parent'))} 回原卡 · :origin 快照</span><span>${esc(draft ? shortcut('menu.send') + ' 预览发送' : shortcut('canvas.interact') + ' 接手 · ' + shortcut('canvas.draft') + ' 写草稿')}</span></div>` : '';
   const fallback = origin || (!preview && flowPreview(plugins.bindings.get(card.id)));
-  const empty = fallback || (status === 'planned' && !badge ? '<span class="dim">cc 写草稿 · i 启动会话</span>' : '');
+  const empty = fallback || (status === 'planned' && !badge ? '<span class="dim">' + esc(shortcut('canvas.draft')) + ' 写草稿 · ' + esc(shortcut('canvas.interact')) + ' 启动会话</span>' : '');
   return `<div class="body${!preview ? ' no-output' : ''}">${preview}${empty}${badge}</div>`;
 }
 
@@ -2431,7 +2432,7 @@ function renderGuide() {
   $('theme-button').disabled = !canPickTheme();
   setText($('where'), themePanel.open ? '预览 · ' + scheme.name : sideMenu.open ? sideMenu.getAttribute('aria-label') : rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
     : plugins.visible ? (plugins.panel === 'manager' ? '插件管理' : plugins.spec?.view.title || '工作台') + ' · ' + plugins.help()
-    : rt.msg || (rt.mode === 'busy' ? '正在处理…' : rt.view?.tool === 'config' ? tilde(configLocation()) + (rt.view.row ? ' · :' + rt.view.row + ' 跳至此行' : '') + ' · :w 保存生效' : where));
+    : rt.msg || (rt.mode === 'busy' ? '正在处理…' : rt.view?.tool === 'config' ? tilde(configLocation()) + (rt.view.row ? ' · 第 ' + rt.view.row + ' 行' : '') + ' · :w 保存生效' : where));
   $('where').classList.toggle('message', !!rt.msg && !rt.help);
   if ($('where').title !== $('where').textContent) $('where').title = $('where').textContent;
   setText($('showcmd'), (rt.recording ? '● REC @' + rt.recording.name + '  ' : '')

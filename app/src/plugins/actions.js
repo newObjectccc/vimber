@@ -1,4 +1,6 @@
 import { esc } from '../ansi.js';
+import { keymap, keyHint } from '../bindings/runtime.js';
+import { menuTitle } from '../bindings/map.js';
 import { plan, inbox, ref, reviewing, sourceName, worker, closed, reviewConcern, reviewBasis, hasNewerInput } from './inbox.js';
 import { previewFields, manualFields, connectionFields, deriveFields, previewDerived } from './panels.js';
 import { reminders } from './follow-up.js';
@@ -66,7 +68,7 @@ function derive(h) {
     await h.rpc('derive', { draft, save:true });
     await h.reload();
     const p = h.registry.plugins.find(q => q.id === draft.id);
-    h.notice(p?.enabled ? '已创建 ' + p.view.title + ' · :' + p.command + (p.keys.open ? ' · Space ' + draft.key : '') : '文件已保存，请在插件管理检查启用状态');
+    h.notice(p?.enabled ? '已创建 ' + p.view.title + ' · :' + p.command + (p.keys.open ? ' · ' + keyHint('plugin.' + p.id,menuTitle(keymap) + ' ' + draft.key) : '') : '文件已保存，请在插件管理检查启用状态');
   });
   previewDerived(h.dialog.querySelector('form'),h.registry);
 }
@@ -313,7 +315,7 @@ export async function operate(h, op, { id, version, tab, source, folder, example
       h.forms.clear(); await h.reload(); h.notice(h.registry.issues.length ? '已加载可用插件，请检查配置提示' : '配置已重新加载'); return;
     case 'install':
       await h.rpc('install', { example }); await h.reload();
-      h.notice(example === 'personal' ? '已生成 plugins/personal.json，可在插件目录中修改。' : 'Team Triage 已安装 · Space r 打开');
+      h.notice(example === 'personal' ? '已生成 plugins/personal.json，可在插件目录中修改。' : 'Team Triage 已安装 · ' + menuTitle(keymap) + ' r 打开');
       return;
     case 'choose-project': return chooseWorkspace(h,f,await h.host.invoke('choose_project'));
     case 'new-workspace':

@@ -65,7 +65,9 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 | `:fps` / 状态栏 FPS 按钮 | 帧率和最慢帧显示开关 |
 | `:set motion=off` / `:set motion=auto` | 关闭过渡 / 跟随 macOS 的“减弱动态效果”设置 |
 | `Space C` / `:colorscheme` / `⌘⇧,` | 选择主题，`j k` 预览，`Enter` 应用，`Esc` 取消 |
-| `<Space>,` / `:set` | 编辑外观配置 / 临时改外观 |
+| `<Space>,` | 进入配置编辑器，`⌘1` 外观、`⌘2` 快捷键、`⌘3` 原配置 |
+| `⌘,` / `:settings` / `:keys` | 查找设置、默认值和当前绑定，`Enter` 在 Neovim 编辑 |
+| `:set` / `:set opacity=0.65` | 查看全部外观选项 / 临时试用 |
 
 ## 只读浏览
 
@@ -207,7 +209,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 按 `Space P` 或从 macOS「插件」菜单打开管理页，点击「创建派生插件」。先看预览里的图标、命令、按键、来源和复审方式。默认沿用基础插件的来源，想只看一部分可选「单独选择来源」。创建后，原生菜单、侧栏、`?` 和命令行会一起更新。详见 [插件与数据源开发指南](plugins/README.md)。
 
-在插件里，`Space t` 切换窗口透明度，`Space e` 开关侧栏，`Space ,` 编辑外观配置，`:set` 在原页试用设置。输入框内可以正常输入空格。按 `Esc` 返回上一层，`⌘;` 回到画布。从插件打开配置后，在编辑器里按 `⌘;` 会回到原插件。
+在插件里，`Space t` 切换窗口透明度，`Space e` 开关侧栏，`Space ,` 编辑外观和快捷键，`:set` 在原页试用设置。输入框内可以正常输入空格。按 `Esc` 返回上一层，`⌘;` 回到画布。从插件打开配置后，在编辑器里按 `⌘;` 会回到原插件。
 
 在画布按 `Enter` 可只读查看派发卡片。尚未启动的会话显示任务快照，已有记录时优先显示终端或本地对话。按 `q` 返回，按 `i` 请求交互。自动执行中或原会话身份对不上时会打开流程说明，不会另开一个会话。
 
@@ -246,14 +248,43 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 - 每次最多直接附加 6,000 个正文字符，短文档剩余的额度由长文档使用。节选会带一个按当前连线重新校验的全文读取命令，执行还要遵循该 CLI 的工具权限。
 - 断开后，后续提问不再附加这份文件，原有全文命令也会失效。若所有共识都失效，曾收到共识的会话下次提问会收到一次不含文档内容的失效提示。CLI 仍可能保留或重发历史消息。连线只控制应用主动提供的上下文，无法阻止拥有本机文件权限的程序直接读取目录。
 
-## 外观
+## 设置与快捷键
 
 点底栏 **主题** 或按 `Space C` 直接预览 Tokyo Night、Catppuccin、Gruvbox 和 Everforest 的 12 套深浅配色。按 `/` 搜索，也可以输入 `:colo tokyonight-moon`。勾选 **跟随系统** 可分别指定浅色和深色。`:colo config` 恢复个人配置。详见[主题列表、Neovim 联动与个人配色](THEMES.md)。
 
-配置文件是 `~/.vim-canvas/config`，首次启动时生成（全部注释掉，外观不变）。`<Space>,` 用 nvim 打开它，`:wq` 保存后约 1 秒内生效，用别的编辑器保存也一样。写法和 kitty.conf 相同：
+在画布依次按 `Space` 和 `,`，用 Neovim 打开设置。上方的文件标签可点击，编辑期间也可以用下表的组合键切换，未保存的修改随各自的缓冲区保留。`:w` 保存后约一秒生效，`:wq` 保存并退出，`:q!` 放弃本次未保存的修改。
+
+| 默认按键 | 文件 | 用途 |
+| --- | --- | --- |
+| `⌘1` | `~/.vim-canvas/appearance.conf` | 窗口、字体、留白、动画与调色板，列出内置值和可填范围 |
+| `⌘2` | `~/.vim-canvas/keymaps.conf` | 按模式分组的应用快捷键，含本机 Agent 与已启用的插件 |
+| `⌘3` | `~/.vim-canvas/config` | 保留的旧外观配置及其 `include` 主题，先读取，在 `appearance.conf` 中可逐项覆盖 |
+
+按 `⌘,` 或点底部「设置」，按名称、按键、文件名或操作 ID 搜索。`Tab` 和 `Shift+Tab` 切换分类，`↑ ↓` 或 `Ctrl+p / Ctrl+n` 选择，`Enter` 打开对应行。也可以直接输入 `:keys canvas.draft`、`:settings 透明度`、`:keymaps` 或 `:appearance`。配置编辑器处于插入模式或正在查看别的文件时，保留当前位置，可照状态栏的提示手动跳转。
+
+### 改键
+
+文件中每条默认声明以 `#` 开头。找到目标行，删掉开头的 `#`，再改右侧的键。重新注释即恢复默认。也能在文件末尾添加同样的声明。每个操作仅保留一条生效的声明。下面的写法可以一起使用。
 
 ```conf
-background_opacity 0.5      # 0 到 1
+mapleader ,
+map canvas.draft <Leader>j
+map canvas.down j <Down>
+map canvas.flash none
+map read.down J
+map app.find <D-f>
+```
+
+这样在画布输入 `,j` 可编辑草稿，`,,` 打开设置，`j` 和方向键都能向下，`J` 在只读模式向下滚动。`none` 取消绑定。`<C-x>`、`<D-x>`、`<A-x>` 和 `<S-Tab>` 分别表示 Ctrl、Command、Option 和 Shift 组合键。单独的字母区分大小写。连续按键写在一起，多个备选用空格分开，每组最多 8 次按键。次数、寄存器名、标记名和宏名跟在相应操作的前后，按 Vim 习惯使用。
+
+同模式下的重复键、前缀冲突和无法识别的按键会显示文件名与行号，整套键位沿用上一次成功加载的版本。首次启动时遇到错误会沿用内置键位。交换两个快捷键时请一起改好再保存。即使取消了配置入口的键位，仍可点底部「设置」找回。普通文字、输入法以及 Agent、Neovim、yazi 和 tmux 内部的按键由相应程序处理，应用接管的组合键列在 `keymaps.conf` 中。
+
+## 外观
+
+`appearance.conf` 中的默认示例全部注释，首次启动保留原有外观。颜色、字体、透明度、模糊和留白沿用 kitty 配置语法。默认窗口不透明度为 `0.5`，`0` 完全透明，`1` 完全不透明。默认的 `background_blur auto` 使用系统毛玻璃，数字表示手动模糊半径。默认字号为终端 13、只读 14 px，默认终端留白为上下 10、左右 14 px。
+
+```conf
+background_opacity 0.65     # 可精确设置 0.01 到 0.99，也接受 0 与 1
 background_blur 8           # 模糊半径，0 关闭；不写时用系统毛玻璃
 font_family Sarasa Term SC Nerd
 font_size 13
@@ -265,7 +296,7 @@ include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 - 颜色项：`foreground`、`background`、`cursor`、`cursor_text_color`、`selection_background`、`color0` 到 `color15`。个人配置的界面强调色取 `color6`，内置主题单独处理界面状态色。
 - 内置和派生视图共用画布的透明窗口、模糊、字体、选区和配色，表单跟随背景的深浅。进入视图、按钮和对话框的过渡也遵循 `motion`，在插件内可以直接用 `:set motion=off` 关闭。界面基准字号在 12–18 px 内变化，配置的插件内容留白在 8–40 px 内变化，小窗口的详情栏进一步收紧。终端继续使用原配置。
 - `include` 的主题文件里，本应用没有的设置直接忽略；自己写错的行会提示文件和行号，并沿用原值。
-- `:set opacity=0.8`（别名 `opacity` `blur` `font` `size` `padding`，或用全名）只在本次运行有效；`:set` 查看当前值，`:set opacity&` 回到配置值。
+- `:set opacity=0.8`（别名 `opacity` `transparent` `blur` `font` `size` `padding`，或用全名）只在本次运行有效；`:set` 查看当前值，`:set opacity&` 回到配置值。
 - `<Space>t` 照旧在几档透明度间切换并记住；配置文件里写了 `background_opacity` 时，重启后以配置为准。
 - `motion auto` 默认跟随系统。按下移动键时，标题、侧栏和快捷键提示立即更新，焦点框随按键节奏移动。同一画布上的远距离跳转也有过渡，跨多屏时只滑入目标区域。连续按键可随时改变方向，跨项目直接定位。写入 `motion off` 可持续关闭过渡，`:set motion&` 恢复配置值。
 - 也可以单击会话卡选中，双击只读查看，再按 `q` 回画布。双击共识卡仍然用 Neovim 编辑。

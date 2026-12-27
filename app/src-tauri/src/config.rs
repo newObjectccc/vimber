@@ -13,13 +13,36 @@ pub const KEYS: &str = "keymaps.conf";
 
 pub fn editor(home: &Path, file: &str) -> Result<(PathBuf, String), String> {
     let target = match file {
-        APPEARANCE => "vc-config-appearance",
-        KEYS => "vc-config-keys",
+        APPEARANCE => "vc-config-appearance-nvim",
+        KEYS => "vc-config-keys-nvim",
         // A live pre-upgrade editor can still be attached to the old file.
         LEGACY => "vc-config-nvim",
         _ => return Err("未知配置文件".into()),
     };
     Ok((home.join(file), target.into()))
+}
+
+// Neovim already creates a private local socket. Remember it on this editor's
+// own tmux pane. No plugin, global setting, or extra listener is installed.
+pub const REMEMBER_EDITOR: &str = "silent! call system(['tmux','set-option','-p','-t',$TMUX_PANE,'@vimber-config-server',v:servername])";
+
+/// Never type a command into a running process: it might have an unsaved
+/// insert, an open prompt or an entirely different file in the foreground.
+pub fn locate(tmux: &crate::tmux::Tmux, name: &str, line: usize) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    use std::process::Command;
+    let Some(nvim) = env::which("nvim") else { return false };
+    let Ok(socket) = tmux.run(&["show-options", "-p", "-v", "-t", &format!("={name}:"), "@vimber-config-server"]) else {
+        return false;
+    };
+    let socket = Path::new(socket.trim());
+    if !socket.is_absolute() || !socket.symlink_metadata().is_ok_and(|info| info.file_type().is_socket()) {
+        return false;
+    }
+    // Only the requested unsigned line number is interpolated into the expression.
+    let expr = format!("mode(1)==#'n' && resolve(expand('%:p'))==#resolve($VIMBER_CONFIG_FILE) ? cursor({line},1) : -1");
+    env::output(Command::new(nvim).arg("--server").arg(socket).args(["--remote-expr", &expr]), 1)
+        .is_some_and(|out| out.trim_ascii() == b"0")
 }
 
 /// Writes the starting file unless one already exists.

@@ -59,7 +59,7 @@ export function createBindings() {
       const solo = resolve(keymap,scope,[token]);
       if (solo?.row?.id.startsWith('app.')) result = solo;
       else if (scope === 'agent' && before.length === 1 && before[0] === 'C-\\')
-        return { replay:true, token, result:solo };
+        return { replay:true, token, result:solo?.row ? solo : null };
       else return { cancel:true, invalid:buffer };
     }
     if (result?.wait) {
