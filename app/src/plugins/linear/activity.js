@@ -85,6 +85,9 @@ export function sessionInfo(launch, role, host) {
   const card = host.byId(leg.card) || host.state.archive.find(c => c.id === leg.card);
   if (leg.startedAt && !card) return { role, leg, status:'missing', alert:true, label:'未找到会话卡' };
   const status = card && leg.startedAt ? host.status(card) : 'planned';
+  if (card && !card.sid && host.sessionWarning?.(card)) {
+    return { role, leg, card, status, alert:true, warning:host.sessionWarning(card), label:'查看终端' };
+  }
   const detail = card && host.detail(card);
   return { role, leg, card, status, alert: attention.has(status) || status === 'exited',
     label: !leg.startedAt ? '未启动' : detail || statusLabel[status] || '已启动' };

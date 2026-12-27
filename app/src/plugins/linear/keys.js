@@ -29,12 +29,12 @@ export function guide(s) {
   }
   if (s.row.removed) return show([...move,...more,...back]);
   const next = s.docError ? ['Enter','重新读取'] : s.step === 'launch' ? ['⌘↵', '启动'] : ['Enter',choice[s.step] || '下一步'];
-  return show([...move, next, ...file,...more,['o','原文'], ...sync, ...back]);
+  return show([...move, next, ...file,...more,['o','原文'], ...sync, ['⌃d u','滚动'], ...back]);
 }
 
 export const helpRows = [
   ['Work Station  Enter  r  ⇧L  ⇧D','首次授权 Linear · 刷新 · 重新授权 · 断开'],
-  ['j k  /  m  l  o', '选择 Issue · 搜索 · 已读 · 展开描述 · Linear 原文'],
+  ['j k  /  m  l  o', '选择 Issue · 搜索 · 已读 · 展开详情 · Linear 原文'],
   ['p  c  t  e  a', '选择项目 · 共识 · 验收 · 切换执行和验收 Agent'],
   ['编辑  Esc  :w  :wq  ⌘S', '普通模式/返回 · 保存 · 保存返回 · 保存返回'],
   ['编辑  ⌘I  ⌘Enter', '对照资料 · 共识切到验收 · 验收回到流程'],
@@ -71,6 +71,10 @@ export function keyboard(s, e) {
   }
   if (k === 'Enter' && e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey) {
     if (s.picking || s.sending || s.job) return run('ignore');
+    if (s.launch && (!s.launch.work.startedAt || s.launch.check.startedAt)) {
+      e.preventDefault();
+      return true;
+    }
     return run(s.launch ? 'listener' : 'launch');
   }
   if (s.picking && k === 'Tab') return run(e.shiftKey ? 'up' : 'down', true);

@@ -72,6 +72,7 @@ export class PluginHost {
     this.dialog.addEventListener('close', () => {
       if (this.dialog.open) return;
       this.dialog.innerHTML = ''; this.onSubmit = null;
+      if (this.linear.visible) this.host.render();
     });
   }
 

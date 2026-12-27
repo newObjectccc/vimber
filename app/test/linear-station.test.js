@@ -109,6 +109,19 @@ test('projection restores only started sessions, preserves distinct CLIs and doe
   assert.ok(policy(bindings.get('first'),{...h.state.cards[0],cwd:'/elsewhere'}).blocked);
 });
 
+test('a missing CLI session ID exposes a labelled pane preview without inferring another response', () => {
+  const h=host(), pair=launch();
+  const selected={...row,launches:[pair]};
+  projectRuns(h.state,sessionPairs([pair]));
+  h.state.cards[1].preview=['\x1b[31m等待授权 <input>\x1b[0m'];
+  h.sessionWarning=c=>c.id==='second'?'尚未取得会话 ID':'';
+  const html=page({h:{spec},feed,host:h,row:selected,rows:[selected],filtered:[selected],launch:pair,replies:new Map()});
+  assert.match(html,/终端片段 · 尚未取得会话 ID/);
+  assert.match(html,/等待授权 &lt;input&gt;/);
+  assert.doesNotMatch(html,/\x1b|<input>|已验收/);
+  assert.equal(runInfo(pair,h).alert,true);
+});
+
 test('a removed or ambiguous project mapping must not silently send work to a different checkout', () => {
   const state=host().state;
   const target={workspace:'/app',issue:row.id};
@@ -179,6 +192,7 @@ test('IME, key repeat, modal selection and editing cannot accidentally start a p
   assert.ok(guide(s).keys.some(([k])=>k===':w'));
   s.edit=null; press('Enter');press('Enter',meta);
   s.launch=launch(); press('Enter',meta);
+  s.launch.check.startedAt=0; press('Enter',meta);
   assert.deepEqual(calls,['ignore','located','ready','launch','listener']);
 });
 
@@ -191,6 +205,10 @@ test('one keyboard-first invitation, escaped Issue data, useful Markdown excerpt
   Object.assign(s,{feed,rows:[unsafe],filtered:[unsafe],row:unsafe,docs:{consensus:{body:'## 目标\n保留焦点'},
     acceptance:{body:'# 用例\n- [ ] 测试 Esc'}},agents:{work:'codex',check:'grok'},step:'launch',target:{workspace:'/app'}});
   const html=page(s);
+  assert.match(html,/ls-content ls-ready/);
+  assert.match(html,/data-op="expand"/);
+  assert.doesNotMatch(page({...s,expanded:true}),/ls-content ls-ready/);
+  assert.doesNotMatch(page({...s,row:{...unsafe,updates:['评论已更新']}}),/ls-content ls-ready/);
   assert.match(html,/保留焦点/);
   assert.match(html,/测试 Esc/);
   assert.doesNotMatch(html,/<img |<script>|<b>remote/);

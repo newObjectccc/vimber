@@ -1,4 +1,4 @@
-import { esc } from '../../ansi.js';
+import { esc, plain } from '../../ansi.js';
 import { icon, key, time, small, errorBox } from '../ui.js';
 import { roles, labels, priority, sessionInfo } from './activity.js';
 
@@ -48,7 +48,7 @@ function rowText(r) {
   return delta ? delta + extra : r.info?.text || r.risk || r.item.stage || '待准备';
 }
 
-function list(s) {
+export function issueList(s) {
   return s.filtered.map(r => `<button class="ls-row ${r.id === s.selected ? 'on' : ''}" type="button"
       aria-current="${r.id === s.selected ? 'true' : 'false'}" data-op="pick" data-id="${esc(r.id)}">
       <span><b>${esc(r.item.code)}</b>
@@ -115,9 +115,11 @@ function result(s) {
     <div class="ls-muted ls-location">${icon('folder',14)} ${esc(s.host.tilde(l.workspace))}</div>
     ${l.error ? errorBox(l.error) : ''}
     ${roles.map((role,i) => {
-      const {leg, card, label, alert}=sessionInfo(l,role,s.host);
+      const {leg, card, label, alert, warning}=sessionInfo(l,role,s.host);
       const reply=s.replies.get(leg.card)?.text;
       const available = !!leg.startedAt && !!card;
+      const fallback = warning && card?.preview?.length ?
+        '终端片段 · ' + warning + '\n' + card.preview.map(plain).join('\n').slice(-1300) : '';
       const record = available && (card.archivedAt || !card.sid && s.host.status(card) === 'exited');
       const summary = !i && reply && (reply.length > 350 || reply.split('\n').length > 6)
         ? reply.split('\n').slice(0,5).join('\n').slice(0,340) + '…\n按 1 查看执行会话全文' : reply;
@@ -127,27 +129,30 @@ function result(s) {
         <span class="ls-signal ${alert ? 'warn' : ''}">${esc(label)}</span><span class="vc-spacer"></span>
         ${available ? btn(i?'check-session':'work-session', record ? '查看记录' : '进入会话', String(i+1),'terminal','ls-quiet') : ''}
         ${i && !leg.startedAt && l.work.startedAt ? btn('listener','只启动验收','⌘↵','play','ls-border',s.sending?'disabled':'') : ''}</div>
-        <div class="ls-reply ${reply ? '' : 'ls-muted'}">${esc(summary || placeholder)}</div>
+        <div class="ls-reply ${reply ? '' : 'ls-muted'}">${esc(summary || fallback || placeholder)}</div>
       </article>`;
     }).join('')}</section>`;
 }
 
-function detail(s) {
+export function detail(s) {
   const row = s.row;
   if (!row) return blank(s, s.query);
   const {item, updates} = row;
   const showBody = !row.removed && (!s.launch || s.expanded);
   const body = item.body || '';
-  return `<div class="ls-content">
+  const ready = !s.launch && s.step === 'launch' && !updates.length;
+  const more = s.launch || body.length > 90 || body.split('\n').length > 3;
+  const toggle = (body || item.lastComment) && (ready || more) ?
+    btn('expand',s.expanded?'收起详情':'展开详情','l','','ls-quiet' + (more?'':' ls-compact-only')) : '';
+  return `<div class="ls-content${ready && !s.expanded ? ' ls-ready' : ''}">
     <div class="ls-meta"><b>${esc(item.code)}</b>
       ${row.removed ? '<span>不在当前列表</span>' : [item.stage,item.priority ? priority[item.priority]+'优先级' : '',item.due ? item.due+' 截止' : '']
         .filter(Boolean).map(v=>'<span>'+esc(v)+'</span>').join('')}
-      <span class="vc-spacer"></span>${!row.removed ? btn('original','Linear','o','external','ls-quiet') : ''}</div>
+      <span class="vc-spacer"></span>${toggle}${!row.removed ? btn('original','Linear','o','external','ls-quiet') : ''}</div>
     <h2>${esc(item.title)}</h2>
     ${updates.length ? `<div class="ls-changes"><span>${updates.map(esc).join('　·　')}</span>
       ${btn('seen','已读','m','','ls-quiet')}</div>` : ''}
     ${showBody && body ? `<div class="ls-body ${s.expanded?'expanded':''}">${esc(s.expanded ? body : body.slice(0,520))}</div>` : ''}
-    ${(body && (s.launch || body.length>90 || body.split('\n').length>3)) ? btn('expand',s.expanded?'收起描述':'展开描述','l','','ls-quiet') : ''}
     ${item.lastComment && (!s.launch || updates.length || s.expanded) ? `<p class="ls-comment"><b>近期评论</b>${esc(item.lastComment)}</p>` : ''}
     ${s.launch ? result(s) : row.removed ? '<p class="ls-muted">可能已完成或改派。按 m 移除此提醒。</p>' : prepare(s)}
   </div>`;
@@ -160,20 +165,21 @@ function picker(s) {
     <p class="ls-muted">${key('j k')} 选择　${key('Enter')} 确认　${key('Esc')} 返回</p></div></div>`;
 }
 
-export function page(s) {
+export function page(s, shell = false) {
   const {feed, rows} = s;
   const welcome = !feed && !rows.length;
   const disconnected = !feed?.connected;
+  const reauthorize = disconnected || /授权|钥匙串|账号|凭据|访问令牌/.test(s.syncError);
   return `<div class="ls-station" ${s.picking ? 'inert' : ''}>${header(s)}
     ${welcome ? connect(s) : `
     ${s.syncError || disconnected || s.job ? `<div class="ls-warning"><span>${esc(s.job?'等待浏览器授权…':s.syncError || '重新授权可继续接收 Issue 动态')}</span>
-      ${s.job?btn('cancel','取消','Esc'):btn('connect','重新授权','⇧L','','ls-border')}</div>` : ''}
+      ${s.job ? btn('cancel','取消','Esc') : reauthorize ? btn('connect','重新授权','⇧L','','ls-border') : btn('sync','重试','r','','ls-border')}</div>` : ''}
     ${!rows.length ? blank(s, '') : `<div class="ls-layout">
       <aside class="ls-list">
         <div class="ls-list-head"><strong>我的 Issue</strong><span>${rows.length}</span><span class="vc-spacer"></span>${btn('search','搜索','/','search','ls-quiet')}</div>
         ${s.searching || s.query ? `<input data-ls-search ${s.searching?'':'readonly'} aria-label="搜索 Issue" placeholder="编号、标题或内容" value="${esc(s.query)}" spellcheck="false">` : ''}
-        <div class="ls-rows" data-ls-list>${list(s)}</div></aside>
-      <main data-ls-detail>${detail(s)}</main></div>`}
+        <div class="ls-rows" data-ls-list>${shell ? '' : issueList(s)}</div></aside>
+      <main data-ls-detail>${shell ? '' : detail(s)}</main></div>`}
       `}</div>${s.picking ? picker(s) : ''}`;
 }
 

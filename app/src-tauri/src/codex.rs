@@ -11,18 +11,25 @@ use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use crate::{env, history, session_log::{Log, State}};
 
 /// --no-daemon was added after the original CLI. Older CLIs are already
-/// standalone. Probe once per app process, without changing user preferences.
+/// standalone. A cold launcher can fail its first probe. Never cache a
+/// timeout as an old CLI: daemon-backed panes have no per-process rollout.
 pub fn standalone_supported(program: &Path) -> bool {
-    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *SUPPORTED.get_or_init(|| {
+    static SUPPORTED: std::sync::Mutex<Option<(PathBuf, bool)>> = std::sync::Mutex::new(None);
+    let mut cache = SUPPORTED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, supported)) = cache.as_ref().filter(|(p, _)| p == program) {
+        return *supported;
+    }
+    for timeout in [2, 3] {
         let mut cmd = Command::new(program);
         cmd.arg("--help").env_clear().envs(env::login_env());
-        env::output(&mut cmd, 3).is_some_and(|bytes| {
-            String::from_utf8_lossy(&bytes)
-                .lines()
-                .any(|s| s.split_whitespace().next() == Some("--no-daemon"))
-        })
-    })
+        let Some(bytes) = env::output(&mut cmd, timeout) else { continue };
+        let help = String::from_utf8_lossy(&bytes);
+        if help.trim().is_empty() { continue; }
+        let supported = help.lines().any(|s| s.split_whitespace().next() == Some("--no-daemon"));
+        *cache = Some((program.to_owned(), supported));
+        return supported;
+    }
+    false
 }
 
 // Some installations use the official npm launcher. Only consider its

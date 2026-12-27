@@ -23,6 +23,9 @@ const env = { HOME:home, PATH:process.env.PATH, USER:process.env.USER, SHELL:'/b
 const write = (name,text) => writeFileSync(home+'/'+name,text);
 const read = name => existsSync(home+'/'+name) ? readFileSync(home+'/'+name,'utf8') : '';
 for (const dir of [project, home+'/themes', home+'/.config/nvim/colors']) mkdirSync(dir, { recursive:true });
+mkdirSync(home+'/plugins');
+write('plugins/brief.json',JSON.stringify({extends:'work-station@0.1',id:'brief',command:'brief',
+  version:'1.0',view:{title:'每日简报'},keys:{open:'<Space>y'}}));
 const seed = board(project, 4);
 seed.workspaces[0].name = 'checkout';
 seed.cards.forEach((card,i) => Object.assign(card, { agent:['codex','claude','pi','codex'][i],
@@ -161,7 +164,18 @@ async function drive(phase, checks) {
     await set('gruvbox-light');
     await snap('gruvbox-canvas');
     chord('w');
-    await until(()=>plugins.panel==='today' && $('.db-wrap'),'Work Station');
+    await until(()=>plugins.panel==='linear' && $('.ls-welcome'),'Linear Work Station');
+    ok(value('--scheme')==='light' && $('.ls-welcome [data-op=connect]'),'light Linear invitation');
+    await snap('light-linear');
+    chord('C');
+    ok(open(),'theme entry from Linear');
+    query('everforest-dark');
+    ok(value('--scheme')==='dark','dark preview in Linear');
+    key('Escape');
+    await until(()=>!open() && plugins.panel==='linear' && value('--scheme')==='light','return to Linear');
+    plugins.exit();
+    chord('y');
+    await until(()=>plugins.panel==='today' && $('.db-wrap'),'v1 daily brief');
     await plugins.act('sandbox');
     await until(()=>plugins.demo && $('.db-first'),'local example');
     chord('C');

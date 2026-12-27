@@ -113,6 +113,8 @@ const forkSource = () => rt.pane === 'side' ? findCard(rt.sideKey) : cur();
 const plugins = new PluginHost($('station'), {
   state, invoke, render, tilde, byId, agents: () => agents, status: statusOf, home: '',
   detail(c) { return details.get(c.id) || ''; },
+  sessionWarning(c) { return snaps.get(c.id)?.warning; },
+  sessionEvent(c) { return snaps.get(c.id)?.eventAt; },
   refreshSessions: refresh,
   inputBusy(c) { return !!(rt.recording || state.external?.ids?.includes(c.id) || rt.starting.has(c.id) || stopping.has(c.id) || shuttingDown); },
   notice(text) { rt.msg = text; render(); },

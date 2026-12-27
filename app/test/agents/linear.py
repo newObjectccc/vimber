@@ -57,7 +57,13 @@ def scenario(home,binary,artifacts):
     codex = shutil.which("codex")
     if not codex:
         raise RuntimeError('Install Codex CLI to exercise the local provider')
-    script(app.bin / 'codex', 'exec ' + shlex.quote(codex) + ' "$@"')
+    # Simulate a transient failure of the CLI capabilities probe. Caching
+    # this failure used to leave both new panes with no bound conversation.
+    script(app.bin / 'codex', '''if test "$1" = --help && ! test -f "$HOME/retried"; then
+    touch "$HOME/retried"
+    exit 1
+fi
+exec ''' + shlex.quote(codex) + ' "$@"')
     print(subprocess.check_output([codex, '--version'],cwd=cwd,env=app.env,text=True).strip(), flush=True)
     source = (HERE / "linear.js").read_text()
     requests = []
@@ -106,6 +112,7 @@ def scenario(home,binary,artifacts):
         app.run('baseline',source)
         seed(app,'updated')
         cards=app.run('updated',source,timeout=100)
+        assert (home / 'retried').exists(), 'cold CLI probe not exercised'
         assert len(requests)==3 and requests[-1][0]=='reply', requests
         target = next(t for event,t in requests if event=='observe')
         assert target == '=vc-'+cards[0]['id']+':',target

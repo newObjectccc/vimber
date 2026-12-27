@@ -3,7 +3,7 @@ import { markdownField } from '../../composer.js';
 import { LINEAR, isStation, watch, ranked, acknowledge, labels, roles, sessionInfo, nextStep } from './activity.js';
 import { Draft, draftTarget, plan } from './drafts.js';
 import { guide, keyboard } from './keys.js';
-import { page, editorPage } from './view.js';
+import { page, editorPage, issueList, detail } from './view.js';
 
 const POLL = 3 * 60 * 1000;
 const same = (a, b) => a?.issue === b?.issue && a?.workspace === b?.workspace;
@@ -22,6 +22,9 @@ export class LinearStation {
     this.query = '';
     this.syncError = '';
     this.lastAttempt = 0;
+    h.page.addEventListener('focusin', e => {
+      if (this.visible && e.target.matches('[data-ls-search]') && e.target.readOnly) this.action('search');
+    });
     h.page.addEventListener('input', e => {
       if (!this.visible || !e.target.matches('[data-ls-search]') || e.isComposing) return;
       this.filter(e.target.value);
@@ -54,6 +57,7 @@ export class LinearStation {
   update(data) {
     this.rows = watch(data, this.state);
     this.unread = this.rows.filter(r => r.updates.length).length;
+    if (!this.rows.length) { this.searching = false; this.query = ''; }
     if (this.visible && !this.edit && !this.picking) this.select();
   }
 
@@ -92,7 +96,8 @@ export class LinearStation {
     if (this.launch) watched.add(this.launch);
     const changes = [...watched].flatMap(launch => roles.map(role => {
       const info = sessionInfo(launch, role, this.host);
-      return [info.card?.sid, info.status, info.label, info.card?.preview?.at(-1)];
+      const event = info.card && this.host.sessionEvent(info.card);
+      return [info.card?.sid, info.status, info.label, event, info.warning && info.card?.preview];
     }));
     const stamp = JSON.stringify([Math.floor(Date.now() / 60000), changes, this.available]);
     if (this.stamp !== stamp) {
@@ -118,7 +123,7 @@ export class LinearStation {
       if (op === 'connect' && result?.remembered === false && this.visible)
         this.h.notice('钥匙串不可用，本次授权仅在应用运行期间有效。', true);
     } catch (error) {
-      if (!this.cancelled) this.syncError = String(error);
+      if (!this.cancelled) this.syncError = error?.message || String(error);
     } finally {
       this.job = this.busy = '';
       this.cancelled = false;
@@ -128,7 +133,12 @@ export class LinearStation {
   }
 
   select(id = this.selected) {
-    this.filtered = ranked(this.rows, this.host, this.query);
+    if (this.sortedRows !== this.rows || this.sortedQuery !== this.query || this.sortedStamp !== this.stamp) {
+      this.sortedRows = this.rows;
+      this.sortedQuery = this.query;
+      this.sortedStamp = this.stamp;
+      this.filtered = ranked(this.rows, this.host, this.query);
+    }
     const row = this.filtered.find(r => r.id === id) || this.filtered[0];
     if (row?.id !== this.selected) {
       this.fresh = this.expanded = false;
@@ -190,7 +200,7 @@ export class LinearStation {
     for (const role of roles) {
       const {card,status,leg} = sessionInfo(this.launch,role,this.host);
       if (!card || !leg.startedAt) continue;
-      const stamp = JSON.stringify([card.sid, status, card.preview?.at(-1)]);
+      const stamp = JSON.stringify([card.sid, status, this.host.sessionEvent(card)]);
       if (this.replies.get(leg.card)?.stamp === stamp) continue;
       const data = { stamp, text: '' };
       this.replies.set(leg.card, data);
@@ -217,38 +227,59 @@ export class LinearStation {
     if (!this.visible || this.edit) return;
     const root = this.h.page;
     const active = root.contains(document.activeElement) ? document.activeElement : null;
+    const oldList = root.querySelector('[data-ls-list]');
+    const oldMain = root.querySelector('[data-ls-detail]');
+    const shell = page(this, true);
+    const typing = this.searching && active?.matches('[data-ls-search]') && !active.readOnly && this.rows.length;
+    const redraw = !typing && root.firstElementChild?.frame !== shell;
+    // Replacing the input mid-composition would lose marked text. Reconcile
+    // the header when leaving search, even if the query ended up empty.
+    const top = oldList?.scrollTop || 0, left = oldList?.scrollLeft || 0;
+    const y = scroll ? 0 : oldMain?.scrollTop || 0;
+    if (redraw) {
+      root.innerHTML = shell;
+      root.firstElementChild.frame = shell;
+    } else if (typing) root.firstElementChild.frame = null;
+
     const list = root.querySelector('[data-ls-list]');
-    const detail = root.querySelector('[data-ls-detail]');
-    const top = list?.scrollTop || 0;
-    const left = list?.scrollLeft || 0;
-    const wasVisible = list?.querySelector('.on')?.getBoundingClientRect();
-    const bounds = list?.getBoundingClientRect();
-    const keep = wasVisible && wasVisible.bottom > bounds.top && wasVisible.top < bounds.bottom &&
-      wasVisible.right > bounds.left && wasVisible.left < bounds.right;
-    const y = scroll ? 0 : detail?.scrollTop || 0;
-    const html = page(this);
-    if (this.searching && active?.matches('[data-ls-search]') && list && detail && this.rows.length) {
-      // Keep the active input (and any marked IME text) mounted.
-      const template = document.createElement('template');
-      template.innerHTML = html;
-      root.firstElementChild.lastHTML = null;
-      for (const part of ['[data-ls-list]', '[data-ls-detail]']) {
-        root.querySelector(part).replaceChildren(...template.content.querySelector(part).childNodes);
+    if (list) {
+      // Navigation changes just the two affected rows. Only replacing the
+      // list on a new ranking also keeps scroll and keyboard focus stable.
+      const changed = list.model !== this.filtered;
+      let reveal = scroll || !oldList;
+      if (changed) {
+        if (!reveal && !redraw && list.current) {
+          const rect = list.current.getBoundingClientRect(), bounds = list.getBoundingClientRect();
+          reveal = rect.bottom > bounds.top && rect.top < bounds.bottom &&
+            rect.right > bounds.left && rect.left < bounds.right;
+        }
+        list.innerHTML = issueList(this);
+        list.model = this.filtered;
+        list.current = list.querySelector('.on');
+        list.scrollTop = top;
+        list.scrollLeft = left;
+      } else if (list.current?.dataset.id !== this.selected) {
+        list.current?.classList.remove('on');
+        list.current?.setAttribute('aria-current','false');
+        list.current = list.children[this.filtered.indexOf(this.row)];
+        list.current?.classList.add('on');
+        list.current?.setAttribute('aria-current','true');
       }
-    } else {
-      if (root.firstElementChild?.lastHTML === html && !scroll) return;
-      root.innerHTML = html;
-      root.firstElementChild.lastHTML = html;
-      const buttons = [...root.querySelectorAll('[data-op]')];
-      if (active?.dataset.op && !this.picking) buttons.find(b => b.dataset.op === active.dataset.op &&
-        b.dataset.id === active.dataset.id)?.focus({preventScroll:true});
+      const main = root.querySelector('[data-ls-detail]');
+      const content = detail(this);
+      if (main.lastHTML !== content) {
+        main.innerHTML = content;
+        main.lastHTML = content;
+        main.scrollTop = y;
+      } else if (scroll) main.scrollTop = 0;
+      if (reveal) list.current?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
-    const rows = root.querySelector('[data-ls-list]');
-    if (rows) {
-      rows.scrollTop = top;
-      rows.scrollLeft = left;
-      root.querySelector('[data-ls-detail]').scrollTop = y;
-      if (scroll || !list || keep) rows.querySelector('.on')?.scrollIntoView({ block:'nearest', inline:'nearest' });
+    if (active?.dataset.op && !this.picking) {
+      if (active.dataset.op === 'pick' && scroll) list?.current?.focus({preventScroll:true});
+      else if (!active.isConnected) {
+        const buttons = [...root.querySelectorAll('[data-op]')];
+        buttons.find(b => b.dataset.op === active.dataset.op && b.dataset.id === active.dataset.id)?.focus({preventScroll:true});
+      }
     }
     if (this.picking) {
       const picked = root.querySelector('.ls-picker .on');
@@ -317,6 +348,7 @@ export class LinearStation {
       if (this.edit !== editing || editing.draft.dirty) return;
       this.unmount();
       if (exit) return this.h.exit();
+      this.expanded = false;
       this.select();
       if (this.row?.id !== editing.item.id || this.row?.removed) {
         this.h.notice(editing.item.code + ' 已离开当前列表，草稿已保存在本机。');
@@ -449,11 +481,13 @@ export class LinearStation {
       } else if (op === 'choose' && this.picking) {
         this.choose(Number(data.index ?? this.pickAt));
       } else if (op === 'search' && this.rows.length) {
+        if (!this.searching) this.searchStart = this.selected;
         this.searching = true;
       } else if (op === 'located' || op === 'clear') {
+        const id = op === 'clear' && this.searching ? this.searchStart : this.selected;
         this.searching = false;
         if (op === 'clear') this.query = '';
-        this.select();
+        this.select(id);
       } else if (!this.row) return;
       else if (op === 'seen') this.seen();
       else if (op === 'original' && !this.row.removed) {
@@ -507,8 +541,10 @@ export class LinearStation {
           if (!this.docs) throw new Error(this.docError || '请先选择项目');
           this.searching = false;
           return this.startEdit(op);
-        } else if (op === 'ready') this.h.notice('按 ⌘Enter 启动执行和验收会话。');
-        else if (op === 'launch') {
+        } else if (op === 'ready') {
+          this.h.page.querySelector('.ls-runline')?.scrollIntoView({block:'nearest'});
+          this.h.notice('按 ⌘Enter 启动执行和验收会话。');
+        } else if (op === 'launch') {
           if (this.step !== 'launch') return this.action(this.step);
           await this.send();
         }
