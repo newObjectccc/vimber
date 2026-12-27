@@ -15,12 +15,14 @@ mod poll;
 mod pocket;
 mod pty;
 mod reader;
+mod resources;
 mod run;
 mod station;
 mod store;
 mod themes;
 mod tmux;
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
@@ -119,10 +121,15 @@ fn save_state(app: State<'_, App>, state: Value) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn poll_sessions(app: State<'_, App>, items: Vec<poll::Item>, notes: Option<Vec<consensus::Note>>) -> Result<poll::Poll, String> {
+fn poll_sessions(
+    app: State<'_, App>,
+    items: Vec<poll::Item>,
+    notes: Option<Vec<consensus::Note>>,
+    memory: Option<HashSet<String>>,
+) -> Result<poll::Poll, String> {
     let core = app.core()?;
     let mut monitor = core.monitor.lock().map_err(|e| e.to_string())?;
-    monitor.poll(&core.tmux, &core.home, items, notes.unwrap_or_default())
+    monitor.poll(&core.tmux, &core.home, items, notes.unwrap_or_default(), memory.unwrap_or_default())
 }
 
 #[tauri::command(async)]
@@ -528,7 +535,7 @@ pub fn run() {
     let builder = builder
         .invoke_handler(tauri::generate_handler![
             mcp::mcp_open, mcp::mcp_control, mcp::mcp_receipts, mcp::mcp_reply, mcp::documents::mcp_document, mcp::documents::mcp_replace, mcp::documents::mcp_commit,
-            init, refresh_agents, plugin_host, save_state, poll_sessions, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+            init, refresh_agents, plugin_host, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
             editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
             editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
             fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
@@ -550,7 +557,7 @@ pub fn run() {
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         mcp::mcp_open, mcp::mcp_control, mcp::mcp_receipts, mcp::mcp_reply, mcp::documents::mcp_document, mcp::documents::mcp_replace, mcp::documents::mcp_commit,
-        init, refresh_agents, plugin_host, save_state, poll_sessions, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+        init, refresh_agents, plugin_host, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
         editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
         editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
         fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,

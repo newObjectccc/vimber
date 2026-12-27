@@ -161,6 +161,8 @@
             return '/tmp/config';
           case 'set_blur':
             return;
+          case 'disk_usage':
+            return test.disk === undefined ? { total: 500e9, available: 158e9 } : test.disk;
           case 'poll_sessions':
             if (test.pollError) throw new Error('故障模拟');
             return {
@@ -171,6 +173,8 @@
                 return {
                   id,
                   exists: !!c && !test.stopped.includes(id),
+                  memory: args.memory?.includes(id) && c && !test.stopped.includes(id) ?
+                    { bytes: test.memory?.[id] ?? (1 + cards.indexOf(c)) * 130e6, processes: 1, partial: false } : null,
                   contextReady: true,
                   dead: false,
                   sid: c?.sid,

@@ -1,6 +1,6 @@
 //! One snapshot of every hosted agent: process state, last screen, hook event.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -32,6 +32,8 @@ pub struct Snapshot {
     pub exit_code: Option<i32>,
     pub activity: u64,
     pub screen: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<crate::resources::Memory>,
     pub event: Option<String>,
     pub hook: Option<Value>,
     pub event_at: u64,
@@ -350,7 +352,14 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn poll(&mut self, tmux: &Tmux, home: &Path, items: Vec<Item>, notes: Vec<consensus::Note>) -> Result<Poll, String> {
+    pub fn poll(
+        &mut self,
+        tmux: &Tmux,
+        home: &Path,
+        items: Vec<Item>,
+        notes: Vec<consensus::Note>,
+        memory: HashSet<String>,
+    ) -> Result<Poll, String> {
         let status_dir = &home.join("status");
         let panes = panes(tmux)?;
         let now = now_ms();
@@ -414,6 +423,11 @@ impl Monitor {
                         };
                     }
                 };
+                if memory.contains(&item.id) {
+                    snap.memory = crate::resources::memory(&item.id, |name| {
+                        panes.get(name).filter(|p| !p.dead).map(|p| p.pid)
+                    });
+                }
                 if let Some(r) = &run {
                     snap.sid = r.sid.clone().or(snap.sid);
                 }

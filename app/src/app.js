@@ -20,6 +20,8 @@ import { createSessionSwitcher } from './session-switcher.js';
 import './session-switcher.css';
 import { createSidebarMenu, menuButton, neighborAfterDelete, rowActions } from './sidebar-menu.js';
 import './sidebar-menu.css';
+import { resourceMonitor } from './resources.js';
+import './resources.css';
 import { PluginHost } from './plugins/host.js';
 import { MANAGE, createMenuSync } from './plugins/menu.js';
 import { isHostCommand } from './plugins/registry.js';
@@ -198,13 +200,19 @@ async function startPluginMenu() {
   } catch (e) { issue(String(e)); }
 }
 
+function canVisitSession() {
+  return menuAvailable() && !rt.pop && !rt.toks.length && !rt.recording && !rt.guide && !rt.ctrlBackslash &&
+    !['config', 'draft'].includes(rt.view?.tool);
+}
+
+const resources = resourceMonitor($('resources'), invoke, id => {
+  if (canVisitSession() && !plugins.acting && !plugins.submitting) visitSession({ id, archived: false }, true);
+});
+
 const switcher = createSessionSwitcher($('session-strip'), finder, {
   state, statusOf, snaps, details, tilde,
   current: () => reader.card?.id || state.cur,
-  available() {
-    return menuAvailable() && !rt.pop && !rt.toks.length && !rt.recording && !rt.guide && !rt.ctrlBackslash &&
-      !['config', 'draft'].includes(rt.view?.tool);
-  },
+  available: canVisitSession,
   busy: () => plugins.acting || plugins.submitting,
   restore() { if (rt.mode === 'session') term.focus(); },
   toggleSide() {
@@ -214,26 +222,28 @@ const switcher = createSessionSwitcher($('session-strip'), finder, {
     // An occluded WebView can defer ResizeObserver until the window is visible.
     if (rt.mode === 'session') term.fit();
   },
-  visit(row, locate) {
-    const c = findCard(row.id);
-    if (!c || row.archived !== state.archive.includes(c)) return;
-    const backToBrief = plugins.panel === 'today' || rt.briefReader;
-    if (rt.mode === 'session') closeSession();
-    if (rt.mode === 'read') leaveReader();
-    if (plugins.visible) plugins.exit();
-    rt.pane = 'canvas'; rt.msg = '';
-    if (state.cur && state.cur !== c.id) { rt.back.push(state.cur); rt.fwd = []; }
-    if (locate) {
-      if (isCover(state, c)) groupOf(state, c).folded = false;
-      goto(c); follow(true); render();
-    } else {
-      // Reading a shelved card must not reopen it or start its agent.
-      if (row.archived) openWorkspace(c.ws);
-      openReader(c, row.archived);
-      rt.briefReader = backToBrief;
-    }
-  },
+  visit: visitSession,
 });
+
+function visitSession(row, locate) {
+  const c = findCard(row.id);
+  if (!c || row.archived !== state.archive.includes(c)) return;
+  const backToBrief = plugins.panel === 'today' || rt.briefReader;
+  if (rt.mode === 'session') closeSession();
+  if (rt.mode === 'read') leaveReader();
+  if (plugins.visible) plugins.exit();
+  rt.pane = 'canvas'; rt.msg = '';
+  if (state.cur && state.cur !== c.id) { rt.back.push(state.cur); rt.fwd = []; }
+  if (locate) {
+    if (isCover(state, c)) groupOf(state, c).folded = false;
+    goto(c); follow(true); render();
+  } else {
+    // Reading a shelved card must not reopen it or start its agent.
+    if (row.archived) openWorkspace(c.ws);
+    openReader(c, row.archived);
+    rt.briefReader = backToBrief;
+  }
+}
 
 /* ---------- appearance ---------- */
 /* The step picked with <Space>t is remembered; the config file overrides it. */
@@ -513,12 +523,20 @@ function relLabels(list, visibleCards) {
 }
 
 /* ---------- processes ---------- */
+let pollError;
 function refresh() {
   polling ||= (async () => {
-    const items = all().filter(c => !c.kind && (!c.planned || c.deliveryPending)
-      && (!c.archivedAt || !snaps.has(c.id) || snaps.get(c.id).exists)).map(asItem);
+    const cards = all().filter(c => !c.kind && (!c.planned || c.deliveryPending || c.toolOpened)
+      && (!c.archivedAt || !snaps.has(c.id) || snaps.get(c.id).exists));
+    const items = cards.map(asItem);
     const notes = graph.notes.map(({ id, ws }) => ({ id, ws }));
-    const result = await invoke('poll_sessions', { items, notes });
+    // Shelved agents still need status updates, but don't sample their process trees.
+    const memory = !state.sideHidden && !document.hidden ? cards.filter(c => !c.archivedAt).map(c => c.id) : null;
+    if (memory) void resources.pollDisk();
+    const result = await invoke('poll_sessions', { items, notes, memory });
+    if (pollError && rt.msg === pollError) rt.msg = '';
+    pollError = null;
+    resources.sampled(memory ? result.now : null);
     now = result.now;
     rt.copying = result.copying || [];
     result.items.forEach((s, i) => apply(s, items[i]));
@@ -529,7 +547,11 @@ function refresh() {
       if (!info.error) note.title = info.title || '未命名共识';
     }
     return true;
-  })().catch(err => { rt.msg = String(err); return false; }).finally(() => { polling = null; });
+  })().catch(err => {
+    resources.sampled(null);
+    pollError = rt.msg = String(err);
+    return false;
+  }).finally(() => { polling = null; });
   return polling;
 }
 
@@ -1919,6 +1941,18 @@ $('canvas').addEventListener('click', e => {
   if (!rt.help && !rt.savingLinks && !rt.creatingNote && link && (rt.mode === 'normal' || rt.mode === 'session')) plugins.showRun(link.dataset.flow, true);
 });
 addEventListener('resize', () => { follow(); render(); });
+// A growing footer or a font change can move the selection off screen even
+// at a fixed window size. Leave manual scrolling alone on ordinary polls.
+const sidebarResize = new ResizeObserver(() => {
+  if (state.sideHidden) return;
+  const side = $('side');
+  side.scrolled = null;
+  revealSide(side, true, plugins.visible);
+  resources.reveal();
+});
+sidebarResize.observe($('side'));
+sidebarResize.observe($('memory-list'));
+sidebarResize.observe($('resources').firstElementChild);
 
 /* ---------- rendering ---------- */
 const CANVAS_HELP = [
@@ -2310,6 +2344,7 @@ function render(reason) {
     titleOf = c => c.archivedAt ? old(c) : open(c);
   }
   renderSide(navigating);
+  if (!navigating && !state.sideHidden) resources.update(state, titleOf, statusOf, snaps);
   if (session) setHtml($('tabs'), tabsHtml());
   if (reading) renderReader();
   else if (!full && !plugins.visible) {
@@ -2361,6 +2396,7 @@ function render(reason) {
   if (rt.links && !rt.help) linkPicker.paint();
   showFps(!!state.fps);
   revealSide($('side'), !state.sideHidden, plugins.visible);
+  if (!state.sideHidden) resources.select(reader.card?.id || (rt.pane === 'side' ? rt.sideKey : state.cur));
   if (sideAction) {
     const top = $('side').selected?.getBoundingClientRect().top || 40;
     pop.style.setProperty('--row-top', Math.max(32, Math.min(top - 6, $('main').clientHeight - pop.offsetHeight - 6)) + 'px');
@@ -2464,6 +2500,9 @@ async function start() {
   };
   initialized = true;
   addEventListener('focus', () => refreshAgents());
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !state.sideHidden && !rt.mcpBusy && !rt.mobileBusy) refresh().then(() => render());
+  });
   // WKWebView marks a covered window hidden while the user installs a CLI
   // in another app. Keep an open picker current even without a focus change.
   setInterval(() => { if (rt.mode === 'picker') refreshAgents(); }, 3000);

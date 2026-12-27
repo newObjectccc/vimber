@@ -355,7 +355,12 @@ fn execute(
 ) -> Result<super::runner::Receipt, String> {
     let text = prompt(conn, &run.id, review)?;
     let cwd = run.cwd().to_string();
-    runtime.run(home, &cwd, review, text, |sid| {
+    let card = if review {
+        run.review_card.clone().ok_or("复审会话缺少卡片")?
+    } else {
+        run.card.clone()
+    };
+    runtime.run(home, &cwd, &card, review, text, |sid| {
         db::get(conn, &run.id, run.seq)?;
         if let Some(sid) = sid {
             if review {
