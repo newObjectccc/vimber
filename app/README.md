@@ -253,6 +253,8 @@ include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 | Droid | `--resume ID` | 进程级 `--settings` 钩子。空闲通知不代表本轮成功 |
 | Pi | `--session 文件路径` | `--extension` 监听提问、重试、最终结果和取消。新建才用 `--session-id` |
 
+Droid 主对话默认隐藏画布钩子的成功记录。执行时可能短暂显示 `executing`，失败提示仍然可见。按 `Ctrl+O` 可在详细视图里查看记录，再按一次返回。画布照常更新卡片状态、传递已连接的 Markdown 共识，用户自己配置的钩子不受影响。
+
 卡片的「本轮结束」表示 CLI 报告本轮结束，不保证代码或任务验收通过。审批菜单和首次启动提示可能只出现在屏幕上，因此也会读终端尾部的文字。CLI 改版、语言或自定义主题可能影响识别。若 Codex 未写入本地记录、使用共享守护进程或无法核实打开的文件，应用会给出提示，不会按目录和时间猜会话。支持登录环境中的绝对路径 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR` 和 `PI_CODING_AGENT_SESSION_DIR`。
 
 ## yazi 图片预览

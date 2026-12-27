@@ -32,7 +32,12 @@ const record = (name, body = {}) => appendFileSync(fd, JSON.stringify({
 }) + '\n');
 const hook = (name, body = {}) => {
   const command = settings.hooks[name][0].hooks[0].command;
-  execSync(command, { input: JSON.stringify({ session_id: sid, hook_event_name: name, cwd, ...body }) });
+  const stdout = execSync(command, {
+    input: JSON.stringify({ session_id: sid, hook_event_name: name, cwd, ...body }), encoding: 'utf8',
+  });
+  // One object may also carry linked Markdown. Claude shares this script.
+  const result = stdout ? JSON.parse(stdout) : {};
+  assert.equal(result.suppressOutput, agent === 'droid' ? true : undefined, name);
 };
 const show = line => console.log('\x1b[2J\x1b[H' + agent + ' · ' + line);
 
