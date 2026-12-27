@@ -1,4 +1,5 @@
 // From app/ run node test/native/sidebar-scale.mjs path/to/e2e/vim-canvas [evidence-dir]
+// Set VC_SINGLE_PROJECT=1 to put all sessions in one project.
 // Real WKWebView, private home. Planned sessions never spawn an agent or a shell.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from 'node:fs';
@@ -59,6 +60,7 @@ async function drive(screenshots) {
     const result = { viewport: [innerWidth, innerHeight], plugins: plugins.registry.active.length,
       projects: state.workspaces.length, sessions: state.cards.length };
     key('Ctrl+h');
+    const initialMeters = [...memory.querySelectorAll('[data-memory-card]')];
     const ms = [];
     for (let i = 0; i < 104; i++) {
       const previous = rt.sideKey, start = performance.now();
@@ -71,6 +73,7 @@ async function drive(screenshots) {
     ms.sort((a,b) => a-b);
     result.keyToLayoutMs = { p50: ms[49], p95: ms[94], max: ms.at(-1) };
     result.mounted = { sidebar: side.querySelectorAll('.row').length, memory: meters() };
+    result.reusedMeters = initialMeters.filter(el => memory.contains(el)).length;
     key('G');
     checkFocus();
     check(rt.sideKey === 'c999', 'last row');
@@ -83,6 +86,7 @@ async function drive(screenshots) {
     await until(() => $('#status')?.textContent.includes('回归结束') || document.body.innerText.includes('回归结束'), 'poll');
     result.scroll = { before, after: [side.scrollTop, memory.scrollTop] };
     check(result.mounted.sidebar < 220 && result.mounted.memory <= 20, 'offscreen rows still mounted');
+    check(result.reusedMeters > 0 && result.reusedMeters === result.mounted.memory, 'meter nodes replaced');
     check(before[0] === side.scrollTop && before[1] === memory.scrollTop, 'poll stole scroll position');
     await shot('browse');
     key('m');
@@ -100,7 +104,7 @@ async function drive(screenshots) {
     check(state.folded[state.ws] && selected()?.classList.contains('ws'), 'fold lost project');
     key('z', 'a', 'j');
     checkFocus();
-    check(rt.sideKey === 'c980', 'first row after unfolding');
+    check(rt.sideKey === state.cards.find(c => c.ws === state.ws).id, 'first row after unfolding');
     key('g', 'g');
     checkFocus();
     check(selected().dataset.plugin === 'work-station', 'first plugin');
@@ -109,14 +113,19 @@ async function drive(screenshots) {
     memory.scrollTop = Math.floor(memory.scrollHeight / 2);
     await until(() => [...memory.querySelectorAll('button')].some(el => within(el, memory)), 'recycled meter');
     const target = [...memory.querySelectorAll('button')].find(el => within(el, memory));
-    check(/^c50\d$/.test(target.dataset.memoryCard), 'wrong meter range');
+    // Remember the session before clicking. The button may be reused as the list moves.
+    const id = target.dataset.memoryCard;
+    check(/^c50\d$/.test(id), 'wrong meter range');
     target.click();
-    check(state.cur === target.dataset.memoryCard && within(side.querySelector('.row.on[data-side-card]'), side),
+    const current = side.querySelector('.row.on[data-side-card]');
+    check(state.cur === id && current?.dataset.sideCard === id && within(current, side) &&
+      memory.querySelector('[aria-current]')?.dataset.memoryCard === id,
       'memory click did not locate the right card');
     const neighbor = [...side.querySelectorAll('[data-side-card]')].find(el =>
       el.dataset.sideCard !== state.cur && within(el, side));
+    const neighborId = neighbor.dataset.sideCard;
     neighbor.click();
-    check(state.cur === neighbor.dataset.sideCard && !term.target, 'click on recycled row');
+    check(state.cur === neighborId && !term.target, 'click on recycled row');
     check(within($('#disk-usage'), $('#sidebar')), 'disk clipped');
     await log(JSON.stringify(result));
   } catch (e) {
@@ -134,16 +143,17 @@ const env = { PATH: process.env.PATH, HOME: home, USER: process.env.USER, SHELL:
 let child;
 try {
   if (shots) mkdirSync(shots, { recursive: true });
-  const workspaces = Array.from({ length: 50 }, (_, i) => {
+  const perProject = process.env.VC_SINGLE_PROJECT === '1' ? 1000 : 20;
+  const workspaces = Array.from({ length: 1000 / perProject }, (_, i) => {
     const name = 'project-' + String(i + 1).padStart(2, '0'), path = join(home, name);
     mkdirSync(path);
     return { name, path, color: ['#a9dc76', '#fc9867', '#ab9df2'][i % 3] };
   });
   const cards = Array.from({ length: 1000 }, (_, i) => ({
-    id: 'c' + i, ws: workspaces[Math.floor(i / 20)].path,
+    id: 'c' + i, ws: workspaces[Math.floor(i / perProject)].path,
     title: ['键盘导航', '长列表与小窗口', '回归验证', '同步会话状态'][i % 4] + ' · ' + (i + 1),
     agent: ['codex', 'claude', 'grok', 'droid'][i % 4], named: true, planned: true,
-    x: (i % 4) * 380, y: Math.floor(i % 20 / 4) * 240,
+    x: (i % 4) * 380, y: Math.floor(i % perProject / 4) * 240,
   }));
   write('state.json', { workspaces, ws: workspaces[0].path, cur: 'c0', cards, alpha: 3 });
   write('config', 'background_opacity 1\nbackground_blur 0\n');

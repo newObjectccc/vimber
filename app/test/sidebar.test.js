@@ -51,6 +51,14 @@ test('viewport includes partial rows with a bounded margin even at large scroll 
   assert.deepEqual(rowWindow(20, 23, 900, 200), [0, 0]);
 });
 
+test('a fixed pool absorbs short reversals at either end without remounting', () => {
+  const range = top => rowWindow(1000, 23, top, 552);
+  for (const i of [0, 18, 24]) assert.deepEqual(range(23 * i), [0, 72]);
+  assert.deepEqual(range(23 * 25), [1, 73]);
+  for (const i of [960, 976]) assert.deepEqual(range(23 * i), [928, 1000]);
+  assert.deepEqual(rowWindow(5, 23, 0, 552), [0, 5]);
+});
+
 test('nearest edge respects the sticky project heading and fractional viewport size', () => {
   const list = { scrollTop: 130, getBoundingClientRect: () => ({ height: 240.5625 }) };
   revealRow(list, 200, 29, 31);

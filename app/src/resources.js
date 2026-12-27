@@ -1,5 +1,5 @@
 import { text } from './canvas-dom.js';
-import { rowWindow, revealRow, reconcile } from './list-window.js';
+import { rowWindow, revealRow } from './list-window.js';
 
 const GB = 1e9, MB = 1e6, WINDOW_MS = 30_000;
 
@@ -108,11 +108,10 @@ export function recordMemory(series, rows, at) {
   return next;
 }
 
-function createRow(id) {
+function createRow() {
   const el = document.createElement('button');
   el.type = 'button';
   el.tabIndex = -1;
-  el.dataset.memoryCard = id;
   el.innerHTML = `<span class="memory-name"></span>
     <svg viewBox="0 0 52 16" aria-hidden="true" preserveAspectRatio="none"><path/><circle cx="50" cy="8" r="1.8"/></svg>
     <span class="memory-number"></span>`;
@@ -126,7 +125,8 @@ export function resourceMonitor(root, invoke, locate) {
   const track = disk.querySelector('.disk-track');
   const viewport = document.createElement('div');
   viewport.className = 'memory-rows';
-  let rows = [], indices = new Map(), series = new Map(), nodes = new Map();
+  const slots = [];
+  let rows = [], indices = new Map(), series = new Map();
   let pitch = 0, lastReveal = 0;
   let selected, sampledAt, pendingDisk = false, nextDisk = 0;
   // Locating a session should never leave keyboard focus on a meter button.
@@ -161,22 +161,35 @@ export function resourceMonitor(root, invoke, locate) {
     rows = info.rows;
     series = recordMemory(series, rows, sampledAt);
     indices = new Map(rows.map((row, i) => [row.card.id, i]));
-    if (rows.length) {
-      if (!viewport.parentNode) list.append(viewport);
-      viewport.style.setProperty('--count', rows.length);
-      pitch = viewport.getBoundingClientRect().height / rows.length;
-    } else viewport.remove();
+    list.style.setProperty('--count', rows.length);
+    if (!rows.length) viewport.remove();
+    else if (!viewport.parentNode) list.append(viewport);
+    measure();
     paint();
   }
 
+  // Fit whole rows even with large type and the shortest supported window.
+  function measure() {
+    const height = list.getBoundingClientRect().height;
+    if (!height) return;
+    const preferred = parseFloat(getComputedStyle(list).fontSize) * 2.1;
+    pitch = height / Math.max(1, Math.round(height / preferred));
+    viewport.style.setProperty('--pitch', pitch + 'px');
+  }
+
   function paint() {
-    const [first, end] = rowWindow(rows.length, pitch, list.scrollTop, list.clientHeight);
-    const next = new Map();
+    const [first, end] = rowWindow(rows.length, pitch, list.scrollTop, list.getBoundingClientRect().height);
+    // Reuse the buttons and SVG nodes in reading order even on large jumps.
+    while (slots.length > end - first) slots.pop().el.remove();
+    while (slots.length < end - first) {
+      const row = createRow();
+      slots.push(row);
+      viewport.append(row.el);
+    }
     for (let i = first; i < end; i++) {
       const { card, value, memory, title, label, project } = rows[i];
       const { id, agent } = card;
-      const row = nodes.get(id) || createRow(id);
-      next.set(id, row);
+      const row = slots[i - first];
       if (row.index !== i) {
         row.index = i;
         row.el.style.setProperty('--index', i);
@@ -188,6 +201,7 @@ export function resourceMonitor(root, invoke, locate) {
       }
       if (row.data === rows[i]) continue;
       row.data = rows[i];
+      if (row.el.dataset.memoryCard !== id) row.el.dataset.memoryCard = id;
       text(row.name, label);
       text(row.value, value);
       const detail = memory ? `RSS ${value} · ${memory.processes} 个进程${memory.partial ? '（部分进程无法读取）' : ''}` :
@@ -196,13 +210,11 @@ export function resourceMonitor(root, invoke, locate) {
       if (row.el.title !== hint) row.el.title = hint;
       row.el.classList.toggle('inactive', !memory);
       if (memory) {
-        const line = plot(series.get(id).history);
+        const line = rows[i].line ??= plot(series.get(id).history);
         if (row.path.getAttribute('d') !== line.path) row.path.setAttribute('d', line.path);
         if (row.point.getAttribute('cy') !== line.y) row.point.setAttribute('cy', line.y);
       }
     }
-    reconcile(viewport, [...next.values()].map(row => row.el));
-    nodes = next;
   }
 
   function reveal() {
@@ -212,7 +224,7 @@ export function resourceMonitor(root, invoke, locate) {
   }
 
   function resize() {
-    if (rows.length) pitch = viewport.getBoundingClientRect().height / rows.length;
+    measure();
     if (list.scrollTop === lastReveal) reveal();
     else paint();
   }

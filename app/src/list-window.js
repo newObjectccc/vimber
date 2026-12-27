@@ -2,9 +2,12 @@
 // side to absorb trackpad bursts. An entirely offscreen group mounts no rows.
 export function rowWindow(count, pitch, top, height) {
   if (!height || !pitch || !count) return [0, 0];
-  const first = Math.max(0, Math.floor((top - height) / pitch));
-  const end = Math.min(count, Math.ceil((top + 2 * height) / pitch));
-  return first < end ? [first, end] : [0, 0];
+  if (top >= count * pitch + height || top <= -2 * height) return [0, 0];
+  // Shift the spare rows to the other end at a boundary. Short reversals
+  // then keep the very same window, particularly at the start of a list.
+  const span = Math.min(count, Math.ceil(3 * height / pitch));
+  const first = Math.max(0, Math.min(count - span, Math.floor((top - height) / pitch)));
+  return [first, first + span];
 }
 
 // Keyboard navigation reveals the nearest edge without scrolling the window
