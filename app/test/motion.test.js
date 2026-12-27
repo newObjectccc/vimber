@@ -22,9 +22,9 @@ test('a viewport contains its edges and the incoming row in every direction, at 
   }
 });
 
-test('first paint, project switches, resize and distant camera jumps snap to their destinations', () => {
+test('first paint, missing focus, project switches, resize and extreme zoom snap to their destinations', () => {
   assert.deepEqual(travel(null, origin, Infinity), snap);
-  for (const overrides of [{ ws: 'two' }, { width: 880 }, { height: 700 }, { x: 2000 }, { y: -600 }, { scale: .1 }]) {
+  for (const overrides of [{ ws: 'two' }, { width: 880 }, { height: 700 }, { id: undefined }, { scale: .1 }]) {
     assert.deepEqual(travel(origin, { ...right, ...overrides }, 80), snap);
   }
 });
@@ -35,7 +35,33 @@ test('the camera and focus ring use the same timing at the viewport edge, shorte
   assert.deepEqual(travel(right, origin, 10), { camera: 42, cursor: 42 });
   assert.deepEqual(travel(origin, { ...origin, cy: H + STEP, id: 'c' }, 0), { camera: 42, cursor: 42 });
   assert.equal(travel(origin, { ...origin, scale: .5 }, 50).camera, 180);
-  assert.equal(travel(origin, { ...right, cx: (W + STEP) * 2 }, 50).cursor, 0);
+  assert.equal(travel(origin, { ...right, cx: (W + STEP) * 2 }, 50).cursor, 55);
+});
+
+test('a sparse board still moves the ring across visible horizontal, vertical and diagonal gaps', () => {
+  for (const [cx, cy] of [[850, 0], [0, 470], [-800, 450]]) {
+    const target = { ...origin, id: 'far', cx, cy };
+    const timing = travel(origin, target, Infinity);
+    assert.ok(timing.cursor > 136 && timing.cursor <= 210);
+    assert.equal(timing.camera, timing.cursor);
+    assert.equal(timing.arrival, undefined);
+    assert.deepEqual(travel(target, origin, 1), { camera: 42, cursor: 42 });
+  }
+});
+
+test('multi-screen jumps keep the original screen-space focus and bound camera movement to the destination', () => {
+  for (const [cx, cy] of [[10000, 0], [0, -7000], [-8000, 4000]]) {
+    const start = { ...origin, scale: .5 };
+    const target = { ...start, id: 'far', cx, cy, x: start.x - cx / 2, y: start.y - cy / 2 };
+    const { camera, cursor, arrival } = travel(start, target, Infinity);
+    assert.equal(camera, 210);
+    assert.equal(cursor, camera);
+    const dx = arrival.x - target.x, dy = arrival.y - target.y;
+    assert.ok(Math.hypot(dx, dy) <= 180.001 && dx * cx + dy * cy > 0);
+    assert.equal(arrival.x + arrival.cx * target.scale, start.x);
+    assert.equal(arrival.y + arrival.cy * target.scale, start.y);
+    assert.equal(travel(target, start, 25).cursor, 42);
+  }
 });
 
 test('the focus ring and camera shorten together when a card changes its own position', () => {

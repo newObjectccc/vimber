@@ -2,6 +2,7 @@ import { W, H } from './model.js';
 import { drawRegion } from './canvas-dom.js';
 
 const EASE = 'cubic-bezier(.2,.82,.22,1)';
+const translate = (x, y) => 'translate(' + x + 'px,' + y + 'px)';
 
 // Motion is presentation only. Every key commits its target immediately.
 // Use the same timing for the camera and cursor so their translations cancel
@@ -12,13 +13,24 @@ export function travel(previous, next, gap) {
   }
   const ratio = Math.max(previous.scale / next.scale, next.scale / previous.scale);
   const zoom = ratio > 1.001;
-  const far = zoom ? ratio > 3.5 :
-    Math.abs(next.x - previous.x) > next.width * .85 || Math.abs(next.y - previous.y) > next.height * .85;
-  const adjacent = Math.abs(previous.cx - next.cx) <= W * 1.35 && Math.abs(previous.cy - next.cy) <= H * 1.55;
-  const movingCard = next.id && previous.id === next.id && (previous.cx !== next.cx || previous.cy !== next.cy);
-  if (far || (previous.id !== next.id && !adjacent)) return { camera: 0, cursor: 0 };
-  const ms = zoom ? 180 : Math.round(Math.min(136, Math.max(42, gap * 1.1)));
-  return { camera: ms, cursor: movingCard || adjacent ? ms : 0 };
+  if (ratio > 3.5 || !previous.id || !next.id) return { camera: 0, cursor: 0 };
+  const dx = previous.x - next.x, dy = previous.y - next.y;
+  const distance = Math.max(Math.abs(previous.cx - next.cx) / W, Math.abs(previous.cy - next.cy) / H);
+  const limit = distance <= 1.55 ? 136 : Math.min(210, 146 + distance * 12);
+  const ms = zoom ? 180 : Math.round(Math.min(limit, Math.max(42, gap * 1.1)));
+  const timing = { camera: ms, cursor: ms };
+  if (!zoom && (Math.abs(dx) > next.width * .85 || Math.abs(dy) > next.height * .85)) {
+    // The intervening viewports are culled. Bring in just the destination
+    // along the direction of travel, starting the ring at its old screen
+    // position. No intermediate cards or per-frame layout reads are needed.
+    const fraction = 1 / Math.max(1, Math.hypot(dx, dy) / 180,
+      Math.abs(dx) / (next.width * .2), Math.abs(dy) / (next.height * .2));
+    const x = next.x + dx * fraction, y = next.y + dy * fraction;
+    timing.arrival = { x, y,
+      cx: (previous.x + previous.cx * previous.scale - x) / next.scale,
+      cy: (previous.y + previous.cy * previous.scale - y) / next.scale };
+  }
+  return timing;
 }
 
 export function createMotion(doc) {
@@ -47,10 +59,11 @@ export function createMotion(doc) {
     effects.get(el)?.cancel();
     effects.delete(el);
   }
-  function enter(el, from, duration) {
+  function enter(el, from, duration, transform = 'none') {
     cancel(el);
     if (!enabled) return;
-    const effect = el.animate([from, { opacity: 1, transform: 'none' }], { duration, easing: EASE });
+    const to = from.opacity == null ? { transform } : { opacity: 1, transform };
+    const effect = el.animate([from, to], { duration, easing: EASE });
     effects.set(el, effect);
     effect.onfinish = () => {
       if (effects.get(el) === effect) effects.delete(el);
@@ -58,6 +71,7 @@ export function createMotion(doc) {
   }
   function place(el, transform, ms) {
     if (el.destination === transform) return;
+    if (effects.has(el)) cancel(el);
     el.destination = transform;
     el.style.transitionDuration = (enabled ? ms : 0) + 'ms';
     el.style.transform = transform;
@@ -78,16 +92,24 @@ export function createMotion(doc) {
     const timing = travel(previous, next, now - lastMove);
     // Retain the outgoing viewport through a zoom or half-page pan. There is
     // no timer: the next input or snapshot retires the old cells.
-    priorRegion = enabled && timing.camera ? region : null;
+    const arrival = enabled && timing.arrival;
+    priorRegion = enabled && timing.camera && !arrival ? region : null;
     panUntil = now + timing.camera;
     region = drawRegion(cam, size);
-    moveTime = timing.cursor;
+    moveTime = arrival ? 0 : timing.cursor;
     if (previous) lastMove = now;
     previous = next;
-    place(world, 'translate(' + x + 'px,' + y + 'px) scale(' + cam.s + ')', timing.camera);
+    const scale = ' scale(' + cam.s + ')';
+    place(world, translate(x, y) + scale, arrival ? 0 : timing.camera);
     if (card) {
       cursor.hidden = false;
-      place(cursor, 'translate(' + card.x + 'px,' + card.y + 'px)', timing.cursor);
+      place(cursor, translate(card.x, card.y), moveTime);
+      if (arrival) {
+        // Keep the board transform-only. Fading the entire layer can force
+        // an offscreen composite of every terminal preview in the viewport.
+        enter(world, { transform: translate(arrival.x, arrival.y) + scale }, timing.camera, world.destination);
+        enter(cursor, { transform: translate(arrival.cx, arrival.cy), opacity: .65 }, timing.cursor, cursor.destination);
+      }
     }
   }
 

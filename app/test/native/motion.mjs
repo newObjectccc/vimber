@@ -94,10 +94,36 @@ export async function benchmark() {
     key('Enter');
     if (window.__vc.reader.card?.id !== 's0') throw Error('reader saw a stale selection');
     key('q');
-    key('G');
-    if (state.cur !== state.cards.at(-1).id || !aligned()) throw Error('long jump missed its destination');
-    key('g'); key('g');
-    if (state.cur !== 's0' || !aligned()) throw Error('return to first card failed');
+    const world = document.getElementById('world');
+    const frames = [], layouts = [];
+    let animated = 0, peakVisible = 0;
+    // Exercise both a large pan and the reverse path. The logical target
+    // must update synchronously even though the ring is still in flight.
+    for (const keys of ['G', 'gg', 'G', 'gg']) {
+      const expected = keys === 'G' ? state.cards.at(-1).id : 's0';
+      const start = performance.now();
+      for (const k of keys) key(k);
+      if (state.cur !== expected || selected()?.dataset.id !== expected) throw Error('long jump lost selection');
+      ring.getBoundingClientRect();
+      layouts.push(performance.now() - start);
+      if (ring.getAnimations().length && world.getAnimations().length) animated++;
+      peakVisible = Math.max(peakVisible, world.querySelectorAll('.card:not([hidden])').length);
+      if (raf) {
+        let t = await nextFrame();
+        while (t !== null && performance.now() - start < 250) {
+          const next = await nextFrame();
+          if (next !== null) frames.push(next - t);
+          t = next;
+        }
+      }
+      await wait(Math.max(0, 270 - (performance.now() - start)));
+      if (!aligned()) throw Error('long jump did not settle on ' + expected);
+    }
+    result.longJumps = { animated, peakVisible, keyLayoutMs: metrics(layouts), frameMs: metrics(frames) };
+    if (raf && !info.reduced && !document.hidden && animated !== 4) throw Error('distant jumps missing transitions');
+    key('G'); key('g'); key('g');
+    await wait(250);
+    if (state.cur !== 's0' || !aligned()) throw Error('immediate reversal lost the current card');
     key('l');
     await wait(250);
     if (state.cur !== 's1' || !aligned()) throw Error('focus ring did not settle');
