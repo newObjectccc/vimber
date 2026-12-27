@@ -1,10 +1,9 @@
 import { dialogue } from './fork-model.js';
-import { asItem } from './agent-status.js';
+import { asItem, builtinAgents } from './agent-status.js';
 import { ansiToHtml, esc, plain } from './ansi.js';
 import { text as setText } from './canvas-dom.js';
 
-const logged = new Set(['claude', 'codex', 'droid', 'pi']);
-export const canReadLog = card => !!(card?.sid || card?.fork) && logged.has(card.agent);
+export const canReadLog = card => !!(card?.sid || card?.fork) && builtinAgents.includes(card.agent);
 export const wrap = (i, n) => (i % n + n) % n;
 
 // Literal search on the visible text: colours must not break matches and
@@ -34,7 +33,7 @@ export function highlight(text, hits, length, active) {
 function contentHtml(raw, source) {
   if (source === 'markdown') return esc(raw);
   if (source !== 'log') return ansiToHtml(raw);
-  return esc(raw).replace(/^── (你|codex|claude|droid|pi) ──$/gm,
+  return esc(raw).replace(/^── (你|codex|claude|droid|pi|grok) ──$/gm,
     (line, speaker) => '<b class="speaker' + (speaker === '你' ? ' user' : '') + '">' + line + '</b>');
 }
 

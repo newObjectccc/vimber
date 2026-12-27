@@ -1,3 +1,5 @@
+import { builtinAgents } from '../agent-status.js';
+
 // The registry is the single source of truth for prompts, visibility,
 // server-side validation, and the human-readable permission inventory.
 const str = { type: 'string' },
@@ -53,7 +55,7 @@ const windowed = {
   ),
 };
 const agent = choice(
-  ['codex', 'claude', 'droid', 'pi'],
+  builtinAgents,
   'Built-in CLI. Check availability with get_capabilities before choosing.'
 );
 const title = string('Short, single-line title visible in the sidebar.', 80, {
@@ -215,7 +217,7 @@ const actions = {
   ],
   link_consensus: [
     '连接共识',
-    'Share the saved document with one session on its next prompt. Does not send a prompt.',
+    'Share the saved document with a Codex, Claude, Pi or Droid session on its next prompt. Does not send a prompt.',
     { sessionId: ref, consensusId: ref },
   ],
   unlink_consensus: [
@@ -285,7 +287,7 @@ const extra = {
   ],
   fork_session: [
     '分叉会话',
-    'Fork through a completed turn, never later messages. Saves a new unstarted session in the source working directory. Uses visible text replay, or a handoff draft for Droid.',
+    'Fork through a completed turn, never later messages. Saves a new unstarted session in the source working directory. Uses visible text replay, or a handoff draft for Droid or Grok.',
     { sessionId, turnRevision, agent, title, instruction: optional(draft) },
   ],
   dispatch_task: [

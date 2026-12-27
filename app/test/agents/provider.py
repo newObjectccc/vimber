@@ -121,8 +121,20 @@ class Handler(BaseHTTPRequestHandler):
         elif kind == "messages" and self.server.question:
             question, self.server.question = self.server.question, 0
             stream = anthropic(question)
+        elif kind == "completions" and getattr(self.server, "next_tool", None) and json.loads(body).get("tools"):
+            # Only a tool-enabled model request can consume the pending fixture.
+            # Suggestions and title generation can arrive at the same endpoint.
+            stream, self.server.next_tool = self.server.next_tool, None
         else:
             stream = events()
+        try:
+            self.write_events(kind, stream)
+        except (BrokenPipeError, ConnectionResetError):
+            # The CLI may cancel a background title or suggestion mid-stream.
+            # The driver still verifies every expected reply in the real app.
+            print("loopback", kind, "stream cancelled by client", flush=True)
+
+    def write_events(self, kind, stream):
         for event in stream:
             frame = (
                 ("event: " + event["type"] + "\n" if "type" in event else "")

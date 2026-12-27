@@ -71,11 +71,12 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .lod-read .card-head .title{font-size:14px;line-height:19px}
 .lod-read .card-head .meta{grid-column:1/-1;margin-top:1px}
 .agent-name{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fg);color:color-mix(in srgb,var(--agent-color,var(--fg)) var(--agent-tint,62%),var(--fg))}
-.agent-name:is([data-agent="codex"],[data-agent="claude"],[data-agent="droid"],[data-agent="pi"]){text-transform:capitalize}
+.agent-name:is([data-agent="codex"],[data-agent="claude"],[data-agent="droid"],[data-agent="pi"],[data-agent="grok"]){text-transform:capitalize}
 .agent-name[data-agent="codex"]{--agent-color:#60a7ff}
 .agent-name[data-agent="claude"]{--agent-color:#f28656}
 .agent-name[data-agent="droid"]{--agent-color:#b691ff}
 .agent-name[data-agent="pi"]{--agent-color:#45d5a0}
+.agent-name[data-agent="grok"]{--agent-color:#f2cf66}
 .card .agent-name{display:inline-block;vertical-align:top;max-width:9em;line-height:16px;padding:0 5px;border-radius:4px;background:color-mix(in srgb,currentColor 10%,transparent)}
 .title{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meta,.dim{color:var(--dim);font-size:11px}

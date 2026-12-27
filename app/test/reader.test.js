@@ -38,7 +38,7 @@ test('a common term keeps the full text and a bounded number of navigable marker
 });
 
 test('only built-in cards with a session id offer conversation lookup', () => {
-  for (const agent of ['claude', 'codex', 'droid', 'pi']) {
+  for (const agent of ['claude', 'codex', 'droid', 'pi', 'grok']) {
     assert.equal(canReadLog({ agent, sid: 'session' }), true);
     assert.equal(canReadLog({ agent }), false);
   }
@@ -54,6 +54,20 @@ function check(rt, ctx, name, ...labels) {
   if (name !== 'HELP') assert.ok(hints.includes('帮助'));
   return hints;
 }
+
+test('Grok keyboard hints match the active tool and preserve fork navigation', () => {
+  const session = {mode:'session', view:{tool:'agent'}};
+  check(session, {agent:'grok'}, 'AGENT', '⇧Enter 换行', '⌃c 中断', '⇧Tab 模式', '⌃x 快捷键', '画布');
+  for (const [inputMode, label] of [['login','登录 Grok'], ['question','下个答案'], ['permission','按屏幕选择']]) {
+    const prompts = check(session, {agent:'grok', inputMode}, 'AGENT', label, '画布');
+    assert.doesNotMatch(prompts, /换行/);
+  }
+  assert.doesNotMatch(check(session, {agent:'pi'}, 'AGENT'), /⌃x 快捷键/);
+  for (const [rt, name] of [[{}, 'NORMAL'], [{mode:'read'}, 'READ'], [{pane:'side'}, 'SIDEBAR']]) {
+    check(rt, {plan:true, handoff:true}, name, 'i 预览发送');
+  }
+  check({mode:'dialog'}, {dialog:'fork'}, 'FORK', 'x p c d b 目标', '截止回合', '预览', '保存');
+});
 
 test('canvas and sidebar show only actions available for the selected kind of row', () => {
   check({}, {}, 'NORMAL', 'Enter 只读', 'i 交互', '⌃h', 'Space', '?');

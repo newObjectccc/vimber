@@ -9,6 +9,7 @@ import {
   titleOf,
   short,
   route,
+  requiresHandover,
   excerpt,
   selectedTurns,
   dialogue,
@@ -122,7 +123,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     const available = (id) => !!agents().find((a) => a.id === id)?.available;
     const wanted = names.length ? names : [card.agent];
     const unknown = wanted.find((x) => !targets.some(([id]) => id === x));
-    if (unknown) return notify(`暂不支持 ${unknown} 分叉 · 可选 codex / pi / claude / droid`);
+    if (unknown) return notify(`暂不支持 ${unknown} 分叉 · 可选 codex / pi / claude / droid / grok`);
     let busy = false,
       discarded = false;
     function cancel() {
@@ -410,6 +411,8 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       for (const el of all('[data-tree]')) pressed(el, isolated === (el.dataset.tree === 'separate'));
       native.hidden = !data.native || !selected.has('codex') || opt.draftOnly || opt.scope !== 'full';
       pressed(native, opt.native);
+      fallback.hidden = fallback.disabled = !chosen.some((t) => !requiresHandover(t.agent));
+      $('.fork-methods').hidden = native.hidden && fallback.hidden;
       pressed(fallback, opt.draftOnly);
       const local = tilde(item.cwd);
       const dir = $('.fork-cwd');
@@ -442,7 +445,9 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       const warning = $('.fork-warning');
       warning.textContent = notes.join(' ');
       discarded = false;
-      status.textContent = failed || reasons[0] || '仅保存在本机，启动后才交给目标 CLI';
+      const draftOnly = asNote && !has('native') && !has('replay');
+      status.textContent = failed || reasons[0] ||
+        (draftOnly ? '先保存草稿，预览并确认后才发送' : '仅保存在本机，启动后才交给目标 CLI');
       status.classList.toggle('problem', !!failed || !!reasons.length);
       action.disabled = busy || !!reasons.length;
       action.innerHTML = `保存${chosen.length > 1 ? ' ' + chosen.length + ' 个' : ''}分叉 ${kb('⌘↵')}`;
@@ -530,9 +535,9 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       if (!saved) return notify('分叉已留在画布，布局写盘失败 · :w 重试 · 未发送');
       if (result.errors.length) return notify(`已保存 ${cards.length} 张，未发送 · ${result.errors.join(' · ')}`);
       if (andSend) return keyboard.send(cards);
-      notify(
-        `已保存 ${cards.length} 个分叉 · ${instruction.trim() ? 'Space s 预览发送' : 'i 进入 · cc 写草稿'} · :origin 查看快照`
-      );
+      const next = cards.every((c) => c.fork.method === 'draft') ? 'i 预览发送 · cc 编辑草稿'
+        : instruction.trim() ? 'Space s 预览发送' : 'i 进入 · cc 写草稿';
+      notify(`已保存 ${cards.length} 个分叉 · ${next} · :origin 查看快照`);
     }
     close.onclick = () => (review ? flipReview() : dismiss());
     pop.onclick = flipReview;

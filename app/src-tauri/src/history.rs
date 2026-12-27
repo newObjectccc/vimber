@@ -33,6 +33,7 @@ fn root_in(agent: &str, home: &Path, vars: &std::collections::HashMap<String, St
         ),
         "codex" => at("CODEX_HOME", home.join(".codex")).join("sessions"),
         "droid" => home.join(".factory/sessions"),
+        "grok" => at("GROK_HOME", home.join(".grok")).join("sessions"),
         _ => return None,
     })
 }
@@ -62,13 +63,15 @@ fn search(dir: &Path, depth: u8, agent: &str, sid: &str, found: &mut Vec<PathBuf
                 continue;
             }
             search(&entry.path(), depth - 1, agent, sid, found);
+        } else if agent == "grok" && depth == 0 && kind.is_dir() && entry.file_name() == sid {
+            found.push(entry.path().join("updates.jsonl"));
         } else if kind.is_file() && matches_name(agent, &entry.file_name().to_string_lossy(), sid) {
             found.push(entry.path());
         }
     }
 }
 
-fn same_dir(path: &str, cwd: &Path) -> bool {
+pub(crate) fn same_dir(path: &str, cwd: &Path) -> bool {
     fs::canonicalize(path)
         .ok()
         .zip(fs::canonicalize(cwd).ok())
@@ -80,6 +83,9 @@ fn same_dir(path: &str, cwd: &Path) -> bool {
 // Only an exact, already bound SID may resume a Work Station exec log.
 // Discovery on a new canvas card must still ignore non-interactive jobs.
 pub fn verify_source(path: &Path, agent: &str, sid: &str, cwd: &Path, bound: bool) -> bool {
+    if agent == "grok" {
+        return crate::grok::verified(path, sid, Some(cwd));
+    }
     let Ok(file) = File::open(path) else { return false };
     if !file.metadata().is_ok_and(|m| m.is_file()) {
         return false;
@@ -123,6 +129,7 @@ pub fn unique(root: &Path, agent: &str, sid: &str) -> Result<PathBuf, String> {
     search(root, if agent == "codex" { 3 } else { 1 }, agent, sid, &mut found);
     let why = match found.as_slice() {
         [] => "找不到原始记录",
+        [path] if agent == "grok" && !crate::grok::verified(path, sid, None) => "找不到完整的 Grok 原始记录",
         [path] => return Ok(path.clone()),
         _ => "找到多份同名记录",
     };
@@ -163,6 +170,7 @@ mod tests {
             ("claude", "/different/claude/projects"),
             ("pi", "/different/pi-logs"),
             ("droid", "/home/test/.factory/sessions"),
+            ("grok", "/home/test/.grok/sessions"),
         ] {
             assert_eq!(root_in(agent, home, &vars).unwrap(), Path::new(expected));
         }

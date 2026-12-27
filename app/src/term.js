@@ -91,7 +91,7 @@ export class TerminalView {
     // Registered before attaching so replies to tmux's startup queries are not lost.
     this.pending = [];
     term.onData(data => this.send(data));
-    term.onKey(({ domEvent }) => this.hooks.typed(domEvent.key));
+    term.onKey(({ domEvent }) => this.hooks.typed(domEvent.key, domEvent.ctrlKey));
     term.onBinary(data => this.client !== null && invoke('pty_write_binary', { client: this.client, data: [...data].map(c => c.charCodeAt(0) & 255) }));
     term.onResize(() => this.client !== null && invoke('pty_resize', { client: this.client, ...this.size() }));
 

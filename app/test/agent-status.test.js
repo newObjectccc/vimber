@@ -24,6 +24,24 @@ test('first-run prompts in installed CLIs need attention before any hook has fir
   assert.equal(read('pi', 'SessionStart', 'This project is not trusted. Use /trust to save a trust decision.').status, 'idle');
 });
 
+test('Grok recognizes both shortcut bars, a live turn, login and cancellation', () => {
+  assert.deepEqual(read('grok', null, '  Sign in with Grok              l\n' + '\n'.repeat(36) + 'Grok Build'),
+    { status:'waiting', detail:'等待登录', inputMode:'login' });
+  assert.equal(read('grok', 'task_complete', 'Sign in with Grok  l').status, 'done');
+  assert.equal(read('grok', 'task_started', 'Enter:approve').status, 'waiting');
+  assert.equal(read('grok', 'task_started', 'Running [stop]\n2/4:select │ Tab:next option │ Ctrl+c:cancel').inputMode, 'permission');
+  assert.equal(read('grok', 'task_started', 'Waiting for answers… [stop]\nTab:next answer │ Shift+x:dismiss').inputMode, 'question');
+  const cancel = { interruptedAt:now - 100 };
+  for (const key of ['x', '.']) {
+    const footer = 'Shift+Tab:mode  │  Ctrl+' + key + ':shortcuts';
+    assert.equal(read('grok', null, footer).status, 'idle');
+    assert.equal(read('grok', 'task_complete', 'API Error: 401\n' + footer).status, 'done');
+    assert.equal(read('grok', 'task_started', 'Ctrl+c:cancel  │  ' + footer, {}, cancel).status, 'working');
+    assert.equal(read('grok', 'task_started', footer, {}, cancel).status, 'interrupted');
+    assert.equal(read('grok', 'task_started', footer, {}, cancel, now).status, 'working');
+  }
+});
+
 test('a keypress does not suppress a second approval or one still visible', () => {
   const answered = { answeredAt: now - 500 };
   for (const text of ['Would you like to run this command?', '是否允许执行命令？', '1. Yes\nenter select · esc back']) {
@@ -40,7 +58,7 @@ test('a keypress does not suppress a second approval or one still visible', () =
 });
 
 test('silent turns have no arbitrary timeout and a notification is not a success', () => {
-  for (const [agent, event] of [['codex','task_started'], ['claude','UserPromptSubmit'], ['droid','PostToolUse'], ['pi','Working']]) {
+  for (const [agent, event] of [['grok','task_started'], ['codex','task_started'], ['claude','UserPromptSubmit'], ['droid','PostToolUse'], ['pi','Working']]) {
     assert.equal(read(agent, event).status, 'working');
   }
   assert.equal(read('claude', 'SessionStart', '', { source: 'compact' }).status, 'working');
@@ -49,7 +67,7 @@ test('silent turns have no arbitrary timeout and a notification is not a success
 });
 
 test('classify failure independently of the screen and prior turns', () => {
-  for (const agent of ['claude','pi','droid','codex']) {
+  for (const agent of ['claude','pi','droid','codex','grok']) {
     assert.deepEqual(read(agent, 'StopFailure', 'OK', { error: 'authentication_failed' }),
       { status: 'error', detail: '请检查登录或密钥' });
     assert.equal(read(agent, 'StopFailure', '', { error: 'rate_limit' }).detail, '已限流');

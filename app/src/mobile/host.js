@@ -44,8 +44,11 @@ export function host(context, config, changed, dial = link) {
       snap?.dead ? '启动失败，请在 Mac 上查看' : '等待 Mac 绑定新会话';
     if (!snap?.exists || snap.dead) return '请在 Mac 上接回此会话';
     if (snap.warning || (snap.sid && snap.sid !== card.sid)) return '请先在 Mac 上核对会话';
-    if (statusOf(card) === 'waiting') return '此请求需要在 Mac 上处理';
-    if (!ready.has(statusOf(card))) return '等待本轮回复完成';
+    const status = statusOf(card);
+    if (status === 'waiting') return '此请求需要在 Mac 上处理';
+    if (card.agent === 'grok' && (status === 'error' || status === 'interrupted'))
+      return '请先在 Mac 上核对 Grok 输入，完成一轮对话后可继续回复';
+    if (!ready.has(status)) return '等待本轮回复完成';
     if (busy.has(card.id)) return '正在提交';
     return '';
   };
@@ -106,7 +109,8 @@ export function host(context, config, changed, dial = link) {
     const active = (s, selection) => {
       const card = selected(s, selection);
       const snap = card && snaps.get(card.id);
-      return card?.sid && !onShelf(card) && statusOf(card) === 'working' &&
+      // Grok uses its session-bound messages only. Its screen may contain tool output.
+      return card?.sid && card.agent !== 'grok' && !onShelf(card) && statusOf(card) === 'working' &&
         snap?.exists && !snap.dead && !snap.warning && (!snap.sid || snap.sid === card.sid) &&
         !['PreToolUse', 'PermissionRequest', 'UiPrompt'].includes(snap.event) ? card : null;
     };

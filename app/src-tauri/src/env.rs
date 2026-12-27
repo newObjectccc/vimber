@@ -30,6 +30,15 @@ pub fn which(name: &str) -> Option<PathBuf> {
         .split(':')
         .map(|dir| PathBuf::from(dir).join(name))
         .find(|p| executable(p))
+        .or_else(|| {
+            // The Grok installer may update an interactive shell profile that
+            // isn't loaded when Finder launches the app. Prefer PATH above.
+            if name != "grok" { return None; }
+            let home = home_dir().join(".grok");
+            login_env().get("GROK_HOME").map(PathBuf::from)
+                .filter(|p| p.is_absolute()).into_iter().chain([home])
+                .map(|dir| dir.join("bin/grok")).find(|p| executable(p))
+        })
 }
 
 /// Login scripts and CLI wrappers can pause for input. Bound the wait so

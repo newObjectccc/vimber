@@ -1,16 +1,14 @@
 //! Follow just the interactive rollout held by this pane. Never infer ownership
 //! from a directory, mtime, prompt, or the files of a tool spawned by the agent.
 use std::collections::HashMap;
-use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
-use std::os::unix::fs::MetadataExt;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
-use crate::{env, history};
+use crate::{env, history, session_log::{Log, State}};
 
 /// --no-daemon was added after the original CLI. Older CLIs are already
 /// standalone. Probe once per app process, without changing user preferences.
@@ -29,7 +27,7 @@ pub fn standalone_supported(program: &Path) -> bool {
 
 // Some installations use the official npm launcher. Only consider its
 // direct Codex child; a shell command or a nested agent cannot own this card.
-fn wrappers(ps: &str, panes: &[u32]) -> HashMap<u32, u32> {
+pub(crate) fn wrappers(ps: &str, panes: &[u32]) -> HashMap<u32, u32> {
     let mut launchers = std::collections::HashSet::new();
     let mut children = Vec::new();
     for line in ps.lines() {
@@ -53,47 +51,6 @@ fn wrappers(ps: &str, panes: &[u32]) -> HashMap<u32, u32> {
         }
     }
     children.into_iter().filter(|(_, p)| launchers.contains(p)).collect()
-}
-
-pub fn open_files(pids: &[u32]) -> HashMap<u32, Vec<PathBuf>> {
-    let mut found = lsof(pids);
-    let missing: Vec<_> = pids.iter().copied().filter(|p| !found.contains_key(p)).collect();
-    if !missing.is_empty() {
-        if let Ok(ps) = Command::new("/bin/ps").args(["-ax", "-o", "pid=,ppid=,comm="]).output() {
-            let owners = wrappers(&String::from_utf8_lossy(&ps.stdout), &missing);
-            for (pid, files) in lsof(&owners.keys().copied().collect::<Vec<_>>()) {
-                if let Some(parent) = owners.get(&pid) {
-                    found.entry(*parent).or_default().extend(files);
-                }
-            }
-        }
-    }
-    found
-}
-
-fn lsof(pids: &[u32]) -> HashMap<u32, Vec<PathBuf>> {
-    let mut found: HashMap<u32, Vec<PathBuf>> = HashMap::new();
-    if pids.is_empty() {
-        return found;
-    }
-    let list = pids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-    let Ok(out) = Command::new("/usr/sbin/lsof")
-        .args(["-nP", "-Fn", "-p", &list])
-        .output()
-    else {
-        return found;
-    };
-    let mut pid = None;
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
-        if let Some(id) = line.strip_prefix('p') {
-            pid = id.parse::<u32>().ok();
-        } else if let (Some(pid), Some(path)) = (pid, line.strip_prefix('n')) {
-            if path.ends_with(".jsonl") && path.contains("/rollout-") {
-                found.entry(pid).or_default().push(PathBuf::from(path));
-            }
-        }
-    }
-    found
 }
 
 /// Multiple eligible open files are ambiguous, even in one process.
@@ -127,15 +84,6 @@ pub fn owned(root: &Path, cwd: &Path, files: &[PathBuf], known: Option<&str>) ->
         match_ = Some((sid.to_owned(), path));
     }
     match_
-}
-
-#[derive(Default, Debug)]
-pub struct State {
-    pub event: Option<String>,
-    pub event_at: u64,
-    pub prompt: Option<String>,
-    pub error: Option<&'static str>,
-    turn: Option<String>,
 }
 
 fn timestamp(v: &Value) -> Option<u64> {
@@ -220,59 +168,9 @@ fn error_code(err: &Value) -> &'static str {
     }
 }
 
-// Keep the most recent event across arbitrarily long tool output. Never retain
-// response bodies. A line still being written is reconsidered on the next poll.
-#[derive(Default)]
-pub struct Log {
-    inode: u64,
-    pos: u64,
-    modified: Option<std::time::SystemTime>,
-    skipping: bool,
-    state: State,
-}
-
 impl Log {
-    pub fn read(&mut self, path: &Path) -> Option<&State> {
-        const MAX_LINE: u64 = 1024 * 1024;
-        let mut f = File::open(path).ok()?;
-        let meta = f.metadata().ok()?;
-        let modified = meta.modified().ok()?;
-        if meta.ino() != self.inode
-            || meta.len() < self.pos
-            || (meta.len() == self.pos && self.modified != Some(modified))
-        {
-            *self = Self {
-                inode: meta.ino(),
-                ..Self::default()
-            };
-        }
-        self.modified = Some(modified);
-        if self.pos == meta.len() {
-            return Some(&self.state);
-        }
-        f.seek(SeekFrom::Start(self.pos)).ok()?;
-        let ms = modified.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
-        let mut reader = BufReader::new(f.take(meta.len() - self.pos));
-        let mut line = Vec::new();
-        loop {
-            line.clear();
-            let n = (&mut reader).take(MAX_LINE).read_until(b'\n', &mut line).ok()? as u64;
-            if n == 0 {
-                break;
-            }
-            if line.last() != Some(&b'\n') {
-                if n < MAX_LINE && !self.skipping {
-                    break;
-                }
-                self.skipping = true;
-            } else if self.skipping {
-                self.skipping = false;
-            } else {
-                self.state.record(&line, ms);
-            }
-            self.pos += n;
-        }
-        Some(&self.state)
+    pub fn read_codex(&mut self, path: &Path) -> Option<&State> {
+        self.read(path, State::record)
     }
 }
 
@@ -281,6 +179,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::io::Write;
+    use std::fs::File;
 
     #[test]
     fn npm_launcher_can_own_its_direct_child_but_not_a_nested_cli() {
@@ -357,22 +256,23 @@ mod tests {
         writeln!(f, "{}", event("task_started", "b")).unwrap();
         writeln!(f, "{}", event("task_complete", "a")).unwrap();
         writeln!(f,"{}",json!({"type":"response_item","payload":{"type":"function_call_output","output":"task_complete".repeat(100_000)}})).unwrap();
-        let s = log.read(&path).unwrap();
+        let s = log.read_codex(&path).unwrap();
         assert_eq!(s.event.as_deref(), Some("task_started"));
         assert_eq!(s.prompt.as_deref(), Some("# 重试"));
         assert_eq!(s.event_at, 1798283545546);
         let mut failure = event("task_complete", "b");
         failure["payload"]["error"] = json!({"codex_error_info":{"http_connection_failed":{"http_status_code":401}}});
         write!(f, "{failure}").unwrap();
-        assert_eq!(log.read(&path).unwrap().event.as_deref(), Some("task_started"));
+        assert_eq!(log.read_codex(&path).unwrap().event.as_deref(), Some("task_started"));
         writeln!(f).unwrap();
-        assert_eq!(log.read(&path).unwrap().error, Some("authentication_failed"));
+        assert_eq!(log.read_codex(&path).unwrap().error, Some("authentication_failed"));
         writeln!(f, "{}", event("task_started", "c")).unwrap();
         writeln!(f, "{}", event("turn_aborted", "c")).unwrap();
-        assert_eq!(log.read(&path).unwrap().event.as_deref(), Some("turn_aborted"));
+        assert_eq!(log.read_codex(&path).unwrap().event.as_deref(), Some("turn_aborted"));
         fs::write(&path, format!("{}\n", event("task_complete", "d"))).unwrap();
-        assert_eq!(log.read(&path).unwrap().event.as_deref(), Some("task_complete"));
-        assert!(log.state.prompt.is_none());
+        let state = log.read_codex(&path).unwrap();
+        assert_eq!(state.event.as_deref(), Some("task_complete"));
+        assert!(state.prompt.is_none());
         fs::remove_file(path).unwrap();
     }
 }

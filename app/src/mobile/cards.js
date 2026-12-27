@@ -1,11 +1,11 @@
-import { asItem } from '../agent-status.js';
+import { asItem, builtinAgents } from '../agent-status.js';
 import { fixFocus, makeCard, removeCardRecord, shelve, unshelve } from '../canvas.js';
 import { titleFrom } from '../model.js';
 import { newId, conversationTag } from './wire.js';
 import { access } from './settings.js';
 import { mobileTitle } from './title.js';
 
-export const builtins = new Set(['claude', 'codex', 'pi', 'droid']);
+export const builtins = new Set(builtinAgents);
 export const availableAgents = ctx => (ctx.agents?.() || [])
   .filter(a => a.available && builtins.has(a.id)).map(a => a.id);
 

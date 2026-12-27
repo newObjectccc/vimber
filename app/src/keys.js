@@ -5,17 +5,23 @@ const SCROLL = [['j k', '滚动'], ['⌃u ⌃d', '半页'], ['gg G', '首尾']];
 const MATCH = ['n N', '下个 / 上个匹配'];
 const TOOLS = { agent: ['⌘i', 'Agent'], nvim: ['⌘e', 'nvim'], yazi: ['⌘y', 'yazi'] };
 const BACK = ['⌘;', '画布'];
-const EDIT = ['i', '交互'];
 const READ = ['Enter', '只读'];
 const SEARCH = ['/', '搜索'];
 const HISTORY = ['⌘u', '历史'];
 const AGENT = [['Enter', '提交 / 确认'], ['⇧Enter', '换行'], ['Esc', '传给 Agent']];
+const GROK = [['Enter', '提交 / 确认'], ['⇧Enter', '换行'], ['⌃c', '中断'], ['⇧Tab', '模式'], ['⌃x', '快捷键']];
+const GROK_PROMPTS = {
+  login: [['l', '登录 Grok'], ['q', '退出']],
+  question: [['↑ ↓', '选择'], ['Enter', '提交'], ['Tab', '下个答案'], ['⇧x', '关闭问题']],
+  permission: [['Tab', '切换选项'], ['数字', '按屏幕选择'], ['⌃c', '取消'], ['Esc', '浏览历史']],
+};
 const NVIM = [['i', '插入'], ['Esc', '普通模式'], [':w', '保存'], [':q', '退出']];
 const YAZI = [['hjkl', '浏览'], ['Enter', '打开'], ['Space', '多选'], ['/', '查找'], ['q', '退出']];
 const CONFIG = [['i', '编辑'], ['Esc', '普通模式'], [':w', '保存生效'], [':wq', '保存退出'], [':q!', '放弃退出']];
 const COPY = [['hjkl', '移动'], ['⌃u ⌃d', '半页'], ['g G', '首尾'], ['/ ?', '查找'], ['n N', '匹配'], ['v', '选择'], ['y', '复制'], ['q Esc', '退出历史']];
 const DIRS = [['⌃n ⌃p', '选择'], ['Tab', '进入'], ['⌃w', '上级'], ['Enter', '添加'], EXIT];
 export const KEY_HELP = [
+  ['o g / :new grok 标题', '新建 Grok 会话 · Space p g 先写草稿'],
   ['cc / A / r', '编辑草稿 / 另起一行追加 / 原地改标题'],
   ['⌘S / ⌘Enter', '草稿保存 / 预览，核对目标后再按 ⌘Enter 提交'],
   ['编辑器 Esc / :w / :wq', '退至 Normal 后 Esc 收起 / 写盘 / 保存返回'],
@@ -34,7 +40,7 @@ export const KEY_HELP = [
   ['<Space>F / :fork pi,claude', '分叉当前会话 / 指定一个或多个目标'],
   ['[f / ]f / :origin', '回到原卡 / 跳到子卡 / 查看分叉时的文字快照'],
   ['分叉 j k / g G / v', '选择截止位置 / 首尾 / 查看带走的文字'],
-  ['分叉 x p c d / w / i', '切换目标 / 工作目录 / 编辑后续指令'],
+  ['分叉 x p c d b / w / i', '切换目标 / 工作目录 / 编辑后续指令'],
   ['分叉 1 2 3 / 空格', '全部对话、自选或摘要 / 在自选中切换回合'],
   ['分叉 ⌘Enter / ⇧⌘Enter', '只保存分叉 / 保存后进入发送预览'],
   ['<Space>D / <Space>p', '复制会话配置 / 先建卡写草稿，不启动进程'],
@@ -105,7 +111,8 @@ export function prefixGuide(rt, { cover, markdown, note, macros = {}, hasCards =
   return rows && {title:prefix.replace(' ','Space').replace('C-w','Ctrl+w'),rows};
 }
 
-export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, archived, finding, query, copying, cover, macros, note, markdown, external, dialog, plan }) {
+export function guide(rt, { agent, inputMode, handoff, row, hasCards, hasWorkspace, log, canLog, hasPane, archived, finding, query, copying, cover, macros, note, markdown, external, dialog, plan }) {
+  const edit = ['i', handoff ? '预览发送' : plan ? '启动' : '交互'];
   const prefix = rt.toks.find(k => !/^\d$/.test(k));
   const side = rt.pane === 'side', tool = rt.view?.tool;
   const tips = (name, keys, color = 'blue') => ({ name, color, keys: [...keys, [['session','dialog'].includes(rt.mode) || rt.cmd ? '⌘/' : '?', '帮助']] });
@@ -116,7 +123,7 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
   if (rt.mode === 'busy') return { name:'BUSY', color:'yellow', keys:[['…','正在处理']] };
   if (rt.mode === 'dialog') {
     if (dialog === 'fork-loading') return tips('FORK', [['…','读取历史'],EXIT], 'magenta');
-    if (dialog === 'fork') return tips('FORK', [['j k','截止回合'],['/','搜索'],['x p c d','目标'],['1 2 3','范围'],['v','预览'],['⌘Enter','保存'],EXIT], 'magenta');
+    if (dialog === 'fork') return tips('FORK', [['j k','截止回合'],['/','搜索'],['x p c d b','目标'],['1 2 3','范围'],['v','预览'],['⌘Enter','保存'],EXIT], 'magenta');
     if (dialog === 'origin') return tips('HISTORY', [...SCROLL, ['Esc','返回']], 'magenta');
     if (dialog === 'review-done') return tips('RESULT', [['j k','查看回执'],['⌘y','复制'],['Enter Esc','返回画布']], 'green');
     if (dialog === 'review-busy') return tips('REVIEW', [['…','按顺序提交中'],['j k','查看']], 'yellow');
@@ -134,7 +141,8 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
     if (tool === 'markdown') return tips('NVIM', [['i','插入'], ['Esc','普通模式'], [':w','保存共识'], [':wq','保存退出'], ['⌘;','暂回画布']], 'green');
     if (tool === 'draft') return tips('DRAFT', [[':wq','写回草稿'],[':q!','放弃未保存修改'], HISTORY, ['⌘;','暂离']], 'green');
     if (tool === 'config') return tips('CONFIG', [...CONFIG, HISTORY, BACK], 'green');
-    const local = tool === 'agent' ? AGENT : tool === 'nvim' ? NVIM : YAZI;
+    const cli = agent === 'grok' ? (GROK_PROMPTS[inputMode] || GROK) : AGENT;
+    const local = tool === 'agent' ? cli : tool === 'nvim' ? NVIM : YAZI;
     const switches = Object.keys(TOOLS).filter(id => id !== tool).map(id => TOOLS[id]);
     return tips(tool.toUpperCase(), [...local, HISTORY, ...switches, BACK], 'green');
   }
@@ -144,7 +152,7 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
     const keys = [['h l', '切会话'], ...SCROLL, SEARCH, ['n N', '匹配']];
     if (canLog) keys.push(['F', '分叉']);
     if (canLog) keys.push(['Tab', log ? (hasPane ? '终端' : '快照') : '对话']);
-    keys.push(markdown ? ['i e', '用 nvim 编辑'] : note ? ['i', archived ? '放回并编辑' : '编辑便签'] : archived ? ['i', '放回并交互'] : EDIT, [query || rt.toks.length ? 'q' : 'q Esc', '画布']);
+    keys.push(markdown ? ['i e', '用 nvim 编辑'] : note ? ['i', archived ? '放回并编辑' : '编辑便签'] : archived ? ['i', '放回并交互'] : edit, [query || rt.toks.length ? 'q' : 'q Esc', '画布']);
     if (rt.toks.length) keys.push(EXIT);
     else if (query) keys.push(['Esc', '清除']);
     return tips('READ', keys, 'magenta');
@@ -168,7 +176,7 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
   if (!hasWorkspace && !side) return tips('NORMAL', [[':showall', '显示项目'], [':add ~/路径', '添加项目'], ['Space ,', '配置']]);
   if (side) {
     const local = row === 'ws' ? [['h l', '折叠 / 展开'], ['za', '切换折叠'], ['Enter', '打开']]
-      : row === 'old' ? [READ, ['l', '放回画布'], ['h', '项目']] : [READ, note ? ['i','编辑'] : EDIT, ['h', '项目'], ['l', '到画布']];
+      : row === 'old' ? [READ, ['l', '放回画布'], ['h', '项目']] : [READ, note ? ['i','编辑'] : edit, ['h', '项目'], ['l', '到画布']];
     const actions = !markdown && ['open','old'].includes(row)
       ? [['m','操作'], ['r','重命名'], ['c',note ? '复制便签' : '复制对话'], ['d','删除']] : [];
     return tips('SIDEBAR', [['j k', '选择'], ...actions, ...local, ['x', '显隐项目'], ['X', '只看此项目'], ['gg G', '首尾'], ['o', '新建'], ['q ⌃l', '画布']]);
@@ -176,7 +184,7 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
   if (!hasCards) return tips('NORMAL', [['o', '新建会话'], ['Space p','先写草稿'],['Space d','共识'], ['Space o','便签'], ['⌃h', '项目栏'], ['{ }', '切项目'], [':add', '添加项目'], ['Space', '菜单']]);
   if (markdown && !cover) return tips('NORMAL', [['hjkl','移动'], READ, ['e','nvim 编辑'], ['Space l','连线'], [':mdpath','位置'], ['dd','收起'], ['Space','菜单']]);
   const local = cover ? [['Enter', '展开'], ['V','选整组']] : note
-    ? [READ, ['cc','编辑便签'], ['Space a','交接']] : [READ, plan ? ['i','启动'] : EDIT, ['cc', '草稿']];
+    ? [READ, ['cc','编辑便签'], ['Space a','交接']] : [READ, edit, ['cc', '草稿']];
   const extra = rt.search ? [MATCH, ['Esc','清除']] : [['s','直达'], [']a','待处理']];
   return tips('NORMAL', [['hjkl','移动'], ...local, ['r','改名'], ['v','多选'], ['o','新建'], SEARCH,
     ...extra, ['⌃h','项目栏'], ['Space','菜单'], ...(external ? [['⌘;','接回草稿']] : [])]);

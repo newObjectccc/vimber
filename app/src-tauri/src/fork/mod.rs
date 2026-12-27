@@ -199,7 +199,7 @@ impl Choice {
             if !agents::BUILTIN.iter().any(|(id, _)| *id == t.agent)
                 || !seen.insert(&t.agent)
                 || (t.method == Method::Native && (!native || self.scope != Scope::Full || t.agent != "codex"))
-                || (t.agent == "droid" && t.method != Method::Draft)
+                || (matches!(t.agent.as_str(), "droid" | "grok") && t.method != Method::Draft)
             {
                 return Err("目标或分叉方式不支持，请重新选择".into());
             }

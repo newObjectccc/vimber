@@ -10,7 +10,8 @@ const UPDATES = /(?:update available|new version available|update now|发现新�
 const BUSY = /esc to (interrupt|stop|cancel)|按 Esc (?:中断|停止)/i;
 const RETRY = /Reconnecting\.{2,}|retrying in \d|正在重试/i;
 const SCREEN_ERROR = /^\s*(?:[■✕×❌⏺⎿]\s*)?(?:(?:API )?Error[:：]\s*(?:40[13]|429|5\d\d|invalid api key|unauthorized)|unexpected status (?:40[13]|429|5\d\d)|not logged in|please run \/login|Authentication failed|Invalid API Key|身份验证失败|登录已失效)/i;
-const BUILTIN = new Set(['claude','codex','droid','pi']);
+// Shared by the reader, mobile host and MCP registry. Hooks are a separate capability.
+export const builtinAgents = Object.freeze(['codex', 'claude', 'droid', 'pi', 'grok']);
 const result = (status, detail = '') => ({ status, detail });
 
 function failure(reason) {
@@ -48,10 +49,27 @@ export function agentState(card, snap, now, screenText, typed = {}) {
   const { event, hook, eventAt } = snap;
   const current = fromEvent(event, hook || {});
   const codex = card.agent === 'codex';
-  const scripted = BUILTIN.has(card.agent);
+  const grok = card.agent === 'grok';
+  const scripted = builtinAgents.includes(card.agent);
   const menu = MENU.test(tail);
   const busy = BUSY.test(tail);
   const startup = !event || ['SessionStart','SessionEnd'].includes(event);
+  if (grok) {
+    // Grok's alternate screen keeps the previous reply above the new input.
+    // Only the live controls can override the outcome of the previous turn.
+    const footer = tail.split('\n').slice(-4).join('\n');
+    if (startup && /^\s*Sign in with Grok[ \t]+l[ \t]*$/im.test(screenText || ''))
+      return { status:'waiting', detail:'等待登录', inputMode:'login' };
+    if (/Tab:next answer|Shift\+x:dismiss/i.test(footer) && /Enter:submit|Waiting for answers/i.test(tail))
+      return { status:'waiting', detail:'等你回答', inputMode:'question' };
+    // The permission dialog itself advertises Ctrl+C and shows [stop].
+    if (/Tab:next option|Enter:(?:confirm|allow|approve)/i.test(footer))
+      return { status:'waiting', detail:'等你批准', inputMode:'permission' };
+    if (/Ctrl\+c:cancel/i.test(footer) || (/Esc:cancel/i.test(footer) && /\[stop\]/i.test(tail))) return result('working');
+    if (current.status === 'working' && typed.interruptedAt > eventAt && /Enter:send|Ctrl\+[x.]:shortcuts/i.test(footer))
+      return result('interrupted');
+    if (!event && /Ctrl\+[x.]:shortcuts/i.test(footer)) return result('idle');
+  }
   if (codex && /Hooks need review/i.test(tail)) return result('waiting', '请核对 Hook');
   if (current.status === 'error') return current;
   if (UPDATES.test(tail) && (menu || /Update now|立即更新/i.test(tail))) return result('waiting', '版本提示');

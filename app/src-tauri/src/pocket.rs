@@ -100,7 +100,13 @@ pub struct Messages {
     partial: bool,
 }
 
-fn messages(file: File, agent: &str, revision: String, home: &Path) -> Result<Messages, String> {
+fn messages(
+    file: File,
+    agent: &str,
+    sid: &str,
+    revision: String,
+    home: &Path,
+) -> Result<Messages, String> {
     let (data, mut partial) = reader::read_tail(file).ok_or("对话暂时不可用")?;
     let mut remaining = 180 * 1024;
     let mut messages = vec![];
@@ -115,7 +121,7 @@ fn messages(file: File, agent: &str, revision: String, home: &Path) -> Result<Me
         let Ok(v) = serde_json::from_slice(line) else {
             continue;
         };
-        let Some((user, mut body)) = reader::message(agent, &v) else {
+        let Some((user, mut body)) = reader::bound_message(agent, sid, &v) else {
             continue;
         };
         let size = body.len();
@@ -128,10 +134,16 @@ fn messages(file: File, agent: &str, revision: String, home: &Path) -> Result<Me
             );
             partial = true;
         }
+        let time = if agent == "grok" {
+            crate::grok::timestamp_ms(&v).map(serde_json::Value::from)
+        } else {
+            v.get("timestamp")
+                .and_then(|v| v.as_str())
+                .filter(|t| t.len() <= 48)
+                .map(serde_json::Value::from)
+        };
         let attachments = user.then(|| uploads::display(home, &body)).flatten();
-        let mut message = serde_json::json!({
-            "user": user, "text": body, "time": v.get("timestamp").and_then(|v| v.as_str()).filter(|t| t.len() <= 48)
-        });
+        let mut message = serde_json::json!({ "user": user, "text": body, "time": time });
         if let Some((text, files)) = attachments {
             message["text"] = text.into();
             message["attachments"] = files.into();
@@ -277,7 +289,8 @@ pub fn pocket_history(
     if known.as_ref() == Some(&version) {
         return Ok(None);
     }
-    let result = messages(file, &item.agent, version, &core.home)?;
+    let sid = item.sid.as_deref().ok_or("会话尚未启动")?;
+    let result = messages(file, &item.agent, sid, version, &core.home)?;
     binding(core, &item)?;
     Ok(Some(result))
 }
@@ -286,6 +299,34 @@ pub fn pocket_history(
 mod tests {
     use super::*;
     use std::fs;
+    #[test]
+    fn grok_mobile_time_uses_milliseconds_and_the_bound_session() {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let row = |sid: &str| {
+            serde_json::json!({
+                "timestamp_us": 1798338276748513_u64, "method":"session/update",
+                "params":{"sessionId":sid, "update":{"sessionUpdate":"agent_message_chunk",
+                    "content":{"type":"text","text":"visible"}}}
+            })
+        };
+        fs::write(&path, format!("{}\n{}\n", row("current"), row("other"))).unwrap();
+        let out = messages(
+            File::open(&path).unwrap(),
+            "grok",
+            "current",
+            "v".into(),
+            path.parent().unwrap(),
+        )
+        .unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(
+            out.messages,
+            vec![serde_json::json!({
+                "time":1798338276748_u64, "user":false, "text":"visible"
+            })]
+        );
+    }
+
     #[test]
     fn only_visible_messages_are_sent_and_payload_is_bounded() {
         let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
@@ -303,6 +344,7 @@ mod tests {
         let out = messages(
             File::open(&path).unwrap(),
             "pi",
+            "",
             "v".into(),
             path.parent().unwrap(),
         )

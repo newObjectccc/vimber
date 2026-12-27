@@ -1,12 +1,12 @@
 # vim-canvas
 
-个人用的 agent 会话画布（macOS，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
+个人用的 agent 会话画布（macOS，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi / grok 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
 
 iPhone、iPad 和 Android 设备可通过「移动端」或 `:mobile` 配对，查看流式回复，在应用内打开网页。按设备授权后还可以续聊、新建会话、发送图片和文件、收起与恢复会话、确认删除卡片。参见 [移动端使用与构建](pocket/README.md) 和 [专用中继](../relay/README.md)。
 
 ## 构建和运行
 
-需要 `tmux`、Node 22+、Rust（`brew install tmux rustup && rustup default stable`），agent CLI 在登录 shell 的 PATH 里。
+需要 `tmux`、Node 22+、Rust（`brew install tmux rustup && rustup default stable`），agent CLI 在登录 shell 的 PATH 里。Grok Build 还会依次查找 `$GROK_HOME/bin/grok` 和 `~/.grok/bin/grok`。
 
 ```sh
 cd app
@@ -38,7 +38,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 | 按键 | 作用 |
 |---|---|
 | `:add ~/项目`（或直接 `:~/项目`） | 添加项目目录。边输边列出子文件夹，`⌃n` `⌃p` 选择，`Tab` 进入，`⌃w` 上一级，`Enter` 添加 |
-| `o` | 新建会话并选择 agent |
+| `o` | 新建会话并选择 agent。`o g` 打开 Grok Build，`Space p g` 先写草稿，`:new grok 标题` 新建并命名 |
 | `⌘K` | 跨项目搜索会话，`Enter` 只读查看，`⌘Enter` 在画布定位 |
 | `h j k l` / `Enter` / `i` | 切换卡片 / 只读浏览 / 进入交互 |
 | `Space w` / `:work` | 打开 Work Station，看今天要处理的事、风险和等你回应的会话 |
@@ -74,7 +74,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 
 项目栏里的历史卡片按 `Enter` 只查看，`q` 返回时保持收起。按 `l` 仅放回画布，在只读视图按 `i` 会放回并进入交互。
 
-运行中的会话优先读取 tmux 滚动记录。便签和待启动卡片也支持只读查看。休眠时，按原会话 ID 尝试读取 Claude、Codex、Droid、Pi 的本地用户和助手消息，缺失时显示卡片快照。日志只解析末尾 16 MiB，单次显示的终端或对话文本最多 2 MiB，截断时标注「仅最近内容」。阅读内容和搜索词不写入布局，卡片沿用已有的短预览。
+运行中的会话优先读取 tmux 滚动记录。便签和待启动卡片也支持只读查看。休眠时，按原会话 ID 尝试读取 Claude、Codex、Droid、Pi、Grok 的本地用户和助手消息，缺失时显示卡片快照。日志只解析末尾 16 MiB，单次显示的终端或对话文本最多 2 MiB，截断时标注「仅最近内容」。阅读内容和搜索词不写入布局，卡片沿用已有的短预览。
 
 ## 从会话分叉
 
@@ -87,7 +87,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 | `Space F` 或 `:fork` | 默认选中当前 Agent，截止到最近已完成的一轮。 |
 | 只读模式 `F` | 从搜索命中或当前阅读位置开始选。终端换行、重复内容等原因导致定位不准时，手动选定截止点。 |
 | `j k`、`g G`、`/` | 移动截止点、首尾、搜索历史或跳到轮次。包括截止回合，排除之后的对话。 |
-| `x p c d` | 分别切换 Codex、Pi、Claude Code、Droid，可同时选择多个目标。 |
+| `x p c d b` | 分别切换 Codex、Pi、Claude Code、Droid、Grok Build，可选多个目标。`g G` 仍跳到首尾 |
 | `1 2 3` | 全部对话、自选回合、可编辑的本地摘录。自选时先固定截止点，再用空格切换某一轮。摘要按截止点分别保留编辑，保存时只传当前摘要。 |
 | `n`、`t`、`v` | 切换 Codex 原生分叉、改用交接草稿、预览选中的文字。 |
 | `w` | 共享当前目录或每个目标独立建一个 Git 工作树。 |
@@ -101,7 +101,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 
 - 原始 Codex 会话的全部历史默认使用 `thread/fork`，启动时需要还能找到源会话及截止回合。保存和启动均会校验历史，不会在失败时自动重开空会话。需要独立文字副本时按 `n` 关闭原生分叉。
 - 跨 CLI 按顺序迁移可见的用户和助手文字，保存角色和换行。Pi 使用新会话树，Claude Code 使用本机非查询式历史导入，转回 Codex 用 `thread/inject_items`。目标 CLI 接管前会核对落盘内容。Claude Code 需 2.1.311 或兼容的 2.x 新版，末尾是助手消息时还会增加一次历史边界提示。已实测 Codex CLI 0.180.0、Pi 1.6.0、Claude Code 2.1.311。
-- Droid 作为目标只接收交接草稿。按 `t` 也能主动把整段文字作为一条新指令的参考材料。此时 `i` 先进入发送预览。换用其他方式时也可从待启动卡再次 `:fork`，无需改动原卡。
+- Droid 和 Grok 作为目标只接收交接草稿。选中其他目标时，可以按 `t` 改用交接草稿。按 `i` 先进入发送预览，取消后保留草稿。换用其他方式时也可从待启动卡再次 `:fork`，无需改动原卡。
 - 逐轮文字不带附件、工具调用与原始输出、隐藏推理、系统配置、审批或登录状态。可见的答案中仍可能有敏感内容，请先核对。源会话已压缩、目标模型窗口较小、CLI 再次压缩等都会影响实际理解。原话传到目标后，模型仍可能遗漏或误解要求。重要约束可以先按 `r` 核对，再确认下一步。
 - 本机快照在 `~/.vim-canvas/forks/`，文件权限 `0600`，明文存储。选择交接草稿时正文也会随草稿保存在布局中，首次发送可能出现在进程参数里。选定分叉后，原卡追加的消息不会进入已保存的快照。每次预览最多核对 20,000 个回合和 8 MiB 文字，超限或记录残缺时提示，不静默截断。摘要与交接草稿各自上限 64 KiB。
 
@@ -225,7 +225,7 @@ open src-tauri/target/release/bundle/macos/vim-canvas.app
 
 **生效范围**
 
-- Claude Code、Droid、Codex 使用 `UserPromptSubmit`，Pi 使用 `before_agent_start`。连线绑定画布中的会话卡 ID，每次启动再核对当前进程。工作台自动执行的独立进程不读取画布连线。旧版已在运行的进程若显示 `需 :restart`，等手头任务完成后选中会话再重启。自定义 CLI 暂不支持。
+- Claude Code、Droid、Codex 使用 `UserPromptSubmit`，Pi 使用 `before_agent_start`。连线绑定画布中的会话卡 ID，每次启动再核对当前进程。工作台自动执行的独立进程不读取画布连线。旧版已在运行的进程若显示 `需 :restart`，等手头任务完成后选中会话再重启。Grok 和自定义 CLI 暂不支持自动注入共识。
 - Codex 启动时可能先显示 `Hooks need review`。选择 `Review hooks`，在 `UserPromptSubmit` 中核对应用数据目录下的 `hooks/vc-consensus.sh`，按 `t` 单独信任。也可稍后输入 `/hooks`。跳过或禁用 hook 时不会提供共识。应用不代为授信。
 - 每次最多直接附加 6,000 个正文字符，短文档剩余的额度由长文档使用。节选会带一个按当前连线重新校验的全文读取命令，执行还要遵循该 CLI 的工具权限。
 - 断开后，后续提问不再附加这份文件，原有全文命令也会失效。若所有共识都失效，曾收到共识的会话下次提问会收到一次不含文档内容的失效提示。CLI 仍可能保留或重发历史消息。连线只控制应用主动提供的上下文，无法阻止拥有本机文件权限的程序直接读取目录。
@@ -267,10 +267,15 @@ include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 | Codex | `resume ID` | 支持时使用 `--no-daemon`。共识使用独立的提问 hook。按 tmux 进程或 npm 启动器的直属 Codex 进程打开的记录核对身份，再增量读取 JSONL |
 | Droid | `--resume ID` | 进程级 `--settings` 钩子。空闲通知不代表本轮成功 |
 | Pi | `--session 文件路径` | `--extension` 监听提问、重试、最终结果和取消。新建才用 `--session-id` |
+| Grok Build | `--resume ID` | 新建时固定 `--session-id`，按进程打开的 `events.jsonl` 核对项目和会话，再增量读取 `updates.jsonl` |
 
 Droid 主对话默认隐藏画布钩子的成功记录。执行时可能短暂显示 `executing`，失败提示仍然可见。按 `Ctrl+O` 可在详细视图里查看记录，再按一次返回。画布照常更新卡片状态、传递已连接的 Markdown 共识，用户自己配置的钩子不受影响。
 
-卡片的「本轮结束」表示 CLI 报告本轮结束，不保证代码或任务验收通过。审批菜单和首次启动提示可能只出现在屏幕上，因此也会读终端尾部的文字。CLI 改版、语言或自定义主题可能影响识别。若 Codex 未写入本地记录、使用共享守护进程或无法核实打开的文件，应用会给出提示，不会按目录和时间猜会话。支持登录环境中的绝对路径 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR` 和 `PI_CODING_AGENT_SESSION_DIR`。
+**Grok Build**（本地验证版本 `1.0.112`）。首次登录在 Grok 终端中完成。`Enter` 提交，`Shift+Enter` 换行，`Ctrl+C` 中断，`Shift+Tab` 切模式，`Ctrl+X` 查看 Grok 快捷键。`⌘;` 回画布，`Enter` 只读，`Tab` 切换终端与对话。只读对话只提取公开的用户与助手文字。`:fork grok` 可先把选定历史保存为交接草稿，再由你预览并发送。
+
+每张卡绑定一个 ID，另开会话请用 `o g`。在 CLI 内执行 `/new` 或切到其他会话后，若原身份无法核对，卡片只显示终端状态，草稿投递会暂停。输入栏有未发文字、正在请求、上一轮中断或屏幕格式无法核实时，请按 `i` 在原终端继续。
+
+卡片的「本轮结束」表示 CLI 报告本轮结束，不保证代码或任务验收通过。审批菜单和首次启动提示可能只出现在屏幕上，因此也会读终端尾部的文字。CLI 改版、语言或自定义主题可能影响识别。若 Codex 或 Grok 未写入本地记录、使用共享守护进程或无法核实打开的文件，应用会给出提示，不会按目录和时间猜会话。支持登录环境中的绝对路径 `GROK_HOME`、`CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR` 和 `PI_CODING_AGENT_SESSION_DIR`。
 
 ## yazi 图片预览
 
@@ -305,7 +310,10 @@ python3 test/consensus_e2e.py
 ```sh
 npm run test:agents                 # 可重复的本地 CLI 测试程序，覆盖异常、并发、退出和恢复
 npm run test:agents -- --installed  # 额外调用 PATH 中的 claude、codex、pi、droid
+python3 -B test/agents/grok.py      # 复用上一步构建，单独运行已安装的 Grok Build，可用 --grok 指定路径
 ```
+
+`grok.py` 使用临时 HOME、GROK_HOME、独立 tmux 和本地模拟模型，实际启动已安装的 Grok Build。覆盖同项目双会话、对话阅读、侧栏复制、交接草稿确认、提问与审批、移动端宿主回复、401、中断、重启恢复与历史缺失。
 
 `--installed` 用本地回环 HTTP 服务模拟三家的模型响应，验证多轮交互、中断、401、再次成功、重开应用和停止服务后的恢复。支持 `StopFailure` 的 Claude Code 还会收到连续两次交互式提问。旧版核对屏幕中的 401 和本轮状态。Droid 只验证未登录页面，不登录或向它发送提示词。新版本的 CLI 可能更改引导、终端文案或协议。`--binary 文件` 可复用已构建的测试程序，`--artifacts 路径` 可保存截图。测试会显示原生窗口，结束时只清理本次创建的服务。
 
