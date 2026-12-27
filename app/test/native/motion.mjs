@@ -95,7 +95,15 @@ export async function benchmark() {
     if (window.__vc.reader.card?.id !== 's0') throw Error('reader saw a stale selection');
     key('q');
     const world = document.getElementById('world');
-    const frames = [], layouts = [];
+    const frames = [], layouts = [], settled = [];
+    // An occluded browser may schedule the first paint well after keydown.
+    // Keep a hard failure bound, but wait on the real animation clock.
+    const settle = async () => {
+      const animations = [...ring.getAnimations(), ...world.getAnimations()];
+      if (!animations.length) return;
+      await Promise.race([Promise.allSettled(animations.map(a => a.finished)), wait(1200)]);
+      if (animations.some(a => a.playState === 'running')) throw Error('animation did not finish');
+    };
     let animated = 0, peakVisible = 0;
     // Exercise both a large pan and the reverse path. The logical target
     // must update synchronously even though the ring is still in flight.
@@ -107,6 +115,7 @@ export async function benchmark() {
       ring.getBoundingClientRect();
       layouts.push(performance.now() - start);
       if (ring.getAnimations().length && world.getAnimations().length) animated++;
+      const finished = settle().then(() => settled.push(performance.now() - start));
       peakVisible = Math.max(peakVisible, world.querySelectorAll('.card:not([hidden])').length);
       if (raf) {
         let t = await nextFrame();
@@ -116,16 +125,17 @@ export async function benchmark() {
           t = next;
         }
       }
+      await finished;
       await wait(Math.max(0, 270 - (performance.now() - start)));
       if (!aligned()) throw Error('long jump did not settle on ' + expected);
     }
-    result.longJumps = { animated, peakVisible, keyLayoutMs: metrics(layouts), frameMs: metrics(frames) };
+    result.longJumps = { animated, peakVisible, keyLayoutMs: metrics(layouts), frameMs: metrics(frames), settleMs: metrics(settled) };
     if (raf && !info.reduced && !document.hidden && animated !== 4) throw Error('distant jumps missing transitions');
     key('G'); key('g'); key('g');
-    await wait(250);
+    await settle();
     if (state.cur !== 's0' || !aligned()) throw Error('immediate reversal lost the current card');
     key('l');
-    await wait(250);
+    await settle();
     if (state.cur !== 's1' || !aligned()) throw Error('focus ring did not settle');
     key('h'); key('j');
     window.dispatchEvent(new Event('blur'));
