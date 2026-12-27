@@ -41,6 +41,27 @@ test('only the authorized project and its ordinary session cards appear', async 
   assert.equal(sharedCards(context, device).length, 0);
 });
 
+test('Grok shares bound cards only within the authorized project', () => {
+  const { context, card, device } = setup();
+  card.agent = 'grok';
+  assert.deepEqual(sharedCards(context, device), [card]);
+  assert.deepEqual(sharedCards(context, { ...device, scope: '/elsewhere' }), []);
+  card.sid = null;
+  assert.deepEqual(sharedCards(context, device), []);
+});
+
+test('Grok interrupted and failed turns need a local check before mobile reply', async () => {
+  for (const status of ['error', 'interrupted', 'done']) {
+    const { context, card, controller, messages } = setup();
+    card.agent = 'grok';
+    context.statusOf = () => status;
+    await controller.tick();
+    const entry = messages.find(m => m.type === 'list').cards[0];
+    if (status === 'done') assert.equal(entry.reason, '');
+    else assert.match(entry.reason, /核对 Grok 输入/);
+  }
+});
+
 test('send resolves trusted Mac context, does not trust remote paths, and submits once', async () => {
   const { send, select, calls, messages, device } = setup();
   await select();

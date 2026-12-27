@@ -49,12 +49,12 @@
 | 额外授权 | `get_turn` | 只读所选已完成回合的用户和助手可见文字，排除工具日志和审批。 |
 | 可提案 | `create_session` · `rename_session` | 新建待启动卡和可选草稿，或只改画布标题。 |
 | 可提案 | `create_consensus` · `update_consensus` | 新建独立 Markdown。替换整份文件时还需当前 `documentRevision`，先读完全文，退出画布 nvim。 |
-| 可提案 | `link_consensus` · `unlink_consensus` | 下一次提问提供共识，或停止后续提供。适用于内置 CLI。 |
+| 可提案 | `link_consensus` · `unlink_consensus` | 下一次提问提供共识，或停止后续提供。适用于 Codex、Claude Code、Pi 和 Droid。Grok 暂不支持自动注入共识。 |
 | 可提案 | `group_cards` · `ungroup_cards` | 组合或拆分，不移动。已有分组需完整选中，含个人便签时请用户在桌面处理。 |
 | 可提案 | `arrange_canvas` · `place_cards` | 给出所选 ID 和列数自动避让，或给出每张的左上角绝对坐标。支持互换，拒绝碰撞。 |
 | 可提案 | `propose_changes` | 同项目内最多 24 步。新建、重命名、连线、分组和排列可以一起确认。发送、分叉、替换已有文件要单独审阅。 |
 | 可提案 | `send_message` | 向空闲、身份和输入框均可核实的终端发送一次，或在空白待启动卡上启动并发送。不处理信任、审批或登录提示。 |
-| 可提案 | `fork_session` | 在原目录创建独立的待启动分叉，截点之后的内容不带入。Codex、Claude、Pi 使用可见文字重放，Droid 使用交接草稿。 |
+| 可提案 | `fork_session` | 在原目录创建独立的待启动分叉，截点之后的内容不带入。Codex、Claude、Pi 使用可见文字重放，Droid 和 Grok Build 使用交接草稿。 |
 | 可提案 | `dispatch_task` · `request_review` | 创建独立任务或复审卡，明确 `mode=draft` 或 `start`。复审需指定来源、验收条件、证据，共享来源工作目录。只读要求是给 Agent 的指令，文件权限仍由 CLI 和操作系统控制。 |
 | 可提案 | `list_proposals` · `get_proposal` · `cancel_proposal` | 只查询自己的提案和回执，只能撤回自己的待审提案。不能通过 MCP 批准提案。 |
 

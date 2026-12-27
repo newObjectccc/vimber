@@ -6,6 +6,7 @@ export const targets = [
   ['pi', 'Pi', 'p'],
   ['claude', 'Claude Code', 'c'],
   ['droid', 'Droid', 'd'],
+  ['grok', 'Grok Build', 'b'], // g/G already navigate to the first/last turn.
 ];
 export const methodName = { native: '原生分叉', replay: '逐轮文字', draft: '交接草稿' };
 export const scopeName = { full: '全部对话', selected: '自选回合', summary: '摘要' };
@@ -14,8 +15,9 @@ export const short = (s, n) => {
   const t = s.trim().replace(/\s+/g, ' ');
   return t.length > n ? t.slice(0, n).replace(/[\ud800-\udbff]$/, '') + '…' : t;
 };
+export const requiresHandover = (agent) => agent === 'droid' || agent === 'grok';
 export function route(agent, data, opt) {
-  if (opt.draftOnly || agent === 'droid') return 'draft';
+  if (opt.draftOnly || requiresHandover(agent)) return 'draft';
   if (agent === 'codex' && data.native && opt.native && opt.scope === 'full') return 'native';
   return 'replay';
 }

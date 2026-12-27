@@ -41,6 +41,10 @@ fn valid(r: &Recipient) -> Result<(), String> {
     if text.is_empty() || r.text.len() > 65536 {
         return Err("草稿为空或超过 64 KiB".into());
     }
+    // Grok interprets these bare prompts as quit, including Vim aliases.
+    if r.agent == "grok" && matches!(text.to_ascii_lowercase().as_str(), "exit" | "quit" | ":q" | ":q!" | ":wq" | ":wq!") {
+        return Err("Grok 会把这段文字当成退出命令，请在原终端操作".into());
+    }
     if text.starts_with(['/', '!', '@', '>'])
         || (text.starts_with('-') && !text.starts_with("- "))
         || r.text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
@@ -103,6 +107,9 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
         "codex" => matches!(command.as_str(), "codex" | "codex-aarch64-apple-darwin" | "node"),
         "claude" => command.starts_with("claude") || command == "node",
         "droid" => command == "droid",
+        "grok" => matches!(command.as_str(), "grok" | "grok-native") || command.strip_prefix("grok-").is_some_and(|s| {
+            s.split('.').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        }),
         _ => false,
     };
     if !program {
@@ -124,8 +131,14 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
             return Err("会话 Agent 已变化".into());
         }
     }
-    let hook = std::fs::read_to_string(core.status_dir().join(key)).ok();
-    if r.agent != "codex" && !hook.as_deref().is_some_and(|h| h.contains('\n')) {
+    let hook = if r.agent == "grok" {
+        let pid = identity.split('|').nth(1).and_then(|v| v.parse().ok()).ok_or("无法核对 Grok 进程")?;
+        let sid = r.sid.as_deref().ok_or("缺少 Grok 会话 ID")?;
+        Some(crate::grok::idle_revision(pid, sid, std::path::Path::new(&r.cwd))?)
+    } else {
+        std::fs::read_to_string(core.status_dir().join(key)).ok()
+    };
+    if !matches!(r.agent.as_str(), "codex" | "grok") && !hook.as_deref().is_some_and(|h| h.contains('\n')) {
         return Err("尚无可信的空闲事件，请在原终端操作".into());
     }
     if let Some((event, raw)) = hook.as_deref().and_then(|h| h.split_once('\n')) {
@@ -144,8 +157,8 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
     if let ("codex", Some(id)) = (r.agent.as_str(), &r.sid) {
         let root = history::root("codex").ok_or("缺少 Codex 会话目录")?;
         let path = history::locate(&root, "codex", id, std::path::Path::new(&r.cwd))?;
-        let mut log = crate::codex::Log::default();
-        let state = log.read(&path).ok_or("暂时无法核对 Codex 对话")?;
+        let mut log = crate::session_log::Log::default();
+        let state = log.read_codex(&path).ok_or("暂时无法核对 Codex 对话")?;
         if state.event.as_deref() == Some("task_started") {
             return Err("当前 Codex 任务尚未结束".into());
         }
@@ -153,14 +166,21 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
     let screen = tm.run(&["capture-pane", "-p", "-t", &pane])?;
     // The cursor can be at the start of a real, unfinished message. Text
     // alone (e.g. "Implement …") is not evidence of an empty input.
-    let hint = prompt_line(&r.agent, &screen.lines().collect::<Vec<_>>(), y)
+    let hint = if r.agent == "grok" {
+        // Grok paints an italic ghost suggestion over an empty composer.
+        // A real draft with the cursor at column zero must never qualify.
+        x == 6 && screen.lines().skip(y + 2).any(|s| s.contains("Tab/→:accept suggestion"))
+            && tm.run(&["capture-pane", "-p", "-e", "-t", &pane]).ok()
+                .is_some_and(|styled| styled.lines().nth(y).is_some_and(|s| s.contains("\x1b[3m")))
+    } else { prompt_line(&r.agent, &screen.lines().collect::<Vec<_>>(), y)
         .map(str::trim)
         .filter(|text| x <= 5 && placeholder(&r.agent, text))
         .is_some_and(|text| {
             tm.run(&["capture-pane", "-p", "-e", "-t", &pane])
                 .ok()
                 .is_some_and(|styled| styled.lines().nth(y).is_some_and(|line| dim_hint(line, text)))
-        });
+        })
+    };
     if (identity.clone(), pane.clone(), y, x, hidden_cursor) != meta(tm, &name, &r.cwd)? {
         return Err("终端正在变化".into());
     }
@@ -313,8 +333,40 @@ fn classic_claude_input(pane: &Pane, lines: &[&str], expected: Option<&str>) -> 
     })
 }
 
+// Grok frames every line (including continuation lines) and can restore
+// interrupted prompts. Check the entire frame, footer and paste echo, not
+// a matching line of old conversation higher up in the terminal.
+fn grok_input(pane: &Pane, lines: &[&str], expected: Option<&str>) -> bool {
+    let y = pane.y;
+    if pane.hidden_cursor || y >= lines.len() || y + 12 < lines.len()
+        || !lines.get(y + 1).is_some_and(|l| l.trim().starts_with("╰─") && l.trim().ends_with("─╯")) {
+        return false;
+    }
+    let footer = lines[y + 2..].join("\n");
+    if !(footer.contains("Ctrl+x:shortcuts") || footer.contains("Ctrl+.:shortcuts"))
+        || footer.contains("Ctrl+c:cancel")
+        || blocked(&lines[lines.len().saturating_sub(14)..].join("\n")) {
+        return false;
+    }
+    let rows = expected.unwrap_or("").split('\n').collect::<Vec<_>>();
+    let Some(top) = y.checked_sub(rows.len()) else { return false };
+    if !lines[top].trim().starts_with("╭─") || !lines[top].trim().ends_with("─╮") { return false; }
+    if expected.is_none() {
+        if pane.x != 6 || footer.contains("Enter:send") { return false; }
+    } else if pane.hint || !footer.contains("Enter:send") {
+        return false;
+    }
+    rows.iter().enumerate().all(|(i, text)| {
+        let prefix = if i == 0 { "│ ❯ " } else { "│   " };
+        let Some(input) = lines[top + i + 1].trim().strip_prefix(prefix).and_then(|s| s.strip_suffix('│'))
+            else { return false };
+        (expected.is_none() && pane.hint) || input.trim_end() == text.trim_end()
+    })
+}
+
 fn empty_input(agent: &str, pane: &Pane) -> bool {
     let lines: Vec<_> = pane.screen.lines().collect();
+    if agent == "grok" { return grok_input(pane, &lines, None); }
     if agent == "claude" && classic_claude_input(pane, &lines, None) {
         return true;
     }
@@ -334,6 +386,7 @@ fn empty_input(agent: &str, pane: &Pane) -> bool {
 // a paste, masks the input or wraps it ambiguously, leave Enter to the user.
 fn echo_matches(agent: &str, pane: &Pane, text: &str) -> bool {
     let lines: Vec<_> = pane.screen.lines().collect();
+    if agent == "grok" { return grok_input(pane, &lines, Some(text)); }
     if agent == "claude" && classic_claude_input(pane, &lines, Some(text)) {
         return true;
     }
@@ -554,6 +607,39 @@ mod tests {
         }
     }
     #[test]
+    fn grok_checks_the_whole_input_and_rejects_stale_or_ambiguous_controls() {
+        let frame = |lines: &str, footer: &str| {
+            let mut p = sample(&format!("  ╭───────╮\n{lines}\n  ╰── Grok ──╯\n\n{footer}"));
+            p.x = 6;
+            p.y = 1 + lines.lines().count();
+            p
+        };
+        for ctrl in ["Ctrl+x:shortcuts", "Ctrl+.:shortcuts"] {
+            let empty = "  │ ❯         │";
+            let mut p = frame(empty, ctrl);
+            assert!(empty_input("grok", &p));
+            p.hidden_cursor = true;
+            assert!(!empty_input("grok", &p));
+            p.hidden_cursor = false;
+            p.x += 1;
+            assert!(!empty_input("grok", &p));
+            for bad in ["Ctrl+c:cancel", "Enter:send", "Do you trust this folder?"] {
+                assert!(!empty_input("grok", &frame(empty, &format!("{bad} │ {ctrl}"))));
+            }
+            let mut suggestion = frame("  │ ❯ ghost   │", &format!("Tab/→:accept suggestion │ {ctrl}"));
+            assert!(!empty_input("grok", &suggestion));
+            suggestion.hint = true;
+            assert!(empty_input("grok", &suggestion));
+            let draft = frame("  │ ❯ 好      │\n  │   next    │", &format!("Enter:send │ {ctrl}"));
+            assert!(!empty_input("grok", &draft));
+            assert!(echo_matches("grok", &draft, "好\nnext"));
+            assert!(!echo_matches("grok", &draft, "好"));
+            assert!(!echo_matches("grok", &draft, "好\nother"));
+            assert!(!echo_matches("grok", &draft, "next"));
+        }
+    }
+
+    #[test]
     fn ambiguous_or_busy_never_receives_text() {
         assert!(empty_input("codex", &sample("› ")));
         assert!(empty_input("claude", &sample("❯ ")));
@@ -650,5 +736,12 @@ mod tests {
             r.text = s.to_string();
             assert!(valid(&r).is_err());
         }
+        r.agent = "grok".into();
+        for s in ["exit", "quit", ":q", " :q! ", ":wq"] {
+            r.text = s.to_string();
+            assert!(valid(&r).is_err());
+        }
+        r.text = "解释 :wq 的作用".into();
+        assert!(valid(&r).is_ok());
     }
 }

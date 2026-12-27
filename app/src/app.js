@@ -506,7 +506,8 @@ function apply(s, asked) {
   if (!c || asItem(c).startedAt !== asked.startedAt || rt.starting.has(s.id) || stopping.has(s.id) || shuttingDown) return;
   const previous = snaps.get(c.id);
   snaps.set(c.id, s);
-  const { status, detail } = agentState(c, s, now, plain(s.screen), c);
+  const { status, detail, inputMode } = agentState(c, s, now, plain(s.screen), c);
+  if (inputMode) s.inputMode = inputMode;
   statuses.set(c.id, status);
   details.set(c.id, detail);
   c.branch = s.branch || null;
@@ -791,11 +792,12 @@ function sessionKey(e) {
   return false;
 }
 
-function typed(key) {
+function typed(key, ctrlKey) {
   const c = rt.view?.tool === 'agent' && byId(rt.view.id);
   if (!c) return;
   const status = statusOf(c);
-  if (key === 'Escape' && status === 'working') c.interruptedAt = Date.now();
+  const interrupt = c.agent === 'grok' ? ctrlKey && key === 'c' : key === 'Escape';
+  if (interrupt && (status === 'working' || (c.agent === 'grok' && status === 'waiting'))) c.interruptedAt = Date.now();
   else if (status === 'waiting' && /^(Enter|Escape|[0-9yn])$/.test(key)) c.answeredAt = Date.now();
   else if (key === 'Enter') { c.prompted = true; c.interruptedAt = 0; c.answeredAt = 0; }
 }
@@ -2043,6 +2045,9 @@ function guideContext() {
   const rows = rt.pane === 'side' ? sideRows() : [];
   const card = reader.card || (rows.length ? rows[sideIndex(rows)]?.c : cur());
   return {
+    agent: rt.view?.tool === 'agent' ? byId(rt.view.id)?.agent : card?.agent,
+    inputMode: rt.view && snaps.get(rt.view.id)?.inputMode,
+    handoff: card?.planned && card.fork?.method === 'draft',
     cover: isCover(state, card), note: isNote(card), markdown: isConsensus(card), plan: !!card?.planned, macros: state.macros, external: state.external,
     dialog: $('kb-layer').querySelector('[data-phase]')?.dataset.phase || ($('kb-editor') ? 'composer' : ''),
     row: rows[sideIndex(rows)]?.type, hasCards: !!cur(), hasWorkspace: !!state.ws,

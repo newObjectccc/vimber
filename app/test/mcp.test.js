@@ -110,7 +110,7 @@ function fixture() {
     edits: new EditHistory(),
     token: 'ticket',
     records: [],
-    agents: () => ['codex', 'claude', 'pi', 'droid'].map((id) => ({ id, available: true })),
+    agents: () => ['codex', 'claude', 'pi', 'droid', 'grok'].map((id) => ({ id, available: true })),
     statusOf: (c) => (c.planned ? 'planned' : c.status || 'done'),
     sessionRule: () => ({}),
     approval: async (f) => f(),
@@ -147,7 +147,7 @@ function fixture() {
           assert.equal(p.choice.seal, 'turn-v1');
           changes.push('fork');
           return {
-            cards: [{ id: 'fork-1', agent: 'droid', cwd: w.path, fork: { method: 'draft', parent: 'c1' } }],
+            cards: [{ id: 'fork-1', agent: p.choice.targets[0].agent, cwd: w.path, fork: { method: p.choice.targets[0].method, parent: 'c1' } }],
           };
         default:
           throw new Error(command);
@@ -400,6 +400,35 @@ for (const [name, args] of Object.entries(choices))
       }
     }
   );
+
+test('Grok creation and fork are proposals, with handoff text saved for review', async () => {
+  for (const name of ['create_session', 'fork_session']) {
+    const { state, api, call, write, changes } = fixture();
+    const reply = await call(name, write(name, { ...choices[name], agent:'grok' }));
+    assert.equal(reply.data?.status, 'pending', JSON.stringify(reply));
+    assert.deepEqual(changes, []);
+    assert.equal((await api.decide(reply.data.proposalId, true)).status, 'applied');
+    const child = state.cards.at(-1);
+    assert.equal(child.agent, 'grok');
+    assert.ok(child.planned && !child.sid && child.draft);
+    if (name === 'fork_session') {
+      assert.equal(child.fork.method, 'draft');
+      assert.match(child.draft, /private answer/);
+    }
+    assert.ok(!changes.includes('submit'));
+  }
+});
+
+test('MCP lists Grok as installed without offering unsupported automatic context', async () => {
+  const { state, call, write } = fixture();
+  state.cards[1].agent = 'grok';
+  const caps = await call('get_capabilities');
+  assert.ok(caps.data.agents.some(a => a.agent === 'grok' && a.available));
+  const link = await call('link_consensus', write('link_consensus'));
+  assert.match(link.error.message, /automatic consensus/);
+  const turns = await call('list_turns', { ...ids, sessionId:'c2' });
+  assert.ok(turns.ok, JSON.stringify(turns));
+});
 
 test('every proposal requires a visible grant and a fresh revision, including during desktop review', async () => {
   for (const [name, args] of Object.entries(choices)) {

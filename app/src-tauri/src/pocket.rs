@@ -99,7 +99,7 @@ pub struct Messages {
     partial: bool,
 }
 
-fn messages(file: File, agent: &str, revision: String) -> Result<Messages, String> {
+fn messages(file: File, agent: &str, sid: &str, revision: String) -> Result<Messages, String> {
     let (data, mut partial) = reader::read_tail(file).ok_or("对话暂时不可用")?;
     let mut remaining = 180 * 1024;
     let mut messages = vec![];
@@ -114,7 +114,7 @@ fn messages(file: File, agent: &str, revision: String) -> Result<Messages, Strin
         let Ok(v) = serde_json::from_slice(line) else {
             continue;
         };
-        let Some((user, mut body)) = reader::message(agent, &v) else {
+        let Some((user, mut body)) = reader::bound_message(agent, sid, &v) else {
             continue;
         };
         let size = body.len();
@@ -159,7 +159,7 @@ pub fn pocket_history(
     if known.as_ref() == Some(&version) {
         return Ok(None);
     }
-    let result = messages(file, &item.agent, version)?;
+    let result = messages(file, &item.agent, item.sid.as_deref().unwrap_or_default(), version)?;
     binding(core, &item)?;
     Ok(Some(result))
 }
@@ -182,7 +182,7 @@ mod tests {
         text.push('\n');
         text.push_str(r#"{"type":"message","message":{"role":"toolResult","content":"private"}}"#);
         fs::write(&path, text).unwrap();
-        let out = messages(File::open(&path).unwrap(), "pi", "v".into()).unwrap();
+        let out = messages(File::open(&path).unwrap(), "pi", "", "v".into()).unwrap();
         fs::remove_file(path).unwrap();
         assert!(out.partial);
         assert_eq!(out.messages.len(), 80);

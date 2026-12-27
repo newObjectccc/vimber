@@ -1,0 +1,248 @@
+// Injected into the real WKWebView by grok.py with a loopback-only model.
+async function run() {
+  const { reader } = window.__vc;
+  const snap = c => snaps.get(c.id);
+  const item = c => ({ id: c.id, agent: c.agent, sid: c.sid, cwd: c.cwd || c.ws, startedAt: c.startedAt });
+  const first = '整理搜索页的键盘交互';
+  const second = '核对登录页的表单状态';
+  const hint = () => document.querySelector('#hints').innerText;
+  const screen = () => term.text();
+  const keydown = (key, code, keyCode, options) => {
+    const e = new KeyboardEvent('keydown', { key, code, bubbles:true, cancelable:true, ...options });
+    Object.defineProperty(e, 'keyCode', {value:keyCode});
+    term.term.textarea.dispatchEvent(e);
+  };
+  const ready = async c => {
+    await attached();
+    await until(() => /Ctrl\+[x.]:shortcuts/.test(screen()), 'Grok composer', 30000);
+    await until(() => !!c.sid && snap(c)?.exists && !snap(c)?.warning && !!snap(c)?.event, 'session stream');
+    await log('ready', [c.title, snap(c)?.event, statusOf(c)]);
+  };
+  const submit = async (c, value, http = 200) => {
+    const before = snap(c)?.eventAt || 0;
+    await log('HTTP', http);
+    term.send(value);
+    await until(() => screen().includes(value) && /Enter:send/.test(screen()), 'typing ' + value);
+    await wait(380);
+    term.send('\r');
+    const outcome = http === 'hold' ? 'working' : http === 401 ? 'error' : 'done';
+    await expect(c, outcome, () => snap(c).eventAt > before && !snap(c).warning, 30000);
+    if (http === 401) assert(snap(c).hook?.error === 'authentication_failed', 'sanitized error category');
+    if (http === 200) await until(() => screen().includes('LOCAL_REPLY_OK'), 'local response');
+    await log('turn', [c.title, snap(c).event, outcome]);
+  };
+  const refuse = async (request, args) => {
+    let msg;
+    try { await invoke(request, args); } catch (e) { msg = String(e.message || e); }
+    assert(msg, 'should refuse ' + request);
+    await log('refused', msg);
+  };
+  if (config.phase === 6) {
+    await cmd('add ' + config.cwd);
+    await until(() => state.ws === config.cwd, 'login workspace');
+    const login = await open('grok');
+    await expect(login, 'waiting', () => hint().includes('登录 Grok'), 30000);
+    await snapshot('11-login');
+    await back();
+    await log('login', 'no credentials, user must sign in via the CLI');
+  } else if (config.phase === 1) {
+    await cmd('add ' + config.cwd);
+    await until(() => state.ws === config.cwd, 'empty workspace');
+    await press('o');
+    const picker = document.querySelector('#pop').innerText;
+    assert(rt.mode === 'picker' && /g\s+grok/i.test(picker), 'Grok keyboard entry ' + picker);
+    await snapshot('01-picker');
+    await press('g');
+    await attached();
+    const a = byId(state.cur);
+    assert(a.agent === 'grok', 'o g opened wrong agent');
+    await ready(a);
+    assert(/中断/.test(hint()) && /换行/.test(hint()) && /画布/.test(hint()), 'Grok help missing ' + hint());
+    await submit(a, first);
+    assert(a.title === first, 'first prompt title');
+    await snapshot('02-grok');
+    await back();
+    await press('Enter');
+    assert(rt.mode === 'read' && term.client == null && /Tab/.test(hint()), 'read-only source switch');
+    await press('Tab');
+    await until(() => reader.source === 'log' && !reader.loading, 'ACP conversation');
+    assert(reader.text.includes(first) && reader.text.includes('── grok ──\nLOCAL_REPLY_OK'), 'conversation content');
+    await snapshot('03-conversation');
+    await press('q');
+    const mobile = await invoke('pocket_history', {item: item(a), known: null});
+    assert(mobile.messages.length === 2 && mobile.messages[0].user && !mobile.messages[1].user, 'mobile history');
+    assert(await invoke('latest_reply', { agent: a.agent, sid: a.sid }) === 'LOCAL_REPLY_OK', 'latest reply');
+    const branch = await invoke('fork_history', { item: item(a) });
+    assert(branch.turns.length === 1 && branch.turns[0].complete && branch.turns[0].messages.length === 2, 'source turns');
+    await cmd('fork grok');
+    await until(() => !!document.querySelector('.fork-agents [data-target=grok]'), 'Grok fork target');
+    assert(document.querySelector('[data-target=grok]').textContent.includes('交接草稿'), 'handoff route');
+    assert(document.querySelector('#fork-draft').hidden && /确认后才发送/.test(document.querySelector('.fork-paper').innerText), 'handoff is draft-only');
+    await snapshot('04-fork');
+    await press('Escape');
+    await until(() => rt.mode === 'normal', 'leave fork');
+    const target = { ...item(a), fresh:false, text:'保留快捷键说明\n请补充测试' };
+    const previous = snap(a).eventAt;
+    const token = await invoke('review_delivery', { target });
+    const receipt = await invoke('deliver_draft', { target, token });
+    assert(!receipt.launched && receipt.sid === a.sid, 'draft delivered to existing session');
+    await expect(a, 'done', () => snap(a).eventAt > previous);
+    await until(() => snap(a).event === 'task_complete', 'verified draft completed');
+    const after = await invoke('read_conversation', {agent:'grok', sid:a.sid});
+    assert(after.text.includes(target.text), 'multi-line input reached the same session intact');
+    await log('draft', 'verified two-line paste and submission');
+    const b = await open('grok');
+    await ready(b);
+    assert(a.sid !== b.sid, 'two sessions in one directory');
+    await submit(b, second);
+    assert(b.title === second, 'second title ' + b.title);
+    await submit(b, '演示身份错误', 401);
+    await submit(b, '继续模拟回归', 200);
+    await submit(b, '等待取消', 'hold');
+    keydown('c', 'KeyC', 67, {ctrlKey:true});
+    await expect(b, 'interrupted');
+    await log('HTTP', 200);
+    await back();
+    await refuse('review_delivery', {target:{...target,...item(b)}});
+    await press('i');
+    await attached();
+    term.send('\x15');
+    await wait(350);
+    await submit(b, '取消后继续');
+    keydown('x', 'KeyX', 88, {ctrlKey:true});
+    await until(() => screen().includes('Keyboard Shortcuts'), 'Ctrl+X shortcut panel');
+    terminalKey('Escape', 27);
+    await until(() => !screen().includes('Keyboard Shortcuts'), 'exit shortcut panel');
+    const prior = snap(b).eventAt;
+    term.send('键盘换行验证');
+    await until(() => screen().includes('键盘换行验证'), 'first line of prompt');
+    keydown('Enter', 'Enter', 13, {shiftKey:true});
+    term.send('保持两行');
+    await until(() => screen().includes('保持两行') && /Enter:send/.test(screen()), 'second line of prompt');
+    await wait(230);
+    assert(prior === snap(b).eventAt, 'Shift+Enter must not submit');
+    term.send('\r');
+    await expect(b, 'done', () => snap(b).eventAt > prior);
+    const lines = await invoke('read_conversation', {agent:'grok', sid:b.sid});
+    assert(lines.text.includes('键盘换行验证\n保持两行'), 'newline preserved');
+    await log('keyboard', 'Ctrl+X opens shortcuts and Shift+Enter inserts a newline');
+    await back();
+    await fit();
+    await snapshot('05-canvas');
+  } else if (config.phase === 2) {
+    await until(() => state.cards.every(c => snap(c)?.exists && statusOf(c) === 'done'), 'application relaunch');
+    await log('relaunch', 'both original processes are live');
+  } else if (config.phase === 3) {
+    await confirm('shutdown');
+    await until(() => state.cards.every(c => statusOf(c) === 'saved'), 'shutdown');
+    await cmd('b 1');
+    await press('Enter');
+    await until(() => reader.source === 'log' && !reader.loading, 'sleeping reader');
+    assert(reader.text.includes(first) && !reader.text.includes(second) && !snap(state.cards[0])?.exists, 'saved history');
+    await press('q');
+    await confirm('resume all');
+    await until(() => state.cards.every(c => snap(c)?.exists && !snap(c).dead), 'resume both');
+    for (const [i,c] of state.cards.entries()) {
+      await cmd('b ' + (i+1));
+      await press('i');
+      await ready(c);
+      const read = await invoke('read_conversation', {agent:'grok',sid:c.sid});
+      assert(read.text.includes(i ? second : first) && !read.text.includes(i ? first : second), 'history mismatch');
+      await submit(c, '接回原会话 ' + (i+1));
+      await back();
+    }
+    await snapshot('06-resumed');
+  } else if (config.phase === 4) {
+    const [a] = state.cards;
+    await refuse('spawn_agent', {item:item(a),restart:false,strict:true});
+    await cmd('b 1');
+    await press('i');
+    await until(() => rt.mode === 'normal' && statusOf(a) === 'blocked', 'missing original stays blocked');
+    await snapshot('07-missing');
+  } else if (config.phase === 5) {
+    await cmd('b 2');
+    await cmd('fork grok');
+    const picked = () => document.querySelector('.fork-agents [data-target=grok]')?.getAttribute('aria-pressed');
+    await until(() => picked() === 'true', 'handoff selected');
+    await press('b');
+    assert(picked() === 'false', 'b toggles Grok');
+    await press('b');
+    await press('g');
+    assert(picked() === 'true', 'g stays on first turn');
+    await press('Enter', {metaKey:true});
+    await until(() => rt.mode === 'normal' && state.cards.length === 3, 'saved fork');
+    const child = byId(state.cur);
+    assert(child.agent === 'grok' && child.fork?.method === 'draft' && !child.sid && child.draft.includes(second)
+      && !child.draft.includes('取消后继续'), 'handoff contains only selected prefix');
+    assert(hint().includes('预览发送'), 'handoff must advertise preview before launch');
+    await press('i');
+    await until(() => document.querySelector('#kb-confirm')?.textContent.includes('确认发送'), 'handoff review');
+    await press('Escape');
+    await until(() => rt.mode === 'normal', 'cancel handoff');
+    assert(!child.sid && child.draft.includes(second), 'cancel preserved handoff');
+    await log('fork', 'explicit draft, no new session or future turns');
+    for (const key of [' ', 'p', 'g']) await press(key);
+    await until(() => !!document.querySelector('#kb-mode'), 'plan composer');
+    const draft = byId(state.cur);
+    assert(draft.agent === 'grok' && statusOf(draft) === 'planned', 'Space p g is a planned card');
+    assert(document.execCommand('insertText', false, '草稿验证\n保留标点;'), 'text edit');
+    await wait(200);
+    await press('Enter', {metaKey:true});
+    const label = () => document.querySelector('#kb-confirm')?.textContent || '';
+    await until(() => label().includes('确认发送 1 份'), 'preview');
+    assert(!draft.startedAt && !draft.sid, 'preview must not launch');
+    await snapshot('08-review');
+    await press('Enter', {metaKey:true});
+    await until(() => label().includes('完成'), 'receipt');
+    await press('Escape');
+    await expect(draft, 'done');
+    const result = await invoke('read_conversation', {agent:'grok', sid:draft.sid});
+    assert(result.text.includes('草稿验证\n保留标点;') && !draft.draft, 'exact first prompt');
+    const blank = await open('grok', '空会话');
+    await ready(blank);
+    const sid = blank.sid;
+    await back();
+    await confirm('shutdown');
+    await expect(blank, 'saved');
+    await press('i');
+    await ready(blank);
+    assert(blank.sid === sid && snap(blank).event === 'SessionStart', 'same empty session');
+    term.send('保留未发送的文字');
+    await until(() => screen().includes('保留未发送的文字'), 'pending input');
+    await back();
+    await refuse('review_delivery', {target:{...item(blank), fresh:false, text:'不覆盖输入'}});
+    await press('i');
+    await attached();
+    await until(() => screen().includes('保留未发送的文字'), 'retained pending input');
+    await back();
+    await log('blank', 'exact empty resume and no overwrite');
+    await press('i');
+    await attached();
+    term.send('\x15');
+    await wait(380);
+    for (const [tool, hintText, shot, key] of [
+      ['ask_user_question', '下个答案', '09-question', '1\r'],
+      ['write', '切换选项', '10-permission', '4'],
+    ]) {
+      await log('tool', tool);
+      await wait(300);
+      await send(tool === 'write' ? '演示拒绝写入' : '演示提问');
+      await expect(blank, 'waiting', () => hint().includes(hintText));
+      await snapshot(shot);
+      if (tool === 'write') assert(/4 \(○\) No, reject/.test(screen()), 'known reject key');
+      term.send(key);
+      await expect(blank, tool === 'write' ? 'interrupted' : 'done');
+      await log('responded', tool);
+    }
+    const history = await invoke('read_conversation', {agent:'grok', sid});
+    assert(!history.text.includes('a rejected edit') && !history.text.includes('请选择操作方式'), 'tool data hidden');
+    await submit(blank, '中断后继续写测试');
+    await send('/new');
+    await until(() => screen().includes('/dashboard') && !screen().includes('中断后继续写测试'), 'switched Grok session');
+    await back();
+    await refuse('review_delivery', {target:{ ...item(blank), fresh:false, text:'不得发送到其他会话' }});
+    await until(() => !!snap(blank)?.warning, 'unverified active session', 14000);
+    assert(blank.sid === sid, 'switch must not rebind the original canvas card');
+    await log('switch', 'ambiguous process refused, original binding retained');
+  }
+}

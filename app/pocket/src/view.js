@@ -1,4 +1,4 @@
-export const names = { claude: 'Claude', codex: 'Codex', droid: 'Droid', pi: 'Pi' };
+export const names = { claude: 'Claude', codex: 'Codex', droid: 'Droid', pi: 'Pi', grok: 'Grok' };
 export const labels = {
   waiting: '待处理', working: '进行中', done: '已完成', error: '请求失败', idle: '空闲',
   blocked: '无法启动', saved: '已休眠', exited: '已退出', interrupted: '已中断', starting: '启动中',

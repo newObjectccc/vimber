@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::tmux::Tmux;
-use crate::{codex, consensus, history, run::Run};
+use crate::{codex, consensus, grok, history, run::Run, session_log};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -250,13 +250,22 @@ struct Watch {
     pid: u32,
     inspected_at: u64,
     file: Option<(String, PathBuf)>,
-    log: codex::Log,
+    log: session_log::Log,
 }
 
 impl Watch {
-    fn observe(&mut self, started: u64, snap: &mut Snapshot) -> Option<String> {
+    fn observe(&mut self, agent: &str, started: u64, snap: &mut Snapshot) -> Option<String> {
         let (sid, path) = self.file.as_ref()?;
-        let state = self.log.read(path)?;
+        let state = if agent == "grok" {
+            // Grok creates the summary on launch and updates.jsonl with the first prompt.
+            if !path.exists() && grok::empty(path, sid) {
+                snap.event = Some("SessionStart".into());
+                return Some(sid.clone());
+            }
+            self.log.read_grok(path, sid)?
+        } else {
+            self.log.read_codex(path)?
+        };
         // A killed TUI can leave a final task_started without a completion.
         let stale = state.event.as_deref() == Some("task_started") && state.event_at < started;
         snap.event = if stale {
@@ -346,6 +355,7 @@ impl Monitor {
         let panes = panes(tmux)?;
         let now = now_ms();
         let mut pids = vec![];
+        let mut codex_pids = vec![];
         self.watches
             .retain(|name, w| panes.get(name).is_some_and(|p| !p.dead && p.pid == w.pid));
         let live: Vec<String> = items
@@ -353,20 +363,24 @@ impl Monitor {
             .filter_map(|item| {
                 let name = format!("vc-{}", item.id);
                 let p = panes.get(&name)?;
-                if item.agent == "codex" && !p.dead {
+                if matches!(item.agent.as_str(), "codex" | "grok") && !p.dead {
                     let w = self.watches.entry(name.clone()).or_insert_with(|| Watch {
                         pid: p.pid,
                         ..Default::default()
                     });
-                    if w.file.is_none() || now.saturating_sub(w.inspected_at) >= 5000 {
+                    let elapsed = now.saturating_sub(w.inspected_at);
+                    // Signed-out Grok has no session file. Retry at most once
+                    // a second until it does, then use the normal cadence.
+                    if elapsed >= 5000 || (w.file.is_none() && (item.agent == "codex" || elapsed >= 1000)) {
                         pids.push(p.pid);
+                        if item.agent == "codex" { codex_pids.push(p.pid); }
                     }
                 }
                 Some(name)
             })
             .collect();
         let mut screens = capture(tmux, &live);
-        let files = codex::open_files(&pids);
+        let files = session_log::open_files(&pids, &codex_pids);
         let records = items
             .into_iter()
             .map(|item| {
@@ -405,18 +419,24 @@ impl Monitor {
                 }
                 let started = run.as_ref().map_or(item.started_at, |r| r.started_at);
                 let key = run.as_ref().map_or(item.id.as_str(), |r| &r.key);
-                let candidate = if item.agent == "codex" {
+                let candidate = if matches!(item.agent.as_str(), "codex" | "grok") {
                     self.watches.get_mut(&name).and_then(|w| {
                         if pids.contains(&w.pid) {
                             w.inspected_at = now;
                             let open = files.get(&w.pid).map_or(&[][..], Vec::as_slice);
-                            let owned = codex::owned(&history::root("codex")?, Path::new(&item.cwd), open, snap.sid.as_deref());
+                            let root = history::root(&item.agent)?;
+                            let cwd = Path::new(&item.cwd);
+                            let owned = if item.agent == "grok" {
+                                grok::owned(&root, cwd, open, snap.sid.as_deref()?)
+                            } else {
+                                codex::owned(&root, cwd, open, snap.sid.as_deref())
+                            };
                             if owned != w.file {
                                 w.file = owned;
-                                w.log = codex::Log::default();
+                                w.log = session_log::Log::default();
                             }
                         }
-                        w.observe(started, &mut snap)
+                        w.observe(&item.agent, started, &mut snap)
                     })
                 } else {
                     hook_state(status_dir, key, &mut snap)
@@ -424,7 +444,7 @@ impl Monitor {
                 if candidate.is_none() && snap.exists && !snap.dead && now.saturating_sub(started) > 5000 {
                     if snap.sid.is_none() && matches!(item.agent.as_str(), "codex" | "droid") {
                         snap.warning = Some("尚未取得会话 ID，暂不能断点恢复".into());
-                    } else if item.agent == "codex" {
+                    } else if matches!(item.agent.as_str(), "codex" | "grok") {
                         snap.warning = Some("暂时无法核对当前记录，仅显示终端状态".into());
                     }
                 }

@@ -1,8 +1,7 @@
-import { asItem } from '../agent-status.js';
+import { asItem, builtinAgents } from '../agent-status.js';
 import { link } from './link.js';
 import { conversationTag, validHostKey } from './wire.js';
 
-const builtin = new Set(['claude', 'codex', 'pi', 'droid']);
 const ready = new Set(['idle', 'done', 'interrupted', 'error']);
 const same = (a, b) => a && b && a.sid === b.sid && a.startedAt === b.startedAt && a.agent === b.agent && a.cwd === (b.cwd || b.ws);
 
@@ -13,7 +12,7 @@ export function sharedCards(context, device) {
   if (!state.workspaces.some(w => w.path === device.scope)) return [];
   return state.cards.filter(c => c.ws === device.scope && (c.cwd || c.ws) === device.scope &&
     !c.stationRun && !c.archivedAt && !c.planned && !c.kind &&
-    builtin.has(c.agent) && c.sid && c.startedAt);
+    builtinAgents.includes(c.agent) && c.sid && c.startedAt);
 }
 
 export function host(context, config, changed, dial = link) {
@@ -41,8 +40,11 @@ export function host(context, config, changed, dial = link) {
     if (attached(card)) return 'Mac 正在使用这个终端，请先返回画布';
     if (!snap?.exists || snap.dead) return '请在 Mac 上接回此会话';
     if (snap.warning || (snap.sid && snap.sid !== card.sid)) return '请先在 Mac 上核对会话';
-    if (statusOf(card) === 'waiting') return '此请求需要在 Mac 上处理';
-    if (!ready.has(statusOf(card))) return '等待本轮回复完成';
+    const status = statusOf(card);
+    if (status === 'waiting') return '此请求需要在 Mac 上处理';
+    if (card.agent === 'grok' && (status === 'error' || status === 'interrupted'))
+      return '请先在 Mac 上核对 Grok 输入，完成一轮对话后可继续回复';
+    if (!ready.has(status)) return '等待本轮回复完成';
     if (busy.has(card.id)) return '正在提交';
     return '';
   };

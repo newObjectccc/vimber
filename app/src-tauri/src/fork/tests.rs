@@ -48,6 +48,40 @@ fn choice() -> Choice {
 }
 
 #[test]
+fn grok_only_forks_visible_messages_up_to_a_completed_turn() {
+    let tmp = Tmp::new();
+    let entry = |kind: &str, body: &str| json!({
+        "method":"session/update","params":{"sessionId":"sid","update":{
+            "sessionUpdate":kind, "content":{"type":"text","text":body}, "stop_reason":body
+        }}
+    });
+    let path = tmp.file(vec![
+        entry("user_message_chunk", "检查页面"),
+        entry("agent_thought_chunk", "private"),
+        entry("tool_call", "private"),
+        entry("agent_message_chunk", "已检查"),
+        entry("turn_completed", "end_turn"),
+        entry("user_message_chunk", "下一条"),
+        entry("agent_message_chunk", "部分结果"),
+        entry("turn_completed", "error"),
+        entry("user_message_chunk", "还没结束"),
+    ]);
+    let mut turns = transcript::local(&path, "grok", "sid", false).unwrap();
+    assert!(transcript::local(&path, "grok", "other", false).is_err());
+    assert_eq!(turns.len(), 3);
+    assert_eq!(turns[0].tools, 1);
+    assert!(turns[0].complete && !turns[1].complete && !turns[2].complete);
+    transcript::seal(&mut turns).unwrap();
+    let mut c = choice();
+    c.through = turns[0].id.clone();
+    c.seal = turns[0].seal.clone();
+    c.select(&mut turns).unwrap();
+    assert_eq!(transcript::render(&turns, "grok"), "── 你 ──\n检查页面\n\n── grok ──\n已检查");
+    c.targets[0].agent = "grok".into();
+    assert!(c.validate(false, None).unwrap_err().contains("不支持"));
+}
+
+#[test]
 fn pin_checks_entire_prefix_and_ignores_newer_turns() {
     let mut turns = prefix();
     turns[2].messages[1].text = "迟到的新消息".into();

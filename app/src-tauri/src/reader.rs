@@ -118,13 +118,22 @@ pub(crate) fn read_tail(mut file: File) -> Option<(Vec<u8>, bool)> {
     Some((bytes, start > 0))
 }
 
-fn parse_log(file: File, agent: &str) -> Option<Reading> {
+// ACP rows carry their own session identity, even inside a verified file.
+pub(crate) fn bound_message(agent: &str, sid: &str, row: &Value) -> Option<(bool, String)> {
+    if agent == "grok" {
+        crate::grok::update(row, sid)?;
+        return crate::grok::message(row);
+    }
+    message(agent, row)
+}
+
+fn parse_log(file: File, agent: &str, sid: &str) -> Option<Reading> {
     let (bytes, partial) = read_tail(file)?;
     let mut text = String::new();
     let mut last = None;
     for line in bytes.split(|&b| b == b'\n').skip(usize::from(partial)) {
         let Ok(v) = serde_json::from_slice::<Value>(line) else { continue };
-        let Some((user, body)) = message(agent, &v) else { continue };
+        let Some((user, body)) = bound_message(agent, sid, &v) else { continue };
         if last != Some(user) {
             if last.is_some() {
                 text.push_str("\n\n");
@@ -142,7 +151,7 @@ fn parse_log(file: File, agent: &str) -> Option<Reading> {
 
 pub fn conversation(agent: &str, sid: &str) -> Option<Reading> {
     let file = File::open(log_path(&history::root(agent)?, agent, sid)?).ok()?;
-    parse_log(file, agent)
+    parse_log(file, agent, sid)
 }
 
 // Copy the last visible answer, never tool output, internal messages or the user's prompt.
@@ -178,7 +187,11 @@ pub fn latest_reply(agent: String, sid: String) -> Result<String, String> {
     let path = history::root(&agent).and_then(|root| log_path(&root, &agent, &sid)).ok_or("没有找到这个会话的回答。可用 yv 复制卡片预览")?;
     let file = File::open(path).map_err(|e| e.to_string())?;
     let (bytes, partial) = read_tail(file).ok_or("无法读取会话记录")?;
-    let text = last_reply(&agent, &bytes, partial).ok_or("最近的会话记录中没有可复制的回答")?;
+    let text = if agent == "grok" {
+        crate::grok::last_reply(&bytes, partial, &sid)
+    } else {
+        last_reply(&agent, &bytes, partial)
+    }.ok_or("最近的会话记录中没有可复制的回答")?;
     if text.len() > VIEW_BYTES {
         return Err("回答超过 2 MiB".into());
     }
@@ -257,7 +270,7 @@ mod tests {
             assert_eq!(log_path(&home.join(folder), agent, &sid), Some(file));
         }
         assert!(log_path(&home, "custom", &sid).is_none());
-        let result = parse_log(File::open(path).unwrap(), "pi").unwrap();
+        let result = parse_log(File::open(path).unwrap(), "pi", "").unwrap();
         assert_eq!(result.text, "── 你 ──\nhello");
         assert!(!result.partial);
         fs::remove_dir_all(home).unwrap();
@@ -272,7 +285,7 @@ mod tests {
         file.write_all(b"skipped\n").unwrap();
         file.write_all(line).unwrap();
         file.set_len(LOG_BYTES + 8).unwrap();
-        let result = parse_log(File::open(&path).unwrap(), "pi").unwrap();
+        let result = parse_log(File::open(&path).unwrap(), "pi", "").unwrap();
         assert!(result.partial);
         assert_eq!(result.text, "── 你 ──\nedge");
         fs::remove_file(path).unwrap();

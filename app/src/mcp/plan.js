@@ -1,8 +1,8 @@
 // Proposals are built against a disposable local projection. Never call the
 // real editor, create a file, send a prompt or start a CLI while planning.
 import { arrange, cardTitles, isNote, makeCard, overlaps, setGroup, workspace } from '../canvas.js';
-import { consensusGraph, isConsensus, setLinked } from '../consensus.js';
-import { forkPositions, handover } from '../fork-model.js';
+import { consensusGraph, isConsensus, setLinked, supported } from '../consensus.js';
+import { forkPositions, handover, route } from '../fork-model.js';
 import { W, H, freeSpot } from '../model.js';
 import {
   checkRevision,
@@ -136,7 +136,10 @@ function layout(ctx, w, plan, ops) {
         const c = find(a.sessionId, 'session'),
           n = find(a.consensusId, 'markdown'),
           on = op === 'link_consensus';
-        if (on && !['codex', 'claude', 'pi', 'droid'].includes(c.agent)) fail('AGENT_UNAVAILABLE');
+        if (on && !supported(c)) fail('AGENT_UNAVAILABLE', {
+          message: 'This CLI cannot receive automatic consensus updates.',
+          next: 'Omit the link or choose a Codex, Claude, Pi or Droid session.',
+        });
         if (on && ctx.files.get(n.id)?.error) fail('DOCUMENT_UNAVAILABLE');
         if (!setLinked(graph, c, n, on)) fail('NO_CHANGE');
         add(
@@ -288,14 +291,14 @@ export async function planChanges(ctx, grant, w, name, args) {
       const { turns, item } = await history(ctx, grant, w, c.id);
       const end = turnAt(turns, args.turnRevision);
       const source = turns[end];
-      const method = args.agent === 'droid' ? 'draft' : 'replay';
+      const method = route(args.agent, { native: false }, {});
       const instruction = args.instruction ? cleanText(args.instruction) : '';
       const prefix = turns.slice(0, end + 1);
       const text = method === 'draft' ? handover(prefix, c.agent, instruction) : instruction;
       if (method === 'draft' && new TextEncoder().encode(text).length > 65536)
         invalid(
           'turnRevision',
-          'Droid handoff exceeds 64 KiB. Choose an earlier turn, a replay target or the desktop summary option.'
+          'Handoff draft exceeds 64 KiB. Choose an earlier turn, a replay target or the desktop summary option.'
         );
       const choice = {
         through: source.id,

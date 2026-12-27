@@ -90,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("content-length", 0)))
+        body = self.rfile.read(int(self.headers.get("content-length", 0)))
         route = self.path.partition("?")[0]
         kind = route.rsplit("/", 1)[-1]
         events = {"messages": anthropic, "responses": responses, "completions": completions}.get(kind)
@@ -119,6 +119,10 @@ class Handler(BaseHTTPRequestHandler):
         elif kind == "messages" and self.server.question:
             question, self.server.question = self.server.question, 0
             stream = anthropic(question)
+        elif kind == "completions" and getattr(self.server, "next_tool", None) and json.loads(body).get("tools"):
+            # Only a tool-enabled model request can consume the pending fixture.
+            # Suggestions and title generation can arrive at the same endpoint.
+            stream, self.server.next_tool = self.server.next_tool, None
         else:
             stream = events()
         for event in stream:

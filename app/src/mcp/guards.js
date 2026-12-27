@@ -1,5 +1,6 @@
 import Ajv from 'ajv';
 import nacl from 'tweetnacl';
+import { builtinAgents } from '../agent-status.js';
 import { catalog, batchNames } from './catalog.js';
 import { shownPaths } from '../visibility.js';
 import { isConsensus, supported } from '../consensus.js';
@@ -299,7 +300,7 @@ export function textPage(text, args, key) {
   };
 }
 export function requireAgent(ctx, agent) {
-  if (!supported({ agent }) || !ctx.agents().some((a) => a.id === agent && a.available && !a.command?.length))
+  if (!builtinAgents.includes(agent) || !ctx.agents().some((a) => a.id === agent && a.available && !a.command?.length))
     fail('AGENT_UNAVAILABLE');
 }
 export function cleanText(text, doc = false) {

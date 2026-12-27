@@ -25,7 +25,9 @@ pub struct Agent {
     pub available: bool,
 }
 
-pub const BUILTIN: [(&str, &str); 4] = [("claude", "c"), ("codex", "x"), ("droid", "d"), ("pi", "p")];
+pub const BUILTIN: [(&str, &str); 5] = [
+    ("claude", "c"), ("codex", "x"), ("droid", "d"), ("pi", "p"), ("grok", "g"),
+];
 
 pub fn list(home: &Path) -> (Vec<Agent>, Option<String>) {
     let mut out: Vec<Agent> = BUILTIN
@@ -237,6 +239,17 @@ pub fn launch(
                 Some(id),
             )
         }
+        "grok" => {
+            // Never use --continue: two cards can share the same project.
+            if let Some(id) = sid {
+                if !file.as_deref().is_some_and(|path| crate::grok::resumable(path, id)) {
+                    return Err("Grok 原会话文件缺失或写入未完成，已保留卡片。按 i 重试或 o 另开".into());
+                }
+            }
+            let id = sid.map(s).unwrap_or_else(fresh);
+            let flag = if sid.is_some() { "--resume" } else { "--session-id" };
+            (vec![s("grok"), s(flag), id.clone()], Some(id))
+        }
         "droid" => {
             let mut argv = vec![s("droid"), s("--settings"), p(&hooks.droid)];
             if let Some(id) = sid {
@@ -342,6 +355,10 @@ mod tests {
             assert_eq!(args.len(), 5);
             assert!(Path::new(&args[4]).is_file());
         }
+        let (args, sid) = launch(&builtin("grok"), None, &home, &hooks, Variant::Standard).unwrap();
+        let id = sid.unwrap();
+        assert!(history::valid_id(&id));
+        assert_eq!(args, ["grok", "--session-id", &id]);
         let (args, sid) = launch(&builtin("droid"), None, &home, &hooks, Variant::Standard).unwrap();
         assert_eq!(args[1], "--settings");
         assert!(sid.is_none());
@@ -366,7 +383,7 @@ mod tests {
         let path = home.join("agents.json");
         fs::write(&path, "invalid").unwrap();
         let (base, warning) = list(&home);
-        assert_eq!(base.len(), 4);
+        assert_eq!(base.len(), BUILTIN.len());
         assert!(warning.is_some());
         fs::write(
             &path,
@@ -383,14 +400,15 @@ mod tests {
         .unwrap();
         let (agents, warning) = list(&home);
         assert!(warning.is_some());
-        assert_eq!(agents.len(), 6);
+        assert_eq!(agents.len(), BUILTIN.len() + 2);
+        let agents = &agents[BUILTIN.len()..];
         let sid = uuid::Uuid::new_v4().to_string();
-        assert!(launch(&agents[4], None, &home, &hooks, Variant::Standard)
+        assert!(launch(&agents[0], None, &home, &hooks, Variant::Standard)
             .unwrap()
             .1
             .is_none());
-        assert!(launch(&agents[4], Some(&sid), &home, &hooks, Variant::Standard).is_err());
-        let (args, resumed) = launch(&agents[5], Some(&sid), &home, &hooks, Variant::Standard).unwrap();
+        assert!(launch(&agents[0], Some(&sid), &home, &hooks, Variant::Standard).is_err());
+        let (args, resumed) = launch(&agents[1], Some(&sid), &home, &hooks, Variant::Standard).unwrap();
         assert_eq!(args[1], format!("--restore={sid}"));
         assert_eq!(resumed, Some(sid));
         fs::remove_dir_all(home).unwrap();

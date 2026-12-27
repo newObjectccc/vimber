@@ -31,7 +31,7 @@ test('native forks are limited to an unfiltered Codex prefix, draft handoffs sta
   assert.equal(route('codex', { native: false }, options), 'replay');
   for (const scope of ['selected', 'summary']) assert.equal(route('codex', data, { ...options, scope }), 'replay');
   for (const agent of ['pi', 'claude']) assert.equal(route(agent, data, options), 'replay');
-  assert.equal(route('droid', data, options), 'draft');
+  for (const agent of ['droid', 'grok']) assert.equal(route(agent, data, options), 'draft');
   for (const agent of ['codex', 'pi', 'claude'])
     assert.equal(route(agent, data, { ...options, draftOnly: true }), 'draft');
 });

@@ -129,9 +129,51 @@ struct Entry {
     compacted: bool,
 }
 
+// Grok's ACP stream is linear. Only a successful turn_completed marks a
+// usable cutoff, not a text fragment, tool result, thought or partial retry.
+fn grok_turns(path: &Path, sid: &str) -> Result<Vec<Turn>, String> {
+    let mut turns = Vec::new();
+    let mut size = 0;
+    let mut active: Option<usize> = None;
+    scan(path, |v| {
+        let u = crate::grok::update(v, sid).ok_or(INVALID)?;
+        let kind = u["sessionUpdate"].as_str().ok_or(INVALID)?;
+        let message = crate::grok::message(v);
+        if kind == "user_message_chunk" {
+            active = None;
+            if message.is_none() { return Ok(()); }
+            if turns.len() >= 20000 { return Err(TOO_LARGE.into()); }
+            let id = v["params"]["_meta"]["eventId"].as_str()
+                .map(str::to_owned).unwrap_or_else(|| format!("grok-{}", turns.len()));
+            active = Some(turns.len());
+            turns.push(Turn { id, ..Default::default() });
+        }
+        let Some(i) = active else { return Ok(()) };
+        let turn = &mut turns[i];
+        if let Some((user, body)) = message {
+            size += body.len();
+            if size > MAX_TEXT { return Err(TOO_LARGE.into()); }
+            turn.messages.push(Message::new(user, body));
+        }
+        match kind {
+            "turn_completed" => {
+                turn.complete = matches!(u["stop_reason"].as_str(), Some("end_turn" | "stop"))
+                    && turn.messages.iter().any(|m| m.role == "assistant");
+                active = None;
+            }
+            "tool_call" => turn.tools += 1,
+            "agent_message_chunk" if u["content"]["type"] != "text" => turn.attachments += 1,
+            _ => (),
+        }
+        Ok(())
+    })?;
+    Ok(turns)
+}
+
 // Walk the active leaf only. Pi /tree and Claude rewind retain abandoned
 // siblings in the same file. Never concatenate them in timestamp order.
 pub(super) fn local(path: &Path, agent: &str, sid: &str, imported: bool) -> Result<Vec<Turn>, String> {
+    if agent == "grok" { return grok_turns(path, sid); }
     let mut entries = Vec::new();
     let mut size = 0;
     let mut ids = HashMap::new();

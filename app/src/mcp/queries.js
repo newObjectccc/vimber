@@ -1,6 +1,6 @@
-import { asItem, needsAttention } from '../agent-status.js';
+import { asItem, builtinAgents, needsAttention } from '../agent-status.js';
 import { cardTitles, groupOf, isNote, workspace } from '../canvas.js';
-import { deliveryState, isConsensus, supported } from '../consensus.js';
+import { deliveryState, isConsensus } from '../consensus.js';
 import { dialogue } from '../fork-model.js';
 import { W, H, order } from '../model.js';
 import { shownPaths } from '../visibility.js';
@@ -36,7 +36,9 @@ function nextAction(ctx, c) {
   if (c.deliveryPending) return 'Check the original terminal. Delivery may have happened. Do not retry.';
   if (ctx.sessionRule(c)?.blocked) return 'The desktop workflow owns this card. Check Work Station.';
   if (ctx.state.external?.ids?.includes(c.id)) return 'Finish the external editor in Vim Canvas before continuing.';
-  if (!supported(c)) return 'Custom CLI. Use its original terminal.';
+  if (!builtinAgents.includes(c.agent)) return 'Custom CLI. Use its original terminal.';
+  if (c.agent === 'grok' && ctx.statusOf(c) === 'interrupted')
+    return 'Check Grok for an unsent prompt. Complete the next turn in the original terminal.';
   switch (ctx.statusOf(c)) {
     case 'starting':
     case 'working':
@@ -151,7 +153,7 @@ export async function readDocument(ctx, grant, w, id) {
 }
 export async function history(ctx, grant, w, sessionId) {
   const c = getSession(ctx, grant, w, sessionId);
-  if (!supported(c) || (!c.sid && !c.fork)) fail('HISTORY_UNAVAILABLE');
+  if (!builtinAgents.includes(c.agent) || (!c.sid && !c.fork)) fail('HISTORY_UNAVAILABLE');
   const item = asItem(c);
   let data;
   try {
@@ -182,7 +184,7 @@ export async function query(ctx, grant, name, args, receipts) {
         canPropose: grant.role === 'planner',
         agents: ctx
           .agents()
-          .filter((a) => supported({ agent: a.id }) && !a.command?.length)
+          .filter((a) => builtinAgents.includes(a.id) && !a.command?.length)
           .map((a) => ({ agent: a.id, available: !!a.available })),
         tools: allowedTools(grant).map((t) => t.name),
         limits,
