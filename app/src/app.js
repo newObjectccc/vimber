@@ -112,6 +112,13 @@ const forkSource = () => rt.pane === 'side' ? findCard(rt.sideKey) : cur();
 
 const plugins = new PluginHost($('station'), {
   state, invoke, render, tilde, byId, agents: () => agents, status: statusOf, home: '',
+  currentSession() {
+    const c = rt.mode === 'read' ? reader.card : rt.mode === 'session' ? byId(rt.view.id) :
+      rt.pane === 'side' && !rt.sideKey?.startsWith('plugin:') ? findCard(rt.sideKey) : cur();
+    return c && !c.kind ? c : null;
+  },
+  guide: renderGuide,
+  title: c => titleOf(c),
   detail(c) { return details.get(c.id) || ''; },
   refreshSessions: refresh,
   inputBusy(c) { return !!(rt.recording || state.external?.ids?.includes(c.id) || rt.starting.has(c.id) || stopping.has(c.id) || shuttingDown); },
@@ -1245,7 +1252,13 @@ function focusSide() {
   rt.sideKey = state.cur && !state.folded[ws] ? state.cur : 'ws:' + ws;
 }
 
-const actionsFor = row => rowActions(row, snaps.get(row?.key));
+const actionsFor = row => {
+  const actions = rowActions(row, snaps.get(row?.key));
+  if (actions.length && !row.c.kind && plugins.codediff) {
+    actions.splice(2, 0, { key:'g', command:'codediff', label:'查看代码改动', icon:'diff' });
+  }
+  return actions;
+};
 
 function copyCard(c) {
   if (isNote(c)) kb.command('clone');
@@ -1257,6 +1270,7 @@ function runRowAction(row, action) {
   if (action === 'archive') kb.archive([c], { sidebar: true });
   else if (action === 'restore') kb.reopen(c.id);
   else if (action === 'copy') copyCard(c);
+  else if (action === 'codediff') plugins.open(plugins.codediff);
   else kb.command(action);
 }
 
@@ -1852,7 +1866,11 @@ addEventListener('keydown', e => {
   if (rt.mode === 'dialog') { kb.dialogs.modal.key(e); return; }
   if (!e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
   const k = e.code === 'Semicolon' ? ';' : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key;
-  if (rt.mode === 'session') {
+  if (e.shiftKey && k === 'g' && e.keyCode !== 229 && !rt.cmd && plugins.codediff &&
+      ['normal','read','session'].includes(rt.mode) && !rt.pop && !reader.finding &&
+      !['config','draft','markdown'].includes(rt.view?.tool)) {
+    if (!e.repeat) plugins.open(plugins.codediff);
+  } else if (rt.mode === 'session') {
     const { id, tool } = rt.view;
     if (k === ';') closeSession();
     else if (TOOLS[k] && !['config','draft','markdown'].includes(tool)) { if (TOOLS[k] !== tool) openSession(id, TOOLS[k], tool, rt.view.inCard); else term.focus(); }
@@ -2014,7 +2032,9 @@ function helpHtml() {
     ['今天  ⌘V', '从剪贴板粘贴文字，先预览再加入今天'],
     ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
     ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
+  if (plugins.codediff) extensionKeys.splice(1, 0, ['⇧⌘G', '查看当前会话的改动 · 画布、阅读或终端']);
   groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', extensionKeys]);
+  if (plugins.panel === 'codediff' && plugins.diff) groups.unshift(['Codediff · 代码审阅', plugins.diff.help()]);
   groups[0][1] = [['⌘K', '跨项目搜索会话 · Enter 只读查看 · ⌘Enter 画布定位'], ...groups[0][1]];
   const { name, keys } = currentGuide(false);
   if (name !== 'NORMAL' && name !== 'READ') groups.unshift(['当前模式 · ' + name, keys]);
@@ -2285,12 +2305,20 @@ function currentGuide(help = rt.help) {
     keys: [['j k / ↑ ↓', '选择'], ['Enter', '执行'], ['字母', '直接操作'], ['Esc', '取消']],
   };
   if (plugins.visible && !help && !rt.cmd) {
+    if (plugins.panel === 'codediff' && plugins.diff) return plugins.diff.guide();
     const keys = plugins.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '原文'], ['/', '搜索'], ['g','AI 整理'], ...(plugins.demo ? [] : [['⌘V','粘贴']])] :
       plugins.panel === 'handoff' ? [['⌘↵','预览']] :
       plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
     return { name: plugins.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Space','菜单'], ['Esc', '返回'], ['?', '帮助']] };
   }
-  return guide({ ...rt, help }, guideContext());
+  const hints = guide({ ...rt, help }, guideContext());
+  const spec = plugins.codediff;
+  if (spec && !rt.toks.length && !rt.cmd && plugins.host.currentSession()) {
+    const key = ['NORMAL','SIDEBAR'].includes(hints.name) ? spec.keys.open?.replace('<Space>', 'Space ') :
+      ['READ','AGENT','NVIM','YAZI'].includes(hints.name) && rt.view?.tool !== 'markdown' ? '⇧⌘G' : '';
+    if (key) hints.keys.splice(3, 0, [key,'代码改动']);
+  }
+  return hints;
 }
 
 function renderGuide() {

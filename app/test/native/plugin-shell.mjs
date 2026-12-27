@@ -77,7 +77,8 @@ async function drive() {
     ok(initial.roots.filter(x=>x==='插件').length===1 && initial.roots.length>=5,'missing system menus');
     ok(initial.items.some(x=>x.name==='My Focus    :focus    ␣ i') &&
       initial.items.some(x=>x.name==='提醒 & 决策    :decide'),'inherited name, binding or ampersand');
-    ok((await entries()).length===5 && !h.registry.issues.length,'registration count');
+    ok(initial.items.some(x=>x.name==='Codediff    :diff    ␣ g'),'missing Codediff');
+    ok((await entries()).length===6 && !h.registry.issues.length,'registration count');
     const side = css('#side').backgroundColor;
     await choose('Work Station');
     await until(()=>h.panel==='today' && $('.db-wrap'),'daily view');

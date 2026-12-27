@@ -18,9 +18,9 @@
       "type": "object", "additionalProperties": false,
       "properties": {
         "slot": { "const": "sidebar.top" },
-        "kind": { "enum": ["taskList","dailyBrief"] },
+        "kind": { "enum": ["taskList","dailyBrief","codeDiff"], "description": "codeDiff is reserved for the bundled codediff manifest." },
         "title": { "allOf": [{ "$ref": "#/$defs/text" }], "type": "string", "maxLength": 36 },
-        "icon": { "enum": ["inbox","layers","bookmark","sunrise"] }
+        "icon": { "enum": ["inbox","layers","bookmark","sunrise","diff"] }
       }
     },
     "keys": {

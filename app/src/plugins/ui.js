@@ -2,6 +2,12 @@ import { esc } from '../ansi.js';
 import { sourceName } from './inbox.js';
 
 const paths = {
+  pull: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+  push: 'M12 15V3M7 8l5-5 5 5M4 16v4h16v-4',
+  commit: 'M2 12h5m10 0h5M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0',
+  split: 'M3 4h18v16H3z M12 4v16M6 9h3m6 3h3M6 12h2m7 3h3',
+  unified: 'M3 4h18v16H3z M7 9h10M7 12h6M7 15h8',
+  diff: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M7 8h5 M9.5 5.5v5 M12 16h5',
   sidebar: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 4v16',
   sunrise: 'M2 17h20M4 21h16M6 17a6 6 0 0 1 12 0M12 3v4M3 8l3 3m15-3-3 3',
   spark: 'M10 5c1 6 3 8 8 9-5 1-7 3-8 8-1-5-3-7-8-8 5-1 7-3 8-9ZM19 2v6M16 5h6',

@@ -15,6 +15,8 @@ pub struct Run {
     pub agent: String,
     pub cwd: String,
     pub started_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_base: Option<String>,
 }
 
 impl Run {
@@ -173,6 +175,12 @@ pub fn spawn(
         sid: sid.clone(),
         agent: item.agent.clone(),
         cwd: item.cwd.clone(),
+        // A resume must not move the beginning of the review range.
+        code_base: match previous.as_ref() {
+            Some(old) => old.code_base.clone(),
+            None if item.sid.is_none() && item.started_at == 0 => crate::station::codediff::initial_head(&cwd),
+            None => None,
+        },
         started_at: poll::now_ms(),
     };
     let vars = [

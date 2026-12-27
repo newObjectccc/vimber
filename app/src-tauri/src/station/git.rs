@@ -111,7 +111,7 @@ pub fn create(home: &Path, project: &str, id: &str, target: &str, evidence: &Evi
     Ok(())
 }
 
-fn safe(path: &str) -> bool {
+pub(super) fn safe(path: &str) -> bool {
     if path.chars().any(char::is_control) {
         return false;
     }

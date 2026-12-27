@@ -32,7 +32,7 @@ export function manager(h) {
   const pending = h.real.runs.filter(r => !closed(r) && !h.registry.active.some(p => p.id === r.plugin));
   const top = pageTop('插件管理', 'plugin', 'API v1',
     button('folder', '插件目录', 'folder', 'quiet', 'data-folder="plugins"') + button('reload', '重新加载', 'sync', 'outline') +
-    (plugins.some(p=>!p.parent) ? button('derive', '创建派生插件', 'plus', 'primary') : ''));
+    (plugins.some(p=>!p.parent && p.view.kind !== 'codeDiff') ? button('derive', '创建派生插件', 'plus', 'primary') : ''));
   return top + `<main class="vc-page-body" data-scroll="manager"><div class="vc-content">
     <p class="vc-text">插件共用窗口外观。${key('Space t')} 调透明度，${key('Space ,')} 编辑配置。停用后仍保留已派任务和会话。</p>
     ${h.error ? errorBox(h.error) : ''}
@@ -75,7 +75,7 @@ export function manager(h) {
 }
 
 export function deriveFields(h) {
-  const parents = h.registry.plugins.filter(p => !p.parent);
+  const parents = h.registry.plugins.filter(p => !p.parent && p.view.kind !== 'codeDiff');
   const taken = new Set(h.registry.plugins.flatMap(p=>[p.id,p.command]));
   let n = 1;
   while (taken.has(n === 1 ? 'focus' : 'focus-' + n)) n++;

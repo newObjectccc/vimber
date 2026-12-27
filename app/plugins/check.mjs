@@ -52,9 +52,10 @@ function feed(path) {
 const paths = process.argv.slice(2);
 if (!paths.length || paths.includes('--help')) {
   console.log('node plugins/check.mjs [插件.json …] [--feed 任务文件.json] …');
-  console.log('自动载入内置 work-station.json，只读取指定文件。');
+  console.log('自动载入内置 work-station.json 和 codediff.json，只读取指定文件。');
 } else {
-  const files = [{ file:'work-station.json', builtin:true, content:read(new URL('work-station.json',import.meta.url),65536) }];
+  const shipped = ['work-station.json','codediff.json'];
+  const files = shipped.map(file => ({ file, builtin:true, content:read(new URL(file,import.meta.url),65536) }));
   const fail = (file,msg) => { console.error('✗',file,msg); process.exitCode=1; };
   while (paths.length) {
     const isFeed = paths[0] === '--feed';
@@ -66,7 +67,7 @@ if (!paths.length || paths.includes('--help')) {
       else files.push({file:path,content:read(path,65536)});
     } catch (e) { fail(path || '--feed',e instanceof SyntaxError ? 'JSON 格式错误' : e.message); }
   }
-  if (files.length > 65) fail('plugins','最多同时加载 64 个本地文件');
+  if (files.length > shipped.length + 64) fail('plugins','最多同时加载 64 个本地文件');
   const result = resolvePlugins(files);
   for (const p of result.plugins) {
     console.log(p.enabled ? '✓' : '·', p.id+'@'+p.version, ':'+p.command, p.keys.open || '', p.parent ? '← '+p.parent : '');

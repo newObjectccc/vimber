@@ -546,6 +546,7 @@ mod tests {
             agent: "droid".into(),
             cwd: "/test".into(),
             started_at: 123,
+            code_base: None,
         };
         run.save(&dir, &card).unwrap();
         record.run = Some(run);
