@@ -43,7 +43,7 @@ export function filterCards(s, { query = '', status = 'all', branch = null, agen
     if (status === 'waiting' && c.status !== 'waiting' && !c.approval) return false;
     if (status === 'working' && !['working', 'starting'].includes(c.status)) return false;
     if (!terms.length) return true;
-    const fields = [c.title, names[c.agent], c.branch, statusText(c), s.previews[c.id]].join(' ').toLowerCase();
+    const fields = [c.title, c.originalTitle, names[c.agent], c.branch, statusText(c), s.previews[c.id]].join(' ').toLowerCase();
     return terms.every(term => fields.includes(term));
   });
 }

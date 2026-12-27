@@ -958,6 +958,7 @@ $('pop').addEventListener('click', e => {
 });
 
 $('winbar').addEventListener('click', e => {
+  if (rt.mobileBusy) return;
   if (rt.mode === 'normal' && !rt.help && !rt.savingLinks && e.target.closest('.new-note')) {
     rt.pop = ''; rt.toks = []; newNote();
   }
@@ -978,6 +979,7 @@ function finishDrag() {
   return old;
 }
 $('world').addEventListener('pointerdown', e => {
+  if (rt.mobileBusy) return;
   if (rt.help || rt.mode !== 'normal' || e.button !== 0 || dragLink || rt.creatingNote || rt.savingLinks) return;
   const source = byId(e.target.closest('.card')?.dataset.id);
   if (!source || e.target.closest('[data-flow],[data-origin]')) return;
@@ -1023,6 +1025,7 @@ $('world').addEventListener('pointerup', e => {
 });
 $('world').addEventListener('lostpointercapture', () => { if (dragLink) { finishDrag(); render(); } });
 $('world').addEventListener('dblclick', e => {
+  if (rt.mobileBusy) return;
   if (rt.help || rt.mode !== 'normal' || rt.savingLinks || rt.creatingNote || e.target.closest('button')) return;
   const card = byId(e.target.closest('.card')?.dataset.id);
   if (!card || card.id !== state.cur) return;
@@ -1725,6 +1728,7 @@ $('side').addEventListener('click', e => {
   render();
 });
 $('canvas').addEventListener('click', e => {
+  if (rt.mobileBusy) return;
   const label = e.target.closest('[data-layer]');
   if (rt.mode === 'normal' && !rt.help && !rt.cmd && !rt.savingLinks && !rt.creatingNote) {
     if (e.target.closest('[data-projects="all"]')) return showProjects(null, 'all');

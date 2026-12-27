@@ -130,7 +130,8 @@ export function Thread({ client, s, card, review, back, wide, collapsed, toggle,
             <b>{card.binding ? '正在启动会话…' : s.revision ? '暂时没有可显示的对话' : s.network === 'online' ? '正在读取原会话…' : '等待连接 Mac'}</b>
           </div>}
           {s.messages.map((m,i) => <Message key={i + '/' + m.user + '/' + (m.time || '')} msg={m}/>)}
-          {s.outgoing[card.id] && <div class="userLine pending"><div dir="auto">{s.outgoing[card.id]}</div><small>已发往 Mac</small></div>}
+          {s.outgoing[card.id] && <div class="userLine pending"><div dir="auto"
+            dangerouslySetInnerHTML={{ __html: renderUser(s.outgoing[card.id]) }}/><small>已发往 Mac</small></div>}
           {s.problem && <div class="issue"><p>{s.problem}</p><button class="textButton" onClick={client.refresh}>重试</button></div>}
           {s.stream && !s.request && <Message live msg={{ text: s.stream }}/>}
           {s.network === 'online' && card.status === 'working' && !s.request &&

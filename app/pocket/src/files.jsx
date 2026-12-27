@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { FileText, Image, X } from 'lucide-preact';
 import { fileSize, isImage } from '../../src/mobile/attachments.js';
 
@@ -32,8 +32,15 @@ function Thumbnail({ file }) {
 }
 
 export function Files({ files, remove, disabled }) {
+  const strip = useRef();
+  const count = useRef(0);
+  useLayoutEffect(() => {
+    const size = files?.length || 0;
+    if (remove && size > count.current && strip.current) strip.current.scrollLeft = strip.current.scrollWidth;
+    count.current = size;
+  }, [files?.length, !!remove]);
   if (!files?.length) return null;
-  return <section class={remove ? 'fileStrip' : 'sentFiles'} aria-label={remove ? '待发送附件' : '已发送附件'}>
+  return <section ref={strip} class={remove ? 'fileStrip' : 'sentFiles'} aria-label={remove ? '待发送附件' : '已发送附件'}>
     {files.map((file, i) => <div class="fileItem" key={file.name + '/' + i}>
       <Thumbnail file={file}/>
       <div><span dir="auto">{file.name}</span><small>{fileSize(file.size)}</small></div>

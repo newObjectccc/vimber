@@ -137,7 +137,8 @@ async function run(rect) {
     if (mode !== 'fixture') {
       // Real CLIs can append transcript metadata after the answer. Exercise the
       // user-facing refresh before composing, never retry a possibly sent turn.
-      await wait(1000);
+      // Claude also redraws its permission footer after the tool reply.
+      await wait(mode === 'approval' ? 2200 : 1000);
       client.refresh();
       await until(ready, 'read the current revision');
     }

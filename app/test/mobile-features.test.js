@@ -4,6 +4,7 @@ import { EditHistory } from '../src/canvas.js';
 import { NEW, CHUNK, LIMIT, filesIssue } from '../src/mobile/attachments.js';
 import { manageCard, sharedCards, startCard, version } from '../src/mobile/cards.js';
 import { streamingText, streamChange } from '../src/mobile/live.js';
+import { mobileTitle } from '../src/mobile/title.js';
 import { receiver } from '../src/mobile/receive.js';
 import { sender } from '../pocket/src/transfer.js';
 import { access } from '../src/mobile/settings.js';
@@ -36,6 +37,18 @@ function setup() {
   const create = (agent, text = 'task') => startCard(ctx, s, { agent, text, cwd: '/other' }, () => true);
   return { ctx, s, c, other, calls, manage, create, state };
 }
+
+test('titles show the link label before truncation and keep the exact prompt for the CLI', async () => {
+  const { create, state, calls } = setup();
+  const text = '阅读[文档](https://example.org/path_(v2)?token=1234)后给我结论';
+  await create('codex', text);
+  assert.equal(state.cards.at(-1).title, '阅读文档后给我结论');
+  assert.equal(calls[0].body.text, text);
+  assert.equal(mobileTitle('[文档](https://example.or…'), '文档');
+  assert.equal(mobileTitle('[https://github.c…'), 'github.c…');
+  assert.equal(mobileTitle('Visit [Example](https://example.org/) and https://example.net/'), 'Visit Example and example.net');
+  assert.equal(mobileTitle('任务 [2]'), '任务 [2]');
+});
 
 test('old pairings only retain explicitly enabled actions', () => {
   assert.deepEqual(access({ reply: true, approve: true }), { reply: true, approve: true, upload: false, manage: false, erase: false });
@@ -160,6 +173,16 @@ test('sender waits for matching chunk receipts, supports file-only and ignores l
   assert.equal(done.length, 1);
 });
 
+test('a changed recipient on the final receipt can still cancel the staged files', async () => {
+  const sent = [];
+  const flow = sender(m => sent.push(m), () => {}, () => flow.cancel(), assert.fail);
+  const packet = { op: newId(), id: 'a', type: 'reply' };
+  flow.start(packet, [new File(['text'], 'a.txt')]);
+  await flow.received(packet);
+  await flow.received({ ...packet, index: 0, offset: 0 });
+  assert.deepEqual(sent.map(s => s.type), ['beginUpload', 'chunk', 'cancelUpload']);
+});
+
 test('only a marked in-progress response is shown, without terminal chrome, tool rows or prior turns', () => {
   const frame = answer => '› test\n\x1b[2m• \x1b[0m' + answer + '\n────────\n› draft\nesc to interrupt';
   assert.equal(streamingText('codex', frame('答复\n  第二行')), '答复\n第二行');
@@ -173,6 +196,7 @@ test('only a marked in-progress response is shown, without terminal chrome, tool
     '\x1b[1m\x1b[38;2;215;95;0m\x1b[49m⛬\x1b[0m  hello\n   第二行\n\n ⠸ Streaming...  (Press ESC to stop)';
   assert.equal(streamingText('droid', droid), 'hello\n第二行');
   assert.equal(streamingText('droid', droid + '\n'.repeat(45)), 'hello\n第二行');
+  assert.equal(streamingText('droid', droid.replace('\x1b[49m⛬', '⛬')), 'hello\n第二行');
   assert.equal(streamingText('droid', droid.replace('Streaming', 'Thinking')), '');
   assert.equal(streamingText('droid', '> request\n⛬ hello\n────────\nEsc to cancel'), '');
   assert.equal(streamingText('claude', '❯ help\n\x1b[38;5;231m⏺\x1b[39m hello\nesc to interrupt'), 'hello');

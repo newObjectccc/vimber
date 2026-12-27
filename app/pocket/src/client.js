@@ -2,6 +2,7 @@ import { link } from '../../src/mobile/link.js';
 import { endpoint, mobileRequest, newId, readInvitation, validHostKey } from '../../src/mobile/wire.js';
 import { NEW, filesIssue } from '../../src/mobile/attachments.js';
 import { sender } from './transfer.js';
+import { mobileTitle } from '../../src/mobile/title.js';
 import { draftIssue } from './view.js';
 
 export const blank = () => ({
@@ -134,7 +135,8 @@ export function createClient({ vault, local = false, socket, deviceName, update 
     if (msg?.type === 'received') return upload.received(msg);
     if (msg?.type === 'list') {
       const { name, workspace, total, permissions, agents = [], features = 1, archivedTotal = 0 } = msg;
-      const cards = [...msg.cards, ...(permissions.manage ? msg.archived || [] : [])];
+      const cards = [...msg.cards, ...(permissions.manage ? msg.archived || [] : [])]
+        .map(c => ({ ...c, title: mobileTitle(c.title), originalTitle: c.title }));
       const old = new Map(state.cards.map(c => [c.id, c]));
       const binding = c => old.get(c.id)?.binding && !c.binding && old.get(c.id).agent === c.agent &&
         old.get(c.id).launch === c.launch;

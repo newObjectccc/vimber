@@ -32,7 +32,7 @@ export function streamingText(agent, screen) {
   if (index < 1) return '';
   if (agent === 'codex' && !/\x1b\[2m• \x1b\[0m/.test(ansi[index])) return '';
   if (agent === 'claude' && !/\x1b\[(?:38;5;23[01]|97)m(?:\x1b\[49m)?[⏺●]\x1b\[39m /.test(ansi[index])) return '';
-  if (droid && (!/\x1b\[49m⛬\x1b\[0m  /.test(ansi[index]) ||
+  if (droid && (!/\x1b\[38;[\d;]+m(?:\x1b\[49m)?⛬\x1b\[0m  /.test(ansi[index]) ||
       !lines.slice(index + 1).some(line => /Streaming\.{3}\s+\(Press ESC to stop\)/i.test(line)))) return '';
   const before = lines.slice(0, index);
   if (pi) {

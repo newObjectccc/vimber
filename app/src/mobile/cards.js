@@ -3,6 +3,7 @@ import { fixFocus, makeCard, removeCardRecord, shelve, unshelve } from '../canva
 import { titleFrom } from '../model.js';
 import { newId, conversationTag } from './wire.js';
 import { access } from './settings.js';
+import { mobileTitle } from './title.js';
 
 export const builtins = new Set(['claude', 'codex', 'pi', 'droid']);
 export const availableAgents = ctx => (ctx.agents?.() || [])
@@ -134,7 +135,7 @@ export async function startCard(ctx, s, msg, online, upload) {
     // different project. Do not switch its terminal, project, or focus.
     const local = { ...state, ws, cur: state.ws === ws ? state.cur : state.curByWs[ws] };
     const camera = (state.ws === ws ? rt.cam : state.cams[ws]) || { x: 0, y: 0 };
-    const title = titleFrom(msg.text) || '查看手机附件';
+    const title = titleFrom(mobileTitle(msg.text)) || '查看手机附件';
     const c = makeCard(local, camera, msg.agent, title, undefined,
       { planned: true, pocketOrigin: true, draft: msg.text });
     try {

@@ -1,6 +1,7 @@
 // Explicitly opt-in, offline example data. No WebSocket, permissions or storage.
 import { blank } from './client.js';
 import { NEW, filesIssue } from '../../src/mobile/attachments.js';
+import { mobileTitle } from '../../src/mobile/title.js';
 const minutesAgo = n => Date.now() - n * 60000;
 const sample = [
   ['claude', '修复日历跨时区显示', 'waiting', 'fix/calendar', 0, '日期换算已更新，请确认是否运行回归测试。'],
@@ -115,7 +116,7 @@ export function demoClient(update, exit) {
       const current = s.cards.find(c => c.id === key);
       if ((!text && !files.length) || current?.reason || current?.archived || !current && key !== NEW) return false;
       if (key === NEW) {
-        const fresh = { id: 'new-' + (++seq), agent: s.newAgent, title: text.slice(0, 60) || files[0].name,
+        const fresh = { id: 'new-' + (++seq), agent: s.newAgent, title: mobileTitle(text).slice(0, 60) || files[0].name,
           status: 'idle', at: Date.now(), branch: 'main' };
         history.set(fresh.id, []);
         change({ cards: [fresh, ...s.cards], total: s.total + 1 });
