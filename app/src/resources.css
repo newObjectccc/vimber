@@ -48,6 +48,7 @@
 .memory-rows {
   --pitch: 2.1em;
   position: relative;
+  overflow: clip;
   height: calc(var(--count) * var(--pitch));
 }
 #memory-list button {

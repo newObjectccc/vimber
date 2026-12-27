@@ -1,5 +1,5 @@
 import { text } from './canvas-dom.js';
-import { rowWindow, revealRow } from './list-window.js';
+import { rowWindow, revealRow, followingRow, rowPosition } from './list-window.js';
 
 const GB = 1e9, MB = 1e6, WINDOW_MS = 30_000;
 
@@ -164,8 +164,7 @@ export function resourceMonitor(root, invoke, locate) {
     list.style.setProperty('--count', rows.length);
     if (!rows.length) viewport.remove();
     else if (!viewport.parentNode) list.append(viewport);
-    measure();
-    paint();
+    resize();
   }
 
   // Fit whole rows even with large type and the shortest supported window.
@@ -173,8 +172,12 @@ export function resourceMonitor(root, invoke, locate) {
     const height = list.getBoundingClientRect().height;
     if (!height) return;
     const preferred = parseFloat(getComputedStyle(list).fontSize) * 2.1;
-    pitch = height / Math.max(1, Math.round(height / preferred));
+    const next = height / Math.max(1, Math.round(height / preferred));
+    if (pitch === next) return;
+    const position = pitch && rowPosition(list.scrollTop, pitch);
+    pitch = next;
     viewport.style.setProperty('--pitch', pitch + 'px');
+    if (position) list.scrollTop = position * pitch;
   }
 
   function paint() {
@@ -224,9 +227,13 @@ export function resourceMonitor(root, invoke, locate) {
   }
 
   function resize() {
+    const follow = followingRow(list, lastReveal);
     measure();
-    if (list.scrollTop === lastReveal) reveal();
-    else paint();
+    if (follow) reveal();
+    else {
+      lastReveal = null;
+      paint();
+    }
   }
 
   function select(id, force) {

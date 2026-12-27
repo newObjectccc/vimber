@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sidebarModel, halfPageIndex } from '../src/sidebar.js';
-import { revealRow, rowWindow } from '../src/list-window.js';
+import { revealRow, rowWindow, followingRow, rowPosition } from '../src/list-window.js';
 import { guide } from '../src/keys.js';
 
 test('keyboard order and counts include folded, archived, hidden and mixed projects correctly', () => {
@@ -57,6 +57,19 @@ test('a fixed pool absorbs short reversals at either end without remounting', ()
   assert.deepEqual(range(23 * 25), [1, 73]);
   for (const i of [960, 976]) assert.deepEqual(range(23 * i), [928, 1000]);
   assert.deepEqual(rowWindow(5, 23, 0, 552), [0, 5]);
+});
+
+test('resizing keeps a manual reading position distinct from a clamped keyboard jump', () => {
+  const list = { scrollTop: 925, clientHeight: 75, scrollHeight: 1000 };
+  assert.equal(followingRow(list, 925), true);
+  assert.equal(followingRow(list, 940), true);
+  assert.equal(followingRow(list, 0), false);
+  assert.equal(followingRow(list, null), false);
+  list.scrollTop = 500;
+  assert.equal(followingRow(list, 925), false);
+  assert.equal(rowPosition(12599.75, 25.2), 500);
+  assert.equal(rowPosition(12599.75, 25.2) * 33.6, 16800);
+  assert.equal(rowPosition(2005, 20), 100.25);
 });
 
 test('nearest edge respects the sticky project heading and fractional viewport size', () => {

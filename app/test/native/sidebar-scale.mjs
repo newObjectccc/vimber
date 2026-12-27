@@ -89,6 +89,21 @@ async function drive(screenshots) {
     check(result.reusedMeters > 0 && result.reusedMeters === result.mounted.memory, 'meter nodes replaced');
     check(before[0] === side.scrollTop && before[1] === memory.scrollTop, 'poll stole scroll position');
     await shot('browse');
+    // A change of UI scale moves a deep row by thousands of pixels. Both
+    // lists should keep the user’s place, even with c999 still selected.
+    const visible = (list, attr) => [...list.querySelectorAll('[' + attr + ']')].filter(el => within(el, list));
+    const card = visible(side, 'data-side-card')[2].dataset.sideCard;
+    const win = $('#win');
+    const scale = async value => {
+      win.style.setProperty('--ui-size', value);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    };
+    for (const size of ['18px', '12px', '']) {
+      await scale(size);
+      check(within(memory.querySelector('[data-memory-card="c501"]'), memory), 'lost meter on resize ' + size);
+      check(within(side.querySelector('[data-side-card="' + card + '"]'), side), 'lost row on resize ' + size);
+    }
+    result.resize = { retained: [card, 'c501'] };
     key('m');
     check($('#side-menu').open && $('.side-menu-title').textContent.includes('回归结束'), 'wrong menu target');
     key('Escape');
@@ -110,6 +125,11 @@ async function drive(screenshots) {
     check(selected().dataset.plugin === 'work-station', 'first plugin');
     await shot('plugins');
     key('G');
+    for (const size of ['18px', '12px', '']) {
+      await scale(size);
+      checkFocus();
+    }
+    result.resize.followed = rt.sideKey;
     memory.scrollTop = Math.floor(memory.scrollHeight / 2);
     await until(() => [...memory.querySelectorAll('button')].some(el => within(el, memory)), 'recycled meter');
     const target = [...memory.querySelectorAll('button')].find(el => within(el, memory));

@@ -10,6 +10,20 @@ export function rowWindow(count, pitch, top, height) {
   return [first, first + span];
 }
 
+// Growing a viewport can clamp the previous keyboard position at the end
+// before ResizeObserver runs. Treat that clamp as part of the same jump.
+export function followingRow(list, lastReveal) {
+  if (lastReveal == null) return false;
+  const top = list.scrollTop;
+  return top === lastReveal || (top < lastReveal && list.scrollHeight - list.clientHeight - top <= 1);
+}
+
+// Keep an aligned row aligned across fractional CSS and device pixels.
+export function rowPosition(offset, pitch) {
+  const pos = offset / pitch;
+  return Math.abs(offset - Math.round(pos) * pitch) < .5 ? Math.round(pos) : pos;
+}
+
 // Keyboard navigation reveals the nearest edge without scrolling the window
 // or the other list. Reserve room for the project's sticky heading.
 export function revealRow(list, top, height, inset = 0) {

@@ -1,6 +1,6 @@
 import { order } from './model.js';
 import { html } from './canvas-dom.js';
-import { rowWindow, revealRow, reconcile } from './list-window.js';
+import { rowWindow, revealRow, reconcile, followingRow, rowPosition } from './list-window.js';
 
 // The same logical order drives keyboard navigation, menus and rendering.
 // Index by workspace once, including the sessions in collapsed projects.
@@ -45,7 +45,7 @@ export function createSidebar(side, renderHeader, renderRow) {
   intro.className = 'side-intro';
   projects.className = 'side-projects';
   side.append(intro, projects);
-  let model, pitch, heading, origin, selected, current, followed;
+  let model, measured, pitch, heading, origin, selected, current, followed;
   let mounted = new Map(), lastReveal = 0;
   const pluginRows = new Map();
 
@@ -59,7 +59,22 @@ export function createSidebar(side, renderHeader, renderRow) {
     }
   }
 
+  // Keep the row just under the sticky heading in place while browsing.
+  // A font or plugin change can move it thousands of pixels down the list.
+  function bookmark() {
+    const offset = side.scrollTop - origin;
+    const group = measured?.groups.findLast(g => g.top <= offset);
+    if (!group) return origin ? { intro: side.scrollTop / origin } : null;
+    const pos = rowPosition(offset - group.top, pitch), i = Math.floor(pos);
+    if (i < group.size) return { key: measured.rows[group.start + i].key, fraction: pos - i };
+    // At a project boundary the next heading pushes the sticky one away.
+    const header = group.size ? measured.groups[group.head.group + 1] ?? group : group;
+    return { key: header.head.key, fraction: (offset - header.top) / heading };
+  }
+
   function measure() {
+    const follow = followingRow(side, lastReveal);
+    const mark = !follow && bookmark();
     // Integral row heights avoid accumulating rounding errors on a deep jump.
     const line = Math.ceil(parseFloat(getComputedStyle(side).fontSize) * 1.45);
     pitch = line + 4;
@@ -73,6 +88,17 @@ export function createSidebar(side, renderHeader, renderRow) {
     projects.style.height = height + 'px';
     projects.style.setProperty('--side-pitch', pitch + 'px');
     projects.style.setProperty('--side-heading', heading + 'px');
+    measured = model;
+    if (mark) {
+      let top = side.scrollTop;
+      if (mark.intro != null) top = mark.intro * origin;
+      else if (model.indices.has(mark.key)) {
+        const box = bounds(model.indices.get(mark.key));
+        top = box.top - (box.inset || 0) + mark.fraction * box.height;
+      }
+      if (Math.abs(side.scrollTop - top) >= .5) side.scrollTop = top;
+    }
+    lastReveal = follow ? side.scrollTop : null;
   }
 
   function paint() {
@@ -163,7 +189,7 @@ export function createSidebar(side, renderHeader, renderRow) {
     const page = station && intro.querySelector('[aria-current="page"]');
     const target = selected ?? (page ? page.sideKey ?? intro : current);
     if (!side.clientHeight) { followed = undefined; return; }
-    if (force || followed !== target) reveal(target);
+    if (force || followed !== target || followingRow(side, lastReveal)) reveal(target);
     followed = target;
     paint();
   }
@@ -171,7 +197,7 @@ export function createSidebar(side, renderHeader, renderRow) {
   function resize() {
     if (!model || !side.clientHeight) return;
     measure();
-    if (side.scrollTop === lastReveal) reveal(followed);
+    if (followingRow(side, lastReveal)) reveal(followed);
     paint();
   }
 
