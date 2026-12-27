@@ -252,7 +252,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 点底栏 **主题** 或按 `Space C` 直接预览 Tokyo Night、Catppuccin、Gruvbox 和 Everforest 的 12 套深浅配色。按 `/` 搜索，也可以输入 `:colo tokyonight-moon`。勾选 **跟随系统** 可分别指定浅色和深色。`:colo config` 恢复个人配置。详见[主题列表、Neovim 联动与个人配色](THEMES.md)。
 
-在画布依次按 `Space` 和 `,`，用 Neovim 打开设置。上方的文件标签可点击，编辑期间也可以用下表的组合键切换，未保存的修改随各自的缓冲区保留。`:w` 保存后约一秒生效，`:wq` 保存并退出，`:q!` 放弃本次未保存的修改。
+在画布依次按 `Space` 和 `,`，用 Neovim 打开设置。中文输入法发出全角逗号时也可用。上方的文件标签可点击，编辑期间也可以用下表的组合键切换，未保存的修改随各自的缓冲区保留。`:w` 保存后约一秒生效，`:wq` 保存并退出，`:q!` 放弃本次未保存的修改。
 
 | 默认按键 | 文件 | 用途 |
 | --- | --- | --- |
@@ -260,7 +260,9 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 | `⌘2` | `~/.vim-canvas/keymaps.conf` | 按模式分组的应用快捷键，含本机 Agent 与已启用的插件 |
 | `⌘3` | `~/.vim-canvas/config` | 保留的旧外观配置及其 `include` 主题，先读取，在 `appearance.conf` 中可逐项覆盖 |
 
-按 `⌘,` 或点底部「设置」，按名称、按键、文件名或操作 ID 搜索。`Tab` 和 `Shift+Tab` 切换分类，`↑ ↓` 或 `Ctrl+p / Ctrl+n` 选择，`Enter` 打开对应行。也可以直接输入 `:keys canvas.draft`、`:settings 透明度`、`:keymaps` 或 `:appearance`。配置编辑器处于插入模式或正在查看别的文件时，保留当前位置，可照状态栏的提示手动跳转。
+按 `⌘,` 或点底部「设置」，按名称、按键、文件名或操作 ID 搜索。`Tab` 和 `Shift+Tab` 切换分类，`↑ ↓` 或 `Ctrl+p / Ctrl+n` 选择，`Enter` 打开对应行。也可以直接输入 `:keys canvas.draft`、`:settings 透明度`、`:keymaps` 或 `:appearance`。查找单个按键会区分 `j` 和 `J`，优先列出匹配的绑定。配置编辑器处于插入模式或正在查看别的文件时，保留当前位置，可照状态栏的提示手动跳转。
+
+「外观」也列出主题的当前值和默认值。选中主题设置按 `Enter` 会打开主题选择器，配色偏好随工作区布局保存。选用内置主题期间，个人配置的颜色在执行 `:colo config` 后显示。
 
 ### 改键
 

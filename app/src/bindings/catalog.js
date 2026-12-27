@@ -38,7 +38,7 @@ export function catalog(agents = [], plugins = []) {
     }
   }
   group('app', '通用', global, [
-    ['settings','<D-,>','查找设置和快捷键'],
+    ['settings','<D-,>','查找设置和快捷键'], ['theme','<D-S-,>','选择主题'],
     ['back','<D-;>','回画布 / 接回上一次交互或草稿'],
   ]);
   group('app', '通用', menu + ' agent tool read finder', [['find','<D-k>','跨项目查找会话 / 关闭搜索']]);
@@ -47,7 +47,7 @@ export function catalog(agents = [], plugins = []) {
   group('app', '通用', menu + ' visual read links picker flash confirm list help path', [['hint','?','按键帮助']]);
   group('menu', '前缀菜单', menu, [
     ['config','<Leader>,','编辑配置文件'], ['help','<Leader>? <Leader>h','打开帮助'],
-    ['opacity','<Leader>t','切换不透明度'], ['sidebar','<Leader>e','显示 / 隐藏侧栏'],
+    ['theme','<Leader>C','选择主题'], ['opacity','<Leader>t','切换不透明度'], ['sidebar','<Leader>e','显示 / 隐藏侧栏'],
     ['plugins','<Leader>P','管理插件'],
   ]);
   group('menu', '前缀菜单', boards, [
@@ -136,6 +136,13 @@ export function catalog(agents = [], plugins = []) {
     ...arrows, ...pages, ['open','<CR>','在 Neovim 编辑'], ['next','<Tab>','下一个分类'],
     ['previous','<S-Tab>','上一个分类'], ['close','<Esc> <D-,>','关闭查找设置'],
   ]);
+  group('theme', '主题 · 预览', 'theme', [
+    ['down','j <Down> <C-n>','下一套配色'], ['up','k <Up> <C-p>','上一套配色'],
+    ['search','/','搜索主题'], ['first','g <Home>','第一套配色'], ['last','G <End>','最后一套配色'],
+    ['light','h <Left>','选择浅色方案'], ['dark','l <Right>','选择深色方案'],
+    ['apply','<CR>','应用主题'], ['cancel','<Esc> q','取消预览'],
+  ]);
+  group('themeFind', '主题 · 搜索', 'themeFind', [...arrows, ['apply','<CR>','应用主题'], ['cancel','<Esc>','取消预览']]);
   group('picker', '新建会话 · 选择 Agent', 'picker', [
     ['down','<Down> <Tab> <C-n>','下一项'], ['up','<Up> <C-p>','上一项'], accept, ['scan','<C-r>','重新检测'],
     ['close','<Esc> q','取消新建'],

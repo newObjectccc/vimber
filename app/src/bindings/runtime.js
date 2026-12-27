@@ -43,15 +43,24 @@ export function createBindings() {
   function accept(scope,e,recording = false) {
     if (pending?.scope !== scope) pending = null;
     let token = eventStroke(e);
-    if (!token && !e.isComposing && (e.keyCode === 229 || e.key === 'Process') &&
-        ['canvas','side','read','visual'].includes(scope) && /^Key[A-Z]$/.test(e.code))
-      token = e.shiftKey ? e.code.slice(3) : e.code.slice(3).toLowerCase();
+    const navigation = ['canvas','side','read','visual','today','inbox','handoff','plugin'].includes(scope);
+    if (!token && navigation && !e.isComposing && (e.keyCode === 229 || e.key === 'Process')) {
+      if (/^Key[A-Z]$/.test(e.code)) token = e.shiftKey ? e.code.slice(3) : e.code.slice(3).toLowerCase();
+      else if (e.code === 'Comma' && !e.shiftKey) token = ',';
+      else if (e.code === 'Space') token = ' ';
+    }
     if (!token) return null;
     const before = pending?.buffer || [];
     pending = null;
     if (before.length && token === 'Escape') return { cancel:true };
     const buffer = [...before,token];
     let result = resolve(keymap,scope,buffer,recording);
+    // Some Chinese layouts report a full-width comma or space even outside
+    // text fields. An explicit binding for that character still wins.
+    if (!result && navigation && (token === '，' || token === '　')) {
+      buffer[buffer.length - 1] = token === '，' ? ',' : ' ';
+      result = resolve(keymap,scope,buffer,recording);
+    }
     if (result?.count && buffer.length > 3) buffer.pop();
     if (!result && before.length) {
       // A global chord can interrupt a partial motion. An unmatched ordinary

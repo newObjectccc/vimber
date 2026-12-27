@@ -16,9 +16,9 @@ import { createMotion } from './motion.js';
 import { KEYS, TEMPLATE, ALPHAS, appearanceFile, appearancePositions, keyOf, parseValue, parseConfig, themeVars, windowColor, fontChain } from './config.js';
 import { keyFile, isMap, mapTemplate } from './bindings/map.js';
 import { catalog, notes } from './bindings/catalog.js';
-import { asKey, display } from './bindings/notation.js';
+import { ariaKeys, asKey, display } from './bindings/notation.js';
 import { createBindings, keymap, shortcut, keyHint, bindingText, guideLabels } from './bindings/runtime.js';
-import { createSettings, appearanceList, fileTabs, files as configFiles } from './bindings/panel.js';
+import { createSettings, appearanceList, schemeList, fileTabs, files as configFiles } from './bindings/panel.js';
 import './style.css';
 import { createThemes } from './themes/picker.js';
 import { createSessionSwitcher } from './session-switcher.js';
@@ -254,8 +254,8 @@ const themes = createThemes(themePanel, $('theme-button'), {
   available: canPickTheme,
   prepare() {
     plugins.cancelLeader();
-    clearTimeout(guideTimer);
-    rt.toks = []; rt.guide = null; rt.pop = '';
+    resetKeys();
+    rt.pop = '';
   },
   repaint() {
     applyAppearance().catch(err => { rt.msg = String(err); renderGuide(); });
@@ -306,10 +306,11 @@ async function applyAppearance() {
 let configLines = [], appearanceErrors = [], positions = new Map(), sources = {}, configRegistry;
 const settingData = () => ({
   values:look(), overrides:rt.overrides, bindings, positions, sources,
+  theme:themes.selected(), schemes:themes.settings(),
   errors:[...bindings.errors, ...appearanceErrors],
 });
 const preferences = createSettings({
-  read:settingData, available:menuAvailable, edit:editConfig,
+  read:settingData, available:canPickTheme, edit:editConfig, pickTheme:themes.open, prepare:resetKeys,
   restore() { if (rt.mode === 'session') term.focus(); },
 });
 function updateBindings() {
@@ -317,6 +318,10 @@ function updateBindings() {
   if (bindings.update(configLines,agents,plugins.registry.active)) {
     resetKeys();
     preferences.refresh();
+    if (themePanel.open) themes.hints();
+    const keys = keymap.byId.get('app.theme').keys.map(ariaKeys).filter(Boolean);
+    if (keys.length) $('theme-button').setAttribute('aria-keyshortcuts',keys.join(' '));
+    else $('theme-button').removeAttribute('aria-keyshortcuts');
   }
 }
 
@@ -366,8 +371,11 @@ function setCommand(arg) {
   applyAppearance().then(render, err => { rt.msg = String(err); render(); });
 }
 
-const settingsTable = () => table([['设置','当前值','默认值','来源'], ...appearanceList(settingData()).map(r =>
-  [r.id, r.current, r.factory, r.source])]);
+function settingsTable() {
+  const data = settingData();
+  return table([['设置','当前值','默认值','来源'], ...[...appearanceList(data), ...schemeList(data)].map(r =>
+    [r.id, r.current, r.factory, r.source])]);
+}
 
 const configLocation = () => configPath.replace(/[^/]+$/,rt.view?.file || appearanceFile);
 async function editConfig(file = appearanceFile, row) {
@@ -1820,6 +1828,7 @@ function resetKeys() {
 }
 
 function keyScope(target = document.activeElement, ignoreHelp = false, behind = false) {
+  if (themePanel.open) return target?.id === 'th-query' ? 'themeFind' : 'theme';
   if (!behind && preferences.dialog.open) return 'settings';
   if (sideMenu.open) return 'actions';
   if (!behind && finder.open) return 'finder';
@@ -1931,6 +1940,10 @@ addEventListener('keydown', e => {
   if (rt.savingLinks || rt.creatingNote || rt.mode === 'busy' || rt.links?.composing) return;
   if (dragLink) { if (e.key === 'Escape') { take(e); finishDrag(); render(); } return; }
   const scope = keyScope(e.target);
+  if (themePanel.open) {
+    if (themes.saving) return take(e);
+    if (e.target.closest?.('button') && !e.ctrlKey && !e.altKey && !e.metaKey && ['Enter',' '].includes(e.key)) return;
+  }
   if (configRegistry !== plugins.registry) updateBindings();
   if (plugins.visible && e.target.tagName === 'BUTTON' && !bindings.pending && !e.metaKey && !e.ctrlKey &&
       ['Enter',' '].includes(e.key)) return;
@@ -1953,7 +1966,7 @@ addEventListener('keydown', e => {
   }
   const { row, count, send } = result;
   const id = row.id;
-  if (e.repeat && (['confirm','picker','actions','settings','review','fork','loading','links','linkFind'].includes(scope) && !/\.(?:down|up|pageDown|pageUp)$/.test(id)
+  if (e.repeat && (['confirm','picker','actions','settings','review','fork','loading','links','linkFind','theme','themeFind'].includes(scope) && !/\.(?:down|up|pageDown|pageUp)$/.test(id)
     || /^side\.(?:menu|rename|copy|archive|stop|delete)$/.test(id) || /^(?:app\.|config\.|menu\.|agent\.|plugin\.|terminal\.restart)/.test(id)))
     return take(e);
   // Leave Escape and movement to the foreground editor when a host dialog
@@ -1972,6 +1985,8 @@ addEventListener('keydown', e => {
   }
   take(e);
   if (scope === 'settings') return preferences.key(id);
+  if (scope === 'theme' || scope === 'themeFind') return themes.key(id);
+  if (id === 'app.theme' || id === 'menu.theme') return themes.open();
   if (scope === 'linkFind' && id !== 'app.help') return linkPicker.key(send[0]);
   if (scope === 'actions') return showSideMenu.keydown(asKey(e,send[0]));
   if (id === 'app.settings') return preferences.show();
@@ -2399,7 +2414,9 @@ function guideContext() {
 function currentGuide(help = rt.help) {
   if (themePanel.open) return {
     name: 'THEME', color: 'blue',
-    keys: [['j k / ↑ ↓', '预览'], ['/','搜索'], ['Enter','应用'], ['Esc','取消']],
+    keys: document.activeElement?.id === 'th-query'
+      ? [['↑ ↓','预览'], ['Enter','应用'], ['Esc','取消']]
+      : [['j k','预览'], ['/','搜索'], ['Enter','应用'], ['Esc','取消']],
   };
   if (sideMenu.open) return {
     name: 'MENU', color: 'blue',
@@ -2428,7 +2445,8 @@ function renderGuide() {
   const where = reviewing ? '共识需要信任 vc-consensus.sh · 请核对 Review hooks，或稍后用 /hooks 设置'
     : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${titleOf(c)} [${c.archivedAt ? '已收起' : statusOf(c)}]` : '';
   const scheme = themes.selected();
-  $('theme-button').title = '主题 · ' + scheme.name + ' · Space C 或 ⌘⇧,';
+  $('theme-button').title = ['主题', scheme.name, shortcut('menu.theme',false,''), shortcut('app.theme',false,'')].filter(Boolean).join(' · ');
+  $('settings-open').disabled = !preferences.dialog.open && !canPickTheme();
   $('theme-button').disabled = !canPickTheme();
   setText($('where'), themePanel.open ? '预览 · ' + scheme.name : sideMenu.open ? sideMenu.getAttribute('aria-label') : rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
     : plugins.visible ? (plugins.panel === 'manager' ? '插件管理' : plugins.spec?.view.title || '工作台') + ' · ' + plugins.help()
@@ -2573,6 +2591,7 @@ async function start() {
   try {
     configPath = await invoke('create_config', { text:TEMPLATE, bindings:mapTemplate(catalog(agents,plugins.registry.active)) });
   } catch (err) { rt.msg = '无法创建配置文件 · ' + err; }
+  await themes.refresh();
   await loadConfig();
   await refresh();
   follow();

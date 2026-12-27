@@ -200,6 +200,7 @@ function appearanceTemplate() {
     '# 重新注释可恢复之前的设置。此文件在 config 和其中的主题之后读取。',
     '# 在画布输入 :set opacity=0.65 临时试用，:set opacity? 查询，:set opacity& 撤销试用。',
     '# 不透明度未指定时沿用上次切换的预设。颜色可用 #rrggbb 或 #rgb。',
+    '# :colorscheme 打开主题选择器，:colo config 恢复下方配色。可选主题文件放在 themes/*.conf。',
     '# 可在覆盖项之前引用 kitty 主题。相对路径以当前文件为准。',
     '# include ~/.config/kitty/kitty.conf',
   ];

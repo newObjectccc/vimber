@@ -144,6 +144,12 @@ test('scope transitions and Escape cancel pending prefixes without swallowing te
   assert.equal(press('confirm','y',{keyCode:229}),null);
   assert.equal(press('canvas','a',{isComposing:true}),null);
   assert.equal(press('canvas','Process',{keyCode:229,code:'KeyJ'}).row.id,'canvas.down');
+  assert.ok(press('canvas','　').wait);
+  assert.equal(press('canvas','，').row.id,'menu.config');
+  assert.ok(press('side',' ').wait);
+  assert.equal(press('side','Process',{keyCode:229,code:'Comma'}).row.id,'menu.config');
+  assert.equal(press('settings','，').unbound,'，');
+  assert.equal(press('agent','Process',{keyCode:229,code:'Comma'}),null);
   assert.ok(press('canvas','g').wait);
   assert.ok(press('canvas','d').cancel);
   assert.equal(press('canvas','c').wait,true);

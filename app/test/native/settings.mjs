@@ -44,8 +44,21 @@ async function drive(phase) {
   try {
     await until(() => window.__vc?.ready,'initializing');
     const api = window.__vc, {rt,term,invoke,plugins,bindings} = api;
+    // WKWebView freezes requestAnimationFrame with a sleeping display. Keep
+    // the isolated test's renderer on a clock, as in consensus.e2e.js.
+    if (document.hidden) {
+      window.requestAnimationFrame = callback => setTimeout(() => callback(performance.now()),16);
+      window.cancelAnimationFrame = id => clearTimeout(id);
+      await log('Hidden WebView: using timers for screenshot frames');
+    }
     ok(plugins.host.home.includes('/vc-settings-'),'isolated profile');
     const snap = async name => {
+      if (name === 'appearance' || name === 'keymaps') {
+        const start = performance.now();
+        const text = name === 'appearance' ? 'background_opacity' : 'mapleader';
+        await until(() => $('#term .xterm-rows')?.textContent.includes(text),name + ' visible DOM');
+        await log('PASS rendered ' + name + ' visible after buffer + ' + Math.round(performance.now()-start) + ' ms · ' + document.visibilityState);
+      }
       await wait(230);
       await invoke('e2e_snapshot',{path:plugins.host.home + '/' + name + '.png'});
     };
@@ -79,20 +92,26 @@ async function drive(phase) {
     ok(rt.config.color4 === '#abc123','included legacy theme');
     if (phase === 1) {
       ok(alpha() === .82,'old config still in effect');
-      await cmd('set opacity=0.01'); ok(alpha() === .01,'minimum trial');
+      for (let i=1; i<=99; i++) {
+        const value = (i/100).toFixed(2);
+        await cmd('set opacity=' + value);
+        ok(alpha() === i/100,'window opacity ' + value);
+      }
+      await log('PASS all 99 opacity values from 0.01 through 0.99 on the desktop window');
       await cmd('set transparent=0.99'); ok(alpha() === .99,'transparent alias');
       await cmd('set opacity=0.65'); ok(alpha() === .65,'temporary override');
       await cmd('set opacity?'); ok(rt.msg.includes('0.65'),'query');
       await cmd('set opacity=1.2'); ok(alpha() === .65 && rt.msg.includes('0 到 1'),'bad trial rejected');
       await cmd('set opacity&'); ok(alpha() === .82,'restore config');
-      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 28 && $('#pop').innerText.includes('默认值'),'27 appearance entries');
+      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 33 && $('#pop').innerText.includes('默认值') && $('#pop').innerText.includes('colorscheme'),'27 appearance entries + 5 theme preferences');
       key('Escape');
       await log('PASS legacy include, temporary opacity, bounds, query, restore and :set defaults');
       key(' '); key(',');
       await opened('appearance','background_opacity');
       ok($('#tabs').innerText.includes('keymaps.conf') && $('#tabs').innerText.includes('appearance.conf'),'file tabs');
       await snap('appearance');
-      await send("call append(line('$'), ['background_opacity 0.65','background_blur 8'])");
+      await send('%s/^# background_opacity 0\\.5/background_opacity 0.65/');
+      await send('%s/^# background_blur auto/background_blur 8/');
       meta('2');
       await opened('keys','mapleader');
       await snap('keymaps');
@@ -110,7 +129,15 @@ async function drive(phase) {
       ok(selected().innerText.includes('0.65') && selected().innerText.includes('0.5') &&
         dialog.innerText.includes('background_opacity 0.65'),'active and default are separate');
       await snap('opacity');
-      search(''); key('Tab'); search('canvas.draft');
+      search('跟随系统'); ok(selected().innerText.includes('关闭'),'theme defaults');
+      key('Enter'); ok($('#theme-picker').open,'route to theme picker');
+      key('Escape'); meta(',');
+      search(''); key('Tab');
+      await snap('binding-list');
+      search('j');
+      ok(selected().innerText.includes('canvas.down'),'exact binding before body matches');
+      search('J'); ok(selected().innerText.includes('canvas.moveDown'),'case sensitive keys');
+      search('canvas.draft');
       ok(selected().innerText.includes('cc') && dialog.innerText.includes('map canvas.draft cc'),'keyboard search by action');
       key('Escape');
       ok(!dialog.open,'close search');
@@ -127,13 +154,24 @@ async function drive(phase) {
       ok(rt.msg.includes('保留当前编辑位置') && term.text().includes('INSERT'),'insert mode and unsaved text protected');
       await send('undo');
       await log('PASS live Neovim jumps to the selected line only in Normal mode');
-      await send("call append(line('$'), ['mapleader ,','map canvas.down <Down>','map canvas.draft <Leader>j','map app.find <D-f>','map side.menu ;'])");
+      await send('%s/^# mapleader <Space>/mapleader ,/');
+      await send('%s/^# map canvas\\.down *j /map canvas.down <Down> /');
+      await send('%s/^# map canvas\\.draft *cc /map canvas.draft <Leader>j /');
+      await send("call append(line('$'), ['map app.find <D-f>','map side.menu ;','map theme.down v','map menu.theme <Leader>B'])");
       await send('w');
       await until(() => api.keymap.leader === ',','keymap reload');
       await send('q'); await normal();
       ok([...document.querySelectorAll('#directions .rel:not([hidden])')].some(el => el.textContent === '↓'),'mapped card directions');
       ok($('#ss-search kbd').innerText.toLowerCase() === '⌘f','header hint');
       ok(labels().includes('↓') && labels().includes(',j'),'tips reflect new bindings');
+      key(','); key('B'); ok($('#theme-picker').open,'mapped theme entry');
+      const choice = () => $('#th-list [aria-selected=true]')?.dataset.id;
+      const original = choice();
+      key('j'); ok(choice() === original,'stock theme binding released');
+      key('v'); ok(choice() !== original && $('#theme-picker footer').innerText.includes('v'),'theme preview by binding and label');
+      key('/'); ok(document.activeElement.id === 'th-query' && key('v'),'theme search receives plain text');
+      key('Escape'); ok(!$('#theme-picker').open,'closed preview');
+      await log('PASS searchable theme defaults, remapped live preview and independent text input');
       key('j'); ok(api.state.cur === 'k0','old movement removed');
       key('ArrowDown'); ok(api.state.cur === 'k1','new movement');
       key('k'); ok(api.state.cur === 'k0','up');
@@ -166,12 +204,23 @@ async function drive(phase) {
       ok(alpha() === .65 && rt.config.background_blur === 8,'appearance persisted');
       ok(api.keymap.label('canvas.down') === '↓' && api.keymap.leader === ',','bindings persisted');
       key(','); key(','); await opened('appearance','background_opacity');
-      await send("g/^background_/d"); await send('wq'); await normal();
+      await send("g/^background_/s/^/# /"); await send('wq'); await normal();
       await until(() => alpha() === .82 && !('background_blur' in rt.config),'restored legacy appearance');
       await cmd('keymaps'); await opened('keys','mapleader');
+      await send("call append(line('$'), ['map app.settings none','map menu.config none'])");
+      await send('wq'); await normal();
+      await until(() => api.keymap.byId.get('menu.config').keys.length === 0,'disable entry bindings');
+      meta(','); key(','); key(',');
+      ok(!dialog.open && rt.mode === 'normal','old config keys released');
+      $('#settings-open').click(); ok(dialog.open,'button available without keyboard shortcut');
+      search('menu.config'); key('Enter'); await opened('keys','map menu.config none');
       await send("g/^map/s/^/# /"); await send('wq'); await normal();
+      await log('PASS disabled both entry bindings and recovered with the settings button');
       await until(() => api.keymap.leader === ' ' && api.keymap.label('canvas.down') === 'j','restored defaults');
       key('?'); ok(rt.help,'default help'); key('Escape');
+      key(' '); key('，',{code:'Comma'}); await opened('appearance','background_opacity');
+      await send('q'); await normal();
+      await log('PASS full-width comma also opens appearance outside text fields');
       await log('PASS restart, remapped config entry and restored factory/legacy settings');
     }
     ok(errors.length === 0,errors.join(' / '));
@@ -185,7 +234,7 @@ for (const phase of [1,2]) {
   write('test.js', '(' + drive.toString() + ')(' + phase + ')');
   const child = spawn(binary,[],{env,cwd:home,stdio:'ignore'});
   try {
-    for (let i=0; i<570; i++) {
+    for (let i=0; i<960; i++) {
       await delay(90);
       if (/^FAIL/m.test(read('e2e.log')) || read('e2e.log').includes('DONE ' + phase) || child.exitCode !== null) break;
     }

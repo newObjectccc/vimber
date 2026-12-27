@@ -17,18 +17,40 @@ export function fileTabs(view) {
     `<span class="spacer"></span><button class="tab config-tab" data-settings>${esc(shortcut('app.settings',false,''))} 查找</button><button class="tab config-tab" data-back>${esc(shortcut('app.back',false,''))} 画布</button>`;
 }
 
-export function appearanceList({ positions, sources, values, overrides }) {
+export function appearanceList({ positions, sources, values, overrides, theme }) {
   return settings.map(field => {
     const { id, label, section, value, aliases, detail } = field;
     const site = sources[id];
     const current = effectiveValue(field,values), factory = defaultValue(field);
-    const source = id in overrides ? '临时设置' : site ? site.file + ' · ' + site.line :
+    const palette = theme && theme.id !== 'config' && (id in theme.values ||
+      (site && (section === '配色' || section === '终端调色板')));
+    const source = id in overrides ? '临时设置' : palette ? '主题 · ' + theme.name : site ? site.file + ' · ' + site.line :
       id === 'background_opacity' && id in values ? '记住的预设' :
       id === 'cursor_text_color' && values.background ? '跟随底色' : '内置';
-    return { id, label, section, current, factory, detail, source, changed:source !== '内置',
+    const note = palette && !(id in overrides) ? detail + '。改完文件后用 :colo config 启用个人配色。' : detail;
+    return { id, label, section, current, factory, detail:note, source, changed:source !== '内置',
       terms:[...aliases, value, detail, id === 'background_opacity' ? '透明度 opacity transparent' : ''],
       file:appearanceFile, line:positions.get(id), code:id + ' ' + (values[id] ?? value) };
   });
+}
+
+// The existing theme picker owns these layout preferences. Point to it
+// directly instead of maintaining a second copy of the same selections.
+export function schemeList({ schemes }) {
+  const { current, defaults, name } = schemes;
+  const format = v => typeof v === 'boolean' ? v ? '开启' : '关闭' : name(v);
+  return [
+    ['fixed','固定主题','关闭跟随系统时使用。用 :colo config 启用配置文件的配色。'],
+    ['system','跟随系统','随系统外观切换浅色和深色主题。'],
+    ['light','浅色主题','勾选跟随系统，选择浅色方案。'],
+    ['dark','深色主题','勾选跟随系统，选择深色方案。'],
+    ['nvim','Neovim 跟随主题','只影响新打开的编辑器，需要本机已安装同款配色。'],
+  ].map(([key,label,detail]) => ({
+    id:key === 'fixed' ? 'colorscheme' : 'appearance.' + key, label, detail, section:'主题',
+    source:'主题选择器', current:format(current[key]), factory:format(defaults[key]),
+    changed:current[key] !== defaults[key], file:'state.json', code:':colorscheme',
+    terms:['主题', String(current[key]), String(defaults[key])], picker:true,
+  }));
 }
 
 function keyList({ bindings }) {
@@ -39,6 +61,7 @@ function keyList({ bindings }) {
     const changed = !!row.input || keys !== factory;
     return { id, label, section, current:keys, factory, changed,
       source:row.input ? '自定义' : changed ? '跟随前缀' : '内置',
+      keys:[...keys.split(' / '), ...factory.split(' / '), ...current.split(' '), ...value.split(' ')],
       terms:[current,value,...row.scopes], file:keyFile, line:position(id),
       code:'map ' + id + ' ' + current, detail:'去掉行首的 # 后改键，:w 保存。多个绑定用空格分隔，none 取消绑定。' };
   });
@@ -83,7 +106,7 @@ export function createSettings(host) {
     index = Math.max(0,Math.min(filtered.length - 1,next));
     const item = filtered[index], el = list.children[index];
     find('[data-open]').disabled = !item;
-    find('[data-open]').textContent = shortcut('settings.open') + ' 编辑';
+    find('[data-open]').textContent = (shortcut('settings.open',false,'') + (item?.picker ? ' 选择主题' : ' 编辑')).trim();
     if (!item) {
       find('.settings-detail').textContent = '试试「透明度」、cc 或 canvas.draft，按 ' + shortcut('settings.next') + ' 切换分类。';
       code.textContent = '';
@@ -94,15 +117,26 @@ export function createSettings(host) {
     input.setAttribute('aria-activedescendant', el.id);
     if (scroll) el.scrollIntoView({block:'nearest'});
     const file = item.file + (item.line ? ' · ' + item.line : '');
-    const source = item.source === file ? '已保存' : '当前来自' + item.source;
+    const source = item.source === file ? '已保存' : item.source === '内置' ? '内置默认' : item.source;
     find('.settings-detail').textContent = file + '　' + source + '　' + item.detail;
     code.textContent = item.code;
     code.title = item.code;
   }
   function paint(keepId) {
-    const q = input.value.trim().split(/\s+/).map(normalize).filter(Boolean);
+    const text = input.value.trim(), query = normalize(text);
+    const q = text.split(/\s+/).map(normalize).filter(Boolean);
     const matches = entries.filter(r => q.every(term => r.search.includes(term)));
-    const groups = [matches, matches.filter(r => r.file === keyFile), matches.filter(r => r.file === appearanceFile), matches.filter(r => r.changed)];
+    if (query) {
+      // Preserve case for Vim motions (J and j). Rank bindings above incidental
+      // matches in descriptions, filenames and action ids.
+      for (const r of matches) {
+        r.rank = normalize(r.id) === query || normalize(r.label) === query ? 0 :
+          r.keys?.includes(text) ? 1 : r.keys?.some(k => normalize(k) === query) ? 2 :
+          normalize(r.id).startsWith(query) || r.label.includes(text) ? 3 : 4;
+      }
+      matches.sort((a,b) => a.rank - b.rank);
+    }
+    const groups = [matches, matches.filter(r => r.file === keyFile), matches.filter(r => r.file === appearanceFile || r.picker), matches.filter(r => r.changed)];
     find('nav').innerHTML = choices.map(([,label],i) => `<button data-group="${i}" aria-pressed="${group === i}">${label} <small>${groups[i].length}</small></button>`).join('') +
       `<span>${esc(shortcut('settings.next'))} 切换</span>`;
     filtered = groups[group];
@@ -126,13 +160,14 @@ export function createSettings(host) {
     warning.hidden = !error;
     warning.textContent = error || '';
     warning.title = data.errors.join('\n');
-    entries = [...appearanceList(data), ...keyList(data)].map(r => ({
+    entries = [...appearanceList(data), ...schemeList(data), ...keyList(data)].map(r => ({
       ...r, search:[r.id,r.label,r.section,r.current,r.factory,r.file,r.source,...r.terms].map(normalize).join(' '),
     }));
     paint(id);
   }
   function show(file = 'all', query = '') {
     if (dialog.open || !host.available()) return;
+    host.prepare();
     previous = document.activeElement;
     input.value = query;
     group = Math.max(0,choices.findIndex(([key]) => key === file));
@@ -151,6 +186,7 @@ export function createSettings(host) {
   function edit(item) {
     if (!item) return;
     close(false);
+    if (item.picker) return host.pickTheme();
     host.edit(item.file,item.line);
   }
   function key(id) {
