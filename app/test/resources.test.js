@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bytes, diskView, memoryView, trend } from '../src/resources.js';
+import { bytes, diskView, memoryView, recordMemory, trend } from '../src/resources.js';
 
 test('volume reports user-available bytes, low space, a full disk and missing data', () => {
   const total = 500e9;
@@ -76,4 +76,30 @@ test('a sparkline stores only recent observations, with no bridging across missi
   assert.equal(history.at(-1).at, 100000);
   assert.equal(trend(history, 120000, 100).path, 'M50.0 8.0');
   assert.equal(trend(history, 80000, 100).path, 'M50.0 8.0');
+});
+
+test('offscreen meters retain observations across scrolling, but not missing or restarted processes', () => {
+  const rows = Array.from({ length: 1000 }, (_, i) => ({
+    card: { id: 'c' + i, startedAt: 0 }, memory: { bytes: i * 1e6, processes: 1 },
+  }));
+  let series = new Map();
+  for (let t = 0; t <= 34000; t += 1000) series = recordMemory(series, rows, t);
+  assert.equal(series.size, 1000);
+  assert.equal(series.get('c999').history.length, 31);
+  assert.equal(series.get('c999').history[0].at, 4000);
+  series = recordMemory(series, rows, 34000);
+  assert.equal(series.get('c999').history.length, 31);
+  rows[0].card.startedAt++;
+  rows[1].memory.partial = true;
+  rows[2].memory = null;
+  rows.pop();
+  series = recordMemory(series, rows, 35000);
+  assert.equal(series.get('c0').history.length, 1);
+  assert.equal(series.get('c1').history.length, 1);
+  assert.ok(!series.has('c2') && !series.has('c999'));
+  rows[1].memory.partial = false;
+  series = recordMemory(series, rows, 36000);
+  assert.equal(series.get('c0').history.length, 2);
+  assert.equal(series.get('c1').history.length, 1);
+  assert.equal(series.get('c998').history.length, 31);
 });

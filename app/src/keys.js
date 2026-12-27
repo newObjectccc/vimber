@@ -4,6 +4,7 @@ import { supportsImagePaste } from './agent-paste.js';
 // Terminal applications keep '?' and all their own single-key bindings.
 const EXIT = ['Esc', '取消'];
 const SCROLL = [['j k', '滚动'], ['⌃u ⌃d', '半页'], ['gg G', '首尾']];
+const SIDE_MOVE = [['j k', '选择'], ['⌃d ⌃u', '半页'], ['gg G', '首尾'], ['⌘K', '查找']];
 const MATCH = ['n N', '下个 / 上个匹配'];
 const TOOLS = { agent: ['⌘i', 'Agent'], nvim: ['⌘e', 'nvim'], yazi: ['⌘y', 'yazi'] };
 const BACK = ['⌘;', '画布'];
@@ -180,7 +181,7 @@ export function guide(rt, { agent, inputMode, pasteMapped, handoff, row, hasCard
   }
   if (brief) return tips('NORMAL', [...brief, EXIT]);
   if (side && row === 'plugin') return tips('SIDEBAR', [
-    ['j k', '选择'], ['Enter l', '打开插件'], ['Space P', '插件管理'], ['q ⌃l', '画布'],
+    ...SIDE_MOVE, ['Enter l', '打开插件'], ['Space P', '插件管理'], ['q ⌃l', '画布'],
   ]);
   if (!hasWorkspace && !side) return tips('NORMAL', [[':showall', '显示项目'], [':add ~/路径', '添加项目'], ['Space ,', '配置']]);
   if (side) {
@@ -188,7 +189,7 @@ export function guide(rt, { agent, inputMode, pasteMapped, handoff, row, hasCard
       : row === 'old' ? [READ, ['l', '放回画布'], ['h', '项目']] : [READ, note ? ['i','编辑'] : edit, ['h', '项目'], ['l', '到画布']];
     const actions = !markdown && ['open','old'].includes(row)
       ? [['m','操作'], ['r','重命名'], ['c',note ? '复制便签' : '复制对话'], ['d','删除']] : [];
-    return tips('SIDEBAR', [['j k', '选择'], ...actions, ...local, ['x', '显隐项目'], ['X', '只看此项目'], ['gg G', '首尾'], ['o', '新建'], ['q ⌃l', '画布']]);
+    return tips('SIDEBAR', [...SIDE_MOVE, ...actions, ...local, ['x', '显隐项目'], ['X', '只看此项目'], ['o', '新建'], ['q ⌃l', '画布']]);
   }
   if (!hasCards) return tips('NORMAL', [['o', '新建会话'], ['Space p','先写草稿'],['Space d','共识'], ['Space o','便签'], ['⌃h', '项目栏'], ['{ }', '切项目'], [':add', '添加项目'], ['Space', '菜单']]);
   if (markdown && !cover) return tips('NORMAL', [['hjkl','移动'], READ, ZOOM, ['e','nvim 编辑'], ['Space l','连线'], [':mdpath','位置'], ['dd','收起'], ['Space','菜单']]);

@@ -93,35 +93,6 @@ function translate(el, x, y) {
   el.style.transform = `translate(${x}px,${y}px)`;
 }
 
-// Sidebar entries remain mounted when only the selection changes. The first
-// button manages plugins; only .row entries participate in keyboard navigation.
-export function sideSelection(side, content, selected, current) {
-  if (side.html !== content) {
-    html(side, content);
-    side.rows = side.querySelectorAll('.row');
-    side.scrolled = null;
-  }
-  const sel = side.rows[selected], on = side.rows[current];
-  if (side.selected !== sel) {
-    side.selected?.classList.remove('sel');
-    sel?.classList.add('sel');
-    side.selected = sel;
-  }
-  if (side.current !== on) {
-    side.current?.classList.remove('on');
-    on?.classList.add('on');
-    side.current = on;
-  }
-}
-
-// Defer the sole layout-dependent operation until all DOM writes are done.
-export function revealSide(side, visible, station) {
-  const row = visible && (side.selected || (station ? side.querySelector('[aria-current="page"]') : side.current));
-  if (side.scrolled === row) return;
-  if (row) row.scrollIntoView({ block: 'nearest' });
-  side.scrolled = row;
-}
-
 function attr(el, key, value) {
   if (el.getAttribute(key) !== String(value)) el.setAttribute(key, value);
 }

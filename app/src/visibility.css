@@ -35,7 +35,13 @@
   cursor: default;
 }
 #side .row.ws {
-  margin-top: 4px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--side-heading);
+  margin-top: 0;
+  /* Opaque when cards slide underneath, including over transparent themes. */
+  background: rgb(var(--bar));
   padding: 1px 8px 1px 5px;
   gap: 4px;
 }
@@ -46,6 +52,12 @@
   width: 24px;
   height: 25px;
   padding: 0;
+}
+#side .row.ws.on {
+  background: color-mix(in srgb, var(--blue) 12%, rgb(var(--bar)));
+}
+#side .row.ws:not(.sel,.on):hover {
+  background: color-mix(in srgb, var(--fg) 6%, rgb(var(--bar)));
 }
 .project-fold {
   width: 17px;

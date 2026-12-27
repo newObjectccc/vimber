@@ -1,0 +1,33 @@
+// Offsets are in scroll-content coordinates. Keep one viewport on either
+// side to absorb trackpad bursts. An entirely offscreen group mounts no rows.
+export function rowWindow(count, pitch, top, height) {
+  if (!height || !pitch || !count) return [0, 0];
+  const first = Math.max(0, Math.floor((top - height) / pitch));
+  const end = Math.min(count, Math.ceil((top + 2 * height) / pitch));
+  return first < end ? [first, end] : [0, 0];
+}
+
+// Keyboard navigation reveals the nearest edge without scrolling the window
+// or the other list. Reserve room for the project's sticky heading.
+export function revealRow(list, top, height, inset = 0) {
+  const offset = list.scrollTop, viewport = list.getBoundingClientRect().height;
+  if (top < offset + inset) list.scrollTop = Math.floor(top - inset);
+  else if (top + height > offset + viewport) {
+    list.scrollTop = Math.ceil(top + height - viewport);
+  }
+}
+
+// Reuse overlapping DOM nodes (including the menu anchor) as a window moves.
+export function reconcile(parent, children) {
+  const keep = new Set(children);
+  for (let el = parent.firstElementChild; el;) {
+    const next = el.nextElementSibling;
+    if (!keep.has(el)) el.remove();
+    el = next;
+  }
+  let next = parent.firstElementChild;
+  for (const el of children) {
+    if (el === next) next = el.nextElementSibling;
+    else parent.insertBefore(el, next);
+  }
+}

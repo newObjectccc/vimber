@@ -107,6 +107,7 @@ export function catalog(agents = [], plugins = []) {
     ['paste','p','追加寄存器'], ['undo','u','撤销'], ['redo','<C-r>','重做'],
   ]);
   group('side', '项目栏', 'side', [
+    ...half,
     ['down','j','下一行'], ['up','k','上一行'], ['first','gg','首行'], ['last','G','末行'],
     ['left','h','折叠 / 到项目'], ['right','l','展开 / 放回 / 进入画布'], ['fold','za','切换项目折叠'],
     ['toggle','x','显示 / 隐藏项目'], ['only','X','只看此项目'], ['open','<CR>','打开 / 只读查看'],
