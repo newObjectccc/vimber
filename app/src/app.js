@@ -806,9 +806,9 @@ function explainBlockedSession(c) {
 }
 
 function zoomCard(c) {
-  if (rt.recording) { rt.msg = '先按 q 结束录制，再放大卡片'; return render(); }
+  if (rt.recording) { rt.msg = '先按 ' + shortcut('canvas.record') + ' 结束录制，再放大卡片'; return render(); }
   if (!c || isCover(state, c)) {
-    rt.msg = c ? '先按 Enter 展开分组，再放大卡片' : '先选中一张卡片';
+    rt.msg = c ? '先按 ' + shortcut('canvas.read') + ' 展开分组，再放大卡片' : '先选中一张卡片';
     return render();
   }
   clearTimeout(guideTimer);
@@ -1846,6 +1846,7 @@ function keyScope(target = document.activeElement, ignoreHelp = false, behind = 
     if (phase === 'origin') return layer.querySelector('#fork-view') ? 'forkRead' : 'origin';
     if (phase === 'fork') return input ? 'forkInput' : 'fork';
     if (layer.querySelector('.kb-chooser')) return layer.querySelector('.kb-chooser input') ? 'file' : 'choose';
+    if (layer.classList.contains('card-editor')) return 'cardEditor';
     return layer.querySelector('#kb-editor') ? 'editor' : 'prompt';
   }
   if (plugins.visible) {
@@ -1887,7 +1888,7 @@ function terminalAction(row) {
     return;
   }
   const next = TOOLS[row.defaults[0][0].slice(2)];
-  if (next) return next !== tool ? openSession(id,next,tool) : term.focus();
+  if (next) return next !== tool ? openSession(id,next,tool,rt.view.inCard) : term.focus();
 }
 
 function take(e) {
@@ -1934,7 +1935,16 @@ function unmapped(scope,token,e) {
   }
 }
 
+// A held opener must not keep typing into the newly focused terminal or
+// composer. Track the actual stroke, including the last key of a custom chord.
+let heldOpener;
+addEventListener('keyup', e => { if (heldOpener === (e.code || e.key)) heldOpener = null; }, true);
+addEventListener('blur', () => { heldOpener = null; });
 addEventListener('keydown', e => {
+  if (heldOpener && heldOpener === (e.code || e.key)) {
+    if (e.repeat) return take(e);
+    heldOpener = null;
+  }
   if (!initialized || mobilePanel.open || mcpPanel.open) return;
   if (rt.mobileBusy && (rt.mode === 'normal' || e.metaKey)) return take(e);
   if (rt.savingLinks || rt.creatingNote || rt.mode === 'busy' || rt.links?.composing) return;
@@ -1966,6 +1976,8 @@ addEventListener('keydown', e => {
   }
   const { row, count, send } = result;
   const id = row.id;
+  if (['canvas.zoom','canvas.interact','canvas.nvim','canvas.yazi','canvas.draft','canvas.append','app.back'].includes(id))
+    heldOpener = e.code || e.key;
   if (e.repeat && (['confirm','picker','actions','settings','review','fork','loading','links','linkFind','theme','themeFind'].includes(scope) && !/\.(?:down|up|pageDown|pageUp)$/.test(id)
     || /^side\.(?:menu|rename|copy|archive|stop|delete)$/.test(id) || /^(?:app\.|config\.|menu\.|agent\.|plugin\.|terminal\.restart)/.test(id)))
     return take(e);
@@ -2245,6 +2257,7 @@ function renderGroups(world, list) {
 }
 
 function renderCards(board, r, navigating) {
+  const expand = zoomButton();
   const list = board.cards;
   const world = $('world'), cam = rt.cam;
   if (dragLink?.moved) return;
@@ -2329,7 +2342,7 @@ function renderCards(board, r, navigating) {
       + (issue ? `<div class="agent-warning">${esc(issue)}</div>` : '')
       + cardContent(originals.get(card.id), status, folded)
       + (folded ? '' : flowBadge(binding)));
-    cardBody(el, folded ? html : html + zoomButton, badges);
+    cardBody(el, folded ? html : html + expand, badges);
   }
   world.current = nodes.get(state.cur);
 }

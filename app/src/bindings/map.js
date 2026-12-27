@@ -4,7 +4,7 @@ import { display, displayStroke, sequence } from './notation.js';
 export const keyFile = 'keymaps.conf';
 export const isMap = line => line.file === keyFile && !line.included;
 const countModes = new Set(['canvas','side','visual','read']);
-const typing = new Set(['command','readFind','linkFind','prompt','file','editor','finder','forkInput','stationInput','stationDialog','settings','themeFind']);
+const typing = new Set(['command','readFind','linkFind','prompt','file','editor','cardEditor','finder','forkInput','stationInput','stationDialog','settings','themeFind']);
 const terminal = new Set(['agent','tool','external','config']);
 const canRegister = new Set(['canvas.yank','canvas.preview','canvas.copyDraft','canvas.paste',
   'canvas.copyCard','canvas.copyGroup','canvas.copyProject']);

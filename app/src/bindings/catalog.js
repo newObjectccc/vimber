@@ -7,7 +7,7 @@ const work = 'today inbox handoff plugin';
 const boards = 'canvas side';
 const menu = boards + ' ' + work;
 const terms = 'agent tool config external';
-const dialog = 'prompt choose file editor review fork forkInput forkRead origin loading';
+const dialog = 'prompt choose file editor cardEditor review fork forkInput forkRead origin loading';
 const browse = 'list help';
 const global = menu + ' ' + terms + ' read';
 const movement = [
@@ -39,7 +39,7 @@ export function catalog(agents = [], plugins = []) {
   }
   group('app', '通用', global, [
     ['settings','<D-,>','查找设置和快捷键'], ['theme','<D-S-,>','选择主题'],
-    ['back','<D-;>','回画布 / 接回上一次交互或草稿'],
+    ['back','<D-;>','收起卡片 / 回画布 / 接回上一次交互或草稿', { scopes:(global + ' cardEditor').split(' ') }],
   ]);
   group('app', '通用', menu + ' agent tool read finder', [['find','<D-k>','跨项目查找会话 / 关闭搜索']]);
   group('app', '通用', global + ' ' + dialog + ' ' + browse + ' visual links linkFind picker flash confirm command readFind path',
@@ -71,7 +71,7 @@ export function catalog(agents = [], plugins = []) {
     ...movement, ...half, ...search, ['first','gg','第一张卡片'], ['last','G','最后一张 / 按编号跳转'],
     ['rowStart','0','行首'], ['rowEnd','$','行尾'], ['flash','s','字母直达'],
     ['mark','m','设置标记 · 后接 a-z / A-Z',{ arg:'mark' }],
-    ['zoomIn','zi','放大 / 进入交互'], ['zoomOut','zo','缩小 / 展开当前组'],
+    ['zoom','Z','在画布上放大卡片'], ['zoomIn','zi','放大 / 进入交互'], ['zoomOut','zo','缩小 / 展开当前组'],
     ['fit','za','适应画布'], ['center','zz','居中'], ['clear','<Esc>','清除搜索'],
   ]);
   group('canvas', '画布 · 会话与编辑', 'canvas', [
@@ -176,7 +176,7 @@ export function catalog(agents = [], plugins = []) {
     ['down','j <Down> <Tab>','下一项'], ['up','k <Up> <S-Tab>','上一项'], accept, ['cancel','<Esc> q','取消'],
   ]);
   group('file','插入项目路径','file',[...arrows, ['into','<Tab>','进入目录'], ['insert','<CR>','插入路径'], cancel]);
-  group('editor','草稿与便签编辑器','editor',[
+  group('editor','草稿与便签编辑器','editor cardEditor',[
     ['save','<D-s> <C-s>','保存并返回'], ['send','<D-CR>','预览分发 / 切换待办'],
     ['nvim','<D-e>','在 Neovim 编辑'], ['file','<D-p>','插入路径'],
     ['template','<D-t>','套用模板'], ['saveTemplate','<D-S-t>','保存为模板'],

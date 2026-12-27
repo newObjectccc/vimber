@@ -1,6 +1,8 @@
 import { W, H } from './model.js';
 import { esc } from './ansi.js';
 import { icon } from './plugins/ui.js';
+import { ariaKeys } from './bindings/notation.js';
+import { keymap, shortcut } from './bindings/runtime.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -35,12 +37,20 @@ export function positionZoom(host, card, cam, bounds, editor = false) {
   }
 }
 
-export const zoomButton = `<button class="card-expand" type="button" tabindex="-1" aria-label="放大卡片" aria-keyshortcuts="Shift+Z" title="放大卡片 · Shift+Z">${icon('expand', 14)} Z</button>`;
+function keyAttrs(id) {
+  const names = keymap.byId.get(id).keys.map(ariaKeys).filter(Boolean).join(' ');
+  return names ? ` aria-keyshortcuts="${esc(names)}"` : '';
+}
+
+export function zoomButton() {
+  const label = esc(shortcut('canvas.zoom',false,''));
+  return `<button class="card-expand" type="button" tabindex="-1" aria-label="放大卡片"${keyAttrs('canvas.zoom')} title="放大卡片${label ? ' · ' + label : ''}">${icon('expand', 14)} ${label}</button>`;
+}
 
 export function zoomHeader(title, label, status) {
   return `<span class="zoom-tool">${icon('terminal', 15)}${esc(label)}</span>
     <strong class="zoom-title" title="${esc(title)}">${esc(title)}</strong><span class="spacer"></span>
     <span class="zoom-status">${status}</span>
     <button type="button" data-zoom="full" title="切换到完整视图" aria-label="切换到完整视图">${icon('expand', 15)}</button>
-    <button type="button" data-zoom="close" title="收起回到画布" aria-keyshortcuts="Meta+;">${icon('contract', 15)}收起 <kbd>⌘;</kbd></button>`;
+    <button type="button" data-zoom="close" title="收起回到画布"${keyAttrs('app.back')}>${icon('contract', 15)}收起 <kbd>${esc(shortcut('app.back',false,''))}</kbd></button>`;
 }

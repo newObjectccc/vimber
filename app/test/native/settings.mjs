@@ -157,7 +157,7 @@ async function drive(phase) {
       await send('%s/^# mapleader <Space>/mapleader ,/');
       await send('%s/^# map canvas\\.down *j /map canvas.down <Down> /');
       await send('%s/^# map canvas\\.draft *cc /map canvas.draft <Leader>j /');
-      await send("call append(line('$'), ['map app.find <D-f>','map side.menu ;','map theme.down v','map menu.theme <Leader>B'])");
+      await send("call append(line('$'), ['map app.find <D-f>','map side.menu ;','map theme.down v','map menu.theme <Leader>B','map canvas.zoom <Leader>z','map app.back <D-b>'])");
       await send('w');
       await until(() => api.keymap.leader === ',','keymap reload');
       await send('q'); await normal();
@@ -172,6 +172,12 @@ async function drive(phase) {
       key('/'); ok(document.activeElement.id === 'th-query' && key('v'),'theme search receives plain text');
       key('Escape'); ok(!$('#theme-picker').open,'closed preview');
       await log('PASS searchable theme defaults, remapped live preview and independent text input');
+      ok($('.card-expand').textContent.includes(',z'),'mapped zoom button');
+      key('Z',{shiftKey:true}); ok(rt.mode === 'normal','old zoom binding released');
+      key(','); key('z'); await until(() => $('#kb-layer.card-editor #kb-editor'),'new zoom opens the card editor');
+      ok(!key('z',{repeat:true}) && $('#kb-layer [data-k=back]').innerText.includes('⌘b'),'held key suppressed and close label remapped');
+      meta('b'); await normal();
+      await log('PASS remapped card expansion, held opener blocked and custom return shortcut');
       key('j'); ok(api.state.cur === 'k0','old movement removed');
       key('ArrowDown'); ok(api.state.cur === 'k1','new movement');
       key('k'); ok(api.state.cur === 'k0','up');
