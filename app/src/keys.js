@@ -169,7 +169,9 @@ export function guide(rt, { row, hasCards, hasWorkspace, log, canLog, hasPane, a
   if (side) {
     const local = row === 'ws' ? [['h l', '折叠 / 展开'], ['za', '切换折叠'], ['Enter', '打开']]
       : row === 'old' ? [READ, ['l', '放回画布'], ['h', '项目']] : [READ, note ? ['i','编辑'] : EDIT, ['h', '项目'], ['l', '到画布']];
-    return tips('SIDEBAR', [['j k', '选择'], ['x', '显隐项目'], ['X', '只看此项目'], ['gg G', '首尾'], ...local, ['o', '新建'], ['q ⌃l', '画布']]);
+    const actions = !markdown && ['open','old'].includes(row)
+      ? [['m','操作'], ['r','重命名'], ['c',note ? '复制便签' : '复制对话'], ['d','删除']] : [];
+    return tips('SIDEBAR', [['j k', '选择'], ...actions, ...local, ['x', '显隐项目'], ['X', '只看此项目'], ['gg G', '首尾'], ['o', '新建'], ['q ⌃l', '画布']]);
   }
   if (!hasCards) return tips('NORMAL', [['o', '新建会话'], ['Space p','先写草稿'],['Space d','共识'], ['Space o','便签'], ['⌃h', '项目栏'], ['{ }', '切项目'], [':add', '添加项目'], ['Space', '菜单']]);
   if (markdown && !cover) return tips('NORMAL', [['hjkl','移动'], READ, ['e','nvim 编辑'], ['Space l','连线'], [':mdpath','位置'], ['dd','收起'], ['Space','菜单']]);

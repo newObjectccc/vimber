@@ -191,6 +191,10 @@ export function createKeyboard(api) {
   function clone(c) {
     if (isConsensus(c)) return report('共识可连接多个会话 · Space l 管理连线');
     if (!c) return report('请先选卡');
+    if (rt.pane === 'side') {
+      openWorkspace(c.ws);
+      backToCanvas();
+    }
     const copy = addCard(
       c.agent,
       c.title + ' · 副本',
@@ -226,11 +230,11 @@ export function createKeyboard(api) {
     );
   }
 
-  function archive(cards) {
+  function archive(cards, { sidebar = false } = {}) {
     if (!cards.length) return report('没有选中的卡片');
     if (cards.some(c => !api.canArchive(c))) return report(rt.msg);
     if (cards.some((c) => state.external?.ids.includes(c.id))) return report('请先退出 Neovim 草稿');
-    backToCanvas();
+    if (!sidebar) backToCanvas();
     const edges = [];
     const chosen = new Set(cards);
     for (const c of cards) {
@@ -246,11 +250,12 @@ export function createKeyboard(api) {
           shelve(state, cards);
           resetFocus();
         }).then(ok => { if (ok) report('已收起 · u 恢复卡片和连线 · 侧栏 l 仅放回卡片'); });
-      });
+      }, { action: '收起' });
     }
     edits.edit(state, '收起卡片', () => shelve(state, cards));
     resetFocus();
-    report(`已收起 ${cards.length} 张卡片 · 后台继续运行 · u 放回 · 侧栏 l 找回`);
+    report(sidebar ? '已收起 · 后台继续运行 · l 放回画布'
+      : `已收起 ${cards.length} 张卡片 · 后台继续运行 · u 放回 · 侧栏 l 找回`);
   }
   function reopen(id) {
     const c = state.archive.find((c) => c.id === id);
@@ -268,9 +273,14 @@ export function createKeyboard(api) {
     if (connected(api.graph, c).length) return report('请先用 Space l 断开共识，或用 dd 收起卡片');
     if (locked(c)) return report('请先退出 Neovim 草稿');
     if (rt.starting.has(c.id)) return report('正在启动，请稍后重试');
-    confirm(`删除本地卡片「${c.title}」及草稿${c.fork ? '和分叉快照' : ''}？相关进程将停止，原 CLI 历史保留。不可撤销`, async () => {
+    const name = api.titleOf(c) || '未命名';
+    const agent = c.agent?.replace(/^./, letter => letter.toUpperCase());
+    const question = isNote(c) ? `删除本地便签「${name}」及正文？不可撤销`
+      : `删除${c.archivedAt ? '已收起的' : ''} ${agent} 卡片「${name}」及草稿${c.fork ? '和分叉快照' : ''}？相关进程将停止，原 CLI 历史保留。不可撤销。`;
+    confirm(question, async () => {
       try {
         if (!isNote(c)) await stopCard(c);
+        const sideKey = rt.pane === 'side' && api.sidebarNeighbor(c);
         state.cards = state.cards.filter((x) => x !== c);
         state.archive = state.archive.filter((x) => x !== c);
         for (const key of Object.keys(state.batches)) if (key.split(':').includes(c.id)) delete state.batches[key];
@@ -282,30 +292,31 @@ export function createKeyboard(api) {
         pruneGroups(state);
         edits.clear();
         backToCanvas();
+        if (sideKey) { rt.pane = 'side'; rt.sideKey = sideKey; }
         resetFocus();
         if (c.fork) {
           if (!(await api.persist())) return report('布局写盘失败，保留分叉快照 · :w 重试');
           await invoke('forget_fork', { id: c.id });
         }
-        report(c.fork ? '分叉卡已删除，CLI 历史与工作树保留' : '本地卡片已删除，原 CLI 的历史记录未改动');
+        report(isNote(c) ? '本地便签已删除' : c.fork ? '分叉卡已删除，CLI 历史与工作树保留' : '本地卡片已删除，原 CLI 的历史记录未改动');
       } catch (err) {
         report(err);
       }
-    });
+    }, { action: '删除' });
   }
   function stop(c) {
     if (!c || c.kind) return report('请选择 Agent 会话');
     const rule = api.sessionRule(c);
     if (rule.blocked) return report(rule.blocked);
     if (rt.starting.has(c.id)) return report('正在启动，请稍后重试');
-    confirm(`停止「${c.title}」的 Agent、nvim 和 yazi？未保存的缓冲区会丢失，保留卡片和草稿`, async () => {
+    confirm(`停止「${api.titleOf(c)}」的 Agent、nvim 和 yazi？未保存的缓冲区会丢失，保留卡片和草稿`, async () => {
       try {
         await stopCard(c);
         report('已停止进程 · 卡片、草稿和对话记录保留');
       } catch (err) {
         report(err);
       }
-    });
+    }, { action: '停止' });
   }
   function createGroup(cards, name, rename = false) {
     if (!cards.length) return report('请先选卡');
@@ -687,7 +698,8 @@ export function createKeyboard(api) {
     const [k, b, d] = t,
       c = cur();
     if (k === ' ') {
-      if (isCover(state, c) && ['a', 'D'].includes(b)) report('请先按 Enter 展开分组，再选择具体卡片');
+      if (b === 'D' && rt.pane === 'side') clone(current());
+      else if (isCover(state, c) && ['a', 'D'].includes(b)) report('请先按 Enter 展开分组，再选择具体卡片');
       else if (b === 'c') drafts();
       else if (b === 'o') note();
       else if (b === 'a') handoff(c);

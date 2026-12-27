@@ -112,7 +112,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
 
   async function open(card, names = [], point = null) {
     if (!card || isNote(card)) return notify('请先选择有对话记录的 Agent 卡片');
-    if (isCover(state, card)) return notify('请先按 Enter 展开分组，选中具体会话');
+    if (isCover(state, card) && rt.pane !== 'side') return notify('请先按 Enter 展开分组，选中具体会话');
     if (!card.sid && !card.fork) return notify('这张卡还没有会话记录，请先完成一轮对话');
     if (rt.recording) return notify('请先按 q 结束宏录制');
     if (rt.starting.has(card.id)) return notify('会话启动中，请稍后再分叉');

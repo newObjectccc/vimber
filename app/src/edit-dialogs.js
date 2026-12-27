@@ -91,9 +91,10 @@ export function createEditors({
     const form = modal.host.querySelector('form'),
       input = form.querySelector('input');
     if (inline) {
-      const rect = document.querySelector('#world .cur')?.getBoundingClientRect();
+      const rect = document.querySelector(rt.pane === 'side' ? '#side .row.sel' : '#world .cur')?.getBoundingClientRect();
       if (rect) {
-        form.style.left = Math.max(8, Math.min(innerWidth - form.offsetWidth - 10, rect.left)) + 'px';
+        const left = rt.pane === 'side' ? rect.right + 6 : rect.left;
+        form.style.left = Math.max(8, Math.min(innerWidth - form.offsetWidth - 10, left)) + 'px';
         form.style.top = Math.max(34, Math.min(innerHeight - 164, rect.top - 6)) + 'px';
       }
     }

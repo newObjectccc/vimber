@@ -1,0 +1,59 @@
+/* Reveal controls without spending title space on every idle row. */
+#side [data-side-card] { position:relative; }
+#side .side-more {
+  position:absolute; right:5px; top:50%; transform:translateY(-50%);
+  width:23px; height:21px; display:grid; place-items:center;
+  border:0; border-radius:5px; cursor:pointer;
+  background:transparent; color:var(--fg); opacity:0;
+}
+#side [data-side-card]:is(:hover,.sel,:focus-within),
+#side [data-side-card]:has(.side-more[aria-expanded]) { padding-right:33px; }
+#side [data-side-card]:is(:hover,.sel,:focus-within) .side-more,
+#side .side-more[aria-expanded] { opacity:1; }
+#side .side-more:is(:hover,:focus-visible,[aria-expanded]) {
+  background:color-mix(in srgb,currentColor 14%,transparent);
+}
+#side [data-side-card]:has(.side-more[aria-expanded]):not(.sel) { background:var(--row-selected); }
+
+#side-menu {
+  position:fixed; inset:auto; margin:0; padding:5px; width:clamp(204px,16em,264px);
+  max-width:calc(100vw - 12px); max-height:calc(100vh - 12px);
+  overflow:auto; color:var(--fg); background:rgb(var(--panel)); font:inherit;
+  font-size:var(--ui-body); border:1px solid var(--vc-border,var(--line)); border-radius:12px;
+  box-shadow:0 10px 35px #0004, 0 2px 6px #0002;
+}
+#side-menu::backdrop { background:transparent; }
+#side-menu .side-menu-title {
+  padding:5px 10px 8px; margin-bottom:4px; border-bottom:1px solid var(--line);
+}
+#side-menu .side-menu-title strong {
+  display:block; font-weight:600;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#side-menu .side-menu-title small { font-size:var(--ui-small); color:var(--vc-muted,var(--dim)); text-transform:capitalize; }
+#side-menu button {
+  border:0; border-radius:7px; display:flex; align-items:center; gap:10px;
+  padding:7px 10px; width:100%; font:inherit; text-align:left;
+  background:transparent; color:var(--fg); cursor:pointer;
+}
+#side-menu button span { flex:1; }
+#side-menu button:focus { outline:none; background:var(--row-selected); }
+#side-menu button.delete { color:var(--red); margin-top:4px; }
+#side-menu button.delete:focus { background:color-mix(in srgb,var(--red) 13%,transparent); }
+#pop.side-confirm {
+  inset:var(--row-top) auto auto;
+  width:min(384px,90vw); left:max(6px,min(calc(var(--side-width) + 6px),calc(100% - 392px)));
+  overflow-wrap:anywhere; line-height:1.55; box-shadow:0 10px 35px #0004;
+}
+#side-menu kbd, #pop .confirm-actions kbd {
+  font:inherit; font-size:var(--ui-small);
+  min-width:1.6em; padding:0 4px; text-align:center; border-radius:4px;
+  color:var(--vc-muted,var(--dim)); background:color-mix(in srgb,var(--fg) 8%,transparent);
+}
+#pop .confirm-actions { display:flex; gap:8px; margin-top:14px; justify-content:flex-end; }
+#pop .confirm-actions button {
+  font:inherit; cursor:pointer; border:1px solid var(--line); border-radius:7px;
+  background:transparent; color:var(--fg); padding:5px 10px;
+}
+#pop .confirm-actions button[data-confirm=y] { color:var(--orange); border-color:currentColor; }
+#pop .confirm-actions button:hover { background:color-mix(in srgb,currentColor 12%,transparent); }

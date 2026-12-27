@@ -98,6 +98,12 @@ async function drive() {
     await geometry();
     const client=term.client, size=term.size();
     await snap('session');
+    $('#side [data-side-card="other"] .side-more').click();
+    search();
+    ok($('#side-menu').open && !dialog.open && term.client===client,'session search took over the sidebar menu');
+    key('Escape');
+    ok(!$('#side-menu').open && term.client===client && rt.mode==='session' && state.cur==='one','closing menu lost the terminal');
+    await log('PASS sidebar menu cancels without switching the active terminal or triggering search');
     $('#ss-side').click();
     await until(()=>term.size().cols>size.cols,'sidebar refit');
     await geometry();

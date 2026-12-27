@@ -13,6 +13,8 @@ import { KEYS, TEMPLATE, keyOf, parseValue, parseConfig, themeVars, windowColor,
 import './style.css';
 import { createSessionSwitcher } from './session-switcher.js';
 import './session-switcher.css';
+import { createSidebarMenu, menuButton, neighborAfterDelete, rowActions } from './sidebar-menu.js';
+import './sidebar-menu.css';
 import { PluginHost } from './plugins/host.js';
 import { MANAGE, createMenuSync } from './plugins/menu.js';
 import { isHostCommand } from './plugins/registry.js';
@@ -64,7 +66,9 @@ const motion = createMotion(document);
 const previews = previewCache();
 let mobile, mcp;
 const mobilePanel = $('mobile-panel'), mcpPanel = $('mcp-panel');
-const panelOpen = () => mobilePanel.open || mcpPanel.open;
+const sideMenu = $('side-menu');
+const showSideMenu = createSidebarMenu(sideMenu, () => { updatePluginMenu(); renderGuide(); });
+const panelOpen = () => mobilePanel.open || mcpPanel.open || sideMenu.open;
 
 /* ---------- lookup ---------- */
 const byId = id => state.cards.find(c => c.id === id);
@@ -90,7 +94,8 @@ const badge = (c, status) => {
 };
 const kb = createKeyboard({ state, rt, cur, openWorkspace, statusOf, follow, fitAll, move, render,
   confirm, persist, graph, openSession, stopCard, pick, refresh, statuses, snaps, openExternal, renderGuide, canArchive,
-  sessionRule: c => plugins.session(c) });
+  sessionRule: c => plugins.session(c), titleOf: c => titleOf(c),
+  sidebarNeighbor: c => neighborAfterDelete(sideRows(), c) });
 const tilde = p => userHome && p.startsWith(userHome) ? '~' + p.slice(userHome.length) : p;
 
 const forks = createForks({ state, rt, reader, keyboard: kb, agents: () => agents, render, persist, go: goto, tilde });
@@ -807,9 +812,9 @@ async function restart(id) {
 }
 
 /* ---------- cards ---------- */
-function confirm(title, run, { background = false } = {}) {
+function confirm(title, run, { background = false, action } = {}) {
   rt.mode = 'confirm';
-  rt.confirm = { title, run, background };
+  rt.confirm = { title, run, background, action };
 }
 
 /* ---------- agent picker ---------- */
@@ -1053,7 +1058,49 @@ function sideTo(i, explicit = false) {
   if (row.type === 'open') goto(row.c);
 }
 
-function focusSide() { state.sideHidden = false; rt.pane = 'side'; rt.sideKey = state.cur || 'ws:' + (state.ws || state.workspaces[0]?.path); }
+function focusSide() {
+  state.sideHidden = false;
+  rt.pane = 'side';
+  const ws = state.ws || state.workspaces[0]?.path;
+  rt.sideKey = state.cur && !state.folded[ws] ? state.cur : 'ws:' + ws;
+}
+
+const actionsFor = row => rowActions(row, snaps.get(row?.key));
+
+function copyCard(c) {
+  if (isNote(c)) kb.command('clone');
+  else forks.open(c);
+}
+
+function runRowAction(row, action) {
+  const c = row.c;
+  if (action === 'archive') kb.archive([c], { sidebar: true });
+  else if (action === 'restore') kb.reopen(c.id);
+  else if (action === 'copy') copyCard(c);
+  else kb.command(action);
+}
+
+function openRowMenu(row, el) {
+  const actions = actionsFor(row);
+  if (!actions.length || !menuAvailable() || plugins.acting || plugins.submitting) return;
+  clearTimeout(guideTimer);
+  rt.guide = null;
+  rt.toks = [];
+  const detail = kindOf(row.c) + (row.type === 'old' ? ' · 已收起' : ' · 画布中');
+  showSideMenu(el?.querySelector('.side-more'), titleOf(row.c), detail, actions, key => {
+    // Polling can replace or reorder DOM rows while the menu is up.
+    const live = sideRows().find(r => r.c === row.c && r.type === row.type);
+    const action = actionsFor(live).find(item => item.key === key);
+    if (!action || !menuAvailable() || plugins.acting || plugins.submitting) return;
+    if (rt.mode === 'session') closeSession();
+    if (rt.mode === 'read') leaveReader();
+    if (plugins.visible) plugins.exit();
+    rt.pop = ''; rt.msg = '';
+    rt.pane = 'side'; rt.sideKey = live.key;
+    runRowAction(live, action.command);
+    render();
+  });
+}
 
 function sideKeys(a, b, n) {
   const rows = sideRows(), i = sideIndex(rows), row = rows[i];
@@ -1065,6 +1112,11 @@ function sideKeys(a, b, n) {
     if (a === 'l' || a === 'Enter') return plugins.open(row.plugin);
     if (a === 'q' || a === 'h') { rt.pane = 'canvas'; return; }
     return 'bad';
+  }
+  if (row.c && row.key === rt.sideKey) {
+    if (a === 'm' && !isConsensus(row.c)) return openRowMenu(row, $('side').rows[i]);
+    const action = actionsFor(row).find(item => item.key === a);
+    if (action) return runRowAction(row, action.command);
   }
   if (a === 'x' || a === 'X') return showProjects(row.ws, a === 'X' ? 'only' : 'toggle');
   if (a === 'z') {
@@ -1181,6 +1233,7 @@ function runCommand(v) {
   if (v === 'link' || v === 'unlink') return showLinks(cur(), v === 'unlink');
   if (v === 'mdpath') return showPath(cur());
   if (v === 'mobile') { mobile?.then(m => m.open()); return; }
+  if (v === 'copy') return copyCard(forkSource());
   if (kb.command(v)) return;
   let m;
   const c = cur();
@@ -1297,6 +1350,8 @@ $('cmdi').addEventListener('keydown', async e => {
 });
 $('cmdi').addEventListener('input', cmdInput);
 $('pop').addEventListener('click', e => {
+  const decision = e.target.closest('[data-confirm]');
+  if (decision && rt.mode === 'confirm' && !rt.help) return handle(decision.dataset.confirm);
   const row = e.target.closest('.dir');
   if (row && rt.dirs) typePath(rt.dirs.items[row.dataset.i]);
 });
@@ -1572,6 +1627,7 @@ addEventListener('keydown', e => {
     plugins.keydown(e); return;
   }
   if (!initialized || ['dialog','session'].includes(rt.mode) || rt.cmd || e.metaKey) return;
+  if (rt.pane === 'side' && (e.altKey || (e.repeat && /^[amrcds]$/.test(e.key)))) return;
   const k = keyName(e);
   if (!k) return;
   e.preventDefault();
@@ -1632,6 +1688,12 @@ addEventListener('mousedown', e => {
   if (!rt.help && (rt.cmd ? e.target === $('cmdi') : $('station').contains(e.target) || $('term').contains(e.target) || $('readScroll').contains(e.target))) return;
   e.preventDefault();
 });
+$('side').addEventListener('contextmenu', e => {
+  const row = e.target.closest('[data-side-card]');
+  if (!row || !menuAvailable()) return;
+  e.preventDefault();
+  openRowMenu(sideRows().find(r => r.c?.id === row.dataset.sideCard), row);
+});
 $('side').addEventListener('click', e => {
   if (!menuAvailable()) return;
   if (e.target.closest('[data-manage]')) return plugins.manage();
@@ -1641,6 +1703,10 @@ $('side').addEventListener('click', e => {
   const i = [...$('side').querySelectorAll('.row')].indexOf(row);
   const target = sideRows()[i];
   if (!target && !action) return;
+  if (e.target.closest('.side-more')) {
+    if (target?.c?.id === row.dataset.sideCard) openRowMenu(target, row);
+    return;
+  }
   if (target?.type === 'plugin') return plugins.open(target.plugin);
   if (rt.mode === 'session') closeSession();
   if (rt.mode === 'read') leaveReader();
@@ -1684,6 +1750,8 @@ const CANVAS_HELP = [
   ['侧栏 x / X', '切换项目显隐 / 只看该项目 · 点击眼睛或按住 ⌥ 点击'],
   [':showall  :only  :hideall', '同时显示全部项目 / 只看当前 / 隐藏全部。隐藏保留后台会话和连线'],
   ['侧栏 Enter   i   l', '只读 · 进入交互 · 回画布或放回历史卡片'],
+  ['侧栏 m   r   c   d', '更多操作 · 重命名 · 复制对话并选择分叉位置 · 删除本地卡片（需确认）'],
+  ['侧栏 a   s', '收起卡片并保留进程 · 停止进程（需确认）'],
   [':add ~/路径   :rm', '添加 / 移除项目'],
   ['Tab   ⌃w   ⌃n ⌃p   Enter', '进入目录 · 上一级 · 选择 · 添加'],
   ['{ }   gT gt', '上一个 / 下一个项目'],
@@ -1699,7 +1767,7 @@ const CANVAS_HELP = [
 ];
 const COMMAND_HELP = [
   [':mcp', '配置本机客户端、审阅 AI 提案、核对权限和最近调用'],
-  [':fork [pi,claude]   :origin', '预选分叉目标 / 查看原始分叉快照'],
+  [':copy   :fork [pi,claude]   :origin', '复制对话并打开分叉选项 / 预选分叉目标 / 查看原始分叉快照'],
   [':new codex 标题   :rename', '新建 / 改名'],
   [':resume [all]   :restart   :kill', '接回 / 重启 / 停止进程'],
   [':ls   :b 3   :w   :noh', '列表 / 跳转 / 保存布局 / 清除搜索'],
@@ -1756,10 +1824,10 @@ function renderSide(navigating) {
     }
     const c = r.c, old = r.type === 'old', status = statusOf(c);
     if (isConsensus(c)) return `<div class="row${old ? ' old' : ''}"><span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(titleOf(c))}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span></div>`;
-    return `<div class="row${old ? ' old' : ''}"><span class="s-${status}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
+    return `<div class="row${old ? ' old' : ''}" data-side-card="${esc(c.id)}"><span class="s-${status}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
       + `<span class="t">${esc(titleOf(c))}</span>${c.deliveryPending ? '<em>核对</em>' : c.draft ? '<em>稿</em>' : ''}`
       + (old ? `<span class="a">收起 · ${esc(['note','planned','saved'].includes(status) ? age(c.archivedAt) : status)}</span>`
-        : isNote(c) ? '<span class="a">便签</span>' : agentName(c)) + '</div>';
+        : isNote(c) ? '<span class="a">便签</span>' : agentName(c)) + menuButton(titleOf(c)) + '</div>';
   }).join('');
   if (!state.workspaces.length) html += '<div class="row hint">:add ~/项目目录</div>';
   side.cardRows = new Map();
@@ -1984,6 +2052,10 @@ function guideContext() {
 }
 
 function currentGuide(help = rt.help) {
+  if (sideMenu.open) return {
+    name: 'MENU', color: 'blue',
+    keys: [['j k / ↑ ↓', '选择'], ['Enter', '执行'], ['字母', '直接操作'], ['Esc', '取消']],
+  };
   if (plugins.visible && !help && !rt.cmd) {
     const keys = plugins.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '原文'], ['/', '搜索'], ['g','AI 整理'], ...(plugins.demo ? [] : [['⌘V','粘贴']])] :
       plugins.panel === 'handoff' ? [['⌘↵','预览']] :
@@ -1994,7 +2066,7 @@ function currentGuide(help = rt.help) {
 }
 
 function renderGuide() {
-  const c = reader.card || cur();
+  const c = reader.card || (rt.pane === 'side' ? findCard(rt.sideKey) : cur());
   const { name, color, keys } = currentGuide();
   setText($('mode'), name);
   $('mode').style.background = `var(--${color})`;
@@ -2002,8 +2074,8 @@ function renderGuide() {
   const reviewing = rt.view?.tool === 'agent' && c?.agent === 'codex' &&
     /Hooks need review|UserPromptSubmit hooks/.test(plain(snaps.get(c.id)?.screen || ''));
   const where = reviewing ? '共识需要信任 vc-consensus.sh · 请核对 Review hooks，或稍后用 /hooks 设置'
-    : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${titleOf(c)} [${reader.archived && reader.card ? '历史' : statusOf(c)}]` : '';
-  setText($('where'), rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
+    : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${titleOf(c)} [${c.archivedAt ? '已收起' : statusOf(c)}]` : '';
+  setText($('where'), sideMenu.open ? sideMenu.getAttribute('aria-label') : rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
     : plugins.visible ? (plugins.panel === 'manager' ? '插件管理' : plugins.spec?.view.title || '工作台') + ' · ' + plugins.help()
     : rt.msg || (rt.mode === 'busy' ? '正在处理…' : rt.view?.tool === 'config' ? tilde(configPath) : where));
   $('where').classList.toggle('message', !!rt.msg && !rt.help);
@@ -2011,7 +2083,7 @@ function renderGuide() {
   setText($('showcmd'), (rt.recording ? '● REC @' + rt.recording.name + '  ' : '')
     + (rt.visual ? '已选 ' + kb.selected().length + ' 张　' : '') + rt.toks.join('').replace(' ', '<Space>'));
   const { pending } = switcher.refresh();
-  const showNext = pending && rt.mode === 'normal' && !rt.help && !rt.pop && !rt.cmd && !keys.some(([key]) => key === ']a');
+  const showNext = pending && rt.mode === 'normal' && !sideMenu.open && !rt.help && !rt.pop && !rt.cmd && !keys.some(([key]) => key === ']a');
   setText($('waitn'), showNext ? ']a 下一个待处理' : '');
   if (!dragLink?.moved) setText($('cmdp'), rt.help ? '' : rt.cmd || '');
   $('cmdi').style.display = rt.cmd && !rt.help ? 'block' : 'none';
@@ -2033,7 +2105,10 @@ function render(reason) {
   motion.panel(session ? 'session:' + rt.view.tool : reading ? 'read' : plugins.visible ? 'station' : 'canvas', cur());
   updatePluginMenu();
   renderBackground();
-  if (!navigating) titleOf = cardTitles(state.cards);
+  if (!navigating) {
+    const open = cardTitles(state.cards), old = cardTitles(state.archive);
+    titleOf = c => c.archivedAt ? old(c) : open(c);
+  }
   renderSide(navigating);
   if (session) setHtml($('tabs'), tabsHtml());
   else if (reading) renderReader();
@@ -2057,19 +2132,22 @@ function render(reason) {
   renderGuide();
 
   const pop = $('pop');
+  const sideAction = rt.mode === 'confirm' && !rt.help && rt.pane === 'side' && rt.confirm.action;
   let html = '';
   if (rt.help) html = helpHtml();
   else if (rt.links) html = linkMenu(graph, rt.links.source, rt.links.index, files, snaps, rt.savingLinks, rt.links.detachOnly);
   else if (rt.pop === 'mdpath') html = '<h3>共识文件位置</h3><input id="md-path" readonly aria-label="共识文件位置" value="' +
     esc(files.get(state.cur)?.path || '') + '"><div class="keys">⌘C 复制完整路径　Esc 返回</div>';
   else if (rt.mode === 'picker') html = '<h3>' + (rt.picker.plan ? '选择 Agent · 先写草稿，不启动进程' : '新会话') + '</h3>' + table(agents.map(a => [a.key, a.id + (a.id === state.lastAgent ? '  ⏎' : ''), a.available ? '' : '未安装']));
-  else if (rt.mode === 'confirm') html = '<h3>确认操作</h3><p>' + esc(rt.confirm.title) + '</p><div class="hint">y 确认　n 或 Esc 取消</div>';
+  else if (rt.mode === 'confirm') html = '<h3>确认操作</h3><p>' + esc(rt.confirm.title) + '</p>'
+    + (sideAction ? `<div class="confirm-actions"><button data-confirm="n">取消 <kbd>Esc</kbd></button><button data-confirm="y">${esc(sideAction)} <kbd>y</kbd></button></div>`
+      : '<div class="hint">y 确认　n 或 Esc 取消</div>');
   else if (rt.dirs) html = dirsHtml();
   else if (rt.guide) html = `<h3>${esc(rt.guide.title)}　<span class="dim">下一键 · Esc 取消</span></h3>` + table(rt.guide.rows);
   else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), titleOf(x), statusOf(x)]));
   else if (rt.pop === 'set') html = '<h3>:set</h3>' + settingsTable();
   pop.style.display = html ? 'block' : 'none';
-  classes(pop, rt.help ? 'help' : rt.links ? 'md-links' : rt.dirs ? 'dirs' : rt.guide ? 'guide' : rt.mode === 'confirm' ? 'confirm' : rt.pop);
+  classes(pop, rt.help ? 'help' : rt.links ? 'md-links' : rt.dirs ? 'dirs' : rt.guide ? 'guide' : sideAction ? 'confirm side-confirm' : rt.mode === 'confirm' ? 'confirm' : rt.pop);
   /* Rebuilding unchanged rows would swallow a click in progress. */
   if (pop.html !== html) {
     pop.innerHTML = html; pop.html = html; pop.scrollTop = 0;
@@ -2077,6 +2155,10 @@ function render(reason) {
   }
   showFps(!!state.fps);
   revealSide($('side'), !state.sideHidden, plugins.visible);
+  if (sideAction) {
+    const top = $('side').selected?.getBoundingClientRect().top || 40;
+    pop.style.setProperty('--row-top', Math.max(32, Math.min(top - 6, $('main').clientHeight - pop.offsetHeight - 6)) + 'px');
+  }
 
   if (rt.savingLinks || rt.mcpBusy) return;
   if (navigating) {
