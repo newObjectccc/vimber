@@ -273,6 +273,20 @@ fn context(home: &Path, id: &str) -> Option<(String, Receipt)> {
     Some((text, ack))
 }
 
+// Droid reads the display flag and additionalContext from the same object.
+// With no links other agents still expect empty stdout.
+fn prompt_output(text: Option<&str>, droid: bool) -> Option<serde_json::Value> {
+    let mut output = match text {
+        Some(text) => json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":text}}),
+        None if droid => json!({}),
+        None => return None,
+    };
+    if droid {
+        output["suppressOutput"] = json!(true);
+    }
+    Some(output)
+}
+
 // The same executable can serve a CLI hook from tmux without starting any GUI.
 // Optional document reads repeat the link check, including after disconnection.
 pub fn emit(requested: Option<String>) {
@@ -302,10 +316,13 @@ pub fn emit(requested: Option<String>) {
         }
         return;
     }
-    let Some((text, receipt)) = context(home, &id) else { return };
-    let payload = json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":text}});
+    let droid = std::env::var("VC_AGENT").as_deref() == Ok("droid");
+    let prompt = context(home, &id);
+    let Some(payload) = prompt_output(prompt.as_ref().map(|(text, _)| text.as_str()), droid) else { return };
     if writeln!(std::io::stdout().lock(), "{payload}").is_ok() {
-        save_receipt(home, &id, &receipt);
+        if let Some((_, receipt)) = prompt {
+            save_receipt(home, &id, &receipt);
+        }
     }
 }
 
@@ -337,6 +354,18 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn only_droid_suppresses_success_with_or_without_prompt_context() {
+        assert_eq!(prompt_output(None, true), Some(json!({"suppressOutput":true})));
+        assert_eq!(prompt_output(None, false), None);
+        let text = "# 约定\n引号 \" 和 {括号} 原样保留。";
+        let context = json!({"hookEventName":"UserPromptSubmit", "additionalContext":text});
+        assert_eq!(prompt_output(Some(text), true), Some(json!({
+            "suppressOutput":true, "hookSpecificOutput":context
+        })));
+        assert_eq!(prompt_output(Some(text), false), Some(json!({"hookSpecificOutput":context})));
     }
 
     #[test]
