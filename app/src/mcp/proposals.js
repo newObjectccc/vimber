@@ -21,17 +21,17 @@ export function publicReceipt({ profile, fingerprint, ...visible }) {
 export function receiptNext(record) {
   switch (record.status) {
     case 'pending':
-      return 'Not executed. Ask the user to review in Vim Canvas :mcp. If the host blocks withdrawal, check get_proposal and ask the user to reject the pending proposal there. Do not resubmit.';
+      return 'Not executed. Ask the user to review in Vimber :mcp. If the host blocks withdrawal, check get_proposal and ask the user to reject the pending proposal there. Do not resubmit.';
     case 'applying':
       return 'Approval is being processed. Check get_proposal again. Do not submit another action.';
     case 'applied':
       return record.delivery === 'draft_only'
-        ? 'Saved, not started. The user may review and send the draft in Vim Canvas.'
+        ? 'Saved, not started. The user may review and send the draft in Vimber.'
         : record.delivery
           ? 'Submitted to the CLI. Use get_session or get_progress. Do not assume completion.'
           : 'Read get_canvas to see the latest state before proposing more changes.';
     case 'staged':
-      return 'Card saved but not sent. Review the draft in Vim Canvas. Do not create a duplicate card.';
+      return 'Card saved but not sent. Review the draft in Vimber. Do not create a duplicate card.';
     case 'uncertain':
       return 'Do not retry. Ask the user to verify the original terminal, files and canvas first.';
     case 'rejected':

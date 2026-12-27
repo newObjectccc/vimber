@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "vim-canvas local task feed v1",
+  "title": "Vimber local task feed v1",
   "description": "A complete UTF-8 JSON snapshot, up to 4 MiB. Item ids must be unique within the account. Update by atomic rename.",
   "type": "object",
   "additionalProperties": false,

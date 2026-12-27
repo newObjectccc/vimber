@@ -65,7 +65,7 @@ const problems = {
   ],
   DELIVERY_UNCERTAIN: [
     'The previous submission may already have reached the CLI.',
-    'Do not retry. Ask the user to inspect the original session and :checked in Vim Canvas.',
+    'Do not retry. Ask the user to inspect the original session and :checked in Vimber.',
   ],
   DELIVERY_REFUSED: [
     'CLI input or ownership could not be verified. No new submission was confirmed.',

@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "canvas-pocket"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "objc2",
  "objc2-foundation",

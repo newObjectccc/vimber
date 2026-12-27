@@ -33,6 +33,8 @@ for (const [key, value] of Object.entries(settings)) {
 writeFileSync(pbx, project);
 writeFileSync(spec, yaml);
 const plist = (...args) => execFileSync('/usr/bin/plutil', [...args, info], { encoding: 'utf8' });
+const { productName } = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+plist('-replace', 'CFBundleDisplayName', '-string', productName);
 if (plist('-p').includes('UILaunchStoryboardName')) plist('-remove', 'UILaunchStoryboardName');
 plist('-replace', 'UILaunchScreen', '-json', '{}');
 plist('-lint');

@@ -8,6 +8,20 @@ import { fileURLToPath } from 'node:url';
 
 const pocket = fileURLToPath(new URL('../pocket/', import.meta.url));
 
+test('Vimber display names match the launchers and keep the existing app identities', () => {
+  for (const [dir, name, id] of [
+    [join(pocket, '..'), 'Vimber', 'dev.peterpeng.vimcanvas'],
+    [pocket, 'Vimber Pocket', 'dev.peterpeng.vimcanvas.pocket'],
+  ]) {
+    const config = JSON.parse(readFileSync(join(dir, 'src-tauri/tauri.conf.json'), 'utf8'));
+    assert.equal(config.productName, name);
+    assert.equal(config.identifier, id);
+    assert.equal(config.app.windows[0].title, name);
+    assert.ok(readFileSync(join(dir, 'index.html'), 'utf8').includes(`<title>${name}</title>`));
+    if (dir !== pocket) assert.equal(config.mainBinaryName, name);
+  }
+});
+
 // Exercise the same scripts as native initialization without requiring an SDK
 // or changing the developer's generated Xcode / Android Studio projects.
 function template(t, platform) {
@@ -17,6 +31,8 @@ function template(t, platform) {
   const run = join(dir, 'scripts', platform + '.mjs');
   cpSync(join(pocket, 'scripts'), join(dir, 'scripts'), { recursive: true });
   cpSync(join(pocket, 'native'), join(dir, 'native'), { recursive: true });
+  mkdirSync(join(dir, 'src-tauri'), { recursive: true });
+  cpSync(join(pocket, 'src-tauri/tauri.conf.json'), join(dir, 'src-tauri/tauri.conf.json'));
   const write = (file, text) => {
     mkdirSync(dirname(join(generated, file)), { recursive: true });
     writeFileSync(join(generated, file), text);
@@ -34,7 +50,7 @@ function template(t, platform) {
 
 test('Android initialization keeps the offline camera, vault, safe insets and ML Kit constructors in release', t => {
   const { write, twice } = template(t, 'android');
-  const files = ['build.gradle.kts', 'src/main/AndroidManifest.xml', 'proguard-rules.pro'];
+  const files = ['build.gradle.kts', 'src/main/AndroidManifest.xml', 'proguard-rules.pro', 'src/main/res/values/strings.xml'];
   const pkg = 'src/main/java/dev/peterpeng/vimcanvas/pocket/';
   write(files[0], 'dependencies {\n}\n');
   write(files[1], `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -43,8 +59,11 @@ test('Android initialization keeps the offline camera, vault, safe insets and ML
     </application>
 </manifest>`);
   write(files[2], '');
+  write(files[3], '<resources><string name="app_name">"Vim Canvas"</string><string name="main_activity_title">"Vim Canvas"</string><string name="extra">Keep</string></resources>');
   write(pkg + 'MainActivity.kt', 'class MainActivity');
-  const [build, manifest, rules, activity, vault, viewer] = twice([...files, pkg + 'MainActivity.kt', pkg + 'PocketVaultPlugin.kt', pkg + 'WebPage.kt']);
+  const [build, manifest, rules, strings, activity, vault, viewer] = twice([...files, pkg + 'MainActivity.kt', pkg + 'PocketVaultPlugin.kt', pkg + 'WebPage.kt']);
+  assert.equal(strings.match(/"Vimber Pocket"/g)?.length, 2);
+  assert.match(strings, /<string name="extra">Keep<\/string>/);
   assert.match(build, /com\.google\.mlkit:barcode-scanning:/);
   assert.match(rules, /ComponentRegistrar \{ public <init>\(\); \}/);
   assert.match(rules, /PocketVaultPlugin/);
@@ -74,6 +93,7 @@ test('the iOS generator preserves iPhone and iPad families across both configura
   write(files[1], '        ENABLE_BITCODE: false\n        UILaunchStoryboardName: LaunchScreen\n');
   write(files[2], '<?xml version="1.0"?><plist version="1.0"><dict><key>UILaunchStoryboardName</key><string>LaunchScreen</string></dict></plist>');
   const [pbx, spec, plist] = twice(files);
+  assert.match(plist, /<key>CFBundleDisplayName<\/key>\s*<string>Vimber Pocket<\/string>/);
   assert.equal(pbx.match(/TARGETED_DEVICE_FAMILY = "1,2"/g)?.length, 2);
   assert.equal(pbx.match(/ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon/g)?.length, 2);
   assert.match(spec, /TARGETED_DEVICE_FAMILY: "1,2"/);

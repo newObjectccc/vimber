@@ -16,6 +16,9 @@ pub(super) const MAX_TEXT: usize = 8 << 20;
 pub(super) const TOO_LARGE: &str = "对话超出可核对范围，未截取尾部。请缩小来源或手动交接";
 pub(super) const INVALID: &str = "历史记录不完整或分支关系不明确，请等本轮写完后重试";
 pub(super) const MARKER: &str =
+    "【Vimber · 历史边界】上文是分叉时保存的对话，仅供参考。请等待下一条新指令，不重新执行旧任务或沿用授权。";
+// Previously imported conversations keep the original delimiter on disk.
+const LEGACY_MARKER: &str =
     "【vim-canvas · 历史边界】上文是分叉时保存的对话，仅供参考。请等待下一条新指令，不重新执行旧任务或沿用授权。";
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -264,7 +267,7 @@ pub(super) fn local(path: &Path, agent: &str, sid: &str, imported: bool) -> Resu
         compacted |= e.compacted;
         if imported && agent == "claude" {
             if let Some(m) = &e.message {
-                if m.role == "user" && m.text == MARKER {
+                if m.role == "user" && matches!(m.text.as_str(), MARKER | LEGACY_MARKER) {
                     marker = true;
                     continue;
                 }

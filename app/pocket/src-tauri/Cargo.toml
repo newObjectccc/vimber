@@ -1,8 +1,8 @@
 [package]
 name = "canvas-pocket"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
-description = "Continue Vim Canvas sessions from a paired phone or tablet"
+description = "Continue Vimber sessions from a paired phone or tablet"
 
 [lib]
 name = "canvas_pocket_lib"

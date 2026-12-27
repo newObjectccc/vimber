@@ -7,6 +7,19 @@ import { join } from 'node:path';
 const app = fileURLToPath(new URL('../src-tauri/gen/android/app/', import.meta.url));
 const main = 'src/main';
 const pkg = main + '/java/dev/peterpeng/vimcanvas/pocket';
+// Tauri reuses the Android project across upgrades. Both labels are read by
+// launchers, so refresh them even when the project was created before a rename.
+const { productName } = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+const resources = join(app, main, 'res/values/strings.xml');
+const label = productName.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+let strings = readFileSync(resources, 'utf8');
+for (const id of ['app_name', 'main_activity_title']) {
+  const tag = new RegExp(`(<string\\s+name="${id}"[^>]*>)[^<]*(</string>)`);
+  if (!tag.test(strings)) throw Error('Missing Android label ' + id);
+  strings = strings.replace(tag, (_, start, end) => `${start}"${label}"${end}`);
+}
+writeFileSync(resources, strings);
+
 function update(file, marker, transform) {
   const path = join(app, file);
   const text = readFileSync(path, 'utf8');

@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>NSCameraUsageDescription</key>
-  <string>扫描 Mac 端 Vim Canvas 显示的配对二维码，用于连接你的会话。</string>
-  <key>CFBundleDisplayName</key><string>Vim Canvas</string>
+  <string>扫描 Mac 端 Vimber 显示的配对二维码，用于连接你的会话。</string>
+  <key>CFBundleDisplayName</key><string>Vimber Pocket</string>
   <key>UISupportedInterfaceOrientations~ipad</key>
   <array>
     <string>UIInterfaceOrientationPortrait</string>

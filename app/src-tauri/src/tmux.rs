@@ -9,7 +9,7 @@ use crate::env;
 /// How long an editor's processes get to exit by themselves.
 const GRACE: Duration = Duration::from_secs(3);
 
-const CONFIG: &str = r#"# Private tmux server for vim-canvas. The user's own tmux and ~/.tmux.conf are untouched.
+const CONFIG: &str = r#"# Private tmux server for Vimber. The user's own tmux and ~/.tmux.conf are untouched.
 set -g status off
 set -g prefix None
 set -g mouse on

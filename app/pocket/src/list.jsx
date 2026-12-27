@@ -114,7 +114,7 @@ export function Sidebar({ s, choose, search, setSearch, panel, setPanel }) {
     </div>
     <div class="cards scroll" ref={list}>
       {search === null && <>
-        <div class="brandRow"><h1>Vim Canvas</h1>
+        <div class="brandRow"><h1>Vimber Pocket</h1>
           <button class="newButton" aria-label="新建会话" onClick={() => setPanel('new')}>
             <SquarePen size={17}/>{hasNew ? '草稿' : '新建'}
           </button>
@@ -149,7 +149,7 @@ export function Sidebar({ s, choose, search, setSearch, panel, setPanel }) {
         <b>{!filtering && !query && !s.total ? (offline ? '等待 Mac 上线' : '还没有共享的会话') :
           query ? '没有匹配的会话' : empty[value.status] || '没有符合条件的会话'}</b>
         {filtering || query ? <button class="textButton" onClick={reset}>查看全部</button> :
-          offline ? <p>保持 Mac 唤醒，并打开 Vim Canvas。</p> :
+          offline ? <p>保持 Mac 唤醒，并打开 Vimber。</p> :
             <button class="textButton" onClick={() => setPanel('new')}>{hasNew ? '继续编辑新会话草稿' : '开始新会话'}</button>}
       </div>}
       {total > shown && <p class="faint">显示最近 {shown} 个会话，共 {total} 个</p>}

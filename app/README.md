@@ -1,10 +1,14 @@
-# vim-canvas
+# Vimber
 
 个人用的 agent 会话画布（macOS，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi / grok 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
 
 在项目中按 `o` 可以[自动发现本机 CLI](#自动发现本机-cli)，包括 Kimi Code、ZCode、DeepSeek Harness、MiMo Code 和 Devin。
 
-iPhone、iPad 和 Android 设备可通过「移动端」或 `:mobile` 配对，查看流式回复，在应用内打开网页。按设备授权后还可以续聊、新建会话、发送图片和文件、收起与恢复会话、确认删除卡片。参见 [移动端使用与构建](pocket/README.md) 和 [专用中继](../relay/README.md)。
+在 iPhone、iPad 和 Android 设备上打开 Vimber Pocket，可通过「移动端」或 `:mobile` 配对，查看流式回复，在应用内打开网页。按设备授权后还可以续聊、新建会话、发送图片和文件、收起与恢复会话、确认删除卡片。参见 [移动端使用与构建](pocket/README.md) 和 [专用中继](../relay/README.md)。
+
+## 从旧版升级
+
+Vimber 和 Vimber Pocket 继续使用原有的应用标识、配对记录和数据目录。Mac 端仍读取 `~/.vim-canvas/`。升级后无需迁移项目。如果 MCP 客户端的启动命令写死了旧应用路径，请在 `:mcp` 重新复制配置，或只把可执行文件路径改为 `/Applications/Vimber.app/Contents/MacOS/Vimber`。
 
 ## 构建和运行
 
@@ -14,7 +18,7 @@ iPhone、iPad 和 Android 设备可通过「移动端」或 `:mobile` 配对，�
 cd app
 npm install
 PATH="/opt/homebrew/opt/rustup/bin:$PATH" npx tauri build
-open src-tauri/target/release/bundle/macos/vim-canvas.app
+open src-tauri/target/release/bundle/macos/Vimber.app
 ```
 
 ## 认出卡片

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <meta charset="utf-8" />
-  <title>vim-canvas · keyboard fixture</title>
+  <title>Vimber · keyboard fixture</title>
   <body>
     <script type="module">
       // Vite-only keyboard fixture. No native requests or real agents.
@@ -55,7 +55,7 @@
       window.addEventListener('unhandledrejection', (e) => test.errors.push(String(e.reason)));
       const storage = 'keyboard-fixture-' + location.search;
       const savedClients = () => JSON.parse(sessionStorage.getItem(storage+'-clients') || '{"profiles":[],"paused":false}');
-      const settings = () => ({...savedClients(),home:'/Users/test/.vim-canvas',command:'/Applications/vim-canvas.app/Contents/MacOS/vim-canvas',
+      const settings = () => ({...savedClients(),home:'/Users/test/.vim-canvas',command:'/Applications/Vimber.app/Contents/MacOS/Vimber',
         listening:!!savedClients().profiles.length && !savedClients().paused});
       const markdown = new Map();
       const snapshot = JSON.parse(sessionStorage.getItem(storage) || 'null');

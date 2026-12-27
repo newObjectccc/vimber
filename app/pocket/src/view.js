@@ -11,7 +11,7 @@ export const hasDraft = (s, id) => !!(s.drafts[id]?.trim() || s.attachments?.[id
 export const selectedCard = s => s.id === NEW && s.newAgent && s.permissions.manage
   ? { id: NEW, agent: s.newAgent, title: '新会话', fresh: true }
   : s.cards.find(c => c.id === s.id);
-export const grantHelp = (s, label) => s.features < 2 ? '请先更新 Mac 上的 Vim Canvas。' :
+export const grantHelp = (s, label) => s.features < 2 ? '请先更新 Mac 上的 Vimber。' :
   `在 Mac 右下角打开「移动端」，点设备旁的「权限」，开启「${label}」并保存。`;
 
 export function timeOf(at) {

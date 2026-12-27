@@ -302,7 +302,7 @@ pub fn launch_with_context(
             // otherwise run hooks with another client’s environment.
             // Codex still requires the user to trust this command in /hooks.
             let command = json!(shell_path(&hooks.consensus));
-            let hook = format!(r#"hooks.UserPromptSubmit=[{{hooks=[{{type="command",command={command},statusMessage="vim-canvas · 会话共识",timeout=5,additionalContextLimit=12000}}]}}]"#);
+            let hook = format!(r#"hooks.UserPromptSubmit=[{{hooks=[{{type="command",command={command},statusMessage="Vimber · 会话共识",timeout=5,additionalContextLimit=12000}}]}}]"#);
             if consensus { argv.extend([s("-c"), hook]); }
             if let Some(id) = sid {
                 argv.extend([s("resume"), s(id)]);

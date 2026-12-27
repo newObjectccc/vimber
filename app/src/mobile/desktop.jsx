@@ -172,7 +172,7 @@ function Pair({ api, cancel, done }) {
       </div>
       <div class="scope">
         <h3>{request ? '核对六位数字' : '用手机或平板扫码'}</h3>
-        <p>{request ? '确认两端的数字完全一致，再允许配对。' : '打开 Vim Canvas，轻点「扫描配对码」。请勿将二维码发给他人。'}</p>
+        <p>{request ? '确认两端的数字完全一致，再允许配对。' : '打开 Vimber Pocket，轻点「扫描配对码」。请勿将二维码发给他人。'}</p>
         <label>共享项目<select value={scope} onChange={e => setScope(e.currentTarget.value)}>{ctx.state.workspaces.map(ws => <option value={ws.path}>{ws.name}</option>)}</select></label>
         <small>{ctx.tilde(scope || '')}</small>
         <Grants value={permissions} change={setPermissions}/>
@@ -181,7 +181,7 @@ function Pair({ api, cancel, done }) {
     </div>
     {error && <p role="alert">{error}</p>}
     <footer>{request ? <><button disabled={saving} onClick={() => decide(false)}>拒绝</button><button class="primary" disabled={saving || !seconds} onClick={() => decide(true)}>数字一致，允许配对</button></> :
-      <p>配对后请保持 Mac 唤醒并打开 Vim Canvas。</p>}</footer>
+      <p>配对后请保持 Mac 唤醒并打开 Vimber。</p>}</footer>
   </div>;
 }
 

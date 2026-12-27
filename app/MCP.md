@@ -1,4 +1,4 @@
-# 用 AI 管理 Vim Canvas
+# 用 AI 管理 Vimber
 
 保持桌面应用运行，点击底栏 **MCP** 或输入 `:mcp`。先从「单会话只读」或「项目只读」试起。希望 AI 帮忙布置画布、派发任务或复审时，再给指定项目创建「项目可提案」授权。
 
@@ -16,7 +16,7 @@
 | 项目只读 | 检查当前项目的进度，告诉我哪些会话需要人处理。 | 返回按状态统计的数量、需关注的卡片和建议。不发送消息。 |
 | 项目可提案 | 在 atlas 里规划实现和验收两张会话卡，新建并连接一份发布共识，编组并排好。只提交一份提案，先别启动。 | 底栏显示待审数。可以放大查看位置和连线，逐步检查草稿，再拒绝或确认。确认后 AI 可查询新卡的 ID。 |
 
-应用自身兼任 stdio 服务。客户端以独立的 `command`、`args` 和 `env` 启动 `vim-canvas --mcp`，无需另装 Node 服务。配置中 `VIM_CANVAS_HOME` 必须对应这次授权所在的数据目录，`VIM_CANVAS_MCP_TOKEN` 只传给此服务进程。没有授权、全部暂停或桌面退出时不能访问画布。通过本机 Unix socket 通信，不开放 TCP 端口。
+应用自身兼任 stdio 服务。客户端以独立的 `command`、`args` 和 `env` 启动 `/Applications/Vimber.app/Contents/MacOS/Vimber --mcp`，无需另装 Node 服务。配置中 `VIM_CANVAS_HOME` 必须对应这次授权所在的数据目录，`VIM_CANVAS_MCP_TOKEN` 只传给此服务进程。没有授权、全部暂停或桌面退出时不能访问画布。通过本机 Unix socket 通信，不开放 TCP 端口。
 
 ## 能看到什么
 

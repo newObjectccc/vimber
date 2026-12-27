@@ -40,5 +40,5 @@ pub fn run() {
             open_web_page
         ])
         .run(tauri::generate_context!())
-        .expect("Vim Canvas Pocket");
+        .expect("Vimber Pocket");
 }

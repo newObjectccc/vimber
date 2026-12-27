@@ -174,6 +174,11 @@ fn claude_rewind_and_import_marker_do_not_pollute_the_next_fork() {
     assert_eq!(t.len(), 2);
     assert_eq!(t[0].messages[1].text, "保留方案");
     assert_eq!(t[1].messages[0].text, "新问题");
+    assert!(transcript::MARKER.starts_with("【Vimber ·"));
+    let legacy = fs::read_to_string(&path).unwrap().replace("【Vimber ·", "【vim-canvas ·");
+    fs::write(&path, legacy).unwrap();
+    let old = transcript::local(&path, "claude", "s", true).unwrap();
+    assert_eq!(transcript::render(&old, "claude"), transcript::render(&t, "claude"));
 }
 
 #[test]

@@ -42,7 +42,7 @@ export function readInvitation(text, local = false) {
     offer = parse(un64(text.slice(4)));
     if (offer.v !== 1 || !token(offer.room) || !token(offer.challenge) || !token(offer.key)
       || !Number.isSafeInteger(offer.until) || offer.relay !== endpoint(offer.relay, local)) throw Error();
-  } catch { throw Error('请扫描 Vim Canvas 桌面端显示的配对码'); }
+  } catch { throw Error('请扫描 Vimber 桌面端显示的配对码'); }
   if (offer.until < Date.now() || offer.until > Date.now() + PAIR_TTL + 30000) throw Error('配对码已过期或设备时间不一致，请在 Mac 上重新生成');
   return offer;
 }

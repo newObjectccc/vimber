@@ -157,7 +157,7 @@ export async function attachMcp(ctx) {
       reply = await api.service.dispatch(message);
     } catch {
       reply = {
-        error: { code: -32603, message: 'DESKTOP_BUSY · Wait for Vim Canvas to finish opening, then retry.' },
+        error: { code: -32603, message: 'DESKTOP_BUSY · Wait for Vimber to finish opening, then retry.' },
       };
     }
     await ctx.invoke('mcp_reply', { id: message.id, reply }).catch(() => {});

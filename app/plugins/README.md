@@ -1,4 +1,4 @@
-# 给 vim-canvas 写自己的工作台
+# 给 Vimber 写自己的工作台
 
 **插件 API v1** 支持在侧栏顶部注册每日简报或资料列表、命令和快捷键，声明数据来源、整理偏好、项目映射、默认 Agent 和复审方式。宿主管理视图、授权、任务与会话。插件文件使用 JSON，不能执行脚本、直接读令牌、发送按键、启动进程或任意访问网络。内置 Work Station 和自定义视图经过同一个注册表。
 
@@ -196,7 +196,7 @@ node plugins/check.mjs plugins/examples/triage.json plugins/examples/focus.json 
 
 `src/plugins/registry.js` 解析完整清单、固定版本派生和个人覆盖，`baseByRef` 提供向导使用的原始版本。菜单从 `registry.active` 读取。`src/plugins/menu.js` 只将已启用的 `id/title/command/key` 传给 Tauri 的 `plugin_menu`，状态更新只传选中 ID 和可用性。`src-tauri/src/plugin_menu.rs` 通过 `vc:plugin-menu` 返回 ID，前端重新核对弹窗与注册状态。这个通道只用于导航。新增宿主命令时请同步 `registry.js`、清单 Schema 和 `test/plugin-shell.test.js`，例如 `:mobile`、`:fork`、`:origin`、`:mcp`、`:showall`、`:hideall` 和 `:only` 都由宿主保留。
 
-下面供维护 vim-canvas 的开发者核对。插件作者只依赖上面的声明和数据格式。内部通道为 Tauri 的 `plugin_host` 命令，参数形如 `{ "request": { "api": 1, "op": "catalog" } }`。命令和字段采用 camelCase。v1 插件无法调用这个内部通道。宿主按 UI 操作调用它，接口返回普通 JSON 或错误提示。
+下面供维护 Vimber 的开发者核对。插件作者只依赖上面的声明和数据格式。内部通道为 Tauri 的 `plugin_host` 命令，参数形如 `{ "request": { "api": 1, "op": "catalog" } }`。命令和字段采用 camelCase。v1 插件无法调用这个内部通道。宿主按 UI 操作调用它，接口返回普通 JSON 或错误提示。
 
 | 操作 | 参数与结果 | 约束 |
 |---|---|---|

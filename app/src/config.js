@@ -125,7 +125,7 @@ export function fontChain(name, base) {
   return `"${name}",${base}`;
 }
 
-export const TEMPLATE = `# vim-canvas 外观配置，保存后自动生效。写法和 kitty.conf 一样。
+export const TEMPLATE = `# Vimber 外观配置，保存后自动生效。写法和 kitty.conf 一样。
 # 去掉行首的 # 启用；不写的项保持默认。在应用里可以用 :set 临时试效果。
 
 # background_opacity 0.5      # 0 到 1

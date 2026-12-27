@@ -557,5 +557,5 @@ pub fn run() {
 
     builder
         .run(tauri::generate_context!())
-        .expect("error while running vim-canvas");
+        .expect("error while running Vimber");
 }

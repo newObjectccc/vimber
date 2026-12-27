@@ -35,7 +35,7 @@ const deliveryNext = {
 function nextAction(ctx, c) {
   if (c.deliveryPending) return 'Check the original terminal. Delivery may have happened. Do not retry.';
   if (ctx.sessionRule(c)?.blocked) return 'The desktop workflow owns this card. Check Work Station.';
-  if (ctx.state.external?.ids?.includes(c.id)) return 'Finish the external editor in Vim Canvas before continuing.';
+  if (ctx.state.external?.ids?.includes(c.id)) return 'Finish the external editor in Vimber before continuing.';
   if (!builtinAgents.includes(c.agent)) return 'Custom CLI. Use its original terminal.';
   if (c.agent === 'grok' && ctx.statusOf(c) === 'interrupted')
     return 'Check Grok for an unsent prompt. Complete the next turn in the original terminal.';

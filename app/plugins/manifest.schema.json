@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "vim-canvas sidebar plugin v1",
+  "title": "Vimber sidebar plugin v1",
   "description": "A full view, an independently registered child, or a personal override. Do not put credentials or executable code in manifests.",
   "type": "object",
   "additionalProperties": false,

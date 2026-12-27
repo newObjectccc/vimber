@@ -465,7 +465,7 @@ add(
   'planner',
   'cancel_proposal',
   '取消我的提案',
-  'Withdraw only your own pending proposal. Cannot undo a completed or in-flight change. If your host denies the call, check get_proposal and ask the user to reject it in Vim Canvas :mcp.',
+  'Withdraw only your own pending proposal. Cannot undo a completed or in-flight change. If your host denies the call, check get_proposal and ask the user to reject it in Vimber :mcp.',
   { proposalId },
   proposal,
   true

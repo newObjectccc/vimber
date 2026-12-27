@@ -88,7 +88,7 @@ export function Start({ client, s, demo }) {
   const primary = !step && !busy && s.stage === 'start';
   const pasteError = s.error?.startsWith('请扫描') ? '配对码格式不对，请从 Mac 重新复制。' : s.error;
   return <main class={step === 'paste' ? 'start paste' : 'start'}>
-    <div class="startTop"><span>Vim Canvas</span>{primary && <button class="textButton" onClick={demo}>体验示例<ArrowRight size={15}/></button>}</div>
+    <div class="startTop"><span>Vimber Pocket</span>{primary && <button class="textButton" onClick={demo}>体验示例<ArrowRight size={15}/></button>}</div>
     <div class="startBody">
       {primary && <>
         <Devices/>
