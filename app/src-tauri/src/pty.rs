@@ -1,10 +1,11 @@
 //! A tmux client attached through a PTY, streamed to the terminal view.
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -28,6 +29,49 @@ pub fn size(cols: u16, rows: u16, width: u16, height: u16) -> PtySize {
     PtySize { rows: rows.max(2), cols: cols.max(10), pixel_width: width, pixel_height: height }
 }
 
+// macOS often delivers a tmux redraw in dozens of 1 KiB reads. Keep
+// draining the PTY while Tauri is sending the previous message. Bound both
+// the queue and any wait for the next block; plain echoes go out at once.
+const READ_SIZE: usize = 8 * 1024;
+const FULL_BLOCK: usize = 1024;
+const MAX_BATCH: usize = 128 * 1024;
+
+fn read_pty(mut reader: impl Read, tx: mpsc::SyncSender<Vec<u8>>) {
+    let mut buf = [0; READ_SIZE];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if tx.send(buf[..n].to_vec()).is_err() { break; }
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+}
+
+fn next_output(rx: &mpsc::Receiver<Vec<u8>>) -> Option<Vec<u8>> {
+    let mut batch = rx.recv().ok()?;
+    // Under load tmux can send thousands of tiny cursor moves (ESC [ C)
+    // one at a time. Treat escape sequences like bulk redraws. For plain
+    // text only take what's already queued, so keystroke echoes never wait.
+    while batch.len() < FULL_BLOCK && !batch.contains(&0x1b) {
+        let Ok(next) = rx.try_recv() else { return Some(batch) };
+        batch.extend_from_slice(&next);
+    }
+    // Let the reader drain a burst without waking this thread on every
+    // 1 KiB hand-off. Only the forwarding thread waits, never the writer.
+    let deadline = Instant::now() + Duration::from_millis(3);
+    thread::sleep(Duration::from_micros(500));
+    while batch.len() <= MAX_BATCH - READ_SIZE {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let wait = left.min(Duration::from_micros(150));
+        let Ok(next) = rx.recv_timeout(wait) else { break };
+        batch.extend_from_slice(&next);
+    }
+    Some(batch)
+}
+
 impl Clients {
     pub fn attach(
         &self,
@@ -47,12 +91,13 @@ impl Clients {
         let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
         drop(pair.slave);
 
-        let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+        let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let mut writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        let (tx, rx) = mpsc::sync_channel(128);
+        thread::spawn(move || read_pty(reader, tx));
         thread::spawn(move || {
-            let mut buf = [0u8; 32 * 1024];
-            while let Ok(n) = reader.read(&mut buf) {
-                if n == 0 || out.send(InvokeResponseBody::Raw(buf[..n].to_vec())).is_err() {
+            while let Some(bytes) = next_output(&rx) {
+                if out.send(InvokeResponseBody::Raw(bytes)).is_err() {
                     break;
                 }
             }
@@ -92,5 +137,69 @@ impl Clients {
             let _ = c.child.kill();
             let _ = c.child.wait();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_echo_does_not_wait_for_another_read() {
+        let (tx, rx) = mpsc::sync_channel(2);
+        tx.send(b"j".to_vec()).unwrap();
+        assert_eq!(next_output(&rx).unwrap(), b"j");
+        tx.send(b"k".to_vec()).unwrap();
+        assert_eq!(next_output(&rx).unwrap(), b"k");
+    }
+
+    #[test]
+    fn joins_queued_short_fragments_in_order() {
+        let (tx, rx) = mpsc::sync_channel(64);
+        let mut data = Vec::new();
+        for n in 1..=64 {
+            let bytes = vec![n as u8; 100 + n];
+            data.extend_from_slice(&bytes);
+            tx.send(bytes).unwrap();
+        }
+        drop(tx);
+        assert_eq!(next_output(&rx).unwrap(), data);
+        assert!(next_output(&rx).is_none());
+    }
+
+    #[test]
+    fn batches_are_bounded_and_keep_every_byte_through_eof() {
+        let data: Vec<_> = (0..2 * MAX_BATCH + 37).map(|n| (n % 253) as u8).collect();
+        let (tx, rx) = mpsc::sync_channel(data.len().div_ceil(READ_SIZE));
+        read_pty(&data[..], tx);
+        let mut received = Vec::new();
+        let mut joined = false;
+        while let Some(bytes) = next_output(&rx) {
+            assert!(bytes.len() <= MAX_BATCH);
+            joined |= bytes.len() > READ_SIZE;
+            received.extend(bytes);
+        }
+        assert!(joined);
+        assert_eq!(received, data);
+    }
+
+    #[test]
+    fn cursor_sequences_keep_their_order_across_partial_reads() {
+        let (tx, rx) = mpsc::sync_channel(4);
+        for bytes in [b"\x1b[".as_slice(), b"C\x1b[C", b"\x1b", b"[2C"] {
+            tx.send(bytes.to_vec()).unwrap();
+        }
+        drop(tx);
+        assert_eq!(next_output(&rx).unwrap(), b"\x1b[C\x1b[C\x1b[2C");
+        assert!(next_output(&rx).is_none());
+    }
+
+    #[test]
+    fn full_block_is_flushed_even_while_the_pty_is_open() {
+        let (tx, rx) = mpsc::sync_channel(2);
+        tx.send(vec![123; FULL_BLOCK]).unwrap();
+        assert_eq!(next_output(&rx).unwrap(), vec![123; FULL_BLOCK]);
+        drop(tx);
+        assert!(next_output(&rx).is_none());
     }
 }
