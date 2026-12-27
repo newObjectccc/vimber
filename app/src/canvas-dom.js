@@ -1,10 +1,17 @@
 import { W, H, STEP, bbox } from './model.js';
 import { ansiToHtml, esc } from './ansi.js';
 
+// Compact labels also work for archived cards after a CLI is uninstalled.
+const cliLabels = new Map([
+  ['kimi','Kimi'], ['zcode','ZCode'], ['dsh','DSH'], ['mimo','MiMo'], ['devin','Devin'],
+  ['opencode','OpenCode'], ['copilot','Copilot'], ['cursor-agent','Cursor'], ['crush','Crush'],
+  ['gemini','Gemini'], ['qwen','Qwen'], ['aider','Aider'], ['grok','Grok'],
+]);
+
 // Use the same identity and color tokens in cards, the sidebar and plugin views.
 export function agentName(card) {
   const name = esc(card.agent || 'Agent');
-  return `<span class="agent-name" data-agent="${name}" title="${name}">${name}</span>`;
+  return `<span class="agent-name" data-agent="${name}" title="${name}">${cliLabels.get(card.agent) || name}</span>`;
 }
 
 // Idempotent writes matter here. Even assigning the same textContent replaces

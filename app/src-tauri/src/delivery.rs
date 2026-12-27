@@ -35,7 +35,7 @@ fn valid(r: &Recipient) -> Result<(), String> {
         return Err("无效卡片".into());
     }
     if !agents::BUILTIN.iter().any(|(name, _)| *name == r.agent) {
-        return Err("自定义 agent 请在原终端发送".into());
+        return Err("此 CLI 需复制草稿后在终端手动发送".into());
     }
     let text = r.text.trim();
     if text.is_empty() || r.text.len() > 65536 {
@@ -747,6 +747,21 @@ mod tests {
         assert!(!echo_matches("claude", &p, "一段说明\n继续验证"));
         assert!(!echo_matches("codex", &sample("› [Pasted 50 lines]"), "提问"));
     }
+    #[test]
+    fn terminal_only_agents_require_manual_delivery() {
+        for agent in ["kimi", "zcode", "dsh", "mimo", "devin"] {
+            let recipient = Recipient {
+                id: "c123".into(),
+                agent: agent.into(),
+                sid: None,
+                cwd: "/tmp".into(),
+                fresh: true,
+                text: "a draft".into(),
+            };
+            assert!(valid(&recipient).unwrap_err().contains("手动发送"));
+        }
+    }
+
     #[test]
     fn text_does_not_double_as_commands_or_keys() {
         let mut r = Recipient {

@@ -1,0 +1,34 @@
+#pop.agent-picker {
+  width:400px; max-width:calc(100% - 32px); padding:0;
+  border-color:color-mix(in srgb,var(--blue) 40%,var(--line));
+  box-shadow:0 14px 44px #0005;
+}
+.agent-top,.agent-option { display:flex; align-items:center; gap:10px; }
+.agent-top { padding:10px 14px; border-bottom:1px solid var(--line); }
+#pop .agent-top h3 { color:var(--fg); font-size:var(--ui-size); margin:0; }
+.agent-top span,.agent-option small,.agent-option code,.agent-tip {
+  color:var(--dim); font:inherit; font-size:var(--ui-small);
+}
+.agent-picker button { appearance:none; background:transparent; border:0; cursor:pointer; font:inherit; color:inherit; }
+.agent-top button { margin-left:auto; font-size:var(--ui-small); color:var(--blue); padding:3px 6px; border-radius:4px; }
+.agent-top [data-close-picker] { margin-left:0; font-size:var(--ui-size); line-height:1.2; color:var(--dim); }
+.agent-top button:disabled { color:var(--dim); cursor:progress; }
+.agent-list { padding:4px 7px 9px; max-height:min(54vh,475px); overflow:auto; }
+.agent-list h4 { padding:8px 8px 5px; color:var(--dim); font:inherit; font-size:var(--ui-label); }
+.agent-option { width:100%; padding:5px 8px; text-align:left; border-radius:5px; }
+.agent-option span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; min-width:0; }
+.agent-option kbd { flex:none; text-align:center; width:1.6em; line-height:1.4; border-radius:4px;
+  background:color-mix(in srgb,var(--fg) 7%,transparent); font-family:inherit; color:var(--yellow); }
+.agent-option code { margin-left:auto; }
+.agent-option small,.agent-option code,.agent-option b { flex:none; }
+.agent-option b { width:1.1em; color:var(--blue); }
+.agent-option[aria-disabled=true] { color:var(--dim); cursor:help; }
+.agent-option[aria-disabled=true] kbd { color:inherit; }
+.agent-option:hover,.agent-top button:enabled:hover { background:color-mix(in srgb,var(--fg) 7%,transparent); }
+.agent-option.sel { background:color-mix(in srgb,var(--blue) 15%,transparent); }
+.agent-option.sel :is(kbd,code) { color:var(--blue); }
+.agent-tip { padding:10px 15px; line-height:1.55; overflow-wrap:anywhere; border-top:1px solid var(--line); }
+.agent-tip.warning { color:var(--orange); }
+@media (max-height:520px) {
+  .agent-list { max-height:max(76px,calc(100vh - 260px)); }
+}

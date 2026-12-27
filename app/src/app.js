@@ -4,6 +4,8 @@ import { W, H, STEP, OPP, freeSpot, nearest, order, bbox, previewLines, titleFro
 import { plain, esc, setColors } from './ansi.js';
 import { text as setText, html as setHtml, classes, previewCache, cardBody, directions, sideSelection, revealSide, minimap, agentName } from './canvas-dom.js';
 import { agentState, asItem, singleFlight, needsAttention, resumeCandidate } from './agent-status.js';
+import { agentChoice, agentMenu, missingAgent } from './agent-picker.js';
+import './agent-picker.css';
 import { TerminalView } from './term.js';
 import { ReadView, canReadLog, wrap } from './reader.js';
 import { guide, prefixGuide, READ_HELP, TOOL_HELP, KEY_HELP, VISUAL_HELP } from './keys.js';
@@ -820,24 +822,102 @@ function confirm(title, run, { background = false, action } = {}) {
 }
 
 /* ---------- agent picker ---------- */
+let agentScan = null, reloadingPath = false, agentWarning = null;
+function refreshAgents(reload = false) {
+  if (agentScan) {
+    if (reload && !reloadingPath) return agentScan.then(() => refreshAgents(true));
+    return agentScan;
+  }
+  reloadingPath = reload;
+  if (reload && rt.picker) { rt.picker.notice = ''; render(); }
+  agentScan = invoke('refresh_agents', { reload }).then(([list, warning]) => {
+    agents = list;
+    agentWarning = warning;
+    const p = rt.picker;
+    if (!p || rt.mode !== 'picker') return;
+    if (reload) p.refreshed = !warning;
+    if (p.missing && list.some(a => a.id === p.missing && a.available)) {
+      p.notice = ''; p.missing = '';
+    }
+    // Reordering or uninstalling a CLI must not redirect Enter to another one.
+    if (p.selected && !list.some(a => a.id === p.selected && (p.plan || a.available))) {
+      p.notice = `${p.selected} 已不可用，请重新选择`;
+      p.missing = p.selected;
+      p.selected = '';
+    } else if (!p.selected && !p.notice) p.selected = agentChoice(list, p.plan, state.lastAgent);
+  }).catch(err => { agentWarning = '检测失败，已保留上次列表 · ' + err; }).finally(() => {
+    agentScan = null;
+    reloadingPath = false;
+    if (rt.mode === 'picker') render();
+  });
+  return agentScan;
+}
+
 function pick(dy, plan = null) {
   if (!state.ws) { rt.msg = workspaceHint(state); return; }
-  rt.mode = 'picker'; rt.picker = { dy, plan };
+  rt.mode = 'picker';
+  rt.picker = { dy, plan, selected: agentChoice(agents, plan, state.lastAgent), notice: '' };
+  refreshAgents();
 }
 
 function pickerKey(k) {
   if (k === 'Escape' || k === 'q') { rt.mode = 'normal'; rt.picker = null; return render(); }
-  const agent = k === 'Enter' ? agents.find(a => a.id === state.lastAgent) : agents.find(a => a.key === k);
-  if (!agent) return;
-  const { dy, plan } = rt.picker;
+  if (k === 'C-r') return refreshAgents(true);
+  const p = rt.picker;
+  const step = ['ArrowDown','Tab','C-n'].includes(k) ? 1 : ['ArrowUp','C-p'].includes(k) ? -1 : 0;
+  if (step) {
+    p.notice = '';
+    p.selected = agentChoice(agents, p.plan, p.selected, step);
+    return render();
+  }
+  const id = k === 'Enter' ? p.selected : agents.find(a => a.key === k)?.id;
+  if (id) chooseAgent(id);
+  else if (k.length === 1 && agentScan) agentScan.then(() => {
+    const found = agents.find(a => a.key === k);
+    if (rt.picker === p && rt.mode === 'picker' && !rt.help && found) chooseAgent(found.id);
+  });
+}
+
+async function chooseAgent(id) {
+  const p = rt.picker;
+  if (reloadingPath) return;
+  const { dy, plan } = p;
+  if (!plan) await refreshAgents();
+  if (rt.mode !== 'picker' || rt.picker !== p || rt.help) return;
+  const agent = agents.find(a => a.id === id);
+  if (!agent || (!plan && !agent.available)) {
+    p.notice = missingAgent(id, agent);
+    p.missing = id;
+    return render();
+  }
   rt.mode = 'normal'; rt.picker = null;
   if (plan) {
     const card = kb.addCard(agent.id, plan.source || '', dy, { planned: true, draft: plan.text });
     return kb.edit([card]);
   }
-  if (!agent.available) { rt.msg = `PATH 里找不到 ${agent.id}`; return render(); }
   openSession(kb.addCard(agent.id, null, dy).id);
 }
+
+async function newAgent(id, title) {
+  const ws = state.ws;
+  rt.mode = 'busy';
+  await refreshAgents();
+  if (rt.mode !== 'busy') return;
+  rt.mode = 'normal';
+  const agent = agents.find(a => a.id === id);
+  if (ws !== state.ws) rt.msg = '当前项目已变化，请重新选择';
+  else if (!agent?.available) rt.msg = missingAgent(id, agent);
+  else return openSession(kb.addCard(id, title, H + STEP).id);
+  render();
+}
+
+$('pop').addEventListener('click', e => {
+  if (rt.mode !== 'picker' || rt.help) return;
+  if (e.target.closest('[data-close-picker]')) return pickerKey('Escape');
+  if (e.target.closest('[data-rescan]')) return refreshAgents(true);
+  const row = e.target.closest('[data-cli]');
+  if (row) chooseAgent(row.dataset.cli);
+});
 
 /* ---------- workspaces ---------- */
 async function registerWorkspace(input) {
@@ -1256,9 +1336,7 @@ function runCommand(v) {
   else if ((m = v.match(/^new(?:\s+(\S+))?(?:\s+(.+))?$/))) {
     if (!state.ws) rt.msg = workspaceHint(state);
     else if (!m[1]) pick(H + STEP);
-    else if (agents.some(a => a.id === m[1] && !a.available)) rt.msg = `找不到可执行的 ${m[1]}，请检查 PATH`;
-    else if (!agents.some(a => a.id === m[1])) rt.msg = `未知的 agent：${m[1]}（${agents.map(a => a.id).join(' ')}）`;
-    else openSession(kb.addCard(m[1], m[2], H + STEP).id);
+    else newAgent(m[1], m[2]);
   }
   else if ((m = v.match(/^b\s+(.+)$/))) {
     const list = allOrder();
@@ -1632,6 +1710,7 @@ addEventListener('keydown', e => {
     plugins.keydown(e); return;
   }
   if (!initialized || ['dialog','session'].includes(rt.mode) || rt.cmd || e.metaKey) return;
+  if (rt.mode === 'picker' && e.repeat && e.key.length === 1) return;
   if (rt.pane === 'side' && (e.altKey || (e.repeat && /^[amrcds]$/.test(e.key)))) return;
   const k = keyName(e);
   if (!k) return;
@@ -1767,6 +1846,7 @@ const CANVAS_HELP = [
   ['s   /   n N', '字母直达 · 查找卡片 · 下一个 / 上一个匹配'],
   ["m{a}   '{a}   ⌃o ⌃i", '标记 · 跳回（大写跨项目）· 跳转历史'],
   ['o O   Space n', '在下方 / 上方新建会话'],
+  ['选择 Agent   ↑ ↓ Enter   Ctrl+R', '选择本机 CLI / 重新读取 PATH 并检测'],
   ['Enter   i a   e   -', '只读查看 · 进交互 · nvim · yazi'],
   ['单击 / 双击会话卡', '选中 / 只读查看'],
   ['zi zo zz za', '放大 / 缩小 / 居中 / 看全部'],
@@ -2148,7 +2228,8 @@ function render(reason) {
   else if (rt.links) html = linkMenu(graph, rt.links.source, rt.links.index, files, snaps, rt.savingLinks, rt.links.detachOnly);
   else if (rt.pop === 'mdpath') html = '<h3>共识文件位置</h3><input id="md-path" readonly aria-label="共识文件位置" value="' +
     esc(files.get(state.cur)?.path || '') + '"><div class="keys">⌘C 复制完整路径　Esc 返回</div>';
-  else if (rt.mode === 'picker') html = '<h3>' + (rt.picker.plan ? '选择 Agent · 先写草稿，不启动进程' : '新会话') + '</h3>' + table(agents.map(a => [a.key, a.id + (a.id === state.lastAgent ? '  ⏎' : ''), a.available ? '' : '未安装']));
+  else if (rt.mode === 'picker') html = agentMenu(agents, rt.picker,
+    state.cards.length || state.archive.length ? state.lastAgent : null, reloadingPath, agentWarning);
   else if (rt.mode === 'confirm') html = '<h3>确认操作</h3><p>' + esc(rt.confirm.title) + '</p>'
     + (sideAction ? `<div class="confirm-actions"><button data-confirm="n">取消 <kbd>Esc</kbd></button><button data-confirm="y">${esc(sideAction)} <kbd>y</kbd></button></div>`
       : '<div class="hint">y 确认　n 或 Esc 取消</div>');
@@ -2157,11 +2238,11 @@ function render(reason) {
   else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), titleOf(x), statusOf(x)]));
   else if (rt.pop === 'set') html = '<h3>:set</h3>' + settingsTable();
   pop.style.display = html ? 'block' : 'none';
-  classes(pop, rt.help ? 'help' : rt.links ? 'md-links' : rt.dirs ? 'dirs' : rt.guide ? 'guide' : sideAction ? 'confirm side-confirm' : rt.mode === 'confirm' ? 'confirm' : rt.pop);
+  classes(pop, rt.help ? 'help' : rt.links ? 'md-links' : rt.mode === 'picker' ? 'agent-picker' : rt.dirs ? 'dirs' : rt.guide ? 'guide' : sideAction ? 'confirm side-confirm' : rt.mode === 'confirm' ? 'confirm' : rt.pop);
   /* Rebuilding unchanged rows would swallow a click in progress. */
   if (pop.html !== html) {
     pop.innerHTML = html; pop.html = html; pop.scrollTop = 0;
-    pop.querySelector('.link-row.sel')?.scrollIntoView({ block: 'nearest' });
+    pop.querySelector('.link-row.sel,.agent-option.sel')?.scrollIntoView({ block: 'nearest' });
   }
   showFps(!!state.fps);
   revealSide($('side'), !state.sideHidden, plugins.visible);
@@ -2266,6 +2347,10 @@ async function start() {
     mcp.then(panel => panel.open());
   };
   initialized = true;
+  addEventListener('focus', () => refreshAgents());
+  // WKWebView marks a covered window hidden while the user installs a CLI
+  // in another app. Keep an open picker current even without a focus change.
+  setInterval(() => { if (rt.mode === 'picker') refreshAgents(); }, 3000);
   motion.snap();
   if (info.pluginMenu) await startPluginMenu();
   render();

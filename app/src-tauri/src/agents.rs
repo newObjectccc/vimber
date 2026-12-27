@@ -11,18 +11,25 @@ use serde_json::{json, Value};
 
 use crate::{codex, env, history};
 
+mod discovery;
+pub use discovery::unavailable;
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Agent {
     pub id: String,
     #[serde(default)]
     pub key: String,
-    /// Only for agents defined in agents.json.
+    /// Custom argv from agents.json or a discovered terminal command.
     #[serde(default)]
     pub command: Vec<String>,
     #[serde(default)]
     pub resume: Vec<String>,
     #[serde(default)]
     pub available: bool,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub detected: Option<&'static str>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<&'static str>,
 }
 
 pub const BUILTIN: [(&str, &str); 5] = [
@@ -30,6 +37,12 @@ pub const BUILTIN: [(&str, &str); 5] = [
 ];
 
 pub fn list(home: &Path) -> (Vec<Agent>, Option<String>) {
+    let (mut out, warning) = configured(home);
+    discovery::append(&mut out);
+    (out, warning)
+}
+
+fn configured(home: &Path) -> (Vec<Agent>, Option<String>) {
     let mut out: Vec<Agent> = BUILTIN
         .iter()
         .map(|(id, key)| Agent {
@@ -38,6 +51,8 @@ pub fn list(home: &Path) -> (Vec<Agent>, Option<String>) {
             command: vec![],
             resume: vec![],
             available: env::which(id).is_some(),
+            detected: None,
+            issue: None,
         })
         .collect();
     let raw = match fs::read_to_string(home.join("agents.json")) {
@@ -298,6 +313,13 @@ pub fn launch_with_context(
             if sid.is_some() && agent.resume.is_empty() {
                 return Err(format!("{} 未配置恢复命令。原卡片已保留，按 o 另开", agent.id));
             }
+            if let Some(issue) = agent.issue {
+                return Err(issue.into());
+            }
+            // A literal directory in PATH may itself contain "{id}".
+            if agent.detected.is_some() {
+                return Ok((agent.command.clone(), None));
+            }
             let args = if sid.is_some() { &agent.resume } else { &agent.command };
             if args.iter().any(|v| v.contains("{id}")) {
                 let id = sid.map(s).unwrap_or_else(fresh);
@@ -328,6 +350,8 @@ mod tests {
             command: vec![],
             resume: vec![],
             available: true,
+            detected: None,
+            issue: None,
         }
     }
 
@@ -393,7 +417,7 @@ mod tests {
         let hooks = write_hooks(&home).unwrap();
         let path = home.join("agents.json");
         fs::write(&path, "invalid").unwrap();
-        let (base, warning) = list(&home);
+        let (base, warning) = configured(&home);
         assert_eq!(base.len(), BUILTIN.len());
         assert!(warning.is_some());
         fs::write(
@@ -409,7 +433,7 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        let (agents, warning) = list(&home);
+        let (agents, warning) = configured(&home);
         assert!(warning.is_some());
         assert_eq!(agents.len(), BUILTIN.len() + 2);
         let agents = &agents[BUILTIN.len()..];

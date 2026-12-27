@@ -42,6 +42,20 @@ test('Grok recognizes both shortcut bars, a live turn, login and cancellation', 
   }
 });
 
+test('terminal startup screens distinguish sign-in and animated idle from actual work', () => {
+  const screen = 'Xiaomi\n输入消息…(输入/唤起命令)\nBuild · MiMo Auto\n' + '✦\n'.repeat(30);
+  const active = { exists:true, activity:now };
+  assert.equal(agentState({agent:'mimo'}, active, now, screen).status, 'idle');
+  assert.equal(agentState({agent:'mimo'}, active, now, screen + 'Esc to stop').status, 'working');
+  assert.equal(agentState({agent:'mine'}, active, now, screen).status, 'working');
+  for (const [agent, text] of [
+    ['devin', 'How would you like to log in?\n1 Log in with browser'],
+    ['cursor-agent', 'Cursor Agent\nPress any key to log in...'],
+  ]) assert.deepEqual(read(agent, null, text), { status:'waiting', detail:'等待登录' });
+  assert.equal(read('devin', null, 'I will show you how to log in.').status, 'idle');
+  assert.equal(read('crush', null, 'Choose a Model\n↑/↓ choose · enter accept').detail, '选择模型');
+});
+
 test('a keypress does not suppress a second approval or one still visible', () => {
   const answered = { answeredAt: now - 500 };
   for (const text of ['Would you like to run this command?', '是否允许执行命令？', '1. Yes\nenter select · esc back']) {

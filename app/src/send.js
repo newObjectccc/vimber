@@ -58,18 +58,12 @@ export function reviewSender({
       close(done ? '分发结束 · 已跳过的草稿仍保留' : '已取消发送，草稿仍保留');
       if (!done) resume?.();
     };
-    const notice = [
-      rows.some((r) => r.target.fresh && !isNote(r.c)) && '新会话首条内容会出现在进程启动参数中。',
-      common && '确认后，跳过的内容会保留在各自草稿。',
-    ]
-      .filter(Boolean)
-      .join(' ');
     modal.open(
       '分发预览',
       `<section class="kb-paper kb-review"><header><span class="kb-type">REVIEW</span>
       <strong>分发预览 · ${cards.length} 个目标</strong><button id="kb-cancel">Esc</button></header>
       <div class="kb-sub">${esc(state.ws)}</div>
-      <div class="kb-notice" ${notice ? '' : 'hidden'}>${notice}</div>
+      <div class="kb-notice" hidden></div>
       <div class="kb-review-body"><div class="kb-targets"></div><pre></pre></div>
       <footer><span role="status"></span><i></i><button id="kb-copy">复制本条 <kbd>⌘Y</kbd></button><button id="kb-confirm" disabled>正在检查</button></footer></section>`,
       (e) => {
@@ -91,6 +85,7 @@ export function reviewSender({
       }
     );
     const root = modal.host.querySelector('.kb-review');
+    const noticeBox = root.querySelector('.kb-notice');
     const list = root.querySelector('.kb-targets'),
       body = root.querySelector('pre'),
       action = root.querySelector('#kb-confirm');
@@ -159,7 +154,8 @@ export function reviewSender({
       }
       copyButton.disabled = busy || !rows[index].target.text;
       action.disabled = !done && (!ready || busy || !label());
-      action.textContent = done ? '完成 ↵' : busy ? '正在提交…' : !ready ? '检查中…' : `确认发送 ${label()} 份  ⌘↵`;
+      action.textContent = done ? '完成 ↵' : busy ? '正在提交…' : !ready ? '检查中…'
+        : !eligible ? '不可自动发送' : `确认发送 ${label()} 份  ⌘↵`;
       exit.disabled = busy;
       tip.textContent = done
         ? `已提交 ${rows.filter((r) => r.ok).length} 份` +
@@ -194,6 +190,13 @@ export function reviewSender({
     if (!root.isConnected) return;
     if (refreshed) await Promise.all(rows.map(check));
     else for (const r of rows) r.note = '无法刷新会话状态，已跳过';
+    // Only an approved fresh launch can carry a draft in argv. Terminal-only
+    // targets retain a copyable draft and never see a misleading send warning.
+    noticeBox.textContent = [
+      rows.some(r => r.token && r.target.fresh) && '新会话首条内容会出现在进程启动参数中。',
+      common && rows.some(r => r.token) && '确认后，跳过的内容会保留在各自草稿。',
+    ].filter(Boolean).join(' ');
+    noticeBox.hidden = !noticeBox.textContent;
     ready = true;
     paint();
     async function submit() {
@@ -278,7 +281,6 @@ export function reviewSender({
         modal.host.setAttribute('aria-label', '分发结果');
         root.querySelector('.kb-type').textContent = 'RESULT';
         root.querySelector('header strong').textContent = `分发结果 · ${cards.length} 个目标`;
-        const noticeBox = root.querySelector('.kb-notice');
         noticeBox.hidden = !rows.some((r) => r.c.deliveryPending);
         noticeBox.textContent = '存在待核对的提交。用 i 查看原终端，核对后用 :checked 解除标记。';
         paint();

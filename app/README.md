@@ -2,6 +2,8 @@
 
 个人用的 agent 会话画布（macOS，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi / grok 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
 
+在项目中按 `o` 可以[自动发现本机 CLI](#自动发现本机-cli)，包括 Kimi Code、ZCode、DeepSeek Harness、MiMo Code 和 Devin。
+
 iPhone、iPad 和 Android 设备可通过「移动端」或 `:mobile` 配对，查看流式回复，在应用内打开网页。按设备授权后还可以续聊、新建会话、发送图片和文件、收起与恢复会话、确认删除卡片。参见 [移动端使用与构建](pocket/README.md) 和 [专用中继](../relay/README.md)。
 
 ## 构建和运行
@@ -281,7 +283,26 @@ Droid 主对话默认隐藏画布钩子的成功记录。执行时可能短暂�
 
 终端支持 sixel 和 iTerm2 图片协议，yazi 里直接预览图片，不需要装 chafa。yazi 只在启动时探测终端能力：改过版本后，已经开着的 yazi 按 `q` 退出，再按 `⌘y` 打开。
 
-## 其他 agent
+## 自动发现本机 CLI
+
+选中项目按 `o`，在「自动发现 · 终端接入」里点选 CLI，或按对应字母直接打开。`↑` `↓` 或 `Tab` 移动，`Enter` 打开选中项，默认选中上次可用的 Agent。也可以直接输入 `:new kimi 代码审阅`。`O` 在上方建卡，`Space p` 先写草稿。
+
+| CLI | 默认按键 | 启动命令 |
+|---|---|---|
+| [Kimi Code](https://www.kimi.com/code/docs/kimi-code-cli/reference/kimi-command.html) | `k` | `kimi` |
+| [ZCode](https://github.com/zai-org/ZCode) | `z` | `zcode` |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.zh.md) | `s` | `dsh tui` |
+| [MiMo Code](https://github.com/XiaomiMiMo/MiMo-Code/blob/main/README_npm.md) | `m` | `mimo` |
+| [Devin](https://docs.devin.ai/work-with-devin/devin-cli) | `v` | `devin` |
+
+也可识别 `opencode`、`copilot`、`cursor-agent`、`crush`、`gemini`、`qwen` 和 `aider`。内置适配和自定义命令优先，快捷键已被占用时可用方向键或点击选择。仅凭 `agent` 不能区分 Cursor 和其他工具，因此不会自动匹配它。
+
+- **检测范围**　启动、回到窗口、打开选择器和创建会话时会检测已知命令。选择器打开期间每 3 秒检查一次，切到其他窗口安装工具时也会更新。先查登录 Shell 的 PATH 中的绝对目录，再查 `~/.local/bin`、`~/.bun/bin`、各自的安装目录和 Devin.app 内的 CLI。悬停可看实际命令。检测不会启动候选程序、安装软件或验证登录。
+- **安装后没出现**　若安装脚本修改了 PATH，在选择器里按 `Ctrl+R` 或点击「重新检测」重新读取登录 Shell。未能读取时会保留原路径。只写在 Shell 里的别名或函数需要改成可执行文件，其他启动方式可用下方配置。
+- **DeepSeek Harness**　`dsh` 也可能是同名的分布式 Shell。自动识别要求有 DeepSeek 的包路径或启动器标记，且需先安装 `$DSH_HOME/profiles/tui`（默认 `~/.dsh/profiles/tui`）。仅有 Web 配置时不会自动打开网页。其他命名的终端配置可通过 `agents.json` 指定。
+- **终端接入**　CLI 在项目目录中使用原有终端界面，按 `⌘;` 返回画布、`i` 接回运行中的进程。进程退出后保留原卡，可另开卡片使用 CLI 自己的历史命令。状态按终端活动估计，暂不支持画布恢复历史、自动发送、共识注入和 MCP 创建此类会话。草稿可复制到终端手动发送。
+
+## 自定义 agent
 
 在 `~/.vim-canvas/agents.json` 里加。`command` 和 `resume` 是参数数组。`id` 不能包含空白或控制字符，单字符快捷键不能使用 `q` 或和已有项重复。没有钩子时只按终端活动和可见提示估计状态。
 
@@ -306,6 +327,8 @@ python3 test/consensus_e2e.py
 ```
 
 在 `app/` 下运行接入测试，需要 macOS、tmux、Python 3.9+ 以及上述构建环境。使用临时 HOME、独立 tmux 服务、空白项目和带 `e2e` 功能的测试构建。
+
+按上面的命令构建后，运行 `python3 test/agents/discovery.py --artifacts ../.e2e/runs/cli-discovery`。使用离线测试命令核对安装和卸载、快捷键冲突、登录 PATH 变化、实际启动参数、接回和退出保护。
 
 ```sh
 npm run test:agents                 # 可重复的本地 CLI 测试程序，覆盖异常、并发、退出和恢复

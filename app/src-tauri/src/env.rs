@@ -14,10 +14,26 @@ pub fn home_dir() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".into()))
 }
 
-fn executable(p: &std::path::Path) -> bool {
+pub(crate) fn executable(p: &std::path::Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     p.metadata()
         .is_ok_and(|m| m.is_file() && (m.permissions().mode() & 0o111) != 0)
+}
+
+// Keep the startup environment stable. Only an explicit refresh runs the
+// login shell again, and only its PATH is used for subsequent launches.
+static REFRESHED_PATH: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+pub fn command_path() -> String {
+    REFRESHED_PATH.read().unwrap().clone()
+        .unwrap_or_else(|| login_env().get("PATH").cloned().unwrap_or_default())
+}
+
+pub fn refresh_path() -> Result<(), String> {
+    let path = shell_env().remove("PATH").filter(|s| !s.is_empty())
+        .ok_or("登录 Shell 未返回 PATH，已保留原搜索路径")?;
+    *REFRESHED_PATH.write().unwrap() = Some(path);
+    Ok(())
 }
 
 pub fn which(name: &str) -> Option<PathBuf> {
@@ -25,9 +41,9 @@ pub fn which(name: &str) -> Option<PathBuf> {
         let p = PathBuf::from(name);
         return executable(&p).then_some(p);
     }
-    login_env()
-        .get("PATH")?
+    command_path()
         .split(':')
+        .filter(|dir| dir.starts_with('/'))
         .map(|dir| PathBuf::from(dir).join(name))
         .find(|p| executable(p))
         .or_else(|| {
@@ -78,7 +94,7 @@ pub fn output(cmd: &mut Command, timeout_secs: u64) -> Option<Vec<u8>> {
     }
 }
 
-fn capture() -> HashMap<String, String> {
+fn shell_env() -> HashMap<String, String> {
     const MARK: &[u8] = b"__VC_ENV__\0";
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let mut cmd = Command::new(&shell);
@@ -104,6 +120,11 @@ fn capture() -> HashMap<String, String> {
             }
         }
     }
+    map
+}
+
+fn capture() -> HashMap<String, String> {
+    let mut map = shell_env();
     if !map.contains_key("PATH") {
         map = std::env::vars().collect();
         let path = map.get("PATH").cloned().unwrap_or_default();

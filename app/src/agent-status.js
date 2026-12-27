@@ -14,6 +14,21 @@ const SCREEN_ERROR = /^\s*(?:[■✕×❌⏺⎿]\s*)?(?:(?:API )?Error[:：]\s*(
 export const builtinAgents = Object.freeze(['codex', 'claude', 'droid', 'pi', 'grok']);
 const result = (status, detail = '') => ({ status, detail });
 
+// Some full-screen TUIs keep painting while they wait for the user. Scope
+// these first-run prompts to their CLI, away from normal conversation text.
+function terminalStart(agent, screen) {
+  if ((agent === 'devin' && /How would you like to log in\?/i.test(screen) && /Log in with browser/i.test(screen)) ||
+      (agent === 'cursor-agent' && /Press any key to log in/i.test(screen))) {
+    return result('waiting', '等待登录');
+  }
+  if (agent === 'crush' && /Choose a Model/i.test(screen) && /enter accept/i.test(screen)) {
+    return result('waiting', '选择模型');
+  }
+  if (agent === 'mimo' && /Xiaomi/i.test(screen) && /输入消息|Type a message|Ask anything/i.test(screen)) {
+    return result('idle');
+  }
+}
+
 function failure(reason) {
   if (/authenticat|unauthorized|invalid api key|401|403|登录/i.test(reason)) return result('error', '请检查登录或密钥');
   if (/rate_limit|quota|429|limit reached/i.test(reason)) return result('error', '已限流');
@@ -96,6 +111,10 @@ export function agentState(card, snap, now, screenText, typed = {}) {
     }
   }
   if (!event) {
+    if (!scripted && !busy) {
+      const first = terminalStart(card.agent, screenText || '');
+      if (first) return first;
+    }
     if (scripted && !card.prompted && card.startedAt > 0 && now - card.startedAt < 3000) return result('starting');
     return result(quiet < 3000 && !codex ? 'working' : 'idle');
   }
