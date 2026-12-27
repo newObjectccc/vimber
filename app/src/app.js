@@ -12,6 +12,7 @@ import { positionZoom, zoomButton, zoomHeader } from './card-zoom.js';
 import './card-zoom.css';
 import { ReadView, canReadLog, wrap } from './reader.js';
 import { guide, prefixGuide, READ_HELP, TOOL_HELP, KEY_HELP, VISUAL_HELP } from './keys.js';
+import { createHelp, HELP_MENU } from './help.js';
 import { fpsMeter } from './fps.js';
 import { createMotion } from './motion.js';
 import { KEYS, TEMPLATE, ALPHAS, appearanceFile, appearancePositions, keyOf, parseValue, parseConfig, readConfigChange, themeVars, windowColor, fontChain } from './config.js';
@@ -1490,6 +1491,8 @@ function dirsHtml() {
 }
 
 function runCommand(v) {
+  const help = /^help(?:\s+(.+))?$/.exec(v);
+  if (help) return toggleHelp(help[1]);
   const settingsCmd = /^(settings|keys)(?:\s+(.*))?$/.exec(v);
   if (settingsCmd) return preferences.show(settingsCmd[1] === 'keys' ? keyFile : 'all', settingsCmd[2]);
   if (v === 'config' || v === 'appearance') return editConfig();
@@ -1498,7 +1501,6 @@ function runCommand(v) {
   if (plugins.visible) {
     if (!v) return;
     if (v === 'q') return plugins.back();
-    if (v === 'help') return toggleHelp();
     if (/^set(?:\s|$)/.test(v)) {
       setCommand(v.slice(3).trim());
       if (rt.msg) plugins.notice(rt.msg,rt.msg.startsWith('E518'));
@@ -1524,7 +1526,6 @@ function runCommand(v) {
   if ((m = v.match(/^fork(?:\s+(.+))?$/))) return forks.open(forkSource(), m[1]?.split(/[,\s]+/).filter(Boolean));
   if (v === 'origin') return forks.origin(forkSource());
   if (v === 'ls') rt.pop = 'ls';
-  else if (v === 'help') rt.help = true;
   else if (v === 'q') rt.pop = '';
   else if (v === 'w') persist().then(ok => { if (ok) rt.msg = '已保存'; render(); });
   else if (v === 'noh') rt.search = '';
@@ -1666,7 +1667,7 @@ function leader(k) {
     else if (state.sideHidden) focusSide();
     else { state.sideHidden = true; rt.pane = 'canvas'; }
   }
-  else if (k === '?' || k === 'h') rt.help = true;
+  else if (k === '?' || k === 'h') toggleHelp();
   else return 'bad';
 }
 
@@ -1769,15 +1770,15 @@ function parse(toks) {
   return 'bad';
 }
 
-function toggleHelp() {
+function toggleHelp(initial = '') {
   plugins.cancelLeader();
   clearTimeout(guideTimer);
   rt.guide = null;
-  rt.help = !rt.help;
+  rt.help = rt.help ? false : createHelp($('pop'), { scope: keyScope(), initial, close: toggleHelp, renderGuide });
   if (rt.mode === 'dialog') {
     const layer = kb.dialogs.modal.host;
     if (rt.help) rt.dialogFocus = document.activeElement;
-    layer.inert = rt.help;
+    layer.inert = !!rt.help;
   }
   rt.toks = [];
   if (rt.help) document.activeElement?.blur();
@@ -1891,12 +1892,12 @@ function resetKeys() {
   rt.guide = null; rt.bindingHints = null; rt.toks = []; rt.ctrlBackslash = false;
 }
 
-function keyScope(target = document.activeElement, ignoreHelp = false, behind = false) {
+function keyScope(target = document.activeElement, behind = false) {
   if (themePanel.open) return target?.id === 'th-query' ? 'themeFind' : 'theme';
   if (!behind && preferences.dialog.open) return 'settings';
   if (sideMenu.open) return 'actions';
   if (!behind && finder.open) return 'finder';
-  if (rt.help && !ignoreHelp) return 'help';
+  if (rt.help) return rt.help.searching ? 'helpFind' : 'help';
   if (rt.cmd) return rt.mode === 'read' ? 'readFind' : 'command';
   if (rt.pop === 'ls' || rt.pop === 'set') return 'list';
   if (rt.pop === 'mdpath') return 'path';
@@ -2010,7 +2011,7 @@ function unmapped(scope,token,e) {
     });
   }
   if (!['canvas','side','visual','links','confirm','picker','flash','read','list','help','path','actions','review','choose'].includes(scope)) {
-    if (token === 'Enter' && ['prompt','settings','finder','file'].includes(scope)) take(e);
+    if (token === 'Enter' && ['prompt','settings','finder','file','helpFind'].includes(scope)) take(e);
     return;
   }
   if (e.metaKey || e.altKey || e.ctrlKey || /^F\d+$/.test(token)) return;
@@ -2034,7 +2035,7 @@ addEventListener('keydown', e => {
   }
   if (!initialized || mobilePanel.open || mcpPanel.open) return;
   if (rt.mobileBusy && (rt.mode === 'normal' || e.metaKey)) return take(e);
-  if (rt.savingLinks || rt.creatingNote || rt.mode === 'busy' || rt.links?.composing) return;
+  if (rt.savingLinks || rt.creatingNote || rt.mode === 'busy' || rt.links?.composing || rt.help?.composing) return;
   if (dragLink) { if (e.key === 'Escape') { take(e); finishDrag(); render(); } return; }
   const scope = keyScope(e.target);
   if (themePanel.open) {
@@ -2065,7 +2066,8 @@ addEventListener('keydown', e => {
   }
   const { row, count, send } = result;
   const id = row.id;
-  if (['canvas.zoom','canvas.interact','canvas.nvim','canvas.yazi','canvas.draft','canvas.append','app.back'].includes(id))
+  if (['canvas.zoom','canvas.interact','canvas.nvim','canvas.yazi','canvas.draft','canvas.append','app.back',
+       'help.search','helpFind.locate','helpFind.cancel','popup.close','app.help','app.hint'].includes(id))
     heldOpener = e.code || e.key;
   if (e.repeat && (['confirm','picker','actions','settings','review','fork','loading','links','linkFind','theme','themeFind'].includes(scope) && !/\.(?:down|up|pageDown|pageUp)$/.test(id)
     || /^side\.(?:menu|rename|copy|archive|stop|delete)$/.test(id) || /^(?:app\.|config\.|menu\.|agent\.|plugin\.|terminal\.restart)/.test(id)))
@@ -2097,7 +2099,7 @@ addEventListener('keydown', e => {
   }
   if (id === 'app.help' || id === 'app.hint' || id === 'menu.help') return toggleHelp();
   if (id === 'app.back') return backToCanvas();
-  if (scope === 'help') return id === 'popup.close' ? toggleHelp() : scrollPop(send[0]);
+  if (scope === 'help' || scope === 'helpFind') return rt.help.key(id,result.keys[0]) || scrollPop(send[0]);
   if (scope === 'command' || scope === 'readFind') return commandKey(asKey(e,send[0]));
   if (rt.mode === 'session') return terminalAction(row);
   if (row.agent) return chooseAgent(row.agent);
@@ -2127,6 +2129,7 @@ addEventListener('compositionstart',cancelKeys,true);
 /* Keyboard first: a click outside the terminal must not steal focus from it. */
 addEventListener('mousedown', e => {
   if (panelOpen()) return;
+  if (rt.help && e.target.id === 'help-query') return;
   if (!rt.help && ($('kb-layer').contains(e.target) || e.target.id === 'md-path' || e.target.id === 'link-query')) return;
   if (!rt.help && (rt.cmd ? e.target === $('cmdi') : $('station').contains(e.target) || $('term').contains(e.target) || $('readScroll').contains(e.target))) return;
   e.preventDefault();
@@ -2225,6 +2228,7 @@ const CANVAS_HELP = [
   ['H J K L   dd   u ⌃r', '移动 · 收起且保留进程 · 撤销 / 重做本地编辑'],
 ];
 const COMMAND_HELP = [
+  [':help [关键词]', '打开帮助，直接搜索快捷键、命令或说明'],
   [':mcp', '配置本机客户端、审阅 AI 提案、核对权限和最近调用'],
   [':copy   :fork [pi,claude]   :origin', '复制对话并打开分叉选项 / 预选分叉目标 / 查看原始分叉快照'],
   [':new codex 标题   :rename', '新建 / 改名'],
@@ -2241,19 +2245,20 @@ const COMMAND_HELP = [
 ];
 const table = rows => '<table>' + rows.map(r => '<tr>' + r.map(x => `<td>${esc(x)}</td>`).join('') + '</tr>').join('') + '</table>';
 
-function helpHtml() {
+function helpGroups() {
   if (keymap.inputs.size) {
-    const scope = keyScope(rt.dialogFocus || document.activeElement,true);
+    const { scope } = rt.help;
     const commands = COMMAND_HELP.filter(([key]) => key.startsWith(':'));
     const rows = keymap.rows.filter(r => r.scopes.includes(scope));
     const active = rows.map(r => [bindingText(r),r.label]);
     if (plugins.linear.visible) active.push(...linearHelp);
     if (plugins.panel === 'codediff' && plugins.diff) active.push(...plugins.diff.help());
-    return '<h3>当前模式 · ' + esc(currentGuide(false).name) + '</h3>' +
-      table([[shortcut('app.settings'),'查找全部设置与默认值'],...active]) +
-      '<h3>命令与外观</h3>' + table(commands) +
-      '<h3>其他模式</h3>' + table(keymap.rows.filter(r => !r.scopes.includes(scope)).map(r => [bindingText(r),r.section + ' · ' + r.label])) +
-      '<h3>外部程序与输入</h3>' + table(notes.map(note => [note]));
+    return [
+      ['当前模式 · ' + currentGuide(false).name, [[shortcut('app.settings'),'查找全部设置与默认值'],...active]],
+      ['命令与外观', commands],
+      ['其他模式', keymap.rows.filter(r => !r.scopes.includes(scope)).map(r => [bindingText(r),r.section + ' · ' + r.label])],
+      ['外部程序与输入', notes.map(note => [note])],
+    ];
   }
   const groups = [['画布与项目栏', CANVAS_HELP], ['只读浏览', READ_HELP], ['终端与工具', TOOL_HELP], ['命令与外观', COMMAND_HELP]];
   const first = rt.mode === 'read' ? 1 : rt.mode === 'session' ? 2 : rt.cmd ? 3 : 0;
@@ -2279,7 +2284,7 @@ function helpHtml() {
   groups[0][1] = [['⌘,', '查找所有设置和快捷键 · Enter 编辑 · Tab 分类'], ['⌘K', '跨项目搜索会话 · Enter 只读查看 · ⌘Enter 画布定位'], ...groups[0][1]];
   const { name, keys } = currentGuide(false);
   if (name !== 'NORMAL' && name !== 'READ') groups.unshift(['当前模式 · ' + name, keys]);
-  return groups.map(([title, rows]) => '<h3>' + title + '</h3>' + table(rows)).join('');
+  return groups;
 }
 
 function renderSide(navigating) {
@@ -2572,7 +2577,7 @@ function renderGuide() {
   const { name, color, keys:labels } = currentGuide();
   const keys = keymap.inputs.size && rt.bindingHints
     ? [...rt.bindingHints.rows.slice(0,6),['Esc','取消']]
-    : guideLabels(keyScope(document.activeElement,false,true), labels);
+    : guideLabels(keyScope(document.activeElement,true), labels);
   setText($('mode'), name);
   $('mode').style.background = `var(--${color})`;
   $('mode').style.color = `var(--on-${color},var(--ink))`;
@@ -2651,7 +2656,7 @@ function render(reason) {
   const pop = $('pop');
   const sideAction = rt.mode === 'confirm' && !rt.help && rt.pane === 'side' && rt.confirm.action;
   let html = '';
-  if (rt.help) html = helpHtml();
+  if (rt.help) html = HELP_MENU;
   else if (rt.links) html = LINK_MENU;
   else if (rt.pop === 'mdpath') html = '<h3>共识文件位置</h3><input id="md-path" readonly aria-label="共识文件位置" value="' +
     esc(files.get(state.cur)?.path || '') + '"><div class="keys">⌘C 复制完整路径　' + esc(shortcut('path.cancel')) + ' 返回</div>';
@@ -2673,7 +2678,8 @@ function render(reason) {
     pop.innerHTML = html; pop.html = html; pop.scrollTop = 0;
     pop.querySelector('.agent-option.sel')?.scrollIntoView({ block: 'nearest' });
   }
-  if (rt.links && !rt.help) linkPicker.paint();
+  if (rt.help) rt.help.paint(helpGroups());
+  else if (rt.links) linkPicker.paint();
   showFps(!!state.fps);
   revealSide($('side'), !state.sideHidden, plugins.visible);
   if (!state.sideHidden) resources.select(reader.card?.id || (rt.pane === 'side' ? rt.sideKey : state.cur));

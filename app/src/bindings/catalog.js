@@ -42,7 +42,7 @@ export function catalog(agents = [], plugins = []) {
     ['back','<D-;>','收起卡片 / 回画布 / 接回上一次交互或草稿', { scopes:(global + ' cardEditor linearEditor').split(' ') }],
   ]);
   group('app', '通用', menu + ' agent tool read finder', [['find','<D-k>','跨项目查找会话 / 关闭搜索']]);
-  group('app', '通用', global + ' linearEditor ' + dialog + ' ' + browse + ' visual links linkFind picker flash confirm command readFind path',
+  group('app', '通用', global + ' linearEditor ' + dialog + ' ' + browse + ' visual links linkFind picker flash confirm command readFind helpFind path',
     [['help','<D-/>','显示 / 关闭帮助']]);
   group('app', '通用', menu + ' visual read links picker flash confirm list help path', [['hint','?','按键帮助']]);
   if (plugins.some(p => p.view.kind === 'codeDiff')) {
@@ -175,6 +175,13 @@ export function catalog(agents = [], plugins = []) {
     ...choose, ...half, ...pages, ['first','g','首行'], ['last','G','末行'], ['close','q <Esc>','关闭'],
   ]);
   group('popup','帮助与列表','list',[['command',':','输入命令']]);
+  group('help','按键帮助','help',[
+    ['search','/ <D-f>','搜索帮助'], ['match','n','下一条匹配'], ['previousMatch','N','上一条匹配'],
+  ]);
+  group('helpFind','帮助 · 搜索','helpFind',[
+    ['down','<Down> <C-n> <Tab>','下一条匹配'], ['up','<Up> <C-p> <S-Tab>','上一条匹配'],
+    ['locate','<CR>','在帮助原文中定位'], ['select','<D-f>','选中搜索词'], ['cancel','<Esc>','退出搜索'],
+  ]);
   group('prompt','名称与文本输入','prompt',[accept, cancel]);
   group('choose','模板与列表选择','choose',[
     ['down','j <Down> <Tab>','下一项'], ['up','k <Up> <S-Tab>','上一项'], accept, ['cancel','<Esc> q','取消'],

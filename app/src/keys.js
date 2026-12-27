@@ -119,7 +119,10 @@ export function guide(rt, { agent, inputMode, pasteMapped, handoff, row, hasCard
   const prefix = rt.toks.find(k => !/^\d$/.test(k));
   const side = rt.pane === 'side', tool = rt.view?.tool;
   const tips = (name, keys, color = 'blue') => ({ name, color, keys: [...keys, [['session','dialog'].includes(rt.mode) || rt.cmd || rt.links?.searching ? '⌘/' : '?', '帮助']] });
-  if (rt.help) return { name: 'HELP', color: 'blue', keys: [...SCROLL, ['q Esc', '关闭帮助']] };
+  if (rt.help) return { name: 'HELP', color: 'blue', keys: rt.help.searching
+    ? [['↑ ↓  ⌃n ⌃p', '选择'], ['Enter', '定位原文'], ['Esc', '退出搜索'], ['⌘/', '关闭帮助']]
+    : [['/ ⌘F', '搜索帮助'], ...(rt.help.query ? [MATCH, ['Esc', '清除搜索']] : []), ...SCROLL,
+       [rt.help.query ? 'q' : 'q Esc', '关闭帮助']] };
   if (rt.savingLinks || rt.creatingNote) return { name: 'BUSY', color: 'yellow', keys: [['…', rt.creatingNote ? '创建共识中' : '保存连线中']] };
   if (rt.mode === 'links') {
     const action = rt.links.detachOnly ? '断开' : '连接 / 断开';

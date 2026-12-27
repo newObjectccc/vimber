@@ -39,6 +39,25 @@ test('the editable key file exhaustively lists actual actions and round-trips th
   }
 });
 
+test('help search keeps text input separate from navigation and supports remapped shortcuts', () => {
+  const map = build();
+  for (const [scope, item, action] of [
+    ['help','/','help.search'], ['help','<D-f>','help.search'], ['help','n','help.match'],
+    ['help','N','help.previousMatch'], ['help','q','popup.close'], ['helpFind','<D-/>','app.help'],
+    ['helpFind','<C-n>','helpFind.down'], ['helpFind','<Up>','helpFind.up'], ['helpFind','<CR>','helpFind.locate'],
+    ['helpFind','<Esc>','helpFind.cancel'], ['helpFind','<D-f>','helpFind.select'], ['read','/','read.search'],
+  ]) assert.equal(lookup(map,item,scope)?.row.id,action);
+  for (const key of ['q','n','N','j','k','?','/',':','<Space>','<D-k>']) {
+    assert.ok(!lookup(map,key,'helpFind'),key);
+  }
+  const changed = build('map help.search f\nmap helpFind.down <C-j>');
+  assert.deepEqual(changed.errors,[]);
+  assert.equal(lookup(changed,'f','help').row.id,'help.search');
+  assert.equal(lookup(changed,'<C-j>','helpFind').row.id,'helpFind.down');
+  assert.ok(!lookup(changed,'/','help'));
+  assert.ok(build('map helpFind.down j').errors.length);
+});
+
 test('Vim notation normalizes modifier order, physical Option keys, aliases, and printable Shift keys', () => {
   for (const [text,expected] of [
     ['<C-w>H',['C-w','H']], ['<Cmd-Shift-T>',['D-S-t']],['<S-D-CR>',['D-S-Enter']],
