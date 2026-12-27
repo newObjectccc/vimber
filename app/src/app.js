@@ -13,7 +13,7 @@ import { ReadView, canReadLog, wrap } from './reader.js';
 import { guide, prefixGuide, READ_HELP, TOOL_HELP, KEY_HELP, VISUAL_HELP } from './keys.js';
 import { fpsMeter } from './fps.js';
 import { createMotion } from './motion.js';
-import { KEYS, TEMPLATE, ALPHAS, appearanceFile, appearancePositions, keyOf, parseValue, parseConfig, themeVars, windowColor, fontChain } from './config.js';
+import { KEYS, TEMPLATE, ALPHAS, appearanceFile, appearancePositions, keyOf, parseValue, parseConfig, readConfigChange, themeVars, windowColor, fontChain } from './config.js';
 import { keyFile, isMap, mapTemplate } from './bindings/map.js';
 import { catalog, notes } from './bindings/catalog.js';
 import { ariaKeys, asKey, display } from './bindings/notation.js';
@@ -348,12 +348,12 @@ function updateBindings() {
 
 function loadConfig() {
   loadingConfig ||= (async () => {
-    const lines = await invoke('read_config');
-    const raw = JSON.stringify(lines);
-    if (raw === rt.configRaw) {
+    const change = await readConfigChange(() => invoke('read_config'), rt.configRaw);
+    if (!change) {
       if (configRegistry !== plugins.registry) updateBindings();
       return;
     }
+    const { lines, raw } = change;
     const previous = rt.config;
     const nextSources = {};
     const { values, errors } = parseConfig(lines.filter(l => !isMap(l)), previous, nextSources);

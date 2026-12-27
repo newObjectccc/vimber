@@ -4,7 +4,7 @@ import { catalog } from '../src/bindings/catalog.js';
 import { display, notation, sequence, eventStroke, ariaKeys } from '../src/bindings/notation.js';
 import { compile, keyFile, mapTemplate, parseMaps, resolve, suggestions } from '../src/bindings/map.js';
 import { createBindings, keymap, guideLabels } from '../src/bindings/runtime.js';
-import { KEYS, appearanceFile, appearancePositions, defaultValue, effectiveValue, settings, TEMPLATE, parseConfig, parseValue } from '../src/config.js';
+import { KEYS, appearanceFile, appearancePositions, defaultValue, effectiveValue, settings, TEMPLATE, parseConfig, parseValue, readConfigChange } from '../src/config.js';
 
 const lines = (body,file=keyFile) => body.split('\n').map((text,i) => ({file,line:i+1,text,included:false}));
 const agents = [{id:'codex',key:'x'},{id:'claude',key:'c'},{id:'extra',key:''}];
@@ -248,4 +248,37 @@ test('Codediff and Work Station keep separate shortcuts across leader changes an
   r.update(custom,agents,installed);
   assert.equal(lookup(keymap,'<D-S-y>','read')?.row?.id,'app.codediff');
   r.update([],agents,plugins);
+});
+
+test('a transient empty or partial Neovim write never replaces the last good keymap', async () => {
+  const r = createBindings();
+  let raw = '';
+  const poll = async (...reads) => {
+    const result = await readConfigChange(() => {
+      assert.ok(reads.length, 'unexpected config read');
+      return reads.shift();
+    },raw);
+    assert.equal(reads.length,0);
+    if (result) {
+      raw = result.raw;
+      r.update(result.lines,agents,plugins);
+    }
+  };
+  const custom = lines('mapleader ,\nmap canvas.down <Down>');
+  const invalid = [...custom,{...lines('map canvas.up <Down>')[0],line:3}];
+  await poll(custom);
+  await poll(custom);
+  await poll([],invalid,invalid);
+  assert.match(r.errors[0],/重复/);
+  assert.equal(keymap.leader,',');
+  assert.equal(keymap.label('canvas.down'),'↓');
+  await poll(custom.slice(0,1),custom,custom);
+  assert.deepEqual(r.errors,[]);
+  await poll([],custom.slice(0,1),invalid);
+  assert.equal(raw,JSON.stringify(custom));
+  await poll([],custom);
+  assert.equal(keymap.label('canvas.down'),'↓');
+  await poll([],[]);
+  assert.equal(keymap.leader,' ');
+  assert.equal(keymap.label('canvas.down'),'j');
 });

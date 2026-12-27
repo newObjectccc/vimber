@@ -1,6 +1,23 @@
 // Appearance settings: a kitty-style `key value` file plus temporary `:set` overrides.
 import { DEFAULT_PALETTE } from './ansi.js';
 
+// Neovim can truncate a file before rewriting it. Never promote that brief
+// empty or partial read to the last working configuration. Startup and the
+// usual unchanged poll still need just one IPC request.
+export async function readConfigChange(read, previous) {
+  let candidate;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 32));
+    const lines = await read();
+    const raw = JSON.stringify(lines);
+    if (raw === previous) return null;
+    if (!previous || raw === candidate) return { lines, raw };
+    candidate = raw;
+  }
+  // The editor is still writing. Leave the current settings until next poll.
+  return null;
+}
+
 const number = (min, max, integer) => raw => {
   const n = Number(raw);
   return raw !== '' && Number.isFinite(n) && n >= min && n <= max && (!integer || Number.isInteger(n))
