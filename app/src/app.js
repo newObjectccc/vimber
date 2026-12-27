@@ -166,7 +166,7 @@ let syncPluginMenu;
 const finder = $('session-finder');
 function menuAvailable() {
   return initialized && !rt.help && !rt.cmd && !finder.open && !plugins.dialog.open && !panelOpen() &&
-    !rt.savingLinks && !rt.mcpBusy && !rt.creatingNote && !dragLink &&
+    !rt.savingLinks && !rt.mcpBusy && !rt.mobileBusy && !rt.creatingNote && !dragLink &&
     ['normal','plugin','session','read'].includes(rt.mode);
 }
 function updatePluginMenu(force = false) {
@@ -1637,6 +1637,7 @@ addEventListener('keydown', e => {
 /* ⌘ chords never reach a terminal program, so they are safe to claim for switching. */
 addEventListener('keydown', e => {
   if (panelOpen()) return;
+  if (rt.mobileBusy && (rt.mode === 'normal' || e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (!initialized) return;
   if (switcher.keydown(e)) return;
   const helpChord = e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Slash' || e.key === '/');
@@ -2160,7 +2161,7 @@ function render(reason) {
     pop.style.setProperty('--row-top', Math.max(32, Math.min(top - 6, $('main').clientHeight - pop.offsetHeight - 6)) + 'px');
   }
 
-  if (rt.savingLinks || rt.mcpBusy) return;
+  if (rt.savingLinks || rt.mcpBusy || rt.mobileBusy) return;
   if (navigating) {
     // Don't serialize and send every preview over IPC on every key repeat.
     // A full render (including the regular poll) always saves immediately.
@@ -2212,6 +2213,24 @@ async function start() {
   else if (asleep) rt.msg = `已恢复布局 · ${asleep} 个会话休眠 · Enter 只读，i 接回对话`;
   mobile = import('./mobile/desktop.jsx').then(({ attachMobile }) => attachMobile({
     state, snaps, statusOf, rt, invoke, refresh, tilde, local: info.e2e,
+    agents: () => agents, persist, edits: kb.edits, statuses,
+    locked: c => !!(c && (reader.card?.id === c.id && rt.mode === 'read' ||
+      plugins.session(c).blocked || plugins.bindings.has(c.id) && !closed(plugins.bindings.get(c.id).run))),
+    async edit(fn) {
+      if (!['normal', 'read', 'session'].includes(rt.mode) || rt.recording || rt.cmd || rt.savingLinks ||
+          rt.creatingNote || rt.starting.size || shuttingDown || resumeBatch || stopping.size ||
+          rt.mcpBusy || rt.mobileBusy || dragLink || finder.open || mcpPanel.open || plugins.dialog.open)
+        throw Error('Mac 正在编辑画布，请稍后重试');
+      rt.mobileBusy = true;
+      try {
+        if (!await refresh() || !await persist()) throw Error('Mac 暂时不能保存画布，请稍后重试');
+        return await fn();
+      } finally {
+        rt.mobileBusy = false;
+        rt.last = null;
+        render();
+      }
+    },
   }));
   mcp = import('./mcp/desktop.jsx').then(({ attachMcp }) => attachMcp({
     state, rt, invoke, snaps, files, statusOf, tilde, persist, edits: kb.edits,
@@ -2220,7 +2239,7 @@ async function start() {
     canOpen: () => menuAvailable() && rt.mode !== 'plugin',
     async approval(apply) {
       if (rt.mode !== 'normal' || rt.recording || rt.savingLinks || rt.creatingNote || rt.starting.size ||
-        shuttingDown || resumeBatch || stopping.size || rt.mcpBusy) throw 'DESKTOP_BUSY';
+        shuttingDown || resumeBatch || stopping.size || rt.mcpBusy || rt.mobileBusy) throw 'DESKTOP_BUSY';
       rt.mcpBusy = true;
       try {
         if (!await refresh()) throw 'DESKTOP_BUSY';
@@ -2242,9 +2261,9 @@ async function start() {
   if (info.pluginMenu) await startPluginMenu();
   render();
   setInterval(() => {
-    if (rt.mcpBusy) return;
+    if (rt.mcpBusy || rt.mobileBusy) return;
     Promise.all([refresh(), loadConfig(), plugins.tick()]).then(() => {
-      if (rt.mcpBusy) return;
+      if (rt.mcpBusy || rt.mobileBusy) return;
       plugins.updateDay(); render();
       mobile.then(m => m.tick()).catch(() => {});
       mcp.then(panel => panel.tick()).catch(() => {});

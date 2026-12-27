@@ -17,7 +17,8 @@ function Companion() {
   useEffect(() => {
     client.start();
     const resume = () => {
-      if (!document.hidden && !demo && client.state.stage === 'sessions' && !client.state.pending) client.retry();
+      if (!document.hidden && !demo && client.state.stage === 'sessions' &&
+          client.state.network !== 'online' && !client.state.pending) client.retry();
     };
     const visible = () => {
       document.documentElement.classList.toggle('private', native && document.hidden && client.state.stage === 'sessions');

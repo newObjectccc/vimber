@@ -47,6 +47,7 @@ struct App {
     mcp: mcp::Handle,
     clients: pty::Clients,
     approvals: Mutex<Option<pocket::permission::Broker>>,
+    uploads: pocket::uploads::Uploads,
 }
 
 impl App {
@@ -515,8 +516,9 @@ pub fn run() {
             editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
             fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
             delivery::review_delivery, delivery::deliver_draft,
-            pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, delivery::pocket_reply,
-            pocket::permission::pocket_requests, pocket::permission::pocket_decide,
+            pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, pocket::pocket_frame, delivery::pocket_reply,
+            pocket::permission::pocket_requests, pocket::permission::pocket_decide, pocket::pocket_stop, delivery::pocket_create,
+            pocket::uploads::pocket_begin, pocket::uploads::pocket_chunk, pocket::uploads::pocket_discard,
             plugin_menu::plugin_menu, plugin_menu::e2e_plugin_menu,
             pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, choose_project, resolve_dir, create_config, read_config, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
@@ -536,8 +538,9 @@ pub fn run() {
         editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
         fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
         delivery::review_delivery, delivery::deliver_draft,
-        pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, delivery::pocket_reply,
-        pocket::permission::pocket_requests, pocket::permission::pocket_decide,
+        pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, pocket::pocket_frame, delivery::pocket_reply,
+        pocket::permission::pocket_requests, pocket::permission::pocket_decide, pocket::pocket_stop, delivery::pocket_create,
+        pocket::uploads::pocket_begin, pocket::uploads::pocket_chunk, pocket::uploads::pocket_discard,
         plugin_menu::plugin_menu,
         pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, choose_project, resolve_dir, create_config, read_config, edit_config, set_blur
     ]);

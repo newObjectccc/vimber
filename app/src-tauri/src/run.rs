@@ -73,6 +73,12 @@ pub struct Spawned {
     pub started_at: u64,
 }
 
+pub struct Prompt<'a> {
+    pub text: &'a str,
+    pub mobile: bool,
+    pub images: &'a [std::path::PathBuf],
+}
+
 // All launches, including reviewed first prompts, share the same identity,
 // restart guard, per-process status files and durable mapping.
 pub fn spawn(
@@ -80,7 +86,7 @@ pub fn spawn(
     item: &poll::Item,
     restart: bool,
     strict: bool,
-    prompt: Option<&str>,
+    prompt: Option<Prompt<'_>>,
 ) -> Result<Spawned, String> {
     let (home, tmux, hooks) = (&core.home, &core.tmux, &core.hooks);
     let dir = home.join("status");
@@ -129,11 +135,25 @@ pub fn spawn(
         sid
     };
     let variant = agents::variant(&item.agent);
-    let (mut argv, sid) = agents::launch(&def, sid.as_deref(), Path::new(&cwd), hooks, variant)?;
+    // A brand-new phone card has no linked consensus. Don't install our
+    // optional Codex hook on that first launch. User-configured hooks and
+    // any project/login reviews remain under the CLI's control.
+    let context = !(item.agent == "codex" && prompt.as_ref().is_some_and(|p| p.mobile));
+    let (mut argv, sid) = if context {
+        agents::launch(&def, sid.as_deref(), Path::new(&cwd), hooks, variant)?
+    } else {
+        agents::launch_with_context(&def, None, Path::new(&cwd), hooks, variant, false)?
+    };
     let program = env::which(&argv[0]).ok_or_else(|| format!("找不到可执行的 {}，请检查 PATH", argv[0]))?;
     argv[0] = program.display().to_string();
 
-    if let Some(text) = prompt {
+    if let Some(initial) = prompt {
+        if item.agent == "codex" {
+            for path in initial.images {
+                argv.extend(["--image".into(), path.display().to_string()]);
+            }
+        }
+        let text = initial.text;
         // tmux treats an unescaped trailing semicolon as a separator.
         argv.push("--".into());
         argv.push(match text.strip_suffix(';') {
@@ -152,7 +172,7 @@ pub fn spawn(
     };
     let vars = [
         ("VC_SESSION", run.key.clone()),
-        ("VC_CONTEXT_VERSION", "1".into()),
+        ("VC_CONTEXT_VERSION", if context { "1" } else { "0" }.into()),
         ("VC_CARD_ID", item.id.clone()),
         ("VC_AGENT", item.agent.clone()),
         ("VC_STATUS_DIR", dir.display().to_string()),
@@ -171,7 +191,7 @@ pub fn spawn(
     }
     crate::consensus::reset_delivery(home, &item.id);
     let old = previous.as_ref().map_or(item.id.as_str(), |r| &r.key);
-    for suffix in ["", ".prompt", ".notice"] {
+    for suffix in ["", ".prompt", ".notice", ".watch", ".frame"] {
         let _ = fs::remove_file(dir.join(format!("{old}{suffix}")));
     }
     Ok(Spawned {

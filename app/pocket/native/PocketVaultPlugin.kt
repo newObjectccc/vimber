@@ -20,8 +20,24 @@ import javax.crypto.spec.GCMParameterSpec
 @InvokeArg
 class PairingArgs { var value: String? = null }
 
+@InvokeArg
+class PageArgs { lateinit var url: String }
+
 @TauriPlugin
 class PocketVaultPlugin(private val owner: Activity) : Plugin(owner) {
+    @Command
+    fun openWebPage(invoke: Invoke) {
+        val url = invoke.parseArgs(PageArgs::class.java).url
+        owner.runOnUiThread {
+            try {
+                showWebPage(owner, url)
+                invoke.resolve()
+            } catch (_: Exception) {
+                invoke.reject("Cannot open page")
+            }
+        }
+    }
+
     private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private val file get() = AtomicFile(File(owner.noBackupFilesDir, "paired-mac"))
     private val alias = "vim-canvas-pocket-v1"

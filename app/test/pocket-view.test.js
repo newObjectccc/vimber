@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { demoClient } from '../pocket/src/demo.js';
 import { draftIssue, filterCards, insertText, relative } from '../pocket/src/view.js';
-import { renderReply } from '../pocket/src/markdown.js';
+import { renderReply, renderUser, webURL } from '../pocket/src/markdown.js';
 
 const state = {
   cards: [
@@ -81,8 +81,26 @@ test('code is readable, with copy controls only from the local renderer', () => 
   assert.equal((html.match(/<button /g) || []).length, 1);
   const raw = renderReply('<button data-copy-code>fake</button>\n![link](https://example.org/img.png)\n```"><video>\n</code><script>fake</script>\n```');
   assert.doesNotMatch(raw, /<(img|video|script|a)\b/);
-  assert.equal((raw.match(/<button /g) || []).length, 1);
+  assert.equal((raw.match(/<button [^>]*data-copy-code/g) || []).length, 1);
+  assert.equal((raw.match(/role="link"/g) || []).length, 1);
   assert.match(raw, /&lt;script&gt;fake/);
+});
+
+test('web URLs are inert until tapped, including shared links in user messages', () => {
+  for (const render of [renderUser, renderReply]) {
+    const html = render('请看[两端进度](https://example.org/docs?a=1&b=2)，还有https://example.net/guide。');
+    assert.match(html, /data-web-url="https:\/\/example.org\/docs\?a=1&amp;b=2"[^>]+>两端进度<\/button>/);
+    assert.match(html, /data-web-url="https:\/\/example.net\/guide"[^>]+>https:\/\/example.net\/guide<\/button>。/);
+    assert.doesNotMatch(html, /<a\b| href=|<img\b/);
+    const bad = render('[点击](javascript:bad) [文件](file:///private) [相对](./path) `https://code.org`');
+    assert.doesNotMatch(bad, /data-web-url|<a\b|<script/);
+  }
+  assert.doesNotMatch(renderReply('```\nhttps://example.org\n```'), /data-web-url/);
+  for (const url of ['//example.org', 'https://me@example.org', 'intent://test', 'file:///doc',
+    'https://tauri.localhost/cmd', 'http://ipc.localhost/', 'data:text/html,test', 'https://foo.com/\n']) {
+    assert.equal(webURL(url), null);
+  }
+  assert.equal(webURL('https://example.org/你好'), 'https://example.org/%E4%BD%A0%E5%A5%BD');
 });
 
 test('changing the selected thread keeps each demo draft private to the original card', t => {

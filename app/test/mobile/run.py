@@ -8,12 +8,57 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "agents"))
 from run import Desktop, script
 from provider import anthropic, setup
+
+
+PARTS = ["A visible first part. ", "More ordinary words.\n", "下一段内容。\n",
+         "第三段内容，还有一点文字。\n\n", "四段文字，包含[链接](https://example.org/)。\n", "LOCAL_REPLY_OK"]
+
+
+def stream_test(kind, events, body):
+    # Only the private CLI test server sees the test prompts. Never log request bodies.
+    if b"Mobile task" not in body:
+        yield from events
+        return
+    if kind == "responses":
+        if b"data:image/" in body:
+            print("PASS Codex sent a native image to the local test provider", flush=True)
+        first, done, final = events
+        yield first
+        yield {"type": "response.output_item.added", "output_index": 0,
+               "item": dict(done["item"], status="in_progress", content=[])}
+        yield {"type": "response.content_part.added", "item_id": "msg_mock", "output_index": 0,
+               "content_index": 0, "part": {"type": "output_text", "text": "", "annotations": []}}
+        for text in PARTS:
+            yield {"type": "response.output_text.delta", "item_id": "msg_mock", "output_index": 0,
+                   "content_index": 0, "delta": text}
+            time.sleep(0.85)
+        done["item"]["content"][0]["text"] = "".join(PARTS)
+        yield done
+        yield final
+    elif kind == "completions":
+        first, last = events
+        for i, text in enumerate(PARTS):
+            first["choices"][0]["delta"] = {"content": text}
+            if not i:
+                first["choices"][0]["delta"]["role"] = "assistant"
+            yield first
+            time.sleep(0.85)
+        yield last
+    else:
+        for frame in events:
+            if frame["type"] != "content_block_delta":
+                yield frame
+                continue
+            for text in PARTS:
+                yield dict(frame, delta={"type": "text_delta", "text": text})
+                time.sleep(0.85)
 
 
 def permission_stream(decision):
@@ -31,12 +76,15 @@ def permission_stream(decision):
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, help="Tauri binary built with e2e,tauri/custom-protocol")
 parser.add_argument("--artifacts", type=Path, required=True)
+parser.add_argument("--features", action="store_true", help="exercise new grants, file transfer, streaming and card management")
 modes = parser.add_mutually_exclusive_group()
 modes.add_argument("--installed", nargs="+", choices=["codex", "claude", "pi"])
 modes.add_argument("--droid-fixture", action="store_true", help="also build the native Droid-shaped test TUI with Bun")
 modes.add_argument("--installed-approval", action="store_true",
                    help="use installed Claude with a loopback provider and two sandboxed permission requests")
 args = parser.parse_args()
+if args.features and args.installed_approval:
+    parser.error("run approval tests separately")
 if args.installed_approval:
     args.installed = ["claude"]
 artifacts = args.artifacts.resolve()
@@ -48,6 +96,8 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
     cwd = home / "工程 with spaces"
     cwd.mkdir()
     provider, env = setup(home, cwd)
+    if args.installed and args.features:
+        provider.stream_test = stream_test
     app = Desktop(home, args.binary.resolve(), str(artifacts), env)
     if args.installed:
         options = {
@@ -78,10 +128,12 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
                            cwd=home, check=True, timeout=75)
             binary.replace(app.bin / "droid")
     phone = subprocess.Popen(["node", HERE / "phone.mjs", artifacts, cwd, mode, *agents],
+                             env=dict(os.environ, VC_TEST_FEATURES="1" if args.features else ""),
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         settings = json.loads(phone.stdout.readline())
-        app.config.update(settings, installed=bool(args.installed), approval=args.installed_approval, agents=agents)
+        app.config.update(settings, installed=bool(args.installed), approval=args.installed_approval,
+                          agents=agents, features=args.features)
 
         def arm_provider():
             for decision in ("allow", "deny"):
@@ -104,13 +156,22 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
             if phone.poll() not in (None, 0):
                 raise AssertionError("Mobile protocol test failed")
 
-        cards = app.run(1, (HERE / "desktop.js").read_text(), 200, on_event)
+        cards = app.run(1, (HERE / "desktop.js").read_text(), 265, on_event)
         assert phone.wait(timeout=12) == 0
         if args.installed_approval:
             assert (cwd / "vc-test-allow.txt").read_text() == "checked"
             assert not (cwd / "vc-test-deny.txt").exists()
             print("PASS actual Claude wrote only the permitted test file", flush=True)
         assert len(cards) == len(app.panes()) == len(agents)
+        if args.features:
+            assert not list((app.data / "uploads").glob(".partial-*"))
+            if not args.installed:
+                for agent in agents:
+                    folder = ".claude/projects" if agent == "claude" else ".factory/sessions"
+                    logs = list((home / folder).rglob("*.jsonl"))
+                    assert len(logs) == 2
+                    assert any("ALL_BYTES_OK" in p.read_text() and "FILE_OK" in p.read_text() for p in logs)
+                print("PASS phone-created history still exists after deleting the card", flush=True)
         assert settings["key"] not in (app.data / "state.json").read_text()
         print("PASS app state contains no relay key", flush=True)
     finally:

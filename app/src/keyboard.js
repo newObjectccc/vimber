@@ -18,7 +18,7 @@ import {
   isNote,
   makeCard,
   members,
-  pruneGroups,
+  removeCardRecord,
   rectangle,
   setGroup,
   shelve,
@@ -281,15 +281,9 @@ export function createKeyboard(api) {
       try {
         if (!isNote(c)) await stopCard(c);
         const sideKey = rt.pane === 'side' && api.sidebarNeighbor(c);
-        state.cards = state.cards.filter((x) => x !== c);
-        state.archive = state.archive.filter((x) => x !== c);
-        for (const key of Object.keys(state.batches)) if (key.split(':').includes(c.id)) delete state.batches[key];
-        for (const [key, id] of Object.entries(state.marks)) if (id === c.id) delete state.marks[key];
-        for (const [key, id] of Object.entries(state.curByWs)) if (id === c.id) delete state.curByWs[key];
-        if (state.lastView?.id === c.id) state.lastView = null;
+        removeCardRecord(state, c);
         statuses.delete(c.id);
         snaps.delete(c.id);
-        pruneGroups(state);
         edits.clear();
         backToCanvas();
         if (sideKey) { rt.pane = 'side'; rt.sideKey = sideKey; }

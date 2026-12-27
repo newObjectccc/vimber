@@ -2,6 +2,15 @@ import { endpoint, validHostKey } from './wire.js';
 
 export const emptySettings = () => ({ v: 1, name: '我的 Mac', relay: '', hostKey: '', devices: [] });
 
+// An older pairing granted only reply and/or approval. Upgrading either
+// endpoint must never silently grant file writes, launches or deletion.
+export function access(device) {
+  const reply = device.reply === true;
+  const manage = reply && device.manage === true;
+  return { reply, approve: device.approve === true, manage, upload: reply && device.upload === true,
+    erase: manage && device.erase === true };
+}
+
 // Treat incomplete or malformed Keychain data as unavailable. Never turn an
 // unexpected stored value (for example the string "false") into a grant.
 export function readSettings(raw, local = false) {
@@ -17,6 +26,7 @@ export function readSettings(raw, local = false) {
       if (typeof d.scope !== 'string' || !d.scope.startsWith('/') ||
           typeof d.name !== 'string' || !d.name || d.name.length > 32 ||
           !Number.isSafeInteger(d.at) || typeof d.reply !== 'boolean' || typeof d.approve !== 'boolean' ||
+          ['manage', 'upload', 'erase'].some(k => d[k] !== undefined && typeof d[k] !== 'boolean') ||
           !validHostKey(d.room) || !validHostKey(d.secret) || rooms.has(d.room)) throw Error();
       rooms.add(d.room);
     }

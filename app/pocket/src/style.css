@@ -135,7 +135,10 @@ button span,button b { min-width:0; }
 .searchBox input::-webkit-search-cancel-button { display:none; }
 .deviceTop>.icon { margin-left:-10px; }
 .cards { flex:1; padding:0 10px calc(16px + var(--safe-b)); --gutter:calc(var(--inset) - 10px); }
-.cards h1 { padding:16px var(--gutter) 27px; font-weight:570; }
+.brandRow { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:14px var(--gutter) 23px; }
+.cards h1 { font-weight:570; font-size:clamp(1.68rem,8vw,2.05rem); }
+.newButton { flex:none; border-radius:24px; padding:0 15px; gap:6px; font-weight:560; font-size:.93rem; background:var(--push); color:var(--on-push); }
+.archiveToggle { margin-left:auto; gap:5px; padding-inline:8px; font-size:.86rem; color:var(--sub); }
 .cards h2 { font-size:.95rem; letter-spacing:.005em; }
 .projects h2 { padding-inline:var(--gutter); margin-bottom:6px; }
 .projectRow { width:100%; justify-content:flex-start; gap:12px; text-align:left; font-size:1.05rem; padding:0 var(--gutter); min-height:49px; border-radius:15px; }
@@ -187,6 +190,14 @@ button span,button b { min-width:0; }
   color:var(--ink); line-height:1.55; overflow-wrap:anywhere; white-space:pre-wrap;
 }
 .userLine.pending { opacity:.7; }
+.webLink {
+  display:inline; background:none; color:var(--blue); min-height:0; padding:0;
+  font:inherit; overflow-wrap:anywhere; text-align:inherit; white-space:normal;
+  text-decoration:underline; text-underline-offset:.16em; text-decoration-color:color-mix(in srgb, currentColor 42%, transparent);
+  -webkit-user-select:text; user-select:text; border-radius:3px;
+}
+.webLink:active { background:var(--selected); }
+.linkAddress { user-select:text; -webkit-user-select:text; overflow-wrap:anywhere; }
 .replyLine:not(:last-child) { margin-bottom:19px; }
 .replyTools { margin:2px 0 0 -12px; gap:2px; font-size:.76rem; color:var(--muted); }
 .markdown { line-height:1.73; overflow-wrap:anywhere; }
@@ -247,6 +258,22 @@ button span,button b { min-width:0; }
 .issue { gap:8px; margin:0 0 10px; padding:9px 13px; border-radius:16px; background:var(--alert); color:var(--red); font-size:.86rem; }
 .issue p { flex:1; overflow-wrap:anywhere; }
 .issue .textButton { color:inherit; }
+.fileStrip,.sentFiles,.fileItem,.transferring { display:flex; align-items:center; gap:8px; }
+.fileStrip { overflow-x:auto; padding:0 7px 9px; scrollbar-width:none; }
+.fileStrip::-webkit-scrollbar { display:none; }
+.sentFiles { max-width:86%; flex-wrap:wrap; justify-content:flex-end; }
+.fileItem { padding:7px 3px 7px 12px; border-radius:15px; background:var(--soft); max-width:min(100%,230px); flex:none; }
+.fileItem canvas { width:40px; height:40px; flex:none; border-radius:9px; }
+.fileItem div,.transferring div { min-width:0; text-align:left; }
+.fileItem span,.transferring span { font-size:.88rem; display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.fileItem small { font-size:.78rem; }
+.sentFiles .fileItem { padding:10px 15px; max-width:100%; background:var(--bubble); }
+.sentFiles span { white-space:normal; overflow-wrap:anywhere; }
+.transferring { font-size:.88rem; padding:0 12px 8px; }
+.transferring div { flex:1; }
+.transferring progress { display:block; width:100%; height:6px; margin-top:6px; accent-color:var(--focus); }
+.transferring button { margin-left:5px; }
+.destructive { color:var(--red); }
 
 /* Device, conversation and approval sheets */
 .sheet {
@@ -299,6 +326,8 @@ button span,button b { min-width:0; }
   .startActions { max-width:370px; }
 }
 @media(max-width:369px),(min-width:760px) and (max-width:1020px) {
+  .cards h1 { font-size:1.56rem; }
+  .newButton { padding:0 11px; }
   :root { --inset:17px; }
   .deviceTop { gap:6px; }
   .mac { padding:0 11px; gap:7px; }

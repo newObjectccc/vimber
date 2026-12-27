@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { agentState, asItem, needsAttention, resumeCandidate, singleFlight } from '../src/agent-status.js';
@@ -123,6 +123,21 @@ test('Pi extension keeps the first prompt, waits for final settlement and handle
   emit('session_start');
   emit('input', { text:'first' });
   emit('agent_start');
+  const delta = { message: { role: 'assistant',
+    content: [{ type: 'thinking', text: 'private' }, { type: 'toolCall', text: 'private' },
+      { type: 'text', text: 'hidden', hidden: true }, { type: 'text', text: '答案' }] },
+    assistantMessageEvent: { type: 'text_delta' } };
+  emit('message_update', delta);
+  assert.equal(existsSync(join(folder, 'pi.frame')), false);
+  emit('message_end', delta);
+  writeFileSync(join(folder, 'pi.watch'), '');
+  emit('message_update', { ...delta, assistantMessageEvent: { type: 'thinking_delta' } });
+  assert.equal(existsSync(join(folder, 'pi.frame')), false);
+  emit('message_update', delta);
+  assert.deepEqual(JSON.parse(frame('.frame')[0]), { sid: 'fixture', text: '答案' });
+  emit('message_end', delta);
+  assert.equal(existsSync(join(folder, 'pi.frame')), false);
+  assert.equal(existsSync(join(folder, 'pi.watch')), false);
   emit('ui_prompt_start');
   assert.equal(frame()[0], 'UiPrompt');
   emit('ui_prompt_end');

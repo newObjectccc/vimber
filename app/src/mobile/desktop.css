@@ -26,6 +26,10 @@
 #mobile-panel label{display:block;margin:14px 0 4px}
 #mobile-panel input:not([type=checkbox]),#mobile-panel select{display:block;width:100%;padding:9px 11px;margin-top:6px;border:1px solid #555159;border-radius:8px;background:#19181b;color:#f0edf1;font:inherit}
 #mobile-panel input[type=checkbox]{width:16px;height:16px;accent-color:#a9dc76}
+#mobile-panel .grants{margin:14px 0}
+#mobile-panel .grants label{display:flex;gap:9px;margin:0;min-height:31px;cursor:pointer}
+#mobile-panel .grants input{flex:none}
+#mobile-panel .grants label:has(:disabled){color:#9a979f;cursor:default}
 #mobile-panel .pair-body{display:grid;grid-template-columns:246px minmax(0,1fr);align-items:center;gap:24px;margin-top:14px}
 #mobile-panel .qr-pane{text-align:center}
 #mobile-panel .qr{width:246px;aspect-ratio:1;display:block;border-radius:10px}

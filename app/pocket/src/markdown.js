@@ -1,9 +1,40 @@
 import MarkdownIt from 'markdown-it';
 
-// Never let a transcript load remote resources or create its own app controls.
-const markdown = new MarkdownIt({ html: false, linkify: false, breaks: true })
-  .disable(['image', 'link', 'autolink']);
+// A message never navigates the app WebView or loads remote images. Only a
+// deliberate tap can hand a normal web URL to the isolated native viewer.
+export function webURL(raw) {
+  if (typeof raw !== 'string' || raw.length > 8192 || !/^https?:\/\//i.test(raw) ||
+      /[\u0000-\u0020\u007f\\]/.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    return url.username || url.password || url.hostname === 'tauri.localhost' ||
+      url.hostname === 'ipc.localhost' ? null : url.href;
+  } catch { return null; }
+}
+
+const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true });
+const user = new MarkdownIt('zero', { html: false, linkify: true })
+  .enable(['link', 'image', 'autolink', 'backticks', 'linkify']);
 const escape = markdown.utils.escapeHtml;
+for (const md of [markdown, user]) {
+  // Avoid treating filenames like config.js and README.md as web pages.
+  md.linkify.set({ fuzzyEmail: false, fuzzyLink: false });
+  md.renderer.rules.link_open = (tokens, i) => {
+    const url = webURL(tokens[i].attrGet('href'));
+    for (let j = i + 1; j < tokens.length; ++j) {
+      if (tokens[j].type === 'link_close') { tokens[j].meta = !!url; break; }
+    }
+    return url ? '<button type="button" role="link" class="webLink" data-web-url="' +
+      escape(url) + '" title="' + escape(new URL(url).host) + '">' : '<span>';
+  };
+  md.renderer.rules.link_close = (tokens, i) => tokens[i].meta ? '</button>' : '</span>';
+  md.renderer.rules.image = (tokens, i) => {
+    const url = webURL(tokens[i].attrGet('src'));
+    const label = escape(tokens[i].content || '图片');
+    return url ? '<button type="button" role="link" class="webLink" data-web-url="' +
+      escape(url) + '">' + label + '</button>' : label;
+  };
+}
 function codePanel(tokens, index) {
   const token = tokens[index];
   const language = token.info.trim().split(/\s+/)[0];
@@ -15,3 +46,4 @@ function codePanel(tokens, index) {
 markdown.renderer.rules.fence = codePanel;
 markdown.renderer.rules.code_block = codePanel;
 export const renderReply = text => markdown.render(text);
+export const renderUser = text => user.renderInline(text);

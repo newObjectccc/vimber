@@ -1,10 +1,11 @@
 /** @jsxImportSource preact */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  ArrowUp, CircleAlert, Clock3, CodeXml, GitBranch, LoaderCircle, Plus, Quote, X,
+  ArchiveRestore, ArrowUp, CircleAlert, Clock3, CodeXml, FileText, GitBranch, Image, LoaderCircle, Plus, Quote, X,
 } from 'lucide-preact';
 import { Option, Sheet } from './sheet.jsx';
-import { draftIssue, insertText, names } from './view.js';
+import { draftIssue, grantHelp, insertText, names } from './view.js';
+import { Files, Transfer } from './files.jsx';
 
 export function Issue({ issue, client }) {
   return <div class="issue" role="alert"><CircleAlert size={17}/><p>{issue.message}</p>
@@ -16,15 +17,20 @@ export function Issue({ issue, client }) {
 export function Composer({ s, card, client, panel, setPanel }) {
   const id = card.id, draft = s.drafts[id] || '', issue = s.issues[id];
   const input = useRef(), caretAfterInsert = useRef(null);
+  const pictures = useRef(), documents = useRef();
+  const files = s.attachments[id] || [];
+  const [fileIssue, setFileIssue] = useState('');
   const pending = s.pending?.id === id;
+  const transfer = pending && s.transfer;
   const [stalled, setStalled] = useState(false);
   const sent = s.outgoing[id];
   const error = draftIssue(draft);
   const reason = s.network !== 'online' ? '离线期间，草稿留在当前设备' :
     issue?.uncertain ? '请先核对上次发送结果' : pending ? '正在提交给 Mac' : s.pending ? '正在提交另一个会话的操作' :
     sent ? '已提交，等待同步对话' : !s.permissions.reply ? '此设备仅可查看对话' :
-    card.reason || (!s.revision ? '等待同步原会话' : '');
-  const enabled = !s.pending && !reason && !!draft.trim() && !error;
+    card.fresh ? (!s.agents.includes(card.agent) ? '当前 Agent 不可用，请重新选择' : '') :
+      card.reason || (!s.revision ? '等待同步原会话' : '');
+  const enabled = !s.pending && !reason && (!!draft.trim() || !!files.length) && !error;
   const agent = names[card.agent];
   const working = card.status === 'working' && s.network === 'online' && s.permissions.reply;
   useLayoutEffect(() => {
@@ -42,7 +48,7 @@ export function Composer({ s, card, client, panel, setPanel }) {
     }
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [draft, id, s.permissions.reply, panel]);
+  }, [draft, id, s.permissions.reply, panel, card.archived]);
   useEffect(() => {
     setStalled(false);
     if (!sent) return;
@@ -52,6 +58,19 @@ export function Composer({ s, card, client, panel, setPanel }) {
 
   function submit() {
     if (enabled) client.send();
+  }
+  function add(items) {
+    if (client.state.id !== id || !items.length) return;
+    setFileIssue(client.attach([...(client.state.attachments[id] || []), ...items], id));
+  }
+  function picked(e) {
+    const el = e.currentTarget;
+    add(Array.from(el.files || []));
+    el.value = '';
+  }
+  function pick(ref) {
+    setPanel(null);
+    ref.current.click();
   }
   function insert(kind, reply) {
     const el = input.current;
@@ -63,14 +82,34 @@ export function Composer({ s, card, client, panel, setPanel }) {
     client.draft(text);
   }
   const last = panel === 'insert' ? [...s.messages].reverse().find(m => !m.user)?.text : null;
+  if (card.archived) return <div class="composer">
+    {issue && <Issue issue={issue} client={client}/>}
+    <p class="reason">{card.locked || '会话已收起，恢复后可以继续回复'}</p>
+    <button class="soft block" disabled={!!(s.pending || card.locked || issue?.uncertain) || s.network !== 'online'}
+      onClick={() => client.manage('restore')}><ArchiveRestore size={18}/>恢复到画布</button>
+  </div>;
   return <div class="composer">
     {issue && <Issue issue={issue} client={client}/>}
+    {fileIssue && <div class="issue" role="alert"><CircleAlert size={17}/><p>{fileIssue}</p>
+      <button class="icon" aria-label="关闭附件提示" onClick={() => setFileIssue('')}><X size={17}/></button>
+    </div>}
+    {transfer && <Transfer transfer={transfer} cancel={client.cancelUpload}/>}
     {stalled && <div class="issue" role="status"><Clock3 size={18}/><p>Mac 已收到提交，尚未看到新记录。请先核对原会话。</p><button class="textButton" onClick={client.acknowledge}>我已核对</button></div>}
-    {!stalled && !issue?.uncertain && (error || (reason && !working)) &&
+    {!transfer && !stalled && !issue?.uncertain && (error || (reason && !working)) &&
       <p class={'reason' + (error ? ' warn' : '')} role="status">{error || reason}</p>}
     {s.permissions.reply && <div class="inputBar">
+      <input type="file" hidden multiple accept="image/*" ref={pictures} aria-label="选择图片" onChange={picked}/>
+      <input type="file" hidden multiple ref={documents} aria-label="选择文件" onChange={picked}/>
+      <Files files={files} disabled={!!s.pending} remove={i => setFileIssue(client.attach(files.filter((_, j) => j !== i), id))}/>
       <textarea ref={input} aria-label="回复消息" autoCapitalize="sentences" autoComplete="off" enterKeyHint="enter"
-        rows={1} value={draft} placeholder={working ? '先写下下一条消息' : '继续对话'}
+        rows={1} value={draft} placeholder={working ? '先写下下一条消息' : card.fresh ? '描述你的任务' : '继续对话'}
+        onPaste={e => {
+          const items = Array.from(e.clipboardData?.files || []);
+          if (!items.length) return;
+          e.preventDefault();
+          if (s.permissions.upload) add(items);
+          else setFileIssue(grantHelp(s, '发送图片和文件到 Mac'));
+        }}
         onInput={e => client.draft(e.currentTarget.value)}
         onKeyDown={e => {
           if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); }
@@ -80,7 +119,8 @@ export function Composer({ s, card, client, panel, setPanel }) {
         {card.branch && <button class="composerBranch" onClick={() => setPanel('thread')} aria-label={'查看分支 ' + card.branch}>
           <GitBranch size={15}/><span>{card.branch}</span>
         </button>}
-        <button class="agentName" onClick={() => setPanel('thread')} aria-label={'查看 ' + agent + ' 会话详情'}>{agent}</button>
+        <button class="agentName" onClick={() => setPanel(card.fresh ? 'new' : 'thread')}
+          aria-label={card.fresh ? '切换 Agent' : '查看 ' + agent + ' 会话详情'}>{agent}</button>
         <button aria-label="发送" class="send" disabled={!enabled}
           onMouseDown={e => e.preventDefault()} onClick={submit}>
           <span>{pending ? <LoaderCircle size={18} class="spin"/> : <ArrowUp size={20} strokeWidth={2.5}/>}</span>
@@ -89,9 +129,13 @@ export function Composer({ s, card, client, panel, setPanel }) {
     </div>}
     {panel === 'insert' && <Sheet title="插入内容" close={() => setPanel(null)}>
       <div class="optionGroup">
+        <Option icon={Image} disabled={!s.permissions.upload || !!s.pending} onClick={() => pick(pictures)}>图片</Option>
+        <Option icon={FileText} disabled={!s.permissions.upload || !!s.pending} onClick={() => pick(documents)}>文件</Option>
         <Option icon={CodeXml} onClick={() => insert('code')}>插入代码块</Option>
         <Option icon={Quote} disabled={!last} onClick={() => insert('quote', last)}>引用上一条回复</Option>
       </div>
+      <p>{!s.permissions.upload ? grantHelp(s, '发送图片和文件到 Mac') :
+        `最多 6 个附件，合计 24 MiB。${s.demo ? '示例只展示文件信息。' : '发送后文件会保存在 Mac 上，供 Agent 读取。'}`}</p>
     </Sheet>}
   </div>;
 }

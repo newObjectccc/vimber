@@ -216,6 +216,17 @@ pub fn launch(
     hooks: &Hooks,
     variant: Variant,
 ) -> Result<(Vec<String>, Option<String>), String> {
+    launch_with_context(agent, sid, cwd, hooks, variant, true)
+}
+
+pub fn launch_with_context(
+    agent: &Agent,
+    sid: Option<&str>,
+    cwd: &Path,
+    hooks: &Hooks,
+    variant: Variant,
+    consensus: bool,
+) -> Result<(Vec<String>, Option<String>), String> {
     let file = match (sid, history::root(&agent.id)) {
         (Some(id), Some(root)) => Some(history::locate(&root, &agent.id, id, cwd)?),
         _ => None,
@@ -264,7 +275,7 @@ pub fn launch(
             // Codex still requires the user to trust this command in /hooks.
             let command = json!(shell_path(&hooks.consensus));
             let hook = format!(r#"hooks.UserPromptSubmit=[{{hooks=[{{type="command",command={command},statusMessage="vim-canvas · 会话共识",timeout=5,additionalContextLimit=12000}}]}}]"#);
-            argv.extend([s("-c"), hook]);
+            if consensus { argv.extend([s("-c"), hook]); }
             if let Some(id) = sid {
                 argv.extend([s("resume"), s(id)]);
             }

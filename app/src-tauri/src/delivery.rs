@@ -453,7 +453,7 @@ fn stage(core: &Core, r: &Recipient, original: &Pane) -> Result<(), DeliveryErro
         .map_err(|_| DeliveryError::uncertain("粘贴结果未知，请在原终端核对"))
 }
 
-fn submit(core: &Core, r: &Recipient, expected: &str) -> Result<Receipt, DeliveryError> {
+fn submit(core: &Core, r: &Recipient, expected: &str, mobile: bool, images: &[std::path::PathBuf]) -> Result<Receipt, DeliveryError> {
     let (token, pane) = prepare(core, r)?;
     if token != expected {
         return Err("预览后状态有变化，未发送".into());
@@ -467,7 +467,7 @@ fn submit(core: &Core, r: &Recipient, expected: &str) -> Result<Receipt, Deliver
             sid: None,
             started_at: 0,
         };
-        let launched = run::spawn(core, &item, false, false, Some(&r.text))
+        let launched = run::spawn(core, &item, false, false, Some(run::Prompt { text: &r.text, mobile, images }))
             .map_err(|e| DeliveryError::uncertain(&format!("{}，请核对启动结果", e)))?;
         thread::sleep(Duration::from_millis(180));
         if !matches!(core.tmux.state(&name), Ok(PaneState::Live)) {
@@ -518,24 +518,50 @@ pub fn deliver_draft(app: State<'_, App>, target: Recipient, token: String) -> R
         crate::fork::prepare(core, &target.id, &target.agent, &target.cwd)?;
     }
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
-    submit(core, &target, &token)
+    submit(core, &target, &token, false, &[])
 }
 
-/// A mobile send is a text-only reply to the exact turn displayed on the device.
-/// In particular, it cannot launch, resume, select a pane or send control keys.
+/// A reply must still be tied to the displayed revision. Only the separate
+/// creation command can launch a new, unbound card in the paired workspace.
 #[tauri::command(async)]
-pub fn pocket_reply(app: State<'_, App>, item: poll::Item, revision: String, text: String) -> Result<Receipt, DeliveryError> {
+pub fn pocket_reply(app: State<'_, App>, item: poll::Item, revision: String, text: String, upload: Option<String>) -> Result<Receipt, DeliveryError> {
+    mobile_send(&app, item, Some(revision), text, upload)
+}
+
+#[tauri::command(async)]
+pub fn pocket_create(app: State<'_, App>, item: poll::Item, text: String, upload: Option<String>) -> Result<Receipt, DeliveryError> {
+    if item.sid.is_some() || item.started_at != 0 || item.id.len() != 33 || !item.id.starts_with('c')
+        || !item.id[1..].bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("只能创建新的普通会话".into());
+    }
+    mobile_send(&app, item, None, text, upload)
+}
+
+fn mobile_send(app: &App, item: poll::Item, revision: Option<String>, text: String, upload: Option<String>) -> Result<Receipt, DeliveryError> {
     let core = app.core()?;
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
+    let mut files = upload.map(|handle| app.uploads.take(&handle)).transpose()?;
     if text.len() > 8192 || text.contains(['\r', '\t']) {
-        return Err("仅支持 8 KiB 以内的普通文本，请移除制表符".into());
+        return Err("正文最多 8 KiB，请移除制表符".into());
     }
-    if crate::pocket::source(core, &item)?.1 != revision {
-        return Err("有新消息，请核对最新对话后再发送".into());
+    let fresh = revision.is_none();
+    if let Some(expected) = revision {
+        if crate::pocket::source(core, &item)?.1 != expected {
+            return Err("有新消息，请核对最新对话后再发送".into());
+        }
     }
-    let target = Recipient { id: item.id, agent: item.agent, cwd: item.cwd, sid: item.sid, fresh: false, text };
+    let mut target = Recipient { id: item.id, agent: item.agent, cwd: item.cwd, sid: item.sid, fresh, text };
+    // Validate the original text separately. Appending a path must not turn a
+    // forbidden command prefix into a normal message.
+    if !target.text.is_empty() { valid(&target)?; }
+    let images = files.as_ref().map(|v| v.add_to(&mut target.text)).unwrap_or_default();
     let (token, _) = prepare(core, &target)?;
-    submit(core, &target, &token)
+    let result = submit(core, &target, &token, true, &images);
+    if !result.as_ref().is_err_and(|e| !e.uncertain) {
+        if let Some(v) = &mut files { v.keep(); }
+    }
+    result
 }
 
 #[cfg(test)]

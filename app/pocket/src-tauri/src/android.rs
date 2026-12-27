@@ -13,6 +13,15 @@ struct Stored {
 
 const FAILED: &str = "无法访问 Android 安全存储，请解锁设备后重试";
 
+#[tauri::command(async)]
+pub fn open_web_page(vault: State<'_, Vault>, url: String) -> Result<(), String> {
+    let url = crate::page_url(&url)?;
+    vault
+        .0
+        .run_mobile_plugin::<()>("openWebPage", serde_json::json!({ "url": url }))
+        .map_err(|_| "无法打开网页".into())
+}
+
 pub fn init() -> TauriPlugin<Wry> {
     Builder::new("pocket-vault")
         .setup(|app, api| {

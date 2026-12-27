@@ -80,13 +80,30 @@ async function run() {
     if (!config.installed && c.agent === 'claude') return screen.includes('Decision deny');
     return (config.installed ? screen.includes('Pocket ' + c.agent) : screen.includes('LOCAL_REPLY_OK')) && statusOf(c) === 'done';
   }), 'mobile replies', 75000);
+  if (config.features) {
+    await cmd('mobile');
+    await until(() => button('权限'), 'edit device permissions');
+    button('权限').click();
+    await until(() => button('保存权限'), 'permissions');
+    for (const n of [2, 3, 4]) {
+      const flag = panel.querySelectorAll('[type=checkbox]')[n];
+      assert(!flag.checked && !flag.disabled, 'new permission defaults to off');
+      flag.click();
+      await wait(100);
+    }
+    await snapshot('permissions');
+    button('保存权限').click();
+    await until(() => button('完成'), 'saved');
+    button('完成').click();
+  }
   // Desktop completion can precede the phone's last transcript refresh.
   // Revoke only after the phone has verified the reply and any hook result.
-  const deadline = Date.now() + 30000;
+  const deadline = Date.now() + (config.features ? 120000 : 30000);
   const verified = async () => (await invoke('project_paths', { root: config.cwd, input: '.phone-verified' }))
     .includes('.phone-verified');
   while (!(await verified())) {
     assert(Date.now() < deadline, 'phone did not verify the last reply');
+    if (config.features && Date.now() % 2500 < 180) await log('waiting for mobile checks');
     await wait(150);
   }
   assert(state.cards.every((c, i) => c.sid === saved[i]), 'session ID changed');

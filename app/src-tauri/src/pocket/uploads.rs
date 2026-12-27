@@ -1,0 +1,428 @@
+//! A transfer owns a private, bounded staging directory. A phone supplies display
+//! names and bytes, never a path. Only the Mac keeps the handle used for delivery.
+use super::App;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::State;
+
+const CHUNK: usize = 192 * 1024;
+const TOTAL: usize = 24 * 1024 * 1024;
+const EXPIRED: &str = "附件传输已过期，请重新发送";
+const FAILED: &str = "无法保存附件，请检查 Mac 的可用空间";
+const PREFIX: &str = "请读取手机附件：";
+const DIRECTORY: &str = "请读取目录中的手机附件：";
+
+#[derive(Deserialize)]
+pub struct Part {
+    name: String,
+    size: usize,
+}
+
+struct Entry {
+    name: String,
+    size: usize,
+    handle: File,
+}
+
+pub struct Transfer {
+    dir: PathBuf,
+    files: Vec<Entry>,
+    index: usize,
+    offset: usize,
+    updated: Instant,
+    retain: bool,
+}
+
+#[derive(Default)]
+pub struct Uploads(Mutex<HashMap<String, Transfer>>);
+
+impl Drop for Transfer {
+    fn drop(&mut self) {
+        if !self.retain {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+}
+
+fn safe_name(input: &str) -> Result<String, String> {
+    if input.trim().is_empty()
+        || input.len() > 512
+        || input.contains(['/', '\\'])
+        || input.chars().any(char::is_control)
+        || matches!(input, "." | "..")
+    {
+        return Err("附件名称无效，请重命名后再试".into());
+    }
+    let name: String = input
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if name.len() <= 64 {
+        return Ok(name);
+    }
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, s)| s)
+        .filter(|s| s.len() <= 12);
+    Ok(format!(
+        "{}{}",
+        &name[..name.floor_char_boundary(48)],
+        ext.map(|e| format!(".{e}")).unwrap_or_default()
+    ))
+}
+
+fn directory(home: &Path) -> Result<PathBuf, String> {
+    let base = home.join("uploads");
+    match DirBuilder::new().mode(0o700).create(&base) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            let meta = base.symlink_metadata().map_err(|_| FAILED)?;
+            if !meta.is_dir() || meta.mode() & 0o077 != 0 {
+                return Err("Mac 的附件目录不可用，请核对权限".into());
+            }
+        }
+        Err(_) => return Err(FAILED.into()),
+    }
+    Ok(base)
+}
+
+fn token(s: &str) -> bool {
+    s.len() == 24 && s.bytes().all(|v| v.is_ascii_hexdigit())
+}
+
+impl Transfer {
+    fn start(home: &Path, files: Vec<Part>, id: &str) -> Result<Self, String> {
+        if files.is_empty()
+            || files.len() > 6
+            || files.iter().any(|p| p.size == 0 || p.size > TOTAL)
+            || files.iter().map(|p| p.size).sum::<usize>() > TOTAL
+        {
+            return Err("一次可发送 1 至 6 个非空附件，合计最多 24 MiB".into());
+        }
+        let base = directory(home)?;
+        let dir = base.join(format!(".partial-{id}"));
+        DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .map_err(|_| FAILED)?;
+        let mut batch = Self {
+            dir,
+            files: vec![],
+            index: 0,
+            offset: 0,
+            updated: Instant::now(),
+            retain: false,
+        };
+        for (idx, part) in files.into_iter().enumerate() {
+            let name = format!("{}-{}", idx + 1, safe_name(&part.name)?);
+            let handle = OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .read(true)
+                .mode(0o600)
+                .open(batch.dir.join(&name))
+                .map_err(|_| FAILED)?;
+            batch.files.push(Entry {
+                name,
+                size: part.size,
+                handle,
+            });
+        }
+        Ok(batch)
+    }
+
+    fn append(&mut self, index: usize, offset: usize, data: &str) -> Result<(), String> {
+        if index != self.index || offset != self.offset || data.len() > CHUNK / 3 * 4 {
+            return Err("附件分片顺序或大小不正确".into());
+        }
+        let file = self.files.get_mut(index).ok_or(EXPIRED)?;
+        let bytes = STANDARD.decode(data).map_err(|_| "无法读取附件分片")?;
+        if bytes.len() != (file.size - offset).min(CHUNK) {
+            return Err("附件大小已变化".into());
+        }
+        file.handle.write_all(&bytes).map_err(|_| FAILED)?;
+        self.offset += bytes.len();
+        if self.offset == file.size {
+            file.handle.sync_all().map_err(|_| FAILED)?;
+            self.index += 1;
+            self.offset = 0;
+        }
+        self.updated = Instant::now();
+        Ok(())
+    }
+
+    fn complete(&mut self, id: &str) -> Result<(), String> {
+        if self.index != self.files.len() {
+            return Err("附件尚未传完".into());
+        }
+        let final_dir = self.dir.with_file_name(id);
+        if final_dir.try_exists().unwrap_or(true) {
+            return Err(FAILED.into());
+        }
+        fs::rename(&self.dir, &final_dir).map_err(|_| FAILED)?;
+        self.dir = final_dir;
+        Ok(())
+    }
+
+    pub fn add_to(&self, text: &mut String) -> Vec<PathBuf> {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        if self.files.len() == 1 {
+            text.push_str(&format!(
+                "{PREFIX}{}",
+                self.dir.join(&self.files[0].name).display()
+            ));
+        } else {
+            text.push_str(&format!("{DIRECTORY}{}", self.dir.display()));
+        }
+        self.files
+            .iter()
+            .filter_map(|entry| {
+                use std::os::unix::fs::FileExt;
+                let mut header = [0_u8; 12];
+                entry.handle.read_exact_at(&mut header, 0).ok()?;
+                let lower = entry.name.to_lowercase();
+                let png = lower.ends_with(".png") && header.starts_with(b"\x89PNG\r\n\x1a\n");
+                let jpeg = (lower.ends_with(".jpg") || lower.ends_with(".jpeg"))
+                    && header.starts_with(&[255, 216, 255]);
+                (png || jpeg).then(|| self.dir.join(&entry.name))
+            })
+            .collect()
+    }
+
+    pub fn keep(&mut self) {
+        self.retain = true;
+    }
+}
+
+impl Uploads {
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, HashMap<String, Transfer>>, String> {
+        let mut uploads = self.0.lock().map_err(|_| FAILED)?;
+        uploads.retain(|_, v| v.updated.elapsed() < Duration::from_secs(90));
+        Ok(uploads)
+    }
+    pub fn take(&self, id: &str) -> Result<Transfer, String> {
+        let mut upload = self.lock()?.remove(id).ok_or(EXPIRED)?;
+        upload.complete(id)?;
+        Ok(upload)
+    }
+}
+
+#[tauri::command(async)]
+pub fn pocket_begin(app: State<'_, App>, files: Vec<Part>) -> Result<String, String> {
+    let mut uploads = app.uploads.lock()?;
+    if uploads.len() >= 12 {
+        return Err("正在接收其他附件，请稍后重试".into());
+    }
+    let id = uuid::Uuid::new_v4().simple().to_string()[..24].to_owned();
+    let batch = Transfer::start(&app.core()?.home, files, &id)?;
+    uploads.insert(id.clone(), batch);
+    Ok(id)
+}
+
+#[tauri::command(async)]
+pub fn pocket_chunk(
+    app: State<'_, App>,
+    handle: String,
+    index: usize,
+    offset: usize,
+    data: String,
+) -> Result<(), String> {
+    let mut uploads = app.uploads.lock()?;
+    let result = uploads
+        .get_mut(&handle)
+        .ok_or(EXPIRED)?
+        .append(index, offset, &data);
+    if result.is_err() {
+        uploads.remove(&handle);
+    }
+    result
+}
+
+#[tauri::command(async)]
+pub fn pocket_discard(app: State<'_, App>, handle: String) -> Result<(), String> {
+    app.uploads.lock()?.remove(&handle);
+    Ok(())
+}
+
+// Only recognize paths generated by this feature. Never return local paths,
+// private file contents or arbitrary directory listings to the device.
+pub fn display(home: &Path, body: &str) -> Option<(String, Vec<serde_json::Value>)> {
+    let (text, line) = body
+        .trim_end()
+        .rsplit_once('\n')
+        .unwrap_or(("", body.trim_end()));
+    let path = Path::new(
+        line.strip_prefix(PREFIX)
+            .or_else(|| line.strip_prefix(DIRECTORY))?,
+    );
+    let root = home.join("uploads");
+    let mut components = path.strip_prefix(&root).ok()?.iter();
+    let id = components.next()?.to_str()?;
+    if !token(id) || !root.symlink_metadata().ok()?.is_dir() {
+        return None;
+    }
+    let dir = root.join(id);
+    if !dir.symlink_metadata().ok()?.is_dir() {
+        return None;
+    }
+    let single = components.next();
+    if single.is_some() != line.starts_with(PREFIX) || components.next().is_some() {
+        return None;
+    }
+    let mut entries = fs::read_dir(dir)
+        .ok()?
+        .take(7)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    if entries.is_empty() || entries.len() > 6 {
+        return None;
+    }
+    entries.sort_by_key(|v| v.file_name());
+    let mut files = vec![];
+    let mut clean = text;
+    let mut image = 1;
+    for (i, file) in entries.iter().enumerate() {
+        if single.is_some_and(|v| v != file.file_name()) || !file.file_type().ok()?.is_file() {
+            return None;
+        }
+        // Codex logs one wrapper around each native --image before the
+        // user's words. Remove only metadata naming files in this transfer.
+        let tag = format!(
+            "<image name=[Image #{image}] path=\"{}\">\n</image>",
+            file.path().display()
+        );
+        if let Some(rest) = clean.strip_prefix(&tag) {
+            clean = rest.strip_prefix('\n').unwrap_or(rest);
+            image += 1;
+        }
+        let name = file.file_name().into_string().ok()?;
+        let name = name.strip_prefix(&format!("{}-", i + 1))?;
+        files.push(serde_json::json!({"name": name, "size": file.metadata().ok()?.len()}));
+    }
+    Some((clean.to_owned(), files))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const ID: &str = "aabbccddeeff123456789012";
+
+    struct Folder(PathBuf);
+    impl Folder {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    fn part(name: &str, size: usize) -> Part {
+        Part {
+            name: name.into(),
+            size,
+        }
+    }
+
+    #[test]
+    fn invalid_batches_and_interrupted_writes_never_leave_staging_files() {
+        let temp = Folder::new();
+        let base = directory(&temp.0).unwrap();
+        for parts in [
+            vec![],
+            vec![part("a", 0)],
+            vec![part("a", 1), part("b", TOTAL)],
+            vec![part("a", 5), part("../outside", 1)],
+            vec![part("line\nbreak", 8)],
+            (0..7).map(|_| part("a", 2)).collect(),
+        ] {
+            assert!(Transfer::start(&temp.0, parts, ID).is_err());
+        }
+        let mut transfer = Transfer::start(&temp.0, vec![part("a", 5)], ID).unwrap();
+        assert!(transfer.append(1, 0, "AAAA").is_err());
+        assert!(transfer.append(0, 3, "AAAA").is_err());
+        assert!(transfer.append(0, 0, "invalid").is_err());
+        assert!(transfer.append(0, 0, "AAAA").is_err());
+        assert!(transfer.complete(ID).is_err());
+        drop(transfer);
+        assert_eq!(fs::read_dir(base).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn chunk_order_owner_only_storage_attachments_and_codex_image_tags() {
+        let temp = Folder::new();
+        let png = b"\x89PNG\r\n\x1a\nexample";
+        let mut files = Transfer::start(
+            &temp.0,
+            vec![part("图 #1.png", png.len()), part("说明.txt", CHUNK + 3)],
+            ID,
+        )
+        .unwrap();
+        files.append(0, 0, &STANDARD.encode(png)).unwrap();
+        let data = vec![97; CHUNK + 3];
+        files
+            .append(1, 0, &STANDARD.encode(&data[..CHUNK]))
+            .unwrap();
+        assert!(files
+            .append(1, 0, &STANDARD.encode(&data[..CHUNK]))
+            .is_err());
+        files
+            .append(1, CHUNK, &STANDARD.encode(&data[CHUNK..]))
+            .unwrap();
+        files.complete(ID).unwrap();
+        let root = files.dir.clone();
+        let photo = root.join("1-图__1.png");
+        assert_eq!(fs::metadata(&root).unwrap().mode() & 0o777, 0o700);
+        assert_eq!(fs::metadata(&photo).unwrap().mode() & 0o777, 0o600);
+        assert_eq!(fs::read(root.join("2-说明.txt")).unwrap(), data);
+        let mut text = "请看图".to_owned();
+        assert_eq!(files.add_to(&mut text), vec![photo.clone()]);
+        let original = format!(
+            "<image name=[Image #1] path=\"{}\">\n</image>\n{text}",
+            photo.display()
+        );
+        let (prompt, chips) = display(&temp.0, &original).unwrap();
+        assert_eq!(prompt, "请看图");
+        assert_eq!(chips[1]["name"], "说明.txt");
+        assert!(display(&temp.0, &format!("{text}/../another")).is_none());
+        files.keep();
+        drop(files);
+        assert_eq!(fs::read(photo).unwrap(), png);
+    }
+
+    #[test]
+    fn single_file_no_text_and_no_fake_image_or_outside_paths() {
+        let temp = Folder::new();
+        let mut upload = Transfer::start(&temp.0, vec![part("notes.jpg", 14)], ID).unwrap();
+        upload
+            .append(0, 0, &STANDARD.encode(b"just plain txt"))
+            .unwrap();
+        upload.complete(ID).unwrap();
+        let mut text = String::new();
+        assert!(upload.add_to(&mut text).is_empty());
+        assert_eq!(display(&temp.0, &text).unwrap().0, "");
+        assert!(display(&temp.0, &format!("{PREFIX}/tmp/test.jpg")).is_none());
+        let dir = upload.dir.clone();
+        drop(upload);
+        assert!(!dir.exists());
+    }
+}

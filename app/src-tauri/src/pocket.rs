@@ -10,6 +10,7 @@ use std::path::Path;
 use tauri::State;
 
 pub mod permission;
+pub mod uploads;
 
 fn digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -99,7 +100,7 @@ pub struct Messages {
     partial: bool,
 }
 
-fn messages(file: File, agent: &str, revision: String) -> Result<Messages, String> {
+fn messages(file: File, agent: &str, revision: String, home: &Path) -> Result<Messages, String> {
     let (data, mut partial) = reader::read_tail(file).ok_or("对话暂时不可用")?;
     let mut remaining = 180 * 1024;
     let mut messages = vec![];
@@ -127,9 +128,14 @@ fn messages(file: File, agent: &str, revision: String) -> Result<Messages, Strin
             );
             partial = true;
         }
-        let message = serde_json::json!({
+        let attachments = user.then(|| uploads::display(home, &body)).flatten();
+        let mut message = serde_json::json!({
             "user": user, "text": body, "time": v.get("timestamp").and_then(|v| v.as_str()).filter(|t| t.len() <= 48)
         });
+        if let Some((text, files)) = attachments {
+            message["text"] = text.into();
+            message["attachments"] = files.into();
+        }
         let len = serde_json::to_vec(&message)
             .map_err(|_| "对话格式不支持")?
             .len();
@@ -149,6 +155,118 @@ fn messages(file: File, agent: &str, revision: String) -> Result<Messages, Strin
 }
 
 #[tauri::command(async)]
+pub fn pocket_stop(app: State<'_, App>, item: Item) -> Result<(), String> {
+    use crate::tmux::PaneState;
+    let core = app.core()?;
+    let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
+    if !history::valid_card(&item.id) || item.sid.is_none() {
+        return Err("无法核实卡片身份".into());
+    }
+    let name = format!("vc-{}", item.id);
+    for tool in ["nvim", "yazi"] {
+        if core.tmux.state(&format!("{name}-{tool}"))? == PaneState::Live {
+            return Err(format!("请先在 Mac 退出这张卡片的 {tool}"));
+        }
+    }
+    match core.tmux.state(&name)? {
+        PaneState::Missing => return Ok(()),
+        PaneState::Live => {
+            let run = binding(core, &item)?;
+            let target = format!("={name}");
+            let env = core
+                .tmux
+                .run(&["show-environment", "-t", &target, "VC_SESSION"])?;
+            let attached = core.tmux.run(&[
+                "display-message",
+                "-p",
+                "-t",
+                &format!("{target}:"),
+                "#{session_attached}",
+            ])?;
+            if env.trim() != format!("VC_SESSION={}", run.key) || attached.trim() != "0" {
+                return Err("Mac 正在使用此会话，或会话已变化".into());
+            }
+        }
+        PaneState::Dead => {}
+    }
+    core.tmux.kill(&name)
+}
+
+// Pi's extension publishes only visible text, never tool or thinking blocks.
+// A short lease stops writes even if the Mac app quits during a turn.
+fn pi_frame(dir: &Path, run: &Run) -> Option<String> {
+    use std::fs::{self, OpenOptions};
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let watch = dir.join(format!("{}.watch", run.key));
+    let recent = |path: &Path, ms| {
+        fs::symlink_metadata(path).ok().is_some_and(|m| {
+            m.is_file()
+                && m.modified()
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|age| age.as_millis() < ms)
+        })
+    };
+    if !recent(&watch, 1500) {
+        let _ = fs::remove_file(&watch);
+        OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(watch)
+            .ok()?;
+    }
+    let frame = dir.join(format!("{}.frame", run.key));
+    if !recent(&frame, 5000) {
+        return None;
+    }
+    let data: serde_json::Value =
+        serde_json::from_reader(File::open(frame).ok()?.take(96 * 1024)).ok()?;
+    let text = data["text"].as_str()?;
+    if data["sid"].as_str()? != run.sid.as_deref()? || text.is_empty() {
+        return None;
+    }
+    Some(text.to_owned())
+}
+
+#[tauri::command(async)]
+pub fn pocket_frame(app: State<'_, App>, item: Item) -> Result<serde_json::Value, String> {
+    let core = app.core()?;
+    let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
+    let run = binding(core, &item)?;
+    let session = format!("=vc-{}", item.id);
+    let pane = format!("{session}:");
+    // This snapshot stays inside the Mac. Check the process binding in the
+    // very same tmux request as the bounded capture, before parsing any row.
+    let captured = core.tmux.run(&[
+        "show-environment",
+        "-t",
+        &session,
+        "VC_SESSION",
+        ";",
+        "capture-pane",
+        "-e",
+        "-p",
+        "-S",
+        "-64",
+        "-t",
+        &pane,
+    ])?;
+    let prefix = format!("VC_SESSION={}\n", run.key);
+    let screen = captured.strip_prefix(&prefix).ok_or("会话已变化")?;
+    if item.agent == "pi" {
+        if let Some(text) = pi_frame(&core.status_dir(), &run) {
+            return Ok(serde_json::json!({ "text": text }));
+        }
+    }
+    if screen.len() > 192 * 1024 {
+        return Ok(serde_json::Value::Null);
+    }
+    Ok(screen.into())
+}
+
+#[tauri::command(async)]
 pub fn pocket_history(
     app: State<'_, App>,
     item: Item,
@@ -159,7 +277,7 @@ pub fn pocket_history(
     if known.as_ref() == Some(&version) {
         return Ok(None);
     }
-    let result = messages(file, &item.agent, version)?;
+    let result = messages(file, &item.agent, version, &core.home)?;
     binding(core, &item)?;
     Ok(Some(result))
 }
@@ -182,7 +300,13 @@ mod tests {
         text.push('\n');
         text.push_str(r#"{"type":"message","message":{"role":"toolResult","content":"private"}}"#);
         fs::write(&path, text).unwrap();
-        let out = messages(File::open(&path).unwrap(), "pi", "v".into()).unwrap();
+        let out = messages(
+            File::open(&path).unwrap(),
+            "pi",
+            "v".into(),
+            path.parent().unwrap(),
+        )
+        .unwrap();
         fs::remove_file(path).unwrap();
         assert!(out.partial);
         assert_eq!(out.messages.len(), 80);

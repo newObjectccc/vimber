@@ -6,7 +6,7 @@ import { Smartphone, X, ShieldCheck, Copy, Check, Plus, ChevronLeft, ScanLine, M
 import { desktopRequest, endpoint, invitation, newId, validHostKey } from './wire.js';
 import { link } from './link.js';
 import { host, sharedCards } from './host.js';
-import { emptySettings, readSettings } from './settings.js';
+import { access, emptySettings, readSettings } from './settings.js';
 import './desktop.css';
 
 const labels = { online: '在线', connecting: '连接中', waiting: '等待设备上线', offline: '中继离线', unauthorized: '接入密钥无效' };
@@ -43,11 +43,51 @@ function Setup({ api, cancel, done }) {
   </form>;
 }
 
+function Grants({ value, change }) {
+  const flag = (key, label, enabled = true) => <label class="check">
+    <input type="checkbox" checked={value[key]} disabled={!enabled}
+      onChange={e => change(access({ ...value, [key]: e.currentTarget.checked }))}/>{label}
+  </label>;
+  return <div class="grants">
+    {flag('reply', '允许在原会话回复')}
+    {flag('approve', '允许单次审批 Claude 命令')}
+    {flag('upload', '发送图片和文件到 Mac', value.reply)}
+    {flag('manage', '新建、收起、查看和恢复已收起的会话', value.reply)}
+    {flag('erase', '删除卡片（需在手机确认）', value.manage)}
+    {value.erase && <small>删除会停止相关进程并清除卡片和草稿，保留 CLI 历史。</small>}
+  </div>;
+}
+
+function DeviceSettings({ api, device, cancel, done }) {
+  const [permissions, set] = useState(() => access(device));
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const updated = { ...device, ...permissions };
+      const devices = api.config.devices.map(d => d.room === device.room ? updated : d);
+      await api.save({ ...api.config, devices });
+      api.hub.update(updated);
+      done('已更新 ' + device.name + ' 的权限，无需重新配对。');
+    } catch (e) { setError(String(e.message || e)); }
+    finally { setSaving(false); }
+  }
+  return <div>
+    <h3>{device.name} · {nameOf(api.ctx.state, device.scope)}</h3>
+    <p>只对这台设备和共享项目生效。关闭回复权限也将关闭文件发送和会话管理。</p>
+    <Grants value={permissions} change={set}/>
+    {error && <p role="alert">{error}</p>}
+    <footer><button disabled={saving} onClick={cancel}>取消</button>
+      <button class="primary" onClick={save} disabled={saving}>保存权限</button></footer>
+  </div>;
+}
+
 function Pair({ api, cancel, done }) {
   const { ctx, config } = api;
   const [scope, setScope] = useState(ctx.state.ws || ctx.state.workspaces[0]?.path);
-  const [reply, setReply] = useState(true);
-  const [approve, setApprove] = useState(false);
+  const [permissions, setPermissions] = useState(() => access({ reply: true }));
   const [session, setSession] = useState(null);
   const [code, setCode] = useState('');
   const [request, setRequest] = useState(null);
@@ -96,7 +136,7 @@ function Pair({ api, cancel, done }) {
         return cancel();
       }
       if (!ctx.state.workspaces.some(w => w.path === scope)) throw Error('项目已移除，请重新选择');
-      const device = { room: newId(), secret: newId(), name: request.name, scope, reply, approve, at: Date.now() };
+      const device = { room: newId(), secret: newId(), name: request.name, scope, ...permissions, at: Date.now() };
       await api.save({ ...config, devices: [...config.devices, device] });
       try {
         if (!session.isCurrent(request) || session.invite.offer.until <= Date.now()) throw Error('设备已离线，请重新扫码');
@@ -135,8 +175,7 @@ function Pair({ api, cancel, done }) {
         <p>{request ? '确认两端的数字完全一致，再允许配对。' : '打开 Vim Canvas，轻点「扫描配对码」。请勿将二维码发给他人。'}</p>
         <label>共享项目<select value={scope} onChange={e => setScope(e.currentTarget.value)}>{ctx.state.workspaces.map(ws => <option value={ws.path}>{ws.name}</option>)}</select></label>
         <small>{ctx.tilde(scope || '')}</small>
-        <label class="check"><input type="checkbox" checked={reply} onChange={e => setReply(e.currentTarget.checked)}/>允许在原会话回复</label>
-        <label class="check"><input type="checkbox" checked={approve} onChange={e => setApprove(e.currentTarget.checked)}/>允许单次审批 Claude 命令</label>
+        <Grants value={permissions} change={setPermissions}/>
         <small>共享项目根目录已有和新增的普通会话，当前 {sharedCards(ctx, { scope }).length} 个。随时可以撤销。</small>
       </div>
     </div>
@@ -152,7 +191,7 @@ function Panel({ api, dialog }) {
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState('');
   const { config, hub, ctx } = api;
-  const back = () => { setPage('list'); setMessage(''); setFailed(''); };
+  const back = () => { setPage('list'); setMessage(''); setFailed(''); setRemoving(null); };
   async function revoke(device) {
     try {
       await api.save({ ...config, devices: config.devices.filter(d => d.room !== device.room) });
@@ -167,6 +206,7 @@ function Panel({ api, dialog }) {
     {api.failure ? <div><p role="alert">{api.failure}</p><button onClick={api.load}>重试</button></div>
     : page === 'setup' ? <Setup api={api} cancel={back} done={() => { back(); setMessage('已保存中继设置'); }}/>
     : page === 'pair' ? <Pair api={api} cancel={back} done={msg => { back(); setMessage(msg); }}/>
+    : page?.room ? <DeviceSettings api={api} device={page} cancel={back} done={msg => { back(); setMessage(msg); }}/>
     : <div>
       <div class="connection"><Monitor size={27}/><div><h3>{config.name}</h3>
         <p>{config.relay ? new URL(config.relay).host : '首次连接需要设置中继'}</p></div>
@@ -176,10 +216,10 @@ function Panel({ api, dialog }) {
         const state = hub.connections.get(d.room)?.conn.status;
         return <div class="device" key={d.room}><Smartphone size={20}/>
           <div><b>{d.name}</b> <span class={state}>{labels[state] || '尚未连接'}</span>
-            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? '可回复' : '只读'}{d.approve ? ' · 可审批' : ''} · {new Date(d.at).toLocaleDateString()}</p>
+            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? '可回复' : '只读'}{d.approve ? ' · 可审批' : ''}{d.upload ? ' · 附件' : ''}{d.manage ? ' · 管理' : ''}{d.erase ? ' · 可删除' : ''}</p>
           </div>
           {removing === d.room ? <><button onClick={() => setRemoving(null)}>取消</button><button class="danger" onClick={() => revoke(d)}>确认撤销</button></> :
-            <button onClick={() => setRemoving(d.room)}>撤销访问</button>}
+            <><button onClick={() => setPage(d)}>权限</button><button onClick={() => setRemoving(d.room)}>撤销访问</button></>}
         </div>;
       })}</div> : <div class="explainer"><h3>把对话带到手机和平板上</h3>
         <p>扫码后可查看项目会话、接收进度并继续对话。Agent 仍在这台 Mac 上运行。</p></div>}
@@ -228,6 +268,7 @@ export function attachMobile(ctx) {
   };
   dialog.addEventListener('close', () => { render(null, dialog); button.blur(); });
   const ready = api.load();
+  setInterval(() => api.hub?.stream(), 320);
   const open = async () => { await ready; if (!dialog.open) { dialog.showModal(); changed(); } };
   button.onclick = open;
   return { open, tick: () => api.hub?.tick(), ready };

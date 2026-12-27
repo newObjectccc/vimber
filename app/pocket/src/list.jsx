@@ -1,15 +1,16 @@
 /** @jsxImportSource preact */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Clock3, FilePenLine, Folder, GitBranch,
+  Archive, ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Clock3, FilePenLine, Folder, GitBranch, SquarePen,
   Inbox, Laptop, ListFilter, LoaderCircle, MessageSquareText, Search, SearchX, ShieldCheck, X,
 } from 'lucide-preact';
-import { filterCards, filters, names, relative, statusText } from './view.js';
+import { filterCards, filters, hasDraft, names, relative, statusText } from './view.js';
+import { NEW } from '../../src/mobile/attachments.js';
 import { Option, Sheet } from './sheet.jsx';
 
-const filterIcons = { all: MessageSquareText, waiting: CircleAlert, working: Clock3, drafts: FilePenLine };
+const filterIcons = { all: MessageSquareText, waiting: CircleAlert, working: Clock3, drafts: FilePenLine, archived: Archive };
 const branchName = key => key === null ? '全部分支' : key || '无分支';
-const empty = { waiting: '没有待处理的会话', working: '没有进行中的会话', drafts: '还没有草稿' };
+const empty = { waiting: '没有待处理的会话', working: '没有进行中的会话', drafts: '还没有草稿', archived: '没有已收起的会话' };
 
 function Filters({ s, value, change, close, project, query }) {
   const branches = [...new Set(s.cards.map(c => c.branch || ''))];
@@ -26,7 +27,7 @@ function Filters({ s, value, change, close, project, query }) {
   </Sheet>;
   return <Sheet title="筛选会话" close={close}>
     <div class="optionGroup">
-      {Object.entries(filters).map(([status, label]) => <Option key={status} icon={filterIcons[status]}
+      {Object.entries(filters).map(([status, label]) => (status !== 'archived' || s.permissions.manage) && <Option key={status} icon={filterIcons[status]}
         picked={status === value.status} count={count({ status })} onClick={() => pick({ status })}>{label}</Option>)}
     </div>
     {agents.length > 1 && <div class="optionGroup"><h3>Agent</h3>
@@ -51,7 +52,7 @@ function Row({ card, selected, now, draft, duplicate, choose }) {
       <span class="meta">
         <span>{names[card.agent]}</span>
         {!inactive && <span class={'status ' + (attention ? 'waiting' : status) + (mark ? ' marked' : '')}>{mark}{text}</span>}
-        {draft?.trim() && <span class="draft">草稿</span>}
+        {draft && <span class="draft">草稿</span>}
         {duplicate && card.branch && <span class="branch">{card.branch}</span>}
       </span>
     </span>
@@ -72,6 +73,14 @@ export function Sidebar({ s, choose, search, setSearch, panel, setPanel }) {
     titles.add(card.title);
   }
   const offline = s.network !== 'online';
+  const archived = value.status === 'archived';
+  const total = archived ? s.archivedTotal : s.total;
+  const shown = s.cards.filter(c => !!c.archived === archived).length;
+  const hasNew = hasDraft(s, NEW);
+  useEffect(() => {
+    if (archived && (!s.archivedTotal || !s.permissions.manage)) setValue(initial);
+  }, [archived, s.archivedTotal, s.permissions.manage]);
+  useEffect(() => { if (s.id === NEW) setValue(initial); }, [s.id]);
   const filtering = value.status !== 'all' || value.agent || value.branch !== null;
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30000);
@@ -105,7 +114,11 @@ export function Sidebar({ s, choose, search, setSearch, panel, setPanel }) {
     </div>
     <div class="cards scroll" ref={list}>
       {search === null && <>
-        <h1>Vim Canvas</h1>
+        <div class="brandRow"><h1>Vim Canvas</h1>
+          <button class="newButton" aria-label="新建会话" onClick={() => setPanel('new')}>
+            <SquarePen size={17}/>{hasNew ? '草稿' : '新建'}
+          </button>
+        </div>
         <section class="projects">
           <h2>项目</h2>
           <button class="projectRow" onClick={() => setPanel('project')} disabled={!s.cards.length}>
@@ -118,6 +131,9 @@ export function Sidebar({ s, choose, search, setSearch, panel, setPanel }) {
         <h2>{search !== null ? '搜索结果' : filtering ? '筛选结果' : '最近会话'}
           {(filtering || search !== null) && <small>{cards.length}</small>}
         </h2>
+        {s.archivedTotal > 0 && !archived && <button class="archiveToggle" onClick={() => setValue({ ...initial, status: 'archived' })}>
+          <Archive size={16}/>已收起 {s.archivedTotal}
+        </button>}
         <button class="icon" aria-label="筛选会话" aria-pressed={!!filtering}
           onClick={() => setPanel('filters')}><ListFilter size={20}/></button>
       </div>
@@ -126,16 +142,17 @@ export function Sidebar({ s, choose, search, setSearch, panel, setPanel }) {
         {value.agent && chip(names[value.agent], { agent: null })}
         {value.branch !== null && chip(branchName(value.branch), { branch: null })}
       </div>}
-      {cards.map(c => <Row key={c.id} card={c} draft={s.drafts[c.id]} selected={c.id === s.id}
+      {cards.map(c => <Row key={c.id} card={c} draft={hasDraft(s, c.id)} selected={c.id === s.id}
         duplicate={duplicates.has(c.title)} now={now} choose={choose}/>)}
       {!cards.length && <div class="placeholder">
         {s.cards.length ? <SearchX size={29}/> : <Inbox size={30}/>}
-        <b>{!s.cards.length ? (offline ? '等待 Mac 上线' : '还没有共享的会话') :
+        <b>{!filtering && !query && !s.total ? (offline ? '等待 Mac 上线' : '还没有共享的会话') :
           query ? '没有匹配的会话' : empty[value.status] || '没有符合条件的会话'}</b>
-        {s.cards.length ? <button class="textButton" onClick={reset}>查看全部</button> :
-          <p>{offline ? '保持 Mac 唤醒，并打开 Vim Canvas。' : '在 Mac 上打开这个项目，向 Agent 发送第一条消息后，会话会出现在这里。'}</p>}
+        {filtering || query ? <button class="textButton" onClick={reset}>查看全部</button> :
+          offline ? <p>保持 Mac 唤醒，并打开 Vim Canvas。</p> :
+            <button class="textButton" onClick={() => setPanel('new')}>{hasNew ? '继续编辑新会话草稿' : '开始新会话'}</button>}
       </div>}
-      {s.total > s.cards.length && <p class="faint">显示最近 {s.cards.length} 个会话，共 {s.total} 个</p>}
+      {total > shown && <p class="faint">显示最近 {shown} 个会话，共 {total} 个</p>}
     </div>
     {(panel === 'filters' || panel === 'project') &&
       <Filters s={s} query={query} value={value} change={setValue} project={panel === 'project'} close={() => setPanel(null)}/>}

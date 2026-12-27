@@ -17,6 +17,9 @@ function update(file, marker, transform) {
 }
 
 copyFileSync(new URL('../native/PocketVaultPlugin.kt', import.meta.url), join(app, pkg, 'PocketVaultPlugin.kt'));
+copyFileSync(new URL('../native/WebPage.kt', import.meta.url), join(app, pkg, 'WebPage.kt'));
+update('proguard-rules.pro', 'vimcanvas.pocket.PageArgs', text =>
+  text + '\n-keep class dev.peterpeng.vimcanvas.pocket.PageArgs { *; }\n');
 // The ML Kit plugin uses the downloadable model. Include the bundled model too
 // so first pairing doesn't depend on a Play Services download.
 update('build.gradle.kts', 'com.google.mlkit:barcode-scanning:17.3.0', text =>

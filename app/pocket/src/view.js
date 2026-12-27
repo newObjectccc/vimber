@@ -1,10 +1,18 @@
+import { NEW } from '../../src/mobile/attachments.js';
+
 export const names = { claude: 'Claude', codex: 'Codex', droid: 'Droid', pi: 'Pi' };
 export const labels = {
   waiting: '待处理', working: '进行中', done: '已完成', error: '请求失败', idle: '空闲',
   blocked: '无法启动', saved: '已休眠', exited: '已退出', interrupted: '已中断', starting: '启动中',
 };
 export const statusText = card => card.approval ? '待审批' : labels[card.status] || '同步中';
-export const filters = { all: '全部会话', waiting: '待处理', working: '进行中', drafts: '有草稿' };
+export const filters = { all: '全部会话', waiting: '待处理', working: '进行中', drafts: '有草稿', archived: '已收起' };
+export const hasDraft = (s, id) => !!(s.drafts[id]?.trim() || s.attachments?.[id]?.length);
+export const selectedCard = s => s.id === NEW && s.newAgent && s.permissions.manage
+  ? { id: NEW, agent: s.newAgent, title: '新会话', fresh: true }
+  : s.cards.find(c => c.id === s.id);
+export const grantHelp = (s, label) => s.features < 2 ? '请先更新 Mac 上的 Vim Canvas。' :
+  `在 Mac 右下角打开「移动端」，点设备旁的「权限」，开启「${label}」并保存。`;
 
 export function timeOf(at) {
   const d = new Date(at);
@@ -28,9 +36,10 @@ export function relative(at, now) {
 export function filterCards(s, { query = '', status = 'all', branch = null, agent = null } = {}) {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return s.cards.filter(c => {
+    if (!!c.archived !== (status === 'archived')) return false;
     if (branch !== null && (c.branch || '') !== branch) return false;
     if (agent && c.agent !== agent) return false;
-    if (status === 'drafts' && !s.drafts[c.id]?.trim()) return false;
+    if (status === 'drafts' && !hasDraft(s, c.id)) return false;
     if (status === 'waiting' && c.status !== 'waiting' && !c.approval) return false;
     if (status === 'working' && !['working', 'starting'].includes(c.status)) return false;
     if (!terms.length) return true;

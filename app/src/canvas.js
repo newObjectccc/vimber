@@ -116,6 +116,19 @@ export function pruneGroups(state) {
   state.groups = state.groups.filter((g) => included.has(g.id));
 }
 
+// Delete the local record only. Callers stop the bound process first and
+// clear edit history only once the removal has been accepted.
+export function removeCardRecord(state, card) {
+  state.cards = state.cards.filter(c => c !== card);
+  state.archive = state.archive.filter(c => c !== card);
+  for (const key of Object.keys(state.batches)) if (key.split(':').includes(card.id)) delete state.batches[key];
+  for (const table of [state.marks, state.curByWs]) {
+    for (const [key, id] of Object.entries(table)) if (id === card.id) delete table[key];
+  }
+  if (state.lastView?.id === card.id) state.lastView = null;
+  pruneGroups(state);
+}
+
 export function setGroup(state, cards, name) {
   if (name) {
     const id = uniqueId();

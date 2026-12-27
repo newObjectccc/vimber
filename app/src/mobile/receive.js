@@ -1,0 +1,59 @@
+import { access } from './settings.js';
+import { filesIssue, NEW, CHUNK } from './attachments.js';
+import { canCreate } from './cards.js';
+
+// One bounded transfer per paired device. Even a completed upload can only be
+// consumed by the exact action, recipient, revision and device that started it.
+export function receiver(ctx, online, recipient) {
+  const discard = handle => handle && ctx.invoke('pocket_discard', { handle }).catch(() => {});
+  function cancel(s) {
+    const current = s.upload;
+    s.upload = null;
+    if (current) {
+      clearTimeout(current.expiry);
+      discard(current.handle);
+    }
+  }
+  const stillValid = (s, u) => online(s) && s.upload === u && access(s.device).upload &&
+    (u.id === NEW ? canCreate(ctx, s.device, u.agent) : recipient(s, u));
+  function keepAlive(s, u) {
+    clearTimeout(u.expiry);
+    u.expiry = setTimeout(() => { if (s.upload === u) cancel(s); }, 45000);
+  }
+  async function receive(s, m) {
+    if (m.type === 'beginUpload') {
+      const problem = filesIssue(m.files);
+      if (problem) throw Error(problem);
+      if (s.upload) throw Error('另一组附件正在传输');
+      const u = { id: m.id, tag: m.tag, revision: m.revision, op: m.op, agent: m.agent, writing: true };
+      s.upload = u;
+      if (!stillValid(s, u)) throw Error('请检查附件权限，或重新打开会话');
+      u.handle = await ctx.invoke('pocket_begin', { files: m.files.map(({ name, size }) => ({ name, size })) });
+      if (!stillValid(s, u)) { discard(u.handle); throw Error('附件传输已取消'); }
+      u.writing = false;
+      keepAlive(s, u);
+      return;
+    }
+    const u = s.upload;
+    if (!u || u.writing || u.op !== m.op || u.id !== m.id || !stillValid(s, u) ||
+        !Number.isSafeInteger(m.index) || !Number.isSafeInteger(m.offset) ||
+        typeof m.data !== 'string' || !m.data.length || m.data.length > CHUNK / 3 * 4)
+      throw Error('会话已变化或附件传输已中断');
+    u.writing = true;
+    await ctx.invoke('pocket_chunk', { handle: u.handle, index: m.index, offset: m.offset, data: m.data });
+    if (!stillValid(s, u)) throw Error('传输已取消');
+    u.writing = false;
+    keepAlive(s, u);
+  }
+  function take(s, msg) {
+    if (!msg.upload) return null;
+    const u = s.upload;
+    if (!u || u.writing || u.op !== msg.op || u.id !== msg.id || u.agent !== msg.agent ||
+        u.tag !== msg.tag || u.revision !== msg.revision || !stillValid(s, u))
+      throw Error('附件传输失效，请重新发送');
+    clearTimeout(u.expiry);
+    s.upload = null;
+    return u.handle;
+  }
+  return { receive, cancel, take, discard };
+}

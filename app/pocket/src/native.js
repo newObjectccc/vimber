@@ -1,8 +1,17 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { onBackButtonPress } from '@tauri-apps/api/app';
+import { webURL } from './markdown.js';
 import { scan, cancel, Format, checkPermissions, requestPermissions, openAppSettings } from '@tauri-apps/plugin-barcode-scanner';
 
 export const native = isTauri();
+export async function openWebPage(value) {
+  const url = webURL(value);
+  if (!url || !native) return false;
+  try {
+    await invoke('open_web_page', { url });
+    return true;
+  } catch { return false; }
+}
 const android = /Android/i.test(navigator.userAgent);
 export const deviceName = !native ? '测试设备' : android
   ? (Math.min(screen.width, screen.height) >= 600 ? 'Android 平板' : 'Android 手机')

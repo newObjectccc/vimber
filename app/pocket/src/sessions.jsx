@@ -1,10 +1,11 @@
 /** @jsxImportSource preact */
 import { useEffect, useState } from 'preact/hooks';
-import { Check, GitBranch, Laptop, MessageSquareText, RefreshCw, Settings2, WifiOff } from 'lucide-preact';
+import { Check, Laptop, MessageSquareText, WifiOff } from 'lucide-preact';
 import { backListener } from './native.js';
-import { names, statusText } from './view.js';
+import { selectedCard } from './view.js';
 import { Sidebar } from './list.jsx';
-import { Sheet, Option } from './sheet.jsx';
+import { Sheet } from './sheet.jsx';
+import { Management, NewSession } from './management.jsx';
 import { Thread } from './thread.jsx';
 
 function Settings({ client, s, close }) {
@@ -19,9 +20,12 @@ function Settings({ client, s, close }) {
       <div>查看对话 <Check size={17}/></div>
       <div>发送回复 <span>{s.permissions.reply ? '已允许' : '未允许'}</span></div>
       <div>Claude 单次审批 <span>{s.permissions.approve ? '已允许' : '未允许'}</span></div>
+      <div>发送图片和文件 <span>{s.permissions.upload ? '已允许' : '未允许'}</span></div>
+      <div>新建、收起和恢复 <span>{s.permissions.manage ? '已允许' : '未允许'}</span></div>
+      <div>删除卡片 <span>{s.permissions.erase ? '需二次确认' : '未允许'}</span></div>
     </div>
     <p>{s.demo ? '示例内容只在本机显示，不会发送给电脑。退出示例将清空本次体验的内容。' :
-      '对话采用端到端加密，共享范围由 Mac 控制。关闭应用后，本机不保留对话正文和草稿。'}</p>
+      '在 Mac 右下角打开「移动端」，点设备旁的「权限」可调整授权。对话和附件采用端到端加密。草稿只在本次使用期间保留。'}</p>
     {s.demo ? <button class="primary block" onClick={() => client.remove()}>退出示例</button> :
       forget ? <>
         <p class="warn">将清除此设备的配对信息和未发送草稿。要彻底撤销授权，请在 Mac 上移除设备。</p>
@@ -39,7 +43,7 @@ export function Sessions({ client, s }) {
   const [review, setReview] = useState(null);
   const [wide, setWide] = useState(() => matchMedia('(min-width: 760px)').matches);
   const [collapsed, setCollapsed] = useState(false);
-  const card = s.cards.find(c => c.id === s.id);
+  const card = selectedCard(s);
   const online = s.network === 'online';
   const close = () => setPanel(null);
   const choose = id => {
@@ -61,7 +65,8 @@ export function Sessions({ client, s }) {
   useEffect(() => {
     if (!card) {
       setCollapsed(false);
-      if (wide && s.cards.length && online) client.select(s.cards[0].id);
+      const first = s.cards.find(c => !c.archived);
+      if (wide && first && online) client.select(first.id);
     }
   }, [wide, card?.id, s.cards.length, online]);
   useEffect(() => {
@@ -71,13 +76,14 @@ export function Sessions({ client, s }) {
   }, [s.notice]);
   useEffect(() => {
     if (review && (review.token !== s.request?.token || !online)) setReview(null);
-    if ((!card && ['thread', 'insert'].includes(panel)) ||
+    if ((!card && (panel?.url || ['thread', 'insert', 'archive'].includes(panel))) ||
         (panel === 'insert' && (s.request || !s.permissions.reply))) close();
   }, [s.request?.token, online, review, card?.id, panel, s.permissions.reply]);
   useEffect(() => {
-    if (!review && !panel && (wide || !card) && search === null) return;
+    if (!review && !s.deleteReview && !panel && (wide || !card) && search === null) return;
     const back = () => {
-      if (review) setReview(null);
+      if (s.deleteReview) client.cancelReview();
+      else if (review) setReview(null);
       else if (panel) close();
       else if (!wide && card) choose(null);
       else setSearch(null);
@@ -91,7 +97,7 @@ export function Sessions({ client, s }) {
     const remove = backListener(back);
     window.addEventListener('keydown', key);
     return () => { remove?.(); window.removeEventListener('keydown', key); };
-  }, [review, panel, wide, card?.id, search !== null]);
+  }, [review, s.deleteReview, panel, wide, card?.id, search !== null]);
 
   return <main class={'sessions' + (card ? ' detail' : '') + (collapsed && wide && card ? ' collapsed' : '')}>
     {!online && <div class="offline" role="status"><WifiOff size={17}/>
@@ -118,16 +124,8 @@ export function Sessions({ client, s }) {
         </div>
       </Sheet>}
     {panel === 'settings' && <Settings client={client} s={s} close={close}/>}
-    {panel === 'thread' && card && <Sheet title="会话详情" close={close}>
-      <div class="threadFacts">
-        <b dir="auto">{card.title}</b>
-        <p>{names[card.agent]} · {statusText(card)} · {s.name}</p>
-        <p>{s.workspace}{card.branch && <span class="branch"><GitBranch size={15}/>{card.branch}</span>}</p>
-      </div>
-      <div class="optionGroup">
-        <Option icon={RefreshCw} onClick={() => { close(); client.refresh(); }}>刷新会话</Option>
-        <Option icon={Settings2} onClick={() => setPanel('settings')}>连接与权限</Option>
-      </div>
-    </Sheet>}
+    {panel === 'new' && <NewSession s={s} client={client} close={close}/>}
+    {card && !card.fresh && (s.deleteReview || ['thread', 'archive'].includes(panel)) &&
+      <Management s={s} client={client} card={card} panel={panel} setPanel={setPanel}/>}
   </main>;
 }

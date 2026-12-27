@@ -7,6 +7,40 @@ const SERVICE: &str = "dev.peterpeng.vimcanvas.pocket";
 const ACCOUNT: &str = "paired-mac";
 const FAILED: &str = "无法访问钥匙串，请解锁设备后重试";
 
+#[link(name = "SafariServices", kind = "framework")]
+extern "C" {}
+
+#[tauri::command(async)]
+pub fn open_web_page(webview: tauri::Webview, url: String) -> Result<(), String> {
+    use objc2::{
+        class, msg_send,
+        rc::{Allocated, Retained},
+    };
+    use objc2_foundation::{NSString, NSURL};
+    use objc2_ui_kit::UIViewController;
+
+    let url = crate::page_url(&url)?;
+    webview
+        .with_webview(move |view| {
+            let Some(target) = NSURL::URLWithString(&NSString::from_str(&url)) else {
+                return;
+            };
+            // Tauri supplies its UIViewController on the main thread. Present
+            // Safari over it so remote JavaScript has no access to app commands.
+            unsafe {
+                let Some(host) = view.view_controller().cast::<UIViewController>().as_ref() else {
+                    return;
+                };
+                let instance: Allocated<UIViewController> =
+                    msg_send![class!(SFSafariViewController), alloc];
+                let browser: Retained<UIViewController> =
+                    msg_send![instance, initWithURL: &*target];
+                host.presentViewController_animated_completion(&browser, true, None);
+            }
+        })
+        .map_err(|_| "无法打开网页".into())
+}
+
 #[tauri::command(async)]
 pub fn load_pairing() -> Result<Option<String>, String> {
     match get_generic_password(SERVICE, ACCOUNT) {

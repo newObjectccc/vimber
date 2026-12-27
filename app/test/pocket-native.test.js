@@ -44,7 +44,7 @@ test('Android initialization keeps the offline camera, vault, safe insets and ML
 </manifest>`);
   write(files[2], '');
   write(pkg + 'MainActivity.kt', 'class MainActivity');
-  const [build, manifest, rules, activity, vault] = twice([...files, pkg + 'MainActivity.kt', pkg + 'PocketVaultPlugin.kt']);
+  const [build, manifest, rules, activity, vault, viewer] = twice([...files, pkg + 'MainActivity.kt', pkg + 'PocketVaultPlugin.kt', pkg + 'WebPage.kt']);
   assert.match(build, /com\.google\.mlkit:barcode-scanning:/);
   assert.match(rules, /ComponentRegistrar \{ public <init>\(\); \}/);
   assert.match(rules, /PocketVaultPlugin/);
@@ -56,6 +56,12 @@ test('Android initialization keeps the offline camera, vault, safe insets and ML
   assert.match(activity, /FLAG_SECURE/);
   assert.match(activity, /WindowInsetsCompat\.Type\.ime\(\)/);
   assert.match(vault, /AndroidKeyStore/);
+  assert.match(vault, /openWebPage/);
+  assert.match(rules, /PageArgs/);
+  assert.match(viewer, /allowFileAccess = false/);
+  assert.match(viewer, /allowContentAccess = false/);
+  assert.doesNotMatch(viewer, /addJavascriptInterface|startActivity\(/);
+  assert.match(viewer, /if \(page.canGoBack\(\)\) page.goBack\(\) else dialog.dismiss\(\)/);
 });
 
 test('the iOS generator preserves iPhone and iPad families across both configurations', {

@@ -1,5 +1,6 @@
 // Explicitly opt-in, offline example data. No WebSocket, permissions or storage.
 import { blank } from './client.js';
+import { NEW, filesIssue } from '../../src/mobile/attachments.js';
 const minutesAgo = n => Date.now() - n * 60000;
 const sample = [
   ['claude', '修复日历跨时区显示', 'waiting', 'fix/calendar', 0, '日期换算已更新，请确认是否运行回归测试。'],
@@ -14,7 +15,7 @@ const conversations = [
   ['检查一下首页封面图，地铁上打开有点慢。', '我把列表缩略图和详情页大图分开了。首屏会先取小图，滑动时只加载即将进入屏幕的内容。\n\n正在检查小屏设备的首屏渲染。'],
   ['给用户写一份简短的更新说明。', '## 1.8 更新说明\n\n- 行程支持按当地时间查看。\n- 离线地图新增剩余空间提示。\n- 现在可以拖动收藏来调整顺序。\n\n还修复了跨天日期显示和小屏键盘遮挡问题。'],
   ['断网后，还能查看地图吗？', '已经下载的地区仍然可看。我把缓存读取拆成了三步。\n\n1. 优先读取本地瓦片\n2. 过期时保留上次内容\n3. 恢复网络后再更新\n\n```ts\nconst tile = await cache.read(id)\nreturn tile ?? placeholder\n```'],
-  ['搜索能支持外接键盘吗？', '可以。建议用 `⌘ K` 进入搜索，按 `Esc` 回到列表，方向键选择结果。'],
+  ['搜索能支持外接键盘吗？', '可以。建议用 `⌘ K` 进入搜索，按 `Esc` 回到列表，方向键选择结果。\n\n也可以参考 [键盘操作指南](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)。'],
   ['收藏夹多端同步有冲突时怎么处理？', '已保存一份按变更时间合并顺序的方案。可以从这里继续。'],
 ];
 export function demoClient(update, exit) {
@@ -25,9 +26,12 @@ export function demoClient(update, exit) {
   const history = new Map(cards.map((card, i) => [card.id, conversations[i].map((text, j, a) =>
     ({ user: j % 2 === 0, text, time: new Date(card.at - (a.length - j - 1) * 60000).toISOString() }))]));
   let s = { ...blank(), demo: true, stage: 'sessions', network: 'online', name: 'MacBook Pro',
-    workspace: '漫游日记', permissions: { reply: true, approve: true }, cards, total: cards.length,
+    workspace: '漫游日记', permissions: { reply: true, approve: true, manage: true, upload: true, erase: true },
+    features: 2, agents: ['codex', 'claude', 'pi', 'droid'], cards, total: cards.length,
     previews: Object.fromEntries(cards.map(c => [c.id, c.preview])) };
-  const timers = new Set();
+  const timers = new Set(), streams = new Map();
+  let seq = 0;
+  for (const card of cards) if (['working', 'waiting'].includes(card.status)) card.eraseReason = '请等本轮结束后再删除';
   function delay(fn, ms) {
     const id = setTimeout(() => { timers.delete(id); fn(); }, ms);
     timers.add(id);
@@ -35,22 +39,30 @@ export function demoClient(update, exit) {
   const change = delta => { s = { ...s, ...delta }; update(s); };
   function select(id) {
     const card = s.cards.find(c => c.id === id);
-    const request = card?.approval ? { token: 'sample', command: 'npm test -- calendar', remaining: null } : null;
-    change({ id, messages: history.get(id) || [], request, revision: id ? 'example' : null, notice: null });
+    const request = card?.approval && !card.archived ? { token: 'sample', command: 'npm test -- calendar', remaining: null } : null;
+    change({ id, messages: history.get(id) || [], request, revision: id ? 'example' : null, notice: null,
+      stream: streams.get(id) || '', deleteReview: null });
   }
-  function add(id, user, text) {
-    history.set(id, [...history.get(id), { user, text, time: new Date().toISOString() }]);
+  function add(id, user, text, attachments = []) {
+    history.set(id, [...history.get(id), { user, text, attachments, time: new Date().toISOString() }]);
     change({ previews: { ...s.previews, [id]: text }, ...(id === s.id ? { messages: history.get(id) } : {}) });
   }
   function reply(id, answer) {
     const status = (state, reason = '') => change({ cards: s.cards.map(c => c.id !== id ? c :
-      { ...c, status: state, at: Date.now(), reason, approval: false }) });
+      { ...c, status: state, at: Date.now(), reason, approval: false, eraseReason: reason && '请等本轮结束后再删除' }) });
     status('working', '等待本轮回复完成');
+    for (let n = 1; n < 9; n++) delay(() => {
+      const stream = answer.slice(0, Math.ceil(answer.length * n / 9));
+      streams.set(id, stream);
+      if (s.id === id) change({ stream });
+    }, n * 240);
     delay(() => {
+      streams.delete(id);
+      if (s.id === id) change({ stream: '' });
       add(id, false, answer);
       status('done');
       if (s.id !== id) change({ notice: { id, text: '示例会话已回复' } });
-    }, 900);
+    }, 2160);
   }
   return {
     get state() { return s; }, start() { change({}); }, select,
@@ -58,13 +70,61 @@ export function demoClient(update, exit) {
     remove() { this.close(); exit(); },
     dismiss() { change({ notice: null }); }, refresh() { select(s.id); },
     retry() { change({ network: 'online' }); },
+    begin(agent) {
+      if (!s.agents.includes(agent)) return;
+      change({ newAgent: agent });
+      select(NEW);
+    },
+    attach(files, id) {
+      if (id !== s.id) return '请选择当前会话';
+      const error = files.length && filesIssue(files);
+      if (error) return error;
+      change({ attachments: { ...s.attachments, [id]: files } });
+      return '';
+    },
+    cancelReview() { change({ deleteReview: null }); },
+    manage(type, token) {
+      const card = s.cards.find(c => c.id === s.id);
+      if (!card) return false;
+      const { id } = card;
+      if (type === 'prepareDelete' && !card.eraseReason) {
+        change({ deleteReview: { id, token: String(++seq) } });
+        return true;
+      }
+      const drafts = { ...s.drafts }, attachments = { ...s.attachments };
+      let cards;
+      if (type === 'delete') {
+        if (card.eraseReason || !token || token !== s.deleteReview?.token) return false;
+        cards = s.cards.filter(c => c !== card);
+        delete drafts[id];
+        delete attachments[id];
+      } else if (['archive', 'restore'].includes(type)) {
+        cards = s.cards.map(c => c !== card ? c : { ...c, archived: type === 'archive' });
+      } else return false;
+      const archivedTotal = cards.filter(c => c.archived).length;
+      change({ cards, drafts, attachments, archivedTotal, total: cards.length - archivedTotal, deleteReview: null });
+      select(type === 'restore' ? id : null);
+      change({ notice: { text: { archive: '示例会话已收起', restore: '示例会话已恢复', delete: '示例卡片已删除' }[type] } });
+      return true;
+    },
     draft(text) { change({ drafts: { ...s.drafts, [s.id]: text } }); },
     send() {
-      const { id, drafts, cards } = s;
-      if (!drafts[id]?.trim() || cards.find(c => c.id === id)?.reason) return false;
-      add(id, true, drafts[id].trim());
-      change({ drafts: { ...drafts, [id]: '' } });
-      reply(id, '这是一条离线示例回复。连接 Mac 后，你的消息会发到这张卡片原有的会话里。');
+      const key = s.id;
+      const files = (s.attachments[key] || []).map(({ name, size }) => ({ name, size }));
+      const text = s.drafts[key]?.trim() || '';
+      const current = s.cards.find(c => c.id === key);
+      if ((!text && !files.length) || current?.reason || current?.archived || !current && key !== NEW) return false;
+      if (key === NEW) {
+        const fresh = { id: 'new-' + (++seq), agent: s.newAgent, title: text.slice(0, 60) || files[0].name,
+          status: 'idle', at: Date.now(), branch: 'main' };
+        history.set(fresh.id, []);
+        change({ cards: [fresh, ...s.cards], total: s.total + 1 });
+        select(fresh.id);
+      }
+      add(s.id, true, text, files);
+      change({ drafts: { ...s.drafts, [key]: '' }, attachments: { ...s.attachments, [key]: [] } });
+      reply(s.id, files.length ? `已在示例中显示 **${files.length} 个附件**。文件内容没有上传。\n\n连接 Mac 后，可以请 Agent 阅读文件或分析图片。` :
+        '这是一条**离线示例**回复。连接 Mac 后，你可以继续同一个会话。\n\n试试打开 [键盘操作指南](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)。');
       return true;
     },
     decide(token, allow) {

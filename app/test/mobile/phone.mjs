@@ -10,6 +10,7 @@ import jsQR from 'jsqr';
 import { createRelay } from '../../../relay/server.mjs';
 import { newId } from '../../src/mobile/wire.js';
 import { createClient } from '../../pocket/src/client.js';
+import { NEW } from '../../src/mobile/attachments.js';
 
 const hostKey = newId();
 const relay = createRelay({ hostKey });
@@ -20,8 +21,15 @@ const out = obj => console.log(JSON.stringify(obj));
 out({ key: hostKey, url: 'ws://127.0.0.1:' + relay.server.address().port + '/v1' });
 const lines = createInterface({input:process.stdin});
 let store = null;
+const features = !!process.env.VC_TEST_FEATURES;
+const frames = new Map();
 const client = createClient({
   deviceName: 'iPhone', local: true, vault: { async load() { return store; }, async save(value) { store = value; } },
+  update(s) {
+    if (!s.stream) return;
+    if (!frames.has(s.id)) frames.set(s.id, new Set());
+    frames.get(s.id).add(s.stream);
+  },
 });
 const current = () => client.state, last = () => current().messages.at(-1)?.text;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -31,10 +39,83 @@ async function until(check, label, ms = 23000) {
     const s = current();
     if (Date.now() > limit || s.issues[s.id]) {
       throw Error(JSON.stringify({ label, stage: s.stage, network: s.network, state: s.cards.map(c => [c.agent,c.status,c.reason]),
-        problem: s.problem, error: s.error, issue: s.issues[s.id]?.message, count: s.messages.length }));
+        problem: s.problem, error: s.error, issue: s.issues[s.id]?.message, count: s.messages.length,
+        pending: s.pending?.type, transfer: s.transfer?.sent, frames: frames.get(s.id)?.size, new: s.id === NEW,
+        selected: !!s.id, handling: s.cards.find(c => c.id === s.id)?.binding }));
     }
     await wait(80);
   }
+}
+async function manage(agent) {
+  const fixture = mode === 'fixture';
+  const card = () => current().cards.find(c => c.id === current().id);
+  const active = () => card() && !card().reason && current().revision && !current().pending;
+  assert(current().agents.includes(agent), 'agent not offered: ' + agent);
+  client.begin(agent);
+  assert.equal(current().id, NEW);
+  const png = new PNG({ width: 16, height: 16 });
+  png.data.fill(127);
+  const files = [
+    new File([PNG.sync.write(png)], 'photo.png', { type: 'image/png' }),
+    new File([Buffer.alloc(230000, 71)], 'notes.txt', { type: 'text/plain' }),
+  ];
+  assert.equal(client.attach(files, NEW), '');
+  client.draft('Mobile task ' + agent);
+  assert(client.send());
+  client.cancelUpload();
+  assert.equal(current().pending, null);
+  assert.equal(current().attachments[NEW].length, 2);
+  assert.equal(current().drafts[NEW], 'Mobile task ' + agent);
+  client.acknowledge();
+  assert(client.send());
+  assert(!client.send());
+  await until(() => current().id && current().id !== NEW && card(), 'created ' + agent);
+  const { id } = card();
+  await until(() => active() && last()?.includes(fixture ? 'ALL_BYTES_OK' : 'LOCAL_REPLY_OK'), 'new conversation ' + agent, 42000);
+  const msg = current().messages.find(m => m.user && m.text.includes('Mobile task'));
+  assert.deepEqual(msg?.attachments, files.map(({ name, size }) => ({ name, size })));
+  assert.equal(msg.text, 'Mobile task ' + agent);
+  assert.equal(current().cards.length, agents.length + 1);
+  assert.equal(current().stream, '');
+  const patches = Array.from(frames.get(id) || []);
+  console.error('new', agent, 'live previews', patches.map(s => s.length));
+  assert(patches.length >= 2 && patches.every(t => !/PRIVATE-FIXTURE|esc to interrupt/.test(t)), 'live assistant text');
+  console.error('PASS cancel and retry, create once, PNG + multi-chunk bytes and streamed text before final', agent);
+  const tag = card().tag;
+  frames.delete(id);
+  const file = new File(['original reply'], 'reply.md');
+  assert.equal(client.attach([file], id), '');
+  assert(client.send());
+  await until(() => active() && current().messages.some(m => m.user && m.attachments?.[0]?.name === file.name)
+    && last()?.includes(fixture ? 'FILE_OK' : 'LOCAL_REPLY_OK'), 'attachment-only reply ' + agent, 35000);
+  assert(!current().outgoing[id]);
+  const follow = [...(frames.get(id) || [])];
+  console.error('continued', agent, 'live previews', follow.map(s => s.length));
+  assert(follow.length >= 2, 'live assistant text on follow-up');
+  assert.equal(current().stream, '');
+  console.error('PASS file-only reply with live updates to the original conversation', agent);
+  assert(client.manage('archive'));
+  await until(() => !current().id && current().cards.find(c => c.id === id)?.archived, 'archived');
+  client.select(id);
+  await until(() => current().revision && last()?.includes('LOCAL_REPLY_OK'), 'read archive');
+  assert(!client.send());
+  assert(client.manage('restore'));
+  await until(() => active() && !card().archived, 'restored');
+  assert.equal(card().tag, tag);
+  assert(!client.manage('delete'));
+  assert(client.manage('prepareDelete'));
+  await until(() => current().deleteReview, 'delete review');
+  const cancelled = current().deleteReview.token;
+  client.cancelReview();
+  assert(!client.manage('delete', cancelled));
+  assert(card());
+  assert(client.manage('prepareDelete'));
+  await until(() => current().deleteReview, 'second delete review');
+  assert.notEqual(current().deleteReview.token, cancelled);
+  assert(client.manage('delete', current().deleteReview.token));
+  await until(() => !current().pending && !current().cards.find(c => c.id === id), 'deleted');
+  assert.equal(current().cards.length, agents.length);
+  console.error('PASS archive, restore same session, cancel and confirm deletion', agent);
 }
 async function run(rect) {
   const screen = PNG.sync.read(readFileSync(join(directory,'pair-qr.png')));
@@ -48,6 +129,7 @@ async function run(rect) {
   out({ code: current().code });
   await until(() => current().cards.length === agents.length, 'expected scoped cards');
   assert(store && !store.includes(hostKey));
+  assert(!current().permissions.manage && !current().permissions.upload && !current().permissions.erase);
   console.error('PASS QR, Mac approval, pairing record, scoped session list');
   const act = async text => {
     const ready = () => current().revision && !current().cards.find(c => c.id === current().id).reason;
@@ -98,6 +180,11 @@ async function run(rect) {
       } else await until(() => last() === 'Decision ' + decision, 'hook returns ' + decision);
       console.error('PASS one-time Claude hook ' + decision);
     }
+  }
+  if (features) {
+    await until(() => current().permissions.manage && current().permissions.upload && current().permissions.erase, 'new grants');
+    console.error('PASS Mac granted extra actions on the paired phone without re-pairing');
+    for (const agent of agents) await manage(agent);
   }
   writeFileSync(join(project, '.phone-verified'), 'ok', { flag: 'wx' });
   await until(() => current().stage === 'start' && !store, 'device revoked');

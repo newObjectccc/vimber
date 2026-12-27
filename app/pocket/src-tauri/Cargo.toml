@@ -1,6 +1,6 @@
 [package]
 name = "canvas-pocket"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Continue Vim Canvas sessions from a paired phone or tablet"
 
@@ -21,6 +21,9 @@ tauri-plugin-barcode-scanner = "2.5"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 security-framework = "3.7"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSURL", "NSString"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIViewController", "block2"] }
 
 [profile.release]
 codegen-units = 8

@@ -1,21 +1,19 @@
 import { asItem } from '../agent-status.js';
 import { link } from './link.js';
 import { conversationTag, validHostKey } from './wire.js';
+import { streamingText, streamChange } from './live.js';
+import { access } from './settings.js';
+import { availableAgents, blocked, manageCard, sharedCards, startCard, version } from './cards.js';
+import { receiver } from './receive.js';
+import { NEW } from './attachments.js';
+export { sharedCards } from './cards.js';
 
-const builtin = new Set(['claude', 'codex', 'pi', 'droid']);
 const ready = new Set(['idle', 'done', 'interrupted', 'error']);
+const management = new Set(['archive', 'restore', 'prepareDelete', 'delete']);
 const same = (a, b) => a && b && a.sid === b.sid && a.startedAt === b.startedAt && a.agent === b.agent && a.cwd === (b.cwd || b.ws);
 
 // The device names only an opaque card ID. Resolve scope, path, launch identity,
 // agent, approval and conversation revision again on every request on the Mac.
-export function sharedCards(context, device) {
-  const { state } = context;
-  if (!state.workspaces.some(w => w.path === device.scope)) return [];
-  return state.cards.filter(c => c.ws === device.scope && (c.cwd || c.ws) === device.scope &&
-    !c.stationRun && !c.archivedAt && !c.planned && !c.kind &&
-    builtin.has(c.agent) && c.sid && c.startedAt);
-}
-
 export function host(context, config, changed, dial = link) {
   const { state, snaps, rt } = context;
   const invoke = (name, args) => context.invoke(name, args);
@@ -31,14 +29,19 @@ export function host(context, config, changed, dial = link) {
   }
   let approvals = [], hasBroker = false, checking = false, warning = '';
   const cards = session => sharedCards(context, session.device);
-  const find = (session, id) => cards(session).find(c => c.id === id);
+  const find = (session, id) => cards(session).find(c => c.id === id) ||
+    sharedCards(context, session.device, true).find(c => c.id === id);
+  const onShelf = card => !!card.archivedAt || !!state.archive?.includes(card);
   const attached = card => rt.view?.id === card.id || rt.view?.card?.id === card.id;
   const online = session => connections.get(session.device.room) === session && session.conn?.status === 'online';
   const post = (session, data) => { if (online(session)) session.conn.post(data); };
   const action = (session, card) => {
     const snap = snaps.get(card.id);
+    if (onShelf(card)) return '已收起，恢复到画布后可继续回复';
     if (!session.device.reply) return '此设备只有查看权限';
     if (attached(card)) return 'Mac 正在使用这个终端，请先返回画布';
+    if (!card.sid) return statusOf(card) === 'waiting' ? '请在 Mac 上完成首次确认' :
+      snap?.dead ? '启动失败，请在 Mac 上查看' : '等待 Mac 绑定新会话';
     if (!snap?.exists || snap.dead) return '请在 Mac 上接回此会话';
     if (snap.warning || (snap.sid && snap.sid !== card.sid)) return '请先在 Mac 上核对会话';
     if (statusOf(card) === 'waiting') return '此请求需要在 Mac 上处理';
@@ -46,24 +49,42 @@ export function host(context, config, changed, dial = link) {
     if (busy.has(card.id)) return '正在提交';
     return '';
   };
-  const permission = (s, card) => s.device.approve && !attached(card)
+  const permission = (s, card) => s.device.approve && !onShelf(card) && !attached(card)
     ? approvals.find(p => p.id === card.id) : undefined;
+  const uploads = receiver(context, online, (s, u) => {
+    const card = selected(s, s.selection);
+    return card && card.id === u.id && tag(card) === u.tag && !action(s, card) &&
+      s.selection.revision && s.selection.revision === u.revision && sent.get(card.id) !== u.revision;
+  });
 
   function publish(session) {
     if (!online(session)) return;
     const scope = session.device.scope;
     const workspace = state.workspaces.find(w => w.path === scope)?.name || '项目未打开';
-    const list = cards(session).map(card => {
+    const permissions = access(session.device);
+    const describe = (card, archived) => {
       const snap = snaps.get(card.id);
       const request = permission(session, card);
       return { id: card.id, tag: tag(card), title: String(card.title || card.agent).slice(0, 120), agent: card.agent,
         status: request ? 'waiting' : statusOf(card), branch: String(card.branch || '').slice(0, 80),
         at: Math.max(snap?.activity || 0, snap?.eventAt || 0, card.startedAt),
+        ...(permissions.manage ? { archived, version: version(card, archived),
+          binding: !card.sid, launch: card.startedAt, links: card.consensus?.length || 0, locked: blocked(context, card),
+          eraseReason: permissions.erase ? blocked(context, card, true) : '' } : {}),
         reason: action(session, card), approval: !!request };
-    }).sort((a, b) => b.at - a.at);
-    const view = JSON.stringify({ type: 'list', name: config.name, workspace,
-      permissions: { reply: session.device.reply, approve: session.device.approve },
-      cards: list.slice(0, 180), total: list.length });
+    };
+    const list = cards(session).map(c => describe(c, false)).sort((a, b) => b.at - a.at);
+    const archive = sharedCards(context, session.device, true);
+    const data = { type: 'list', name: config.name, workspace, permissions, features: 2,
+      agents: permissions.manage && state.workspaces.some(w => w.path === scope) ? availableAgents(context) : [],
+      cards: list.slice(0, 180), total: list.length,
+      archived: archive.slice(0, 120).map(c => describe(c, true)), archivedTotal: archive.length };
+    // Pathologically long escaped titles must not take down the connection.
+    let view = JSON.stringify(data);
+    while (new TextEncoder().encode(view).length > 350 * 1024 && data.cards.length + data.archived.length) {
+      (data.archived.length ? data.archived : data.cards).splice(-10);
+      view = JSON.stringify(data);
+    }
     if (view !== session.lastList) {
       post(session, JSON.parse(view));
       session.lastList = view;
@@ -75,6 +96,38 @@ export function host(context, config, changed, dial = link) {
     return online(s) && selection === s.selection && same(selection, card) ? card : null;
   }
 
+  // Only sample an actively viewed answer. Multiple devices looking at the
+  // same turn share one capture. A late read must not cross a selection.
+  let sampling = false;
+  async function stream() {
+    if (sampling) return;
+    sampling = true;
+    const frames = new Map();
+    const active = (s, selection) => {
+      const card = selected(s, selection);
+      const snap = card && snaps.get(card.id);
+      return card?.sid && !onShelf(card) && statusOf(card) === 'working' &&
+        snap?.exists && !snap.dead && !snap.warning && (!snap.sid || snap.sid === card.sid) &&
+        !['PreToolUse', 'PermissionRequest', 'UiPrompt'].includes(snap.event) ? card : null;
+    };
+    try {
+      await Promise.allSettled([...connections.values()].map(async s => {
+        const sel = s.selection;
+        if (!sel || !online(s) || !s.wantsStream) return;
+        const card = active(s, sel);
+        if (!card) return;
+        if (!frames.has(card.id)) frames.set(card.id, invoke('pocket_frame', { item: asItem(card) }));
+        const text = streamingText(card.agent, await frames.get(card.id));
+        if (!active(s, sel) || !text || sel.lastAnswer === text) return;
+        const change = streamChange(sel.preview || '', text);
+        if (change) {
+          post(s, { type: 'stream', id: card.id, tag: tag(card), ...change });
+          sel.preview = text;
+        }
+      }));
+    } finally { sampling = false; }
+  }
+
   async function sync(s) {
     if (!online(s)) return;
     publish(s);
@@ -83,9 +136,10 @@ export function host(context, config, changed, dial = link) {
     const card = selected(s, selection);
     if (!card) {
       s.selection = null;
-      post(s, { type: 'removed', id: selection.id });
+      post(s, { type: 'removed', id: selection.id, tag: conversationTag(selection) });
       return;
     }
+    if (!card.sid) return;
     const request = permission(s, card) || null;
     if (s.approval !== JSON.stringify(request)) {
       post(s, { type: 'approval', id: card.id, request });
@@ -102,6 +156,9 @@ export function host(context, config, changed, dial = link) {
       selection.next = Date.now() + (statusOf(card) === 'working' ? 950 : 4500);
       if (data) {
         post(s, { type: 'history', id: card.id, ...data });
+        const tail = data.messages.at(-1);
+        selection.lastAnswer = tail && !tail.user ? tail.text : '';
+        selection.preview = '';
         selection.revision = data.revision;
         selection.problem = null;
       }
@@ -110,8 +167,10 @@ export function host(context, config, changed, dial = link) {
       selection.revision = null;
       selection.next = Date.now() + 3500;
       selection.fingerprint = fingerprint;
-      if (!selection.problem) post(s, { type: 'unavailable', id: card.id });
-      selection.problem = true;
+      if (!selection.problem && !['starting', 'working'].includes(statusOf(card))) {
+        post(s, { type: 'unavailable', id: card.id });
+        selection.problem = true;
+      }
     } finally {
       s.reading = false;
     }
@@ -122,29 +181,81 @@ export function host(context, config, changed, dial = link) {
     const { type, id, op } = message;
     if (type === 'select') {
       const card = find(s, id);
+      if (s.upload && s.upload.id !== id && !(s.upload.id === NEW && !id)) uploads.cancel(s);
+      s.review = null;
+      s.wantsStream = message.stream === true;
       s.selection = card && (!message.tag || message.tag === tag(card)) ? asItem(card) : null;
       s.approval = undefined;
-      if (id && !s.selection) post(s, { type: 'removed', id });
+      if (id && !s.selection) post(s, { type: 'removed', id, tag: message.tag });
       else await sync(s);
       return;
     }
-    if (!validHostKey(op) || !['reply', 'decide'].includes(type)) return;
+    if (!validHostKey(op)) return;
     const ack = result => post(s, { type: 'result', op, id, ...result });
+    const fail = err => {
+      if (s.upload?.op === op) uploads.cancel(s);
+      const text = String(err?.message ?? err);
+      ack({ error: /\/|\\/.test(text) ? '请在 Mac 端核对原会话' : text.slice(0, 140), uncertain: !!err?.uncertain });
+    };
+    if (type === 'cancelUpload') {
+      if (s.upload?.op === op) uploads.cancel(s);
+      return;
+    }
+    if (type === 'beginUpload' || type === 'chunk') {
+      try {
+        if (s.seen.has(op)) throw Error('操作已处理');
+        await uploads.receive(s, message);
+        post(s, { type: 'received', op, id, index: message.index, offset: message.offset });
+      } catch (err) { fail(err); }
+      return;
+    }
+    if (!['reply', 'decide', 'create'].includes(type) && !management.has(type)) return;
     if (s.seen.has(op)) return ack({ error: '请求已处理，请核对会话', uncertain: true });
     s.seen.add(op);
     if (s.seen.size > 256) s.seen.delete(s.seen.values().next().value);
-    const card = selected(s, s.selection);
-    if (!card || card.id !== id) return ack({ error: '请重新打开当前会话' });
-    if (busy.has(id)) return ack({ error: '另一台设备正在操作，请稍候' });
+    if (type === 'create') {
+      if (id !== NEW || typeof message.text !== 'string' || !message.text.trim() && !message.upload)
+        return fail('请填写第一条消息或选择附件');
+      if (s.creating) return fail('上一张卡片正在创建');
+      s.creating = true;
+      let upload;
+      try {
+        upload = uploads.take(s, message);
+        const result = await startCard(context, s, message, () => online(s), upload);
+        publish(s);
+        ack({ ok: true, ...result });
+      } catch (err) { fail(err); }
+      finally {
+        uploads.discard(upload);
+        s.creating = false;
+        context.refresh().then(tick).catch(() => {});
+      }
+      return;
+    }
+    const selection = s.selection;
+    const card = selected(s, selection);
+    if (!card || card.id !== id) return fail('请重新打开当前会话');
+    if (busy.has(id)) return fail('另一台设备正在操作，请稍候');
+    if (management.has(type)) {
+      busy.add(id);
+      try {
+        const result = await manageCard(context, s, message, () => selected(s, selection));
+        if (type === 'delete') sent.delete(id);
+        ack({ ok: true, ...result });
+      } catch (err) { fail(err); }
+      finally { busy.delete(id); publish(s); }
+      return;
+    }
     let args, command;
     if (type === 'reply') {
       const reason = action(s, card);
-      if (reason) return ack({ error: reason });
+      if (reason) return fail(reason);
       if (!s.selection.revision || message.revision !== s.selection.revision ||
-          sent.get(id) === message.revision || typeof message.text !== 'string' || !message.text.trim()) {
-        return ack({ error: '对话已变化或尚未同步，请核对后再发送' });
+          sent.get(id) === message.revision || typeof message.text !== 'string' || !message.text.trim() && !message.upload) {
+        return fail('对话已变化或尚未同步，请核对后再发送');
       }
-      args = { item: asItem(card), revision: message.revision, text: message.text };
+      try { args = { item: asItem(card), revision: message.revision, text: message.text, upload: uploads.take(s, message) }; }
+      catch (err) { return fail(err); }
       command = 'pocket_reply';
     } else {
       const request = permission(s, card);
@@ -162,9 +273,9 @@ export function host(context, config, changed, dial = link) {
       ack({ ok: true });
     } catch (err) {
       if (err?.uncertain && type === 'reply') sent.set(id, args.revision);
-      const text = String(err?.message ?? err);
-      ack({ error: /\/|\\/.test(text) ? '请在 Mac 端核对原会话' : text.slice(0, 140), uncertain: !!err?.uncertain });
+      fail(err);
     } finally {
+      uploads.discard(args.upload);
       busy.delete(id);
       if (s.selection) s.selection.next = 0;
       context.refresh().then(tick).catch(() => {});
@@ -202,6 +313,8 @@ export function host(context, config, changed, dial = link) {
     connections.set(device.room, s);
     s.conn = dial({ ...device, relay: config.relay, hostKey: config.hostKey, local: context.local,
       onState: status => {
+        uploads.cancel(s);
+        s.review = null;
         s.selection = null;
         s.lastList = '';
         if (status === 'online') publish(s);
@@ -213,12 +326,22 @@ export function host(context, config, changed, dial = link) {
   function remove(device) {
     const s = connections.get(device.room);
     if (!s) return;
+    uploads.cancel(s);
     try { post(s, { type: 'revoked' }); } catch { /* offline */ }
     connections.delete(device.room);
     s.conn.stop();
     tick();
   }
 
+  function update(device) {
+    const s = connections.get(device.room);
+    if (!s || s.device.scope !== device.scope) return;
+    uploads.cancel(s);
+    s.review = null;
+    s.device = device;
+    publish(s);
+    tick();
+  }
   for (const device of config.devices) add(device);
-  return { add, remove, tick, connections, get warning() { return warning; } };
+  return { add, remove, update, tick, stream, connections, get warning() { return warning; } };
 }

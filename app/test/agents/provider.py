@@ -90,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("content-length", 0)))
+        body = self.rfile.read(int(self.headers.get("content-length", 0)))
         route = self.path.partition("?")[0]
         kind = route.rsplit("/", 1)[-1]
         events = {"messages": anthropic, "responses": responses, "completions": completions}.get(kind)
@@ -114,7 +114,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        if kind == "messages" and getattr(self.server, "next_response", None) is not None:
+        if getattr(self.server, "stream_test", None):
+            stream = self.server.stream_test(kind, events(), body)
+        elif kind == "messages" and getattr(self.server, "next_response", None) is not None:
             stream, self.server.next_response = self.server.next_response, None
         elif kind == "messages" and self.server.question:
             question, self.server.question = self.server.question, 0
