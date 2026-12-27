@@ -1,3 +1,4 @@
+import { changePreview, stableText } from './markdown.js';
 import { deadline, dayKey } from '../deadlines.js';
 import { statusLabel } from '../inbox.js';
 
@@ -20,22 +21,25 @@ const lines = text => (text || '').split(/\r?\n/).map(line => line.trim()).filte
 
 export function mark(item) {
   const { code, title, priority, stage, due, comments, commentId } = item;
-  return { code, title, priority, stage, due, comments, commentId, body: fingerprint(item.body), lines: lines(item.body).map(fingerprint), reply: fingerprint(item.lastComment) };
+  const body = stableText(item.body);
+  return { code, title, priority, stage, due, comments, commentId, body: fingerprint(body),
+    lines: lines(body).map(fingerprint), reply: fingerprint(stableText(item.lastComment)) };
 }
 
-export function changes(previous, item) {
+export function changes(previous, item, next = item && mark(item)) {
   if (!previous) return ['新分给我'];
   if (!item) return ['已离开我的未完成列表'];
   const result = [];
-  const next = mark(item);
   if (previous.priority !== next.priority) result.push('优先级 ' + priority[previous.priority] + ' → ' + priority[next.priority]);
   if (previous.due !== next.due) result.push('截止日 ' + (previous.due || '未定') + ' → ' + (next.due || '已移除'));
   if (previous.stage !== next.stage) result.push((previous.stage || '未标记') + ' → ' + (next.stage || '未标记'));
   if (previous.title !== next.title) result.push('标题已改，原为「' + previous.title + '」');
   if (previous.body !== next.body) {
-    const current = lines(item.body);
-    const changed = previous.lines && current.find(line => !previous.lines.includes(fingerprint(line)));
-    result.push(changed ? '需求有变 · ' + changed.slice(0,64) + (changed.length > 64 ? '…' : '') : '需求描述已改');
+    const current = lines(stableText(item.body));
+    const line = previous.lines && current.find(s => !previous.lines.includes(fingerprint(s)));
+    const changed = line && changePreview(line);
+    if (changed === '图片已更新') result.push('需求图片已更新');
+    else result.push(changed ? '需求有变 · ' + changed.slice(0,64) + (changed.length > 64 ? '…' : '') : '需求描述已改');
   }
   if (next.comments > (previous.comments ?? 0)) result.push(`${next.comments - (previous.comments ?? 0)} 条新评论`);
   else if (next.commentId && (previous.commentId !== next.commentId || previous.reply !== next.reply)) result.push('评论已更新');
@@ -50,7 +54,18 @@ export function watch(data, state) {
     state.linearWatch = { account: feed.account, seen: Object.fromEntries(items.map(i => [i.id, mark(i)])) };
   }
   const seen = feed ? state.linearWatch.seen : {};
-  const rows = new Map(items.map(item => [item.id, { id: item.id, item, updates: changes(seen[item.id], item), launches: [] }]));
+  const rows = new Map();
+  for (const item of items) {
+    const previous = seen[item.id], next = mark(item);
+    // Upgrade old fingerprints only when the cached original still matches.
+    // Preserve unrelated unread changes, including priority and new replies.
+    if (previous && previous.body !== next.body && previous.body === fingerprint(item.body)) {
+      previous.body = next.body;
+      previous.lines = next.lines;
+    }
+    if (previous && previous.reply !== next.reply && previous.reply === fingerprint(item.lastComment)) previous.reply = next.reply;
+    rows.set(item.id, { id:item.id, item, updates:changes(previous, item, next), launches:[] });
+  }
   for (const [id, previous] of Object.entries(seen)) {
     if (!rows.has(id)) rows.set(id, { id, item: { id, code: previous.code, title: previous.title }, removed: true, updates: changes(previous), launches: [] });
   }

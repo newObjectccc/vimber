@@ -26,6 +26,67 @@ async function run() {
   await until(() => s.rows.length > 0, 'assigned issues');
   if (config.phase === 'baseline') {
     assert(!s.count,'initial import was marked unread');
+    await press('j');
+    assert(s.row.item.code === 'AT-420', 'select fixture');
+    await press('l');
+    assert($('.ls-body h2')?.textContent === '目标和范围' && $('.ls-body ul ul') && $('.ls-body pre code') &&
+      $('.ls-body table') && $('.ls-body .ls-task') && $('.ls-comment strong'), 'rich issue and comment');
+    assert(!/linear-image|signature=/.test(text()) && !$('.ls-body img'), 'no raw metadata or third-party request');
+    await snapshot('native-issue-markdown');
+    const detail = $('[data-ls-detail]');
+    if (detail.scrollHeight > detail.clientHeight) {
+      await press('d',{ctrlKey:true});
+      assert(detail.scrollTop > 0, 'scroll expanded Markdown');
+    }
+    await press('j');
+    const preview = $('.ls-body.compact');
+    assert(!s.expanded && preview && !$('[data-ls-detail]').scrollTop, 'switching Issue resets reading position');
+    const previewHeight = preview.clientHeight;
+    assert(preview.querySelectorAll('tbody tr').length === 12 &&
+      previewHeight < parseFloat(css('.ls-body').lineHeight) * 5, 'long tables respect the preview clamp');
+    await press('l');
+    assert($('.ls-body.expanded').clientHeight > previewHeight * 2 && $('.ls-body tbody tr:last-child').innerText.includes('12'),
+      'the expanded table shows every row');
+    await press('k'); await press('l');
+    await press('p'); await press('j'); await press('Enter');
+    const field = $('[data-ls-folder]');
+    const change = value => {
+      field.value = value;
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+    };
+    const selected = () => $('#ls-folders [aria-selected=true] span')?.textContent;
+    change('~/Wor');
+    change('~/Workspace');
+    await until(() => $('#ls-folders')?.children.length === 7, 'folder suggestions without slash');
+    assert(!selected() && !/notes.md|hidden/.test($('#ls-folders').innerText), 'only visible directories');
+    await press('p',{ctrlKey:true});
+    assert(selected() === '工程 A' && document.activeElement === field, 'previous wraps and keeps focus');
+    assert($('.ls-dir-help span').textContent === selected(), 'show Enter target');
+    await snapshot('native-folders');
+    await log('ADD_FOLDER');
+    await until(() => {
+      // A covered CI window resumes its directory refresh on focus.
+      if (!document.hasFocus()) window.dispatchEvent(new Event('focus'));
+      return $('#ls-folders').innerText.includes('Another project');
+    }, 'observe a folder created outside Vimber', 6000);
+    assert(selected() === '工程 A' && document.activeElement === field, 'a live refresh keeps the chosen path');
+    await log('LIVE_FOLDER', {count:$('#ls-folders').children.length, selected:selected()});
+    await press('Tab');
+    await until(() => $('#ls-folders')?.innerText.includes('示例'), 'enter a directory');
+    await press('w',{ctrlKey:true});
+    await until(() => field.value === '~/Workspace/' && $('#ls-folders')?.children.length === 8, 'parent folder');
+    change('~/Workspace/notes.md');
+    await meta('Enter');
+    await until(() => $('.vc-dialog-error')?.textContent.includes('不是目录'), 'reject a file');
+    change('~/Workspace/工程');
+    await until(() => selected() === '工程 A', 'Chinese prefix');
+    await press('Enter',{metaKey:true,isComposing:true});
+    assert(ui.dialog.open && state.workspaces.length === 1, 'composition must not confirm a project');
+    await meta('Enter');
+    await until(() => !ui.dialog.open && s.target?.workspace.endsWith('/工程 A') && s.docs, 'choose the selected folder');
+    assert(state.linearProjects[s.row.id] === s.target.workspace && !state.cards.length, 'bind only this issue');
+    await press('k');
+    assert(s.target.workspace === config.cwd, 'original project is unchanged');
     await press('Escape');
     return;
   }
@@ -92,6 +153,7 @@ async function run() {
   await type('## 全键盘验收\n- [ ] 快速输入后清空，旧请求不能覆盖列表。\n- [ ] 连按两次 Esc，焦点回到搜索前的位置。');
   await meta('i');
   assert(s.referencing && $('[data-ls-reference]').innerText.includes('取消上次请求'), 'reference focus and consensus');
+  assert($('.ls-reference .ls-md h2')?.textContent === '目标', 'Markdown in read-only reference');
   assert(css('.ls-reference').boxShadow==='none' && css('.ls-reference').borderLeftWidth==='0px', 'reference focus stripe');
   await press('j'); await press('Escape');
   assert(document.activeElement.matches('.cm-content') && s.mode === 'insert', 'reference returns focus');

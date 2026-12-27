@@ -6,6 +6,8 @@ import { policy, projectRuns, sessionPairs, pairs, flowBadge } from '../src/plug
 import { isStation, watch, mark, changes, ranked, acknowledge, nextStep, runInfo } from '../src/plugins/linear/activity.js';
 import { Draft, draftTarget, plan } from '../src/plugins/linear/drafts.js';
 import { guide, keyboard } from '../src/plugins/linear/keys.js';
+import { markdown } from '../src/plugins/linear/markdown.js';
+import { foldersAt, parentPath } from '../src/plugins/linear/folders.js';
 import { page, editorPage } from '../src/plugins/linear/view.js';
 
 const base = {file:'work-station.json', builtin:true,
@@ -220,4 +222,121 @@ test('one keyboard-first invitation, escaped Issue data, useful Markdown excerpt
   const report=page(s);
   assert.match(report,/受阻，缺少权限/);
   assert.doesNotMatch(report,/已验收|验收通过/);
+});
+
+test('folder suggestions follow :add ranking, drill into exact matches and distinguish an empty directory', async () => {
+  const replies = {
+    '': ['~/Workspace/'], '~': ['~/Workspace/'], '~/W': ['~/Workspace/', '~/workflow/'],
+    '~/Workspace': ['~/Workspace/','~/Workspace-old/'], '~/Workspace/': ['~/Workspace/目录 A/'],
+    '~/Workspace/目录 A/': [], '/': ['/tmp/'], 'a': ['~/a/'], '~/a/':['~/a/b/'],
+  };
+  const invoke = async (cmd, {input}) => {
+    if (cmd === 'complete_dir') return replies[input] || [];
+    assert.equal(cmd,'resolve_dir');
+    if (!Object.hasOwn(replies,input)) throw new Error('目录不存在');
+    return input;
+  };
+  for (const input of ['', '~']) assert.deepEqual(await foldersAt(input,invoke), {head:'~/',partial:'',items:replies['']});
+  assert.deepEqual(await foldersAt('~/W',invoke),{head:'~/',partial:'W',items:replies['~/W']});
+  assert.deepEqual(await foldersAt('~/Workspace',invoke),{head:'~/Workspace/',partial:'',items:replies['~/Workspace/']});
+  assert.deepEqual(await foldersAt('a',invoke),{head:'~/a/',partial:'',items:replies['~/a/']});
+  assert.deepEqual((await foldersAt('~/Workspace/目录 A/',invoke)).items,[]);
+  assert.deepEqual((await foldersAt('~/Workspace/不存在',invoke)).items,[]);
+  await assert.rejects(foldersAt('~/不存在/',invoke),/目录不存在/);
+  assert.equal(parentPath('~/Workspace/目录 A/'),'~/Workspace/');
+  assert.equal(parentPath('~/Workspace'),'~/');
+  assert.equal(parentPath('~/'),'~/');
+  assert.equal(parentPath('/tmp/'),'/');
+  assert.equal(parentPath('/'),'/');
+  const keys = guide({h:{dialog:{open:true,querySelector:()=>true}}}).keys.map(([k])=>k);
+  for (const key of ['Tab','⌃w','Enter','⌘↵','Esc']) assert.ok(keys.includes(key));
+});
+
+const attachment = (src,title='反馈.png') =>
+  '<linear-image quality="preview">' + JSON.stringify({type:'image',attrs:{src,title}}) + '</linear-image>';
+const upload = 'https://uploads.linear.app/synthetic/a?signature=short-lived';
+
+test('Linear Markdown renders common blocks, literal code and read-only tasks without interpreting raw HTML', () => {
+  const body = ['## 背景', '', '1. **输入** `路径`', '   * 这是 *子项*', '', '> 引用', '', '---', '',
+    '- [x] 已完成', '- [ ] 待完成', '', '| 操作 | 结果 |','| --- | --- |','| Tab | 补全 |','',
+    '```js', '<linear-image>literal</linear-image>', '```', '', '<button data-op="launch">边界</button>'].join('\n');
+  const html = markdown(body);
+  for (const mark of ['<h2>背景</h2>','<ol>','<ul>','<strong>输入</strong>','<em>子项</em>','<code>路径</code>',
+    '<blockquote>','<hr>','<table>','<pre><code class="language-js">','&lt;linear-image&gt;literal',
+    '☑','☐','&lt;button']) assert.ok(html.includes(mark),mark);
+  assert.doesNotMatch(html,/<button|<input|<linear-image/);
+  assert.match(markdown('[指引](https://example.invalid/guide)'),/data-op="copy-link"/);
+  assert.doesNotMatch(markdown('[指引](https://example.invalid/guide)', {reference:true}),/<button|<a /);
+  assert.doesNotMatch(markdown('[本机](file:///test) [跳转](javascript:foo) <script>x<\/script>'),/<script|<a |<button/);
+});
+
+test('only Linear-hosted HTTPS attachments can load, and malformed/clipped images never print their payload', () => {
+  const body = attachment(upload, '"<tag>') + '\n\n### 后续';
+  const html = markdown(body);
+  assert.match(html,/<img src="https:\/\/uploads\.linear\.app\//);
+  assert.match(html,/alt="&quot;&lt;tag&gt;"/);
+  assert.match(html,/referrerpolicy="no-referrer"/);
+  assert.match(html,/<h3>后续/);
+  assert.match(markdown('![预览]('+upload+')'),/<img /);
+  const sized = attachment(upload).replace('"attrs":{','"attrs":{"width":1697,"height":634,');
+  assert.match(markdown(sized),/width="1697" height="634"/);
+  assert.doesNotMatch(markdown(sized.replace('1697','-1')),/<img [^>]*(?:width|height)=/);
+  assert.doesNotMatch(html.replace(/<img[^>]*>/g,''),/linear-image|signature=|attrs|<tag>/);
+  for (const url of ['https://example.invalid/x','https://uploads.linear.app.invalid/a','http://uploads.linear.app/x',
+    'https://uploads.linear.app:8000/x','https://user@uploads.linear.app/x','file:///tmp/a','data:image/png;base64,AAAA']) {
+    assert.doesNotMatch(markdown(attachment(url)),/<img |data-url|attrs|linear-image/);
+  }
+  for (const input of [body.slice(0,body.indexOf('</linear-image>')), '<linear-image>bad</linear-image>', '![图]('+upload]) {
+    assert.doesNotMatch(markdown(input),/signature=|attrs|linear-image|short-lived/);
+  }
+  for (const options of [{compact:true},{local:true}]) assert.doesNotMatch(markdown(body,options),/<img |signature=/);
+});
+
+test('a rotating upload signature is quiet but replacing the image or editing text is visible', () => {
+  const original = {...item,body:attachment(upload),lastComment:'![图]('+upload+')',commentId:'a'};
+  const seen = mark(original);
+  const refreshed = {...original,body:original.body.replace('short-lived','next'),lastComment:original.lastComment.replace('short-lived','next')};
+  assert.deepEqual(changes(seen,refreshed),[]);
+  assert.match(original.body,/short-lived/);
+  assert.doesNotMatch(JSON.stringify(seen),/uploads|short-lived/);
+  const replaced = {...refreshed,body:attachment(upload.replace('synthetic/a','synthetic/b'))};
+  assert.deepEqual(changes(seen,replaced),['需求图片已更新']);
+  assert.deepEqual(changes(seen,{...refreshed,body:refreshed.body + '\n\n* **新增** `Tab` 补全'}),['需求有变 · 新增 Tab 补全']);
+  assert.ok(changes(mark({...item,body:'https://example.invalid/api?a=1'}),{...item,body:'https://example.invalid/api?a=2'}).length);
+});
+
+test('old local marks for signed uploads migrate without clearing unrelated unread updates', () => {
+  const original = {...item,body:attachment(upload),lastComment:'![图]('+upload+')',commentId:'a'};
+  // Earlier versions hashed the full signed URLs in the original source.
+  const legacy = text => {
+    let hash = 0;
+    for (let i = 0; i < text.length; i++) hash = (Math.imul(hash,31) + text.charCodeAt(i)) | 0;
+    return hash + '/' + text.length;
+  };
+  const seen = {...mark(original),body:legacy(original.body),lines:[legacy(original.body)],
+    reply:legacy(original.lastComment),priority:3};
+  const state = {linearWatch:{account:feed.account,seen:{[original.id]:seen}}};
+  const rotated = {...original, body:original.body.replace('short-lived','new'),lastComment:original.lastComment.replace('short-lived','new')};
+  const [cached] = watch(data([original]),state);
+  assert.deepEqual(cached.updates,['优先级 中 → 高']);
+  assert.deepEqual(watch(data([rotated]),state)[0].updates,cached.updates);
+  assert.deepEqual(watch(data([{...rotated,body:'**补充验收步骤** '+rotated.body}]),state)[0].updates,
+    ['优先级 中 → 高','需求有变 · 补充验收步骤']);
+});
+
+test('detail previews stay light, expand from the keyboard and invalidate after source edits', () => {
+  const issue = {...item,body:'## 项目目标\n\n'+attachment(upload),lastComment:attachment(upload)};
+  const s = {h:{spec,dialog:{open:false}},host:host(),feed,rows:[row],filtered:[row],
+    row:{...row,item:issue}, agents:{work:'codex',check:'grok'},step:'project'};
+  assert.match(page(s),/ls-md ls-body compact/);
+  assert.doesNotMatch(page(s),/<img |signature=/);
+  assert.ok(guide(s).keys.some(([k,label]) => k==='l' && label==='展开详情'));
+  s.expanded = true;
+  const html = page(s);
+  assert.equal(html.match(/<img /g)?.length,2);
+  assert.match(html,/<h2>项目目标<\/h2>/);
+  assert.ok(guide(s).keys.some(([k,label]) => k==='l' && label==='收起详情'));
+  issue.body = '## 已更新';
+  assert.match(page(s),/<h2>已更新<\/h2>/);
+  assert.doesNotMatch(page(s),/<h2>项目目标/);
 });

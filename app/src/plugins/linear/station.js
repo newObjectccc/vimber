@@ -2,6 +2,7 @@ import { builtinAgents } from '../../agent-status.js';
 import { markdownField } from '../../composer.js';
 import { LINEAR, isStation, watch, ranked, acknowledge, labels, roles, sessionInfo, nextStep } from './activity.js';
 import { Draft, draftTarget, plan } from './drafts.js';
+import { addProject } from './folders.js';
 import { guide, keyboard } from './keys.js';
 import { page, editorPage, issueList, detail } from './view.js';
 
@@ -22,6 +23,9 @@ export class LinearStation {
     this.query = '';
     this.syncError = '';
     this.lastAttempt = 0;
+    h.page.addEventListener('error', e => {
+      if (e.target.matches?.('.ls-image img')) e.target.hidden = true;
+    }, true);
     h.page.addEventListener('focusin', e => {
       if (this.visible && e.target.matches('[data-ls-search]') && e.target.readOnly) this.action('search');
     });
@@ -371,12 +375,17 @@ export class LinearStation {
     if (project) return this.project(project.path);
     this.picking = false;
     this.paint();
-    this.h.ask('添加项目', '<label>项目目录<input name="path" placeholder="~/projects/app" required autocomplete="off"></label>',
-      '添加并选择 ⌘↵', async values => {
-        const path = await this.host.addWorkspace(values.get('path').trim());
-        this.project(path);
-        await this.host.flush();
-      });
+    const issue = this.row.id;
+    const checkIssue = () => {
+      if (issue !== this.row?.id || this.row.removed || this.launch) throw new Error('Issue 已变化，请重新选择项目。');
+    };
+    addProject(this.h, async input => {
+      checkIssue();
+      const path = await this.host.addWorkspace(input);
+      checkIssue();
+      this.project(path);
+      await this.host.flush();
+    });
   }
 
   async send(listener = false) {
@@ -445,6 +454,11 @@ export class LinearStation {
     if (this.picking && !['choose','down','up','back'].includes(op)) return;
     try {
       if (op === 'back') return this.back();
+      if (op === 'copy-link') {
+        await navigator.clipboard.writeText(data.url);
+        this.h.notice('已复制链接');
+        return;
+      }
       if (['finish','next','exit'].includes(op)) return await this.finish(op === 'next', op === 'exit');
       if (op === 'connect' || op === 'sync') return this.sync(op);
       if (op === 'cancel' && this.job) {

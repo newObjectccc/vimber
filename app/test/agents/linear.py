@@ -23,6 +23,10 @@ from run import APP, HERE, Desktop, script
 def seed(app, phase):
     ws = str(app.cwd)
     if phase == 'baseline':
+        workspace = app.home / 'Workspace'
+        for folder in ['Atlas', 'Client', 'Docs', 'Mobile', 'Vimber', 'Web', '工程 A/示例', '.hidden']:
+            (workspace / folder).mkdir(parents=True)
+        (workspace / 'notes.md').write_text('fixture')
         (app.data / "state.json").write_text(json.dumps({
             "workspaces": [{"name":"Atlas","path":ws,"color":"#a9dc76"}], "ws":ws, "cards":[], "archive":[],
         }))
@@ -42,6 +46,34 @@ def seed(app, phase):
                         stage='等待评审' if n==1 and updated else '待处理' if n else '进行中',
                         url='https://linear.app/example/issue/AT-421', thread='', version=phase,
                         updated='2026-12-26T08:00:00Z',comments=0)
+            if n == 1:
+                item.update(updated='2026-12-26T08:01:00Z', body="""## 目标和范围
+
+* **项目目录** 支持在 `~/Workspace` 中查找已有项目。
+  * 支持带空格的中文路径。
+  * 切换项目后保留光标位置。
+
+> 添加前先确认当前目录。
+
+### 验收用例
+
+- [x] 进入子目录后返回上一级
+- [ ] 验证连续输入时的焦点
+
+| 按键 | 结果 |
+| --- | --- |
+| Tab | 进入文件夹 |
+| Esc | 取消 |
+
+```js
+const folders = await list(path);
+```
+
+<linear-image quality="preview">{"type":"image","attrs":{"title":"操作示意图.png","src":"https://example.invalid/image?signature=fixture"}}</linear-image>""",
+                            lastComment='请同时验证 **键盘选择** 和 `Tab` 补全。', comments=1, commentId='note')
+            if n == 2:
+                table = '| 步骤 | 预期 |\n|---|---|\n' + ''.join(f'| {i} | 恢复草稿 |\n' for i in range(1,13))
+                item.update(updated='2026-12-26T08:00:30Z',body=table)
             if not n and updated:
                 item.update(comments=1,commentId='comment-1',lastComment='请一起覆盖连续按两次 Esc 的情况。')
             con.execute("INSERT OR REPLACE INTO items VALUES(?,?,?,1,0,?)",
@@ -110,7 +142,10 @@ exec ''' + shlex.quote(codex) + ' "$@"')
     try:
         app.run('first',source)
         seed(app,'baseline')
-        app.run('baseline',source)
+        def update_folders(event):
+            if event.startswith('ADD_FOLDER '):
+                (home / 'Workspace' / 'Another project').mkdir()
+        app.run('baseline',source,on_event=update_folders)
         seed(app,'updated')
         cards=app.run('updated',source,timeout=100)
         assert (home / 'retried').exists(), 'cold CLI probe not exercised'

@@ -1,3 +1,6 @@
+import { folderKeys } from './folders.js';
+import { needsPreview } from './markdown.js';
+
 const move = [['j k', '选 Issue'], ['/', '搜索']];
 const back = [['Esc', '返回'], ['?', '帮助']];
 const file = [['c', '共识'], ['t', '验收'], ['p', '项目'], ['e a', '切换 Agent']];
@@ -6,6 +9,7 @@ const choice = { consensus: '写共识', acceptance: '写验收', project: '选�
 
 export function guide(s) {
   const show = (keys, name = 'LINEAR', color = 'blue') => ({ keys, name, color });
+  if (s.h.dialog.open && s.h.dialog.querySelector?.('[data-ls-folder]')) return show(folderKeys, 'PATH');
   if (s.h.dialog.open) return show([['Tab', '切换'], ['⌘↵', '确认'], ['Esc', '取消']]);
   if (s.referencing) return show([['j k', '滚动'], ['⌃d u', '翻页'], ['Esc', '回到编辑']], 'READ');
   if (s.edit) {
@@ -21,6 +25,9 @@ export function guide(s) {
   const sync = s.feed?.connected ? [['r','刷新']] : [['⇧L','授权 Linear']];
   if (!s.row) return show([...(s.query ? [['/', '搜索']] : []), ...sync,...back]);
   const more = s.row.updates.length ? [['m','已读']] : [];
+  const item = s.row.item;
+  if (!s.row.removed && (item.body || item.lastComment) && (s.launch || needsPreview(item)))
+    more.unshift(['l',s.expanded ? '收起详情' : '展开详情']);
   if (s.launch) {
     const retry = s.launch.work.startedAt && !s.launch.check.startedAt;
     return show([...move,...sessions,...(retry ? [['⌘↵','只启动验收']] : []),
@@ -36,6 +43,7 @@ export const helpRows = [
   ['Work Station  Enter  r  ⇧L  ⇧D','首次授权 Linear · 刷新 · 重新授权 · 断开'],
   ['j k  /  m  l  o', '选择 Issue · 搜索 · 已读 · 展开详情 · Linear 原文'],
   ['p  c  t  e  a', '选择项目 · 共识 · 验收 · 切换执行和验收 Agent'],
+  ['添加项目  ↑ ↓  ⌃n ⌃p  Tab  ⌃w  Enter', '选择文件夹 · 进入 · 上级 · 添加并选择'],
   ['编辑  Esc  :w  :wq  ⌘S', '普通模式/返回 · 保存 · 保存返回 · 保存返回'],
   ['编辑  ⌘I  ⌘Enter', '对照资料 · 共识切到验收 · 验收回到流程'],
   ['流程  ⌘Enter', '启动两个会话 · 仅验收启动失败时补启动验收'],
