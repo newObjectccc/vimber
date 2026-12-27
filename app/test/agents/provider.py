@@ -125,6 +125,14 @@ class Handler(BaseHTTPRequestHandler):
             stream, self.server.next_tool = self.server.next_tool, None
         else:
             stream = events()
+        try:
+            self.write_events(kind, stream)
+        except (BrokenPipeError, ConnectionResetError):
+            # The CLI may cancel a background title or suggestion mid-stream.
+            # The driver still verifies every expected reply in the real app.
+            print("loopback", kind, "stream cancelled by client", flush=True)
+
+    def write_events(self, kind, stream):
         for event in stream:
             frame = (
                 ("event: " + event["type"] + "\n" if "type" in event else "")

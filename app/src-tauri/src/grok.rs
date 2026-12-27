@@ -204,12 +204,15 @@ fn record(state: &mut State, row: &Value, u: &Value, modified: u64) {
         _ => return,
     };
     state.event = Some(event.into());
-    state.event_at = row["timestamp_us"]
+    state.event_at = timestamp_ms(row).unwrap_or(modified);
+}
+
+pub fn timestamp_ms(row: &Value) -> Option<u64> {
+    row["timestamp_us"]
         .as_u64()
         .map(|ts| ts / 1000)
         .or_else(|| row["params"]["_meta"]["agentTimestampMs"].as_u64())
         .or_else(|| row["timestamp"].as_u64()?.checked_mul(1000))
-        .unwrap_or(modified);
 }
 
 impl Log {

@@ -127,9 +127,12 @@ fn messages(file: File, agent: &str, sid: &str, revision: String) -> Result<Mess
             );
             partial = true;
         }
-        let message = serde_json::json!({
-            "user": user, "text": body, "time": v.get("timestamp").and_then(|v| v.as_str()).filter(|t| t.len() <= 48)
-        });
+        let time = if agent == "grok" {
+            crate::grok::timestamp_ms(&v).map(serde_json::Value::from)
+        } else {
+            v.get("timestamp").and_then(|v| v.as_str()).filter(|t| t.len() <= 48).map(serde_json::Value::from)
+        };
+        let message = serde_json::json!({ "user": user, "text": body, "time": time });
         let len = serde_json::to_vec(&message)
             .map_err(|_| "对话格式不支持")?
             .len();
@@ -168,6 +171,22 @@ pub fn pocket_history(
 mod tests {
     use super::*;
     use std::fs;
+    #[test]
+    fn grok_mobile_time_uses_milliseconds_and_the_bound_session() {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let row = |sid: &str| serde_json::json!({
+            "timestamp_us": 1798338276748513_u64, "method":"session/update",
+            "params":{"sessionId":sid, "update":{"sessionUpdate":"agent_message_chunk",
+                "content":{"type":"text","text":"visible"}}}
+        });
+        fs::write(&path, format!("{}\n{}\n", row("current"), row("other"))).unwrap();
+        let out = messages(File::open(&path).unwrap(), "grok", "current", "v".into()).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(out.messages, vec![serde_json::json!({
+            "time":1798338276748_u64, "user":false, "text":"visible"
+        })]);
+    }
+
     #[test]
     fn only_visible_messages_are_sent_and_payload_is_bounded() {
         let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());

@@ -21,10 +21,7 @@ pub fn open_files(pids: &[u32], codex: &[u32]) -> HashMap<u32, Vec<PathBuf>> {
         })
         .collect();
     if !missing.is_empty() {
-        if let Ok(ps) = Command::new("/bin/ps")
-            .args(["-ax", "-o", "pid=,ppid=,comm="])
-            .output()
-        {
+        if let Ok(ps) = Command::new("/bin/ps").args(["-ax", "-o", "pid=,ppid=,comm="]).output() {
             let owners = crate::codex::wrappers(&String::from_utf8_lossy(&ps.stdout), &missing);
             for (pid, files) in lsof(&owners.keys().copied().collect::<Vec<_>>()) {
                 if let Some(parent) = owners.get(&pid) {
