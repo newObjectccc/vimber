@@ -221,6 +221,8 @@ try {
   const [a,b] = ['checkout','storefront'].map(name=>({name,path:home+'/'+name}));
   a.color='#78dce8'; b.color='#ab9df2';
   for (const {path} of [a,b]) mkdirSync(path);
+  mkdirSync(home+'/plugins');
+  write('plugins/brief.json',{extends:'work-station@0.1',view:{kind:'dailyBrief'}});
   write('.zshenv','export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
   const card=(ws,id,title,agent,x,y)=>({id,ws:ws.path,title,agent,x,y,named:true,startedAt:Date.now()-60000,preview:[]});
   const cards=[

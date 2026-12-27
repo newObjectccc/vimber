@@ -75,7 +75,7 @@ pub struct Spawned {
 
 pub struct Prompt<'a> {
     pub text: &'a str,
-    pub mobile: bool,
+    pub standalone: bool,
     pub images: &'a [std::path::PathBuf],
 }
 
@@ -140,10 +140,9 @@ pub fn spawn(
         sid
     };
     let variant = agents::variant(&item.agent);
-    // A brand-new phone card has no linked consensus. Don't install our
-    // optional Codex hook on that first launch. User-configured hooks and
-    // any project/login reviews remain under the CLI's control.
-    let context = !(item.agent == "codex" && prompt.as_ref().is_some_and(|p| p.mobile));
+    // A new phone or pipeline card has no linked canvas consensus. Skip
+    // only our optional Codex hook. CLI trust and login still apply.
+    let context = !(item.agent == "codex" && prompt.as_ref().is_some_and(|p| p.standalone));
     let (mut argv, sid) = if context {
         agents::launch(&def, sid.as_deref(), Path::new(&cwd), hooks, variant)?
     } else {

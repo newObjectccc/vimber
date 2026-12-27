@@ -52,7 +52,7 @@
       assert(state.cards.length === 2 && h.real.runs.length === 2, 'projected cards duplicated on restart');
       assert(h.registry.byKey('r') && h.registry.byKey('i')?.parent === 'work-station@0.1' && !h.registry.byKey('w'), 'plugin switches not restored');
       assert(h.real.runs.some(r => r.phase === 'draft' && r.attached), 'missing attached draft on restart');
-      assert(state.pluginRoutes?.['work-station']?.PAY === state.workspaces[1].path, 'local route lost');
+      assert(state.pluginRoutes?.daily?.PAY === state.workspaces[1].path, 'local route lost');
       key(' '); key('i');
       await until(() => h.panel === 'today' && h.spec.id === 'focus' && $(op('add')), 'derived view after restart');
       assert(h.spec.opts.workflow === 'implement-then-review' && h.spec.view.icon === 'sunrise' &&
@@ -72,14 +72,16 @@
     assert(rejected === 3, 'unsupported requests were accepted');
     key('h', {ctrlKey:true}); key('g'); key('g');
     assert($('#mode').innerText === 'SIDEBAR' && $('#hints').innerText.includes('打开插件'), 'missing plugin-specific key hints');
+    key('Enter'); await until(() => h.panel === 'linear' && $('.ls-welcome'), 'built-in Linear');
+    key('Escape'); key('h', {ctrlKey:true}); key('g'); key('g'); key('j');
     key('Enter'); await until(() => h.panel === 'today' && $('.db-empty'), 'plugin sidebar Enter');
     assert(!h.demo && $(op('add')) && $(op('sandbox')), 'first run needs a live start and opt-in demo');
     key('?'); assert(rt.help, 'plugin help did not open');
     key('q'); assert(!rt.help && h.panel === 'today', 'help exit changed active plugin');
     key('Escape');
     await log('sidebar hints, Enter, help and return to canvas checked');
-    key(' '); key('w');
-    await until(() => h.panel === 'today' && !h.demo && $('.db-empty'), 'Space w');
+    key(' '); key('y');
+    await until(() => h.panel === 'today' && !h.demo && $('.db-empty'), 'Space y');
     await doIt('sandbox');
     await until(() => h.demo && $('.db-first'), 'explicit example');
     assert(!$('#waitn').textContent.includes('暂无待处理'), 'empty terminal counter contradicts brief');
@@ -264,8 +266,8 @@
     assert($('dialog .vc-dialog-body').innerText.includes('待派发'), 'accept did not explain version retention');
     await form(); await phase('accepted');
     await log('manual new -> PTY -> delivery -> independent review -> accepted');
-    key('Escape'); command('work');
-    await until(() => h.panel === 'today', ':work');
+    key('Escape'); command('daily');
+    await until(() => h.panel === 'today', ':daily');
     await doIt('library');
     assert(h.selectedRow().item.version === revised.version && h.selectedRow().prior.version === initialItem.version, 'new revision lost after accepting earlier work');
     await doIt('compare-accepted');
@@ -310,6 +312,8 @@
     await snap('manager');
     await click('[data-op=toggle][data-id=work-station]');
     await until(() => !h.registry.byCommand('work'), 'disable');
+    await click('[data-op=toggle][data-id=daily]');
+    await until(() => !h.registry.byCommand('daily'), 'disable legacy view');
     await doIt('manage-run'); await phase('draft');
     assert(h.run.attached && $(op('cancel')), 'disabled plugin hid active task');
     await doIt('back');

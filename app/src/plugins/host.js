@@ -5,7 +5,10 @@ import { sandbox } from './demo.js';
 import { briefing } from './brief.js';
 import { dayKey } from './deadlines.js';
 import { MANAGE } from './menu.js';
-import { projectRuns, policy, effectiveStatus, pairs } from './canvas.js';
+import { LinearStation } from './linear/station.js';
+import { isStation } from './linear/activity.js';
+import './linear/station.css';
+import { projectRuns, policy, effectiveStatus, pairs, sessionPairs } from './canvas.js';
 import { icon, button, small, errorBox } from './ui.js';
 import './station.css';
 import './today.css';
@@ -33,13 +36,17 @@ export class PluginHost {
     this.page = root.querySelector('.vc-page');
     this.dialog = root.querySelector('dialog');
     this.toast = root.querySelector('.vc-toast');
+    this.linear = new LinearStation(this);
     this.page.addEventListener('click', e => {
       this.cancelLeader();
       const el = e.target.closest('[data-op]');
       // A pointer click should not capture the next Space leader. Tabbing
       // between buttons retains the platform's Space activation.
       if (e.detail && el && document.activeElement === el) el.blur();
-      if (el && !el.disabled) this.act(el.dataset.op, el.dataset);
+      if (el && !el.disabled) {
+        if (this.linear.visible) this.linear.action(el.dataset.op, el.dataset);
+        else this.act(el.dataset.op, el.dataset);
+      }
     });
     this.page.addEventListener('change', e => this.change(e.target));
     const filter = e => {
@@ -70,7 +77,7 @@ export class PluginHost {
 
   get visible() { return !!this.panel; }
   get daily() { return this.spec?.view.kind === 'dailyBrief'; }
-  get home() { return this.daily ? 'today' : 'inbox'; }
+  get home() { return isStation(this.spec) ? 'linear' : this.daily ? 'today' : 'inbox'; }
   get arranging() { return this.jobs.get(this.spec?.id); }
   get organizing() { return !!this.arranging; }
   get briefError() { return this.briefErrors.get(this.spec?.id); }
@@ -109,12 +116,15 @@ export class PluginHost {
     if (!data || data.revision < this.real.revision) return;
     this.real = data;
     this.pendingCount = pendingCounter(data);
-    this.bindings = projectRuns(this.host.state, data.runs);
+    this.canvasRuns = [...sessionPairs(data.launches), ...data.runs];
+    this.bindings = projectRuns(this.host.state, this.canvasRuns);
+    if (this.registry.active.some(isStation)) this.linear.update(data);
     if (this.visible && (!this.demo || this.panel === 'manager')) this.paint();
     this.host.render();
   }
 
   tick() {
+    this.linear.tick();
     if (this.panel === 'today' && !this.demo && !this.syncing && !this.dialog.open && !document.hidden &&
         Date.now() - this.lastDaySync > 5 * 60 * 1000) {
       void this.syncAll(true);
@@ -158,7 +168,7 @@ export class PluginHost {
 
   session(card) { return policy(this.bindings.get(card.id), card); }
   statusFor(card, fallback) { return effectiveStatus(this.bindings.get(card.id), fallback); }
-  links(cards) { return pairs(cards, this.real.runs); }
+  links(cards) { return pairs(cards, this.canvasRuns || this.real.runs); }
   rows() {
     return this.registry.active.map(p => ({ type: 'plugin', key: 'plugin:' + p.id, plugin: p }));
   }
@@ -169,9 +179,9 @@ export class PluginHost {
     const p = row.plugin;
     const active = this.visible && this.panel !== 'manager' && this.spec?.id === p.id;
     const daily = p.view.kind === 'dailyBrief';
-    const count = daily ? this.dayFor(p, active && this.demo).count :
+    const count = isStation(p) ? this.linear.count : daily ? this.dayFor(p, active && this.demo).count :
       active && this.demo ? inbox(this.data, p).pending.length : this.pendingCount(p);
-    const caption = count ? ` · ${count} 件待办${daily ? '和待回应会话' : ''}` : '';
+    const caption = isStation(p) && count ? ` · ${count} 条 Issue 有变化` : count ? ` · ${count} 件待办${daily ? '和待回应会话' : ''}` : '';
     const label = esc(`${p.view.title} · :${p.command}${p.keys.open ? ' · Space ' + p.keys.open.at(-1) : ''}${caption}`);
     return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}"
       ${active ? 'aria-current="page"' : ''} aria-label="${label}" title="${label}">
@@ -216,11 +226,21 @@ export class PluginHost {
     this.host.leader?.('Escape');
   }
 
-  open(spec, live = false) {
+  open(spec, live = false, launch) {
     if (!spec) return;
+    if (this.linear.visible) this.linear.close();
     const changed = spec.id !== this.spec?.id;
     this.spec = spec;
     this.returnPanel = '';
+    if (isStation(spec)) {
+      this.demo = false;
+      this.panel = 'linear';
+      this.runId = '';
+      this.pendingKey = false;
+      this.linear.open(launch);
+      this.enter();
+      return;
+    }
     if (!this.samples.has(spec.id)) this.samples.set(spec.id, sandbox(spec));
     this.sample = this.samples.get(spec.id);
     const first = !inbox(this.real, spec).all.length && !this.feeds.length && !this.real.runs.length && !this.real.hidden.length;
@@ -234,10 +254,17 @@ export class PluginHost {
   }
   manage() {
     if (this.panel === 'manager') return this.back();
+    if (this.linear.visible) this.linear.close();
     this.returnPanel = this.panel;
     this.panel = 'manager'; this.enter();
   }
   showRun(id, fromCanvas = false, fromManager = false) {
+    const launch = this.real.launches?.find(l => l.id === id);
+    if (launch) {
+      const spec = this.registry.active.find(isStation);
+      if (!spec) return this.host.notice('请先启用 Work Station');
+      return this.open(spec, false, launch);
+    }
     const run = (fromCanvas || fromManager ? this.real : this.data).runs.find(r => r.id === id);
     if (!run) return this.notice('找不到这次派发记录', true);
     if (fromCanvas || fromManager) {
@@ -254,15 +281,19 @@ export class PluginHost {
     this.host.enter(); this.paint();
   }
   exit() {
+    if (this.linear.visible) this.linear.close();
     this.cancelLeader();
     this.panel = ''; this.pendingKey = false;
     this.toast.hidden = true; this.page.innerHTML = '';
     this.host.exit();
   }
   back() {
+    if (this.linear.visible) return this.linear.back();
     if (this.panel === 'manager') {
       if (this.returnPanel && this.spec?.enabled) {
-        this.panel = this.returnPanel; this.returnPanel = ''; this.paint(); this.host.render();
+        this.panel = this.returnPanel; this.returnPanel = '';
+        if (this.linear.visible) this.linear.open();
+        this.paint(); this.host.render();
       } else this.exit();
       return;
     }
@@ -322,6 +353,7 @@ export class PluginHost {
 
   paint({ search = false, scroll = false, top = false } = {}) {
     if (!this.visible) return;
+    if (this.linear.visible) return this.linear.paint(scroll);
     if (!this.views) {
       this.page.innerHTML = '<div class="vc-blank" role="status">正在打开…</div>';
       this.loading ||= Promise.all([import('./views.js'), import('./panels.js'), import('./actions.js'), import('./day-actions.js')])
@@ -488,6 +520,7 @@ export class PluginHost {
       if (e.metaKey && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) this.dialog.querySelector('form')?.requestSubmit(); }
       return;
     }
+    if (this.linear.visible && !this.pendingKey && this.linear.key(e)) return;
     const input = e.target.closest?.('input,textarea,select');
     if (this.panel === 'today' && !this.demo && !input && !e.target.isContentEditable &&
         e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && (e.code === 'KeyV' || e.key === 'v')) {
@@ -545,6 +578,7 @@ export class PluginHost {
   }
 
   help() {
+    if (this.linear.visible) return this.linear.where;
     if (this.panel === 'manager') return '修改 JSON 后重新加载';
     if (this.panel === 'today') return this.demo ? '今日示例 · 不调用 Agent' : '今天';
     if (this.panel === 'handoff') return '确认派发';

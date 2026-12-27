@@ -12,7 +12,7 @@ import { daily } from '../src/plugins/day-view.js';
 import { actions, detail } from '../src/plugins/views.js';
 
 const content = readFileSync(new URL('../plugins/work-station.json',import.meta.url),'utf8');
-const spec = resolvePlugins([{file:'work-station.json',builtin:true,content}]).byKey('w');
+const spec = resolvePlugins([{file:'work-station.json',builtin:true,content}]).baseByRef('work-station@0.1');
 const sample = () => {
   const s = sandbox(spec);
   const h = { ...s, demo:true, spec, sample:s, status:c=>c.status, feeds:[], paint(){}, notice(){}, host:{render(){}} };

@@ -11,14 +11,25 @@ function makeCard(state, run, review, parent) {
   if (state.cards.some(c => c.id === id) || state.archive.some(c => c.id === id)) return;
   const cards = state.cards.filter(c => c.ws === run.workspace);
   const pos = parent ? planned(cards, parent) : freeSpot(cards, 0, 0, 1);
-  const title = (review ? '复审 · ' : '') + brief(run.inputs[0]);
-  state.cards.push({ id, ws: run.workspace, agent: run.agent, title, named: true,
-    ...(run.worktree ? { cwd: run.worktree } : {}), ...pos, preview: [], sid: null, startedAt: 0, stationRun: run.id });
+  const title = (run.linear ? review ? '验收 · ' : '执行 · ' : review ? '复审 · ' : '') + brief(run.inputs[0]);
+  const agent = review && run.linear ? run.linear.check.agent : run.agent;
+  const startedAt = run.linear?.[review ? 'check' : 'work'].startedAt || 0;
+  state.cards.push({ id, ws: run.workspace, agent, title, named: true,
+    ...(run.worktree ? { cwd: run.worktree } : {}), ...pos, preview: [], sid: null, startedAt, stationRun: run.id });
   if (state.ws === run.workspace && !state.cur) state.cur = id;
 }
 
 // SQLite owns run and card IDs. Projection into a JSON layout is repeatable,
 // including after a crash between dispatch and save_state.
+export function sessionPairs(launches = []) {
+  return launches.filter(l => l.work.startedAt).map(l => ({
+    id: l.id, plugin: 'work-station', linear: l, workspace: l.workspace, agent: l.work.agent,
+    card: l.work.card, sid: l.work.sid, review: !!l.check.startedAt,
+    reviewCard: l.check.startedAt ? l.check.card : null, reviewSid: l.check.sid,
+    inputs: [{ id: l.issue, code: l.code, title: l.title, source: 'linear.mine' }],
+  }));
+}
+
 export function projectRuns(state, runs) {
   const bindings = new Map();
   for (const r of [...runs].reverse()) {
@@ -30,7 +41,8 @@ export function projectRuns(state, runs) {
       // Archived cards can be read and restored without another snapshot.
       // Keep their binding so the same resume policy applies after restart.
       const card = id && (state.cards.find(c => c.id === id) || state.archive.find(c => c.id === id));
-      if (!card || card.ws !== r.workspace || card.agent !== r.agent) continue;
+      const agent = review && r.linear ? r.linear.check.agent : r.agent;
+      if (!card || card.ws !== r.workspace || card.agent !== agent) continue;
       const sid = review ? r.reviewSid : r.sid;
       if (sid && !card.sid && card.stationRun === r.id) card.sid = sid;
       bindings.set(card.id, { run: r, review });
@@ -66,6 +78,7 @@ export function effectiveStatus(binding, fallback) {
 export function flowBadge(binding) {
   if (!binding) return '';
   const { run, review } = binding;
+  if (run.linear) return `<button class="flow-badge live" data-flow="${esc(run.id)}" title="返回 Work Station">${review ? '验收' : '执行'} · ${esc(run.linear.code)} ↗</button>`;
   const label = review ? '复审' : '开发';
   return `<button class="flow-badge ${badge(run)}" data-flow="${esc(run.id)}" title="查看派发记录与流程图">${label} · ${progress(run)} ↗</button>`;
 }
@@ -73,6 +86,7 @@ export function flowBadge(binding) {
 export function flowPreview(binding) {
   if (!binding) return '';
   const { run, review } = binding;
+  if (run.linear) return `<div class="flow-preview">${esc(run.linear.title)}</div><div class="flow-info">${review ? '监听执行会话，合入主分支后按用例验收' : '按共识和验收文档执行'}</div>`;
   const info = review ? run.verdict : run.delivery;
   const text = info || (review ? '独立会话核对验收条件、变更与测试结果' : run.inputs[0].body);
   return `<div class="flow-preview">${esc(text || run.inputs[0].title)}</div><div class="flow-info">${esc(run.message)}</div>`;
@@ -83,6 +97,7 @@ export function flowPreview(binding) {
 export function flowSummary(binding) {
   if (!binding) return '';
   const { run, review } = binding;
+  if (run.linear) return (review ? '验收 · ' : '执行 · ') + brief(run.inputs[0]);
   const inputs = review && run.reviewInputs?.length ? run.reviewInputs : run.inputs;
   const lines = [
     (review ? '独立复审' : '开发任务') + '  ·  ' + progress(run),
@@ -140,7 +155,7 @@ export function drawEdges(world, links) {
     svg += `<path class="${tone}" d="${curve(from, to)}" ${ghost ? 'stroke-dasharray="6 6"' : ''} marker-end="url(#vc-arrow)"/>`;
     const gap = Math.abs(from.x - to.x) - W;
     if (gap >= 70) {
-      const label = halted(run) ? '暂停' : ghost ? '等交付' : concern ? reviewLabel(run) : '复审';
+      const label = run.linear ? '监听' : halted(run) ? '暂停' : ghost ? '等交付' : concern ? reviewLabel(run) : '复审';
       content += `<button data-flow="${esc(run.id)}" class="edge-tag ${tone}" style="left:${(from.x+to.x+W)/2}px;top:${(from.y+to.y+H)/2-16}px">${label}</button>`;
     }
     if (ghost) {

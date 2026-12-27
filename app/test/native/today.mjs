@@ -137,6 +137,7 @@ try {
     cards:[{id:'one',ws:project,title:'灰度策略',agent:'fixture',x:0,y:0,named:true,preview:[]}]});
   write('fixture.cjs','('+fixture.toString()+')('+JSON.stringify(home)+')');
   write('agents.json',[{id:'fixture',key:'f',command:[process.execPath,home+'/fixture.cjs']}]);
+  write('plugins/brief.json',{extends:'work-station@0.1',view:{kind:'dailyBrief'}});
   write('plugins/personal.json',{extends:'work-station@0.1',id:'personal',version:'1.0',command:'personal',
     view:{title:'我的简报'},opts:{sources:['file.incoming'],agent:'fixture',workspaceByProject:{PAY:'payments'}}});
   write('feeds/incoming.json',feed);

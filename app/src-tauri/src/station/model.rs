@@ -47,6 +47,12 @@ pub struct Item {
     pub received: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub stage: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comments: Option<u64>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub last_comment: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub comment_id: String,
     pub version: String,
 }
 
@@ -72,6 +78,8 @@ impl Item {
         self.due_zone = clean(&self.due_zone, 100);
         self.received = clean(&self.received, 64);
         self.stage = clean(&self.stage, 100);
+        self.last_comment = clean(&self.last_comment, 500);
+        self.comment_id = clean(&self.comment_id, 128);
         if self.url.len() > 4096
             || !url::Url::parse(&self.url).is_ok_and(|u| {
                 u.scheme() == "https" && u.has_host() && u.username().is_empty() && u.password().is_none()
@@ -93,6 +101,8 @@ pub struct FeedState {
     pub folder: String,
     pub at: u64,
     pub remembered: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub oauth: bool,
     /// Graph links include opaque tokens. Never return them to the UI.
     pub cursor: String,
     pub more: bool,

@@ -82,6 +82,79 @@ const theme = EditorView.theme(
   { dark: true }
 );
 
+function markdownView(parent, title, value, at, changed) {
+  return new EditorView({
+    state: EditorState.create({
+      doc: value,
+      selection: EditorSelection.cursor(at),
+      extensions: [
+        vim({ status: false }),
+        history(),
+        drawSelection(),
+        lineNumbers(),
+        highlightActiveLine(),
+        markdown(),
+        syntaxHighlighting(highlight),
+        theme,
+        EditorView.lineWrapping,
+        EditorView.contentAttributes.of({
+          'aria-label': title,
+          spellcheck: 'false',
+          autocorrect: 'off',
+          autocapitalize: 'off',
+        }),
+        keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged) changed(u.state.doc.toString());
+        }),
+      ],
+    }),
+    parent,
+  });
+}
+
+// The two Work Station documents use the same Vim state, registers,
+// Markdown highlighting and ex commands as notes. No canvas dialog stack.
+export function markdownField(parent, { title, value, changed, modeChanged, write, close, next, reference }) {
+  const view = markdownView(parent, title, value, value.length, changed);
+  const cm = getCM(view);
+  let mode = 'normal';
+  const update = e => { mode = e.mode; modeChanged(mode); };
+  ex.set(cm, { write, close, save: close });
+  cm.on('vim-mode-change', update);
+  const key = e => {
+    if (e.isComposing || e.keyCode === 229 || e.altKey) return;
+    let action;
+    if (e.metaKey && !e.shiftKey && !e.ctrlKey) {
+      if (e.key === 'Enter') action = next;
+      if (e.code === 'KeyI' || e.key === 'i') action = reference;
+      if (e.code === 'KeyS' || e.key === 's') action = close;
+    }
+    if ((e.key === 'Escape' || (e.ctrlKey && e.key === '[')) && mode === 'normal' && !cm.state.dialog) {
+      const input = cm.state.vim?.inputState;
+      if (!input?.operator && !input?.keyBuffer?.length && !input?.prefixRepeat?.length && !input?.registerName) action = close;
+    }
+    if (action) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) action();
+    }
+  };
+  parent.addEventListener('keydown', key, true);
+  view.focus();
+  Vim.handleKey(cm, 'i');
+  view.dispatch({ selection: EditorSelection.cursor(value.length), scrollIntoView: true });
+  return {
+    focus() { view.focus(); },
+    destroy() {
+      parent.removeEventListener('keydown', key, true);
+      ex.delete(cm);
+      cm.off('vim-mode-change', update);
+      view.destroy();
+    },
+  };
+}
+
 function layer() {
   const el = document.createElement('div');
   el.id = 'kb-layer';
@@ -249,35 +322,10 @@ export function createDialog(renderGuide) {
       host.querySelector('#kb-mode').textContent = label;
       host.querySelector('#kb-mode').dataset.mode = mode;
     };
-    editor = new EditorView({
-      state: EditorState.create({
-        doc: value,
-        selection: EditorSelection.cursor(at),
-        extensions: [
-          vim({ status: false }),
-          history(),
-          drawSelection(),
-          lineNumbers(),
-          highlightActiveLine(),
-          markdown(),
-          syntaxHighlighting(highlight),
-          theme,
-          EditorView.lineWrapping,
-          EditorView.contentAttributes.of({
-            'aria-label': title,
-            spellcheck: 'false',
-            autocorrect: 'off',
-            autocapitalize: 'off',
-          }),
-          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          EditorView.updateListener.of((u) => {
-            if (!u.docChanged || !editor) return;
-            count();
-            changed(u.state.doc.toString());
-          }),
-        ],
-      }),
-      parent: host.querySelector('#kb-editor'),
+    editor = markdownView(host.querySelector('#kb-editor'), title, value, at, text => {
+      if (!editor) return;
+      count();
+      changed(text);
     });
     cm = getCM(editor);
     ex.set(cm, { ...actions, write, close: () => finish(editor.state.doc.toString(), true) });

@@ -20,6 +20,8 @@ import { createSessionSwitcher } from './session-switcher.js';
 import './session-switcher.css';
 import { createSidebarMenu, menuButton, neighborAfterDelete, rowActions } from './sidebar-menu.js';
 import './sidebar-menu.css';
+import { isStation } from './plugins/linear/activity.js';
+import { helpRows as linearHelp } from './plugins/linear/keys.js';
 import { PluginHost } from './plugins/host.js';
 import { MANAGE, createMenuSync } from './plugins/menu.js';
 import { isHostCommand } from './plugins/registry.js';
@@ -1780,7 +1782,7 @@ addEventListener('keydown', e => {
       if (!scrollPop(k)) { rt.pop = ''; render(); }
       return;
     }
-    if (e.key === '?' && !plugins.dialog.open && !e.target.closest?.('input,textarea,select')) {
+    if (e.key === '?' && !plugins.linear.edit && !plugins.dialog.open && !e.target.closest?.('input,textarea,select')) {
       e.preventDefault(); plugins.cancelLeader(); toggleHelp(); return;
     }
     plugins.keydown(e); return;
@@ -1851,7 +1853,8 @@ addEventListener('keydown', e => {
     leaveReader();
   } else if (plugins.visible && k === ';') {
     if (rt.cmd) closeCmd();
-    plugins.exit();
+    if (plugins.linear.edit) plugins.linear.action('exit');
+    else plugins.exit();
   } else if (rt.mode === 'normal' && k === ';') {
     rt.toks = []; rt.pop = ''; rt.guide = null; clearTimeout(guideTimer);
     if (state.external) kb.dialogs.resumeExternal(); else reopenLast();
@@ -1976,10 +1979,12 @@ function helpHtml() {
     ['Space t  Space e', '切换窗口透明度 · 显示或隐藏侧栏'],
     ['Space ,  :set', '编辑外观配置 · 查看或试用设置'],
     ['⌘;  Esc', '回到画布 · 返回上一层'],
+    ...(plugins.registry.active.some(isStation) ? linearHelp : []),
+    ...(plugins.registry.active.some(p => !isStation(p)) ? [
     ['今天  j k  Enter  l', '选择 · 进入下一步 · 看原文或查看会话'],
     ['今天  ⌘V', '从剪贴板粘贴文字，先预览再加入今天'],
     ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
-    ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
+    ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']] : [])];
   groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', extensionKeys]);
   groups[0][1] = [['⌘K', '跨项目搜索会话 · Enter 只读查看 · ⌘Enter 画布定位'], ...groups[0][1]];
   const { name, keys } = currentGuide(false);
@@ -2251,6 +2256,7 @@ function currentGuide(help = rt.help) {
     keys: [['j k / ↑ ↓', '选择'], ['Enter', '执行'], ['字母', '直接操作'], ['Esc', '取消']],
   };
   if (plugins.visible && !help && !rt.cmd) {
+    if (plugins.linear.visible) return plugins.linear.guide();
     const keys = plugins.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '原文'], ['/', '搜索'], ['g','AI 整理'], ...(plugins.demo ? [] : [['⌘V','粘贴']])] :
       plugins.panel === 'handoff' ? [['⌘↵','预览']] :
       plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];

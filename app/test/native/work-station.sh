@@ -12,7 +12,12 @@ export VIM_CANVAS_HOME="$(mktemp -d "$out/station.XXXXXXXX")"
 export VIM_CANVAS_SOCKET="vc-test-$(basename "$VIM_CANVAS_HOME" | tr -d .)"
 export VIM_CANVAS_E2E="$PWD/test/native/work-station.js"
 echo "$VIM_CANVAS_HOME"
-mkdir "$VIM_CANVAS_HOME/checkout" "$VIM_CANVAS_HOME/storefront"
+mkdir "$VIM_CANVAS_HOME/checkout" "$VIM_CANVAS_HOME/storefront" "$VIM_CANVAS_HOME/plugins"
+# The default Linear view has its own paired-session native test. Keep the
+# complete v1 brief regression on a real, independent derived plugin.
+cat > "$VIM_CANVAS_HOME/plugins/daily.json" <<'EOF'
+{"extends":"work-station@0.1","id":"daily","version":"1.0","command":"daily","view":{"title":"Daily","kind":"dailyBrief"},"keys":{"open":"<Space>y"}}
+EOF
 cat > "$VIM_CANVAS_HOME/agents.json" <<'EOF'
 [{"id":"fixture","key":"f","command":["/bin/sh","-c","printf 'local fixture ready\\n'; cat"]}]
 EOF
