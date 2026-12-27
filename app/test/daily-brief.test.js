@@ -13,7 +13,7 @@ import { packet } from '../src/plugins/organize.js';
 const plugin = file => ({file,content:readFileSync(new URL('../plugins/'+file,import.meta.url),'utf8')});
 const base = {...plugin('work-station.json'),builtin:true};
 const registry = resolvePlugins([base,plugin('examples/focus.json'),plugin('examples/triage.json')]);
-const spec = registry.byKey('w');
+const spec = registry.baseByRef('work-station@0.1');
 const now = +new Date(2026,11,26,9,12);
 const at = (h,m=0,offset=0) => new Date(2026,11,26 + offset,h,m).toISOString();
 const ticket = (id,props={}) => ({
@@ -41,8 +41,9 @@ test('only a session can be the previous conversation for a ticket', () => {
   assert.equal(day.all[0].match.id,'session');
 });
 
-test('default and derived views use a brief, an explicit taskList keeps working', () => {
+test('the v1 template and derivatives retain the brief and explicit taskList', () => {
   assert.deepEqual(registry.issues,[]);
+  assert.equal(registry.byKey('w').view.kind,'linearPipeline');
   assert.equal(spec.view.kind,'dailyBrief');
   assert.equal(registry.byKey('r').view.kind,'taskList');
   const focus = registry.byKey('i');

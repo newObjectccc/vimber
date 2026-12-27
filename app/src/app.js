@@ -22,6 +22,8 @@ import { createSidebarMenu, menuButton, neighborAfterDelete, rowActions } from '
 import './sidebar-menu.css';
 import { resourceMonitor } from './resources.js';
 import './resources.css';
+import { isStation } from './plugins/linear/activity.js';
+import { helpRows as linearHelp } from './plugins/linear/keys.js';
 import { PluginHost } from './plugins/host.js';
 import { MANAGE, createMenuSync } from './plugins/menu.js';
 import { isHostCommand } from './plugins/registry.js';
@@ -120,6 +122,8 @@ const plugins = new PluginHost($('station'), {
   guide: renderGuide,
   title: c => titleOf(c),
   detail(c) { return details.get(c.id) || ''; },
+  sessionWarning(c) { return snaps.get(c.id)?.warning; },
+  sessionEvent(c) { return snaps.get(c.id)?.eventAt; },
   refreshSessions: refresh,
   inputBusy(c) { return !!(rt.recording || state.external?.ids?.includes(c.id) || rt.starting.has(c.id) || stopping.has(c.id) || shuttingDown); },
   notice(text) { rt.msg = text; render(); },
@@ -1816,7 +1820,7 @@ addEventListener('keydown', e => {
       if (!scrollPop(k)) { rt.pop = ''; render(); }
       return;
     }
-    if (e.key === '?' && !plugins.dialog.open && !e.target.closest?.('input,textarea,select')) {
+    if (e.key === '?' && !plugins.linear.edit && !plugins.dialog.open && !e.target.closest?.('input,textarea,select')) {
       e.preventDefault(); plugins.cancelLeader(); toggleHelp(); return;
     }
     plugins.keydown(e); return;
@@ -1891,7 +1895,8 @@ addEventListener('keydown', e => {
     leaveReader();
   } else if (plugins.visible && k === ';') {
     if (rt.cmd) closeCmd();
-    plugins.exit();
+    if (plugins.linear.edit) plugins.linear.action('exit');
+    else plugins.exit();
   } else if (rt.mode === 'normal' && k === ';') {
     rt.toks = []; rt.pop = ''; rt.guide = null; clearTimeout(guideTimer);
     if (state.external) kb.dialogs.resumeExternal(); else reopenLast();
@@ -2028,10 +2033,12 @@ function helpHtml() {
     ['Space t  Space e', '切换窗口透明度 · 显示或隐藏侧栏'],
     ['Space ,  :set', '编辑外观配置 · 查看或试用设置'],
     ['⌘;  Esc', '回到画布 · 返回上一层'],
+    ...(plugins.registry.active.some(isStation) ? linearHelp : []),
+    ...(plugins.registry.active.some(p => ['dailyBrief', 'taskList'].includes(p.view.kind)) ? [
     ['今天  j k  Enter  l', '选择 · 进入下一步 · 看原文或查看会话'],
     ['今天  ⌘V', '从剪贴板粘贴文字，先预览再加入今天'],
     ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
-    ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']];
+    ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']] : [])];
   if (plugins.codediff) extensionKeys.splice(1, 0, ['⇧⌘G', '查看当前会话的改动 · 画布、阅读或终端']);
   groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', extensionKeys]);
   if (plugins.panel === 'codediff' && plugins.diff) groups.unshift(['Codediff · 代码审阅', plugins.diff.help()]);
@@ -2306,6 +2313,7 @@ function currentGuide(help = rt.help) {
   };
   if (plugins.visible && !help && !rt.cmd) {
     if (plugins.panel === 'codediff' && plugins.diff) return plugins.diff.guide();
+    if (plugins.linear.visible) return plugins.linear.guide();
     const keys = plugins.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '原文'], ['/', '搜索'], ['g','AI 整理'], ...(plugins.demo ? [] : [['⌘V','粘贴']])] :
       plugins.panel === 'handoff' ? [['⌘↵','预览']] :
       plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];

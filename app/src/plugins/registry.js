@@ -69,7 +69,7 @@ function normalize(raw) {
 export function resolvePlugins(files, switches = {}) {
   const issues = [], entries = new Map(), derived = [], patches = [], patched = new Set();
   const reject = (file, err) => issues.push({ file, message: String(err.message || err) });
-  const register = (file, spec, builtin, previous, parent = previous?.parent) => {
+  const register = (file, spec, builtin, previous, parent = previous?.parent, override) => {
     // Only the shipped view can reach the native Git actions. A local
     // override can customize its entry, but can't hand it to another view.
     required((spec.view.kind === 'codeDiff') === (builtin && spec.id === 'codediff'), 'codeDiff 仅供内置 Codediff 使用');
@@ -81,7 +81,17 @@ export function resolvePlugins(files, switches = {}) {
     }
     const configured = spec.enabled;
     const enabled = Object.hasOwn(switches, spec.id) ? switches[spec.id] : configured;
-    entries.set(spec.id, { ...spec, enabled, configured, file, builtin, spec, parent });
+    const entry = { ...spec, enabled, configured, file, builtin, spec, parent };
+    // Keep the published work-station@0.1 inheritance contract in spec.
+    // Only the host owns this view. Existing personal brief/list settings
+    // and independent derivatives continue to use the v1 templates.
+    const customView = override?.view?.kind || ['sources','workflow','sessions','briefPrompt']
+      .some(key => Object.hasOwn(override?.opts || {}, key));
+    if (builtin && spec.id === 'work-station' && !customView) {
+      entry.view = { ...spec.view, kind: 'linearPipeline' };
+      entry.opts = { ...spec.opts, sources: ['linear.mine'] };
+    }
+    entries.set(spec.id, entry);
   };
   for (const { file, content, error, builtin = false } of files) {
     try {
@@ -115,7 +125,7 @@ export function resolvePlugins(files, switches = {}) {
       const p = [...entries.values()].find(x => x.id + '@' + x.version === ref);
       required(p, '找不到固定版本 ' + String(ref));
       required(!patched.has(p.id), p.id + ' 已有一份覆盖配置');
-      register(file, validate(merge(p.spec, patch)), p.builtin, p);
+      register(file, validate(merge(p.spec, patch)), p.builtin, p, p.parent, patch);
       patched.add(p.id);
     } catch (e) { reject(file, e); }
   }

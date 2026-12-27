@@ -14,6 +14,22 @@ pub(super) struct Client {
     graph: bool,
 }
 
+pub(super) fn agent(https: bool) -> ureq::Agent {
+    ureq::config::Config::builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .https_only(!cfg!(test) || https)
+        .timeout_global(Some(Duration::from_secs(18)))
+        .tls_config(
+            TlsConfig::builder()
+                .provider(TlsProvider::NativeTls)
+                .root_certs(RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .new_agent()
+}
+
 impl Client {
     pub fn new(source: &str, token: &str) -> Result<Self, String> {
         let base = match source {
@@ -35,19 +51,7 @@ impl Client {
         } else {
             format!("Bearer {token}")
         };
-        let http = ureq::config::Config::builder()
-            .max_redirects(0)
-            .http_status_as_error(false)
-            .https_only(!cfg!(test) || base.scheme() == "https")
-            .timeout_global(Some(Duration::from_secs(18)))
-            .tls_config(
-                TlsConfig::builder()
-                    .provider(TlsProvider::NativeTls)
-                    .root_certs(RootCerts::PlatformVerifier)
-                    .build(),
-            )
-            .build()
-            .new_agent();
+        let http = agent(base.scheme() == "https");
         Ok(Self {
             base,
             auth,

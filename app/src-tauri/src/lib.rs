@@ -112,7 +112,7 @@ fn refresh_agents(app: State<'_, App>, reload: bool) -> Result<(Vec<agents::Agen
 
 #[tauri::command(async)]
 fn plugin_host(app: State<'_, App>, request: station::Request) -> Result<Value, String> {
-    station::handle(&app.core()?.home, request)
+    station::handle(app.core()?, request)
 }
 
 #[tauri::command(async)]

@@ -520,7 +520,7 @@ fn submit(core: &Core, r: &Recipient, expected: &str, mobile: bool, images: &[st
             sid: None,
             started_at: 0,
         };
-        let launched = run::spawn(core, &item, false, false, Some(run::Prompt { text: &r.text, mobile, images }))
+        let launched = run::spawn(core, &item, false, false, Some(run::Prompt { text: &r.text, standalone: mobile, images }))
             .map_err(|e| DeliveryError::uncertain(&format!("{}，请核对启动结果", e)))?;
         thread::sleep(Duration::from_millis(180));
         if !matches!(core.tmux.state(&name), Ok(PaneState::Live)) {

@@ -2,6 +2,7 @@
 //! one transaction. A failed fetch cannot clear the last successful inbox.
 mod auth;
 mod http;
+pub(super) mod linear;
 mod providers;
 
 use super::{
@@ -37,8 +38,8 @@ pub(super) fn validate(source: &str) -> Result<(), String> {
     }
 }
 
-pub fn has(home: &Path, source: &str) -> bool {
-    source.starts_with("file.") || auth::has(home, source)
+pub fn has(home: &Path, source: &str, oauth: bool) -> bool {
+    source.starts_with("file.") || auth::has(home, if source == LINEAR && oauth { linear::KEY } else { source })
 }
 
 pub fn sync(home: &Path, request: Sync) -> Result<Value, String> {
@@ -47,6 +48,12 @@ pub fn sync(home: &Path, request: Sync) -> Result<Value, String> {
     let _lock = files::lock(home, source)?;
     let mut conn = db::open(home)?;
     let previous = db::feed(&conn, source)?;
+    if source == LINEAR && previous.as_ref().is_some_and(|s| s.oauth) {
+        if request.token.as_ref().is_some_and(|s| !s.is_empty()) {
+            return Err("已通过浏览器授权，请先断开后再换账号".into());
+        }
+        return linear::sync(home, &mut conn, previous.unwrap());
+    }
     let was_saved = previous.as_ref().is_some_and(|p| p.remembered);
     let mut state = previous.clone().unwrap_or_else(|| FeedState {
         source: source.clone(),
@@ -95,8 +102,13 @@ pub fn disconnect(home: &Path, source: &str) -> Result<(), String> {
     validate(source)?;
     let _lock = files::lock(home, source)?;
     let mut conn = db::open(home)?;
-    let remembered = db::feed(&conn, source)?.is_some_and(|s| s.remembered);
-    auth::remove(home, source, remembered)?;
+    let state = db::feed(&conn, source)?.unwrap_or_default();
+    let key = if source == LINEAR && state.oauth {
+        linear::KEY
+    } else {
+        source
+    };
+    auth::remove(home, key, state.remembered)?;
     db::write(&mut conn, |c| db::disconnect(c, source))
 }
 
@@ -119,6 +131,9 @@ pub fn reread(home: &Path, old: &Item) -> Result<Item, String> {
             .map(|x| x.0)
             .find(|i| i.id == old.id)
             .ok_or("原任务已不在文件中".into());
+    }
+    if old.source == LINEAR && state.oauth {
+        return linear::reread(home, &state, old);
     }
     let token = auth::read(home, &old.source, state.remembered)?;
     providers::one(&Client::new(&old.source, &token)?, old)

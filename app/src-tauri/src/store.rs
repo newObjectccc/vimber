@@ -30,15 +30,19 @@ pub fn save(home: &Path, state: &Value) -> Result<(), String> {
 }
 
 pub(crate) fn save_json(home: &Path, name: &str, state: &Value) -> Result<(), String> {
-    let tmp = home.join(format!("{name}.{}.tmp", uuid::Uuid::new_v4()));
     let data = serde_json::to_vec(state).map_err(|e| e.to_string())?;
+    save_bytes(home, name, &data)
+}
+
+pub(crate) fn save_bytes(home: &Path, name: &str, data: &[u8]) -> Result<(), String> {
+    let tmp = home.join(format!("{name}.{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| -> std::io::Result<()> {
         let mut file = fs::OpenOptions::new()
             .create_new(true)
             .write(true)
             .mode(0o600)
             .open(&tmp)?;
-        file.write_all(&data)?;
+        file.write_all(data)?;
         fs::rename(&tmp, home.join(name))
     })();
     if result.is_err() {

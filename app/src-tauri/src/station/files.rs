@@ -41,7 +41,7 @@ pub fn dir(home: &Path, sub: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn read(path: &Path, max: u64) -> Result<String, String> {
+pub(super) fn read(path: &Path, max: u64) -> Result<String, String> {
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)

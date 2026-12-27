@@ -77,6 +77,9 @@ pub fn open(home: &Path) -> Result<Connection, String> {
         )
         .map_err(sql)?;
     }
+    // Additive storage, so older installations still read existing workflows.
+    c.execute_batch("CREATE TABLE IF NOT EXISTS linear_launches (
+        id TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);").map_err(sql)?;
     Ok(c)
 }
 
@@ -90,7 +93,7 @@ pub fn write<T>(conn: &mut Connection, f: impl FnOnce(&Connection) -> Result<T, 
     Ok(output)
 }
 
-fn list<T: DeserializeOwned>(conn: &Connection, stmt: &str) -> Result<Vec<T>, String> {
+pub(super) fn list<T: DeserializeOwned>(conn: &Connection, stmt: &str) -> Result<Vec<T>, String> {
     let mut q = conn.prepare(stmt).map_err(sql)?;
     let rows = q.query_map([], |r| r.get::<_, String>(0)).map_err(sql)?;
     rows.map(|r| decode(r.map_err(sql)?)).collect()
@@ -289,8 +292,9 @@ pub fn snapshot(conn: &mut Connection, since: Option<u64>) -> Result<Value, Stri
         feed.cursor.clear();
     }
     let runs = runs(&tx)?;
+    let launches: Vec<Value> = list(&tx, "SELECT data FROM linear_launches ORDER BY at DESC, rowid DESC")?;
     tx.commit().map_err(sql)?;
-    Ok(json!({ "revision": revision, "items":items, "hidden":hidden, "feeds":feeds, "runs":runs }))
+    Ok(json!({ "revision": revision, "items":items, "hidden":hidden, "feeds":feeds, "runs":runs, "launches":launches }))
 }
 
 pub fn find(conn: &Connection, id: &str) -> Result<Option<Run>, String> {

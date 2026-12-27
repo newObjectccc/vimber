@@ -6,6 +6,7 @@ mod db;
 mod files;
 pub(crate) mod git;
 mod model;
+mod pipeline;
 mod runner;
 mod sources;
 mod workflow;
@@ -14,7 +15,6 @@ pub(crate) use files::{name as plugin_name, view_title};
 use model::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::path::Path;
 
 #[derive(Deserialize)]
 pub(crate) struct Request {
@@ -68,6 +68,12 @@ enum Operation {
     Sync {
         config: sources::Sync,
     },
+    ConnectLinear { job: String },
+    LinearDocs { target: pipeline::Target },
+    SaveLinearDoc { target: pipeline::Target, doc: pipeline::Doc, body: String, expected: String },
+    LaunchLinear { plan: pipeline::Plan },
+    StartListener { id: String },
+    CancelLinear { job: String },
     Disconnect {
         source: String,
     },
@@ -131,7 +137,8 @@ fn open(path: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
+pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, String> {
+    let home = &core.home;
     if request.api != 1 {
         return Err("工作台接口不兼容，请更新应用".into());
     }
@@ -152,12 +159,13 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
         Snapshot { since } => {
             if since.is_none() {
                 workflow::recover(home, &mut conn)?;
+                pipeline::recover(home, &mut conn)?;
             }
             let mut result = db::snapshot(&mut conn, since)?;
             if let Some(feeds) = result.get_mut("feeds").and_then(|v| v.as_array_mut()) {
                 for f in feeds {
                     f["connected"] =
-                        json!(f["remembered"] == true || sources::has(home, f["source"].as_str().unwrap_or_default()));
+                        json!(f["remembered"] == true || sources::has(home, f["source"].as_str().unwrap_or_default(), f["oauth"] == true));
                 }
             }
             return Ok(result);
@@ -166,6 +174,12 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
         Brief { job, day, goal, topics } => return briefing::plan(&mut conn, job, day, goal, topics),
         CancelBrief { job } => briefing::cancel(&job)?,
         Sync { config } => return sources::sync(home, config),
+        ConnectLinear { job } => return sources::linear::connect(home, &job),
+        CancelLinear { job } => sources::linear::cancel(&job)?,
+        LinearDocs { target } => return Ok(json!(target.read(home)?)),
+        SaveLinearDoc { target, doc, body, expected } => return target.save(home, doc, &body, &expected),
+        LaunchLinear { plan } => return pipeline::launch(core, &mut conn, plan),
+        StartListener { id } => return pipeline::listener(core, &mut conn, &id),
         Disconnect { source } => sources::disconnect(home, &source)?,
         Manual {
             title,

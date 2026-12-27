@@ -20,6 +20,9 @@ const cwd = home + '/checkout';
 const station = home + '/canvas';
 const codexHome = home + '/.codex';
 for (const d of [cwd,station,codexHome]) mkdirSync(d);
+// This regression exercises the optional v1 automatic review workflow.
+mkdirSync(station+'/plugins');
+writeFileSync(station+'/plugins/brief.json',JSON.stringify({extends:'work-station@0.1',view:{kind:'dailyBrief'}}));
 const which = cmd => execFileSync('/usr/bin/which',[cmd],{encoding:'utf8'}).trim();
 const cli = which('codex'), tmux = which('tmux'), socket = 'station-'+home.split('/').at(-1);
 const path = [home+'/bin',dirname(cli),dirname(tmux),'/usr/bin','/bin','/usr/sbin'].join(':');

@@ -6,9 +6,15 @@
 
 [内置清单](codediff.json) 注册 `Space g` 和 `:diff`。使用方法见 [用 Codediff 审阅一个会话](../README.md#用-codediff-审阅一个会话)。插件管理可停用这个入口。个人覆盖可通过 `"extends": "codediff@0.1"` 重命名或改键。`codeDiff` 仅供随应用发布的清单使用，不支持派生或交由本地清单注册。
 
-## 先看今天
+## 默认的 Work Station
 
-`Space w` 打开内置 `dailyBrief`。默认进入自己的工作，首次可以粘贴一件事、连接来源或选择「试试示例」。有内容时点「看示例」。在「试试 AI 安排」中选择「我现在只有 15 分钟」，退款示例会把第一步改为先回支付组。示例使用内存数据和预写建议，重置即可重来。
+`Space w` 打开宿主内置的 Linear 双会话页面。浏览器授权只申请 `read` 权限。选择 Issue，写共识和验收两份 Markdown，明确启动后由两个 Agent 分别执行和监听验收。界面保留会话回复，合并与验收判断都由 Agent 负责。参见[键盘操作和数据边界](../README.md#第一次用-work-station)。
+
+`work-station@0.1` 仍是 API v1 的继承模板。宿主将无自定义来源或简报设置的默认入口解析为 `linearPipeline`，该类型仅供内置视图使用。已有的独立派生插件继续继承 `dailyBrief`，也可声明 `taskList`。只改按键、标题、项目映射或 Agent 仍使用新的默认入口。显式覆盖 `view.kind`、`opts.sources`、`opts.sessions`、`opts.briefPrompt` 或 `opts.workflow` 时沿用 v1 视图。
+
+## 每日简报视图
+
+打开 `dailyBrief` 视图。默认进入自己的工作，首次可以粘贴一件事、连接来源或选择「试试示例」。有内容时点「看示例」。在「试试 AI 安排」中选择「我现在只有 15 分钟」，退款示例会把第一步改为先回支付组。示例使用内存数据和预写建议，重置即可重来。
 
 - 最上面显示一个优先动作，下面是接下来的几件事。点风险提示筛选，点「看原文」核对依据。`j` / `k` 选择，`Enter` 进入下一步，`l` 看原文或会话，`/` 搜索全部资料，`a` 手动输入，`s` 稍后再看。只在自己的「今天」中明确按 `⌘V` 或点「粘贴第一件事」时读取剪贴板文字，点「加入今天」才保存。可展开「其他日期与未排期」并选择「今天处理」。
 - 本地先看逾期、临近截止、紧急或阻塞状态、今天指定的事项和会话状态。风险与截止时间分开。今天收到的标旗邮件明确要求今天回复时会显示文字提示。单独的收件时间、修改时间、普通会话结束都不会生成截止日。稍后再看最多一小时，最晚到今天 23 时 59 分或已知截止时间，按当前页面时钟刷新。待办标记仅在今天、当前插件和内容版本下生效。来源更新会重新进入判断。
@@ -133,7 +139,7 @@
 | `id` / `command` | 1 至 40 位，以小写英文字母开头，可含小写字母、数字和连字符。命令省略前导 `:`。不可覆盖宿主命令。 |
 | `version` | 两段或三段数字，最长 24 字符。更改版本后同步更新继承方。 |
 | `keys.open` | `<Space>` 加一个小写字母。预留 `f b n t m x e h p o a c s d l`。重名命令和按键会报错，停用的注册也保留名称。 |
-| `view` | 位置为 `sidebar.top`。内置 `work-station@0.1` 现使用 `dailyBrief`，派生视图默认跟随。保留列表请显式写 `"view": {"kind":"taskList"}`。标题最多 36 个 UTF-16 单元，图标可用 `sunrise`、`inbox`、`layers`、`bookmark`、`diff`。 |
+| `view` | 位置为 `sidebar.top`。`work-station@0.1` 的派生视图默认继承 `dailyBrief`。保留列表请显式写 `"view": {"kind":"taskList"}`。标题最多 36 个 UTF-16 单元，图标可用 `sunrise`、`inbox`、`layers`、`bookmark`、`diff`。 |
 | `opts.briefPrompt` | 可选的单行整理偏好，最多 400 个 UTF-16 单元。显示在整理确认页，可编辑。不能触发自动调用。 |
 | `opts.sessions` | `all` 为默认，`workspace` 仅展示当前工作区的普通会话。已派发的流程仍按插件和资料范围显示。 |
 | `opts.sources` | 默认空数组，最多 16 项且不可重复。手动任务在所有视图共享，其他任务由来源筛选。数据归宿主所有，同一条任务不会因在两个插件显示而获得两次派发权。 |
@@ -181,11 +187,11 @@
 
 | 来源标识 | 实现范围 | 需要的凭证 |
 |---|---|---|
-| `linear.mine` | 当前组织指派给我的 Issue，排除 completed 和 canceled。团队 key 用作项目代号。每页 100，最多 30 页。 | 具有读取权限的 `lin_api_` 个人密钥或 OAuth 用户访问令牌。[Linear GraphQL](https://linear.app/developers/graphql) |
+| `linear.mine` | 当前组织分给我的未关闭 Issue。新入口用浏览器授权的 MCP，每页 25 条，最多 40 页。v1 视图兼容原有 GraphQL 配置。 | 具有读取权限的 `lin_api_` 个人密钥或 OAuth 用户访问令牌。[Linear GraphQL](https://linear.app/developers/graphql) |
 | `outlook.flagged` | 一个邮件文件夹，默认 inbox。按旗标筛选，只展示主题、邮件预览和原文引用，不下载附件。每批最多取 10 页，未结束时可继续同步。游标过期可全量同步。 | Microsoft Graph 用户访问令牌，委托权限 User.Read 与 Mail.Read。[邮件增量同步](https://learn.microsoft.com/en-us/graph/api/message-delta?view=graph-rest-1.0) · [用户身份](https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-1.0) · [不可变 ID](https://learn.microsoft.com/en-us/graph/outlook-immutable-id) |
 | `feishu.my_tasks` | 国内飞书任务中心「我负责的」未完成任务，不读取聊天。每页 100，最多 30 页。 | `user_access_token`，需要读取任务权限 `task:task:read` 及当前用户身份信息。[飞书任务列表](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/task-v2/task/list) · [登录用户信息](https://open.feishu.cn/document/server-docs/authentication-management/login-state-management/get) |
 
-打开工作台时，宿主尝试刷新配置的本地文件和上次成功同步已超过五分钟的已授权网络来源。也可主动点同步。同步失败不会清空上次列表。未选钥匙串的账号重启后需要重新连接。断开会清除相应令牌和同步缓存，不删除已有工作流的原始快照、代码或历史会话。工作台的 SQLite 数据库包含明文工作资料和差异，请使用可信设备及目录。
+打开 v1 视图时，宿主尝试刷新配置的本地文件和上次成功同步已超过五分钟的已授权网络来源。也可主动点同步。同步失败不会清空上次列表。未选钥匙串的账号重启后需要重新连接。断开会清除相应令牌和同步缓存，不删除已有工作流的原始快照、代码或历史会话。工作台的 SQLite 数据库包含明文工作资料和差异，请使用可信设备及目录。
 
 ## 先验证，再加载
 

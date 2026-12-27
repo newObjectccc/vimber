@@ -8,7 +8,7 @@ import { sandbox } from '../src/plugins/demo.js';
 import { graph, list, detail, actions, versionDiff } from '../src/plugins/views.js';
 
 const content = readFileSync(new URL('../plugins/work-station.json', import.meta.url), 'utf8');
-const spec = resolvePlugins([{ file: 'builtin', content, builtin: true }]).byKey('w');
+const spec = resolvePlugins([{ file: 'builtin', content, builtin: true }]).baseByRef('work-station@0.1');
 const state = () => ({ ws: '/checkout', cards: [], archive: [], workspaces: [{ name: 'checkout', path: '/checkout' }] });
 const item = { id: 'item-1', code: 'P-4', title: '退款', source: 'linear.mine', project: 'PAY', version: 'v1' };
 const run = { id: 'run-1', workspace: '/checkout', card: 'dev', agent: 'codex', phase: 'draft', review: true, inputs: [item] };
