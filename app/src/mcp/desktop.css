@@ -474,7 +474,7 @@
   grid-template-columns: 208px minmax(0, 1fr);
 }
 .mc-review aside {
-  border-right: 1px solid var(--mc-line);
+  background: var(--mc-bg);
   padding: 12px;
   overflow: auto;
 }

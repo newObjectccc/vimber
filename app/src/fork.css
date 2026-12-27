@@ -47,7 +47,6 @@
   flex-direction: column;
   padding: 16px 12px 12px;
   background: rgba(var(--bar), 0.54);
-  border-right: 1px solid var(--line);
 }
 .fork-settings {
   scroll-padding: 16px;
@@ -380,7 +379,6 @@
     min-height: 220px;
     height: 220px;
     flex: none;
-    border-right: 0;
     border-bottom: 1px solid var(--line);
   }
   .fork-settings {

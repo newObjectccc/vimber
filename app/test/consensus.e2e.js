@@ -98,6 +98,10 @@
       await until(() => graph.cards.every(c => snaps.get(c.id)?.contextReady), 'private tmux env');
       key(' '); key('l');
       check(rt.mode === 'links' && links().length === 2, 'both sessions in picker');
+      const highlight = getComputedStyle($('.link-row.sel'));
+      check(highlight.boxShadow === 'none' &&
+        highlight.backgroundColor !== getComputedStyle($('.link-row:not(.sel)')).backgroundColor,
+        'selected link uses a distinct fill without a side stripe');
       await toggle();
       check(first().consensus?.includes(activeNote().id) && !second().consensus?.length, 'only first');
       await snap('links');

@@ -113,6 +113,10 @@
     await log('PASS today, exact reference, risk, snooze/undo, waiting agent, reply, existing session and preview');
     const initial=h.selected;
     key('j'); assert(h.selected !== initial, 'j did not move');
+    const item = $('.vc-item.on');
+    assert(getComputedStyle(item,'::before').content==='none' &&
+      getComputedStyle(item).backgroundColor!==getComputedStyle($('.vc-item:not(.on)')).backgroundColor,
+      'selected task needs a distinct fill without a side stripe');
     key('k'); assert(h.selected === initial, 'k did not restore selection');
     key('/');
     const input=await until(() => $('.vc-search'),'search shortcut');

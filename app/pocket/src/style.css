@@ -198,8 +198,8 @@ button span,button b { min-width:0; }
 .markdown li>ul,.markdown li>ol { margin-top:.35em; }
 .markdown pre,.markdown table { display:block; overflow-x:auto; max-width:100%; }
 .markdown table { border-collapse:collapse; font-size:.94em; }
-.markdown th,.markdown td { padding:8px 12px; border:1px solid var(--line); text-align:left; white-space:nowrap; }
-.markdown blockquote { margin-inline:0; padding-left:14px; border-left:3px solid var(--line); color:var(--sub); }
+.markdown th,.markdown td { padding:8px 12px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
+.markdown blockquote { margin-inline:0; padding:8px 14px; background:var(--soft); border-radius:12px; color:var(--sub); }
 .markdown code,pre { font:.885rem/1.65 ui-monospace,"SF Mono",Menlo,monospace; tab-size:2; }
 .markdown :not(pre)>code { padding:2px 5px; border-radius:6px; background:var(--soft); }
 .markdown hr { border:none; border-top:1px solid var(--line); }
@@ -285,11 +285,12 @@ button span,button b { min-width:0; }
   .thread { animation:enter .16s ease-out; }
 }
 @media(min-width:760px) {
-  .sidebar { flex:0 0 clamp(287px,31vw,360px); background:var(--side); border-right:1px solid var(--line); }
+  .sidebar { flex:0 0 clamp(287px,31vw,360px); background:var(--side); }
   .sidebar .mac,.sidebar .round { background:var(--surface); }
   .collapsed .sidebar { display:none; }
   .cards h1 { font-size:1.85rem; }
   .chosen { background:var(--selected); }
+  .chosen .rowTop b { font-weight:640; }
   .threadHead { padding:15px 22px 12px; }
   .log { padding:28px clamp(25px,3.8vw,42px) 24px; }
   .composer { padding:10px 24px calc(20px + var(--safe-b)); }

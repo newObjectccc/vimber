@@ -25,7 +25,7 @@
 .markdown .task{list-style:none;margin-left:-1.4em}
 .markdown .checked{color:var(--dim);text-decoration:line-through}
 .markdown strong{color:var(--yellow)}
-.markdown blockquote{border-left:2px solid var(--magenta);padding-left:8px;color:var(--dim)}
+.markdown blockquote{padding:3px 9px;border-radius:6px;background:color-mix(in srgb,var(--magenta) 9%,transparent);color:var(--vc-muted)}
 .markdown code{font-family:inherit;color:var(--green);background:rgba(var(--bar),.75)}
 .markdown pre{white-space:pre-wrap}
 .lod-map .card .body{display:none}
@@ -87,7 +87,7 @@
 #kb-layer small{display:block;color:var(--dim);font-size:12px;margin-top:3px}
 .kb-options small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .kb-review-body{display:flex;flex:1;min-height:0}
-.kb-targets{width:38%;min-width:228px;overflow:auto;padding:12px;border-right:1px solid var(--line)}
+.kb-targets{width:38%;min-width:228px;overflow:auto;padding:12px}
 #kb-layer .kb-targets button{display:flex;gap:8px;align-items:flex-start;white-space:normal;text-align:left;width:100%;padding:10px;border:1px solid transparent;overflow-wrap:anywhere}
 #kb-layer .kb-targets button.current{background:color-mix(in srgb,var(--blue) 8%,transparent);border-color:var(--blue)}
 .kb-tick{flex:none;color:var(--dim)}

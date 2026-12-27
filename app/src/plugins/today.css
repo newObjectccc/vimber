@@ -1,9 +1,8 @@
 /* The daily brief sits in the same container as the canvas. Container
    queries account for the sidebar being visible, hidden or resized. */
 #station .db-head { gap:6px; min-height:56px; }
-#station .db-head h1 { font-size:calc(var(--ui-size) + 1px); }
+#station .db-head h1 { font-size:calc(var(--ui-size) + 1px); margin-inline-end:clamp(8px,1.6cqw,20px); }
 #station .db-head .db-demo-switch { flex-direction:row-reverse; margin-right:4px; }
-#station .db-separator { width:1px; height:16px; background:var(--vc-border); margin-inline:11px; }
 #station .db-scroll {
   flex:1; overflow:auto; min-height:0; scroll-padding-block:20px;
   --db-muted:color-mix(in srgb,var(--fg) 38%,var(--dim));
@@ -62,7 +61,7 @@
 #station .db-origin { margin:14px 0 23px; }
 #station .db-origin button { padding:4px 0; line-height:1.5; font-size:var(--ui-small); color:var(--db-muted); flex-wrap:wrap; }
 #station .db-origin button:hover,#station .db-open:hover strong { color:var(--blue); }
-#station .db-origin button>span:nth-last-child(2) { border-inline-start:1px solid var(--vc-border); padding-left:11px; }
+#station .db-origin button>span:nth-last-child(2) { margin-inline-start:8px; color:var(--fg); }
 #station .db-source { gap:5px; font:var(--ui-small) var(--mono); }
 #station .db-source .vc-source { font-family:var(--vc-sans); }
 #station .db-origin i { font-style:normal; color:var(--dim); }
@@ -81,7 +80,6 @@
 #station .db-heading h3 { font-size:calc(var(--ui-size) + 2px); font-weight:620; }
 #station .db-disclosure { width:100%; text-align:left; padding:17px 0; font-size:var(--ui-body); color:var(--db-muted); }
 #station .db-disclosure:hover { color:var(--fg); }
-#station .db-rail { border-left:1px solid var(--line); padding-left:var(--db-gap); }
 #station .db-rail .db-heading:first-child { margin-top:0; }
 #station .db-rail .db-heading { margin-bottom:11px; }
 #station .db-agent { padding:16px 0; border-bottom:1px solid var(--line); }
@@ -119,7 +117,6 @@
 @container vc (max-width:940px) {
   #station .db-wrap { padding:var(--ui-padding,22px) var(--ui-padding,24px) 48px; }
   #station .db-columns { grid-template-columns:minmax(0,1fr) 240px; gap:20px; }
-  #station .db-rail { padding-left:20px; }
   #station .db-agent.db-wait { padding:14px; }
   #station .db-next .db-open { gap:10px; }
   #station .db-next time { width:58px; font-size:var(--ui-small); }
@@ -133,9 +130,7 @@
 @container vc (max-width:780px) {
   #station .db-wrap { padding:var(--ui-padding,16px) var(--ui-padding,17px) 34px; }
   #station .db-columns { grid-template-columns:minmax(0,1fr) 210px; gap:16px; }
-  #station .db-rail { padding-left:16px; }
   #station .db-head { gap:3px; min-height:49px; }
-  #station .db-head .db-separator { margin-inline:5px; }
   #station .db-head h1 { font-size:var(--ui-body); }
   #station .db-head .vc-button.quiet { padding-inline:5px; }
   #station .db-first,#station .db-empty { padding:16px; }
@@ -161,8 +156,7 @@
 }
 @container vc (max-width:590px) {
   #station .db-columns { grid-template-columns:1fr; }
-  #station .db-rail { border:0; padding-left:0; }
-  #station .db-head h1,#station .db-head .db-separator,#station .db-head [data-op=manager] { display:none; }
+  #station .db-head h1,#station .db-head [data-op=manager] { display:none; }
   #station .db-intro { align-items:flex-start; flex-direction:column; }
   #station .db-top { align-items:flex-start; position:relative; }
   #station .db-top-actions { position:absolute; top:0; right:0; }

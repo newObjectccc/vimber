@@ -85,7 +85,6 @@
   background: rgba(var(--bar), 0.94);
   font-size: 15px;
   padding: 6px 11px;
-  border-left: 3px solid var(--pc);
   max-width: calc(375px / var(--label-scale));
   transform-origin: left bottom;
   transform: scale(var(--label-scale));

@@ -48,7 +48,6 @@ function health(h, day) {
 function toolbar(h) {
   return `<header class="vc-head db-head">
     <h1>${icon(h.spec.view.icon,20)}<span class="vc-trunc">${esc(h.spec.view.title)}</span></h1>
-    <span class="db-separator"></span>
     ${button('library', '全部资料', 'layers', 'quiet') + small('search','搜索所有资料 · /','search')}
     <span class="vc-spacer"></span>
     ${h.demo ? button('live','切到我的工作','right','db-demo-switch') + small('reset-demo','重置示例','sync') :
@@ -307,7 +306,7 @@ export function daily(h,d) {
 }
 
 export function handoff(h, detail) {
-  return `<header class="vc-head">${button('back','今天','back','quiet')}<span class="db-separator"></span>
+  return `<header class="vc-head">${button('back','今天','back','quiet')}
       <h1>确认会话和资料</h1><span class="vc-spacer"></span>${h.demo ? badge('示例 · 不会执行','demo') : '预览后再确认'}</header>
     <section class="vc-detail db-handoff">${detail(h)}</section>`;
 }

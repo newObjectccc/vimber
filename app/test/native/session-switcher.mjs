@@ -75,6 +75,18 @@ async function drive() {
     ok(state.shownWorkspaces?.length===2,'multi-project view');
     search();
     ok(dialog.open && document.activeElement===input,'search after settings');
+    const first = $('#sf-list [aria-selected=true]');
+    key('ArrowDown');
+    const next = $('#sf-list [aria-selected=true]');
+    ok(next!==first && input.getAttribute('aria-activedescendant')===next.id,'selection did not follow the keyboard');
+    ok(getComputedStyle(next).backgroundColor!==getComputedStyle(first).backgroundColor,'indistinguishable results');
+    for (const row of [next, $('#side .row.on:not(.ws,.vc-entry)'), $('.project-labels button')]) {
+      const style = getComputedStyle(row);
+      ok(style.boxShadow==='none' && style.borderLeft===style.borderRight,'single-sided accent on '+row.className);
+    }
+    key('ArrowUp');
+    ok(first.getAttribute('aria-selected')==='true','failed to restore search selection');
+    await log('PASS keyboard selection uses a full row highlight without a side stripe');
     $('#mcp-button').click();
     await window.__vc.mcp;
     ok(!$('#mcp-panel').open && dialog.open,'MCP took over session search');
