@@ -33,8 +33,9 @@ test('help recognises written modifier keys and preserves the displayed spelling
 });
 
 test('Space sequences stay together and combined Mac modifiers can be entered in either order', () => {
-  const shortcuts = [['快捷键', [['Space d', 'Markdown'], ['<Space>g', 'Codediff'], ['⇧⌘G', '代码改动'], ['⌘⇧,', '主题']]]];
-  for (const [query, visible] of [['space d','Space d'],['Space+g','&lt;Space&gt;g'],['<Space>d','Space d'],
+  const shortcuts = [['快捷键', [['Space d', 'Markdown'], ['<Space>D / <Space>p', '复制会话配置'],
+    ['<Space>g', 'Codediff'], ['⇧⌘G', '代码改动'], ['⌘⇧,', '主题']]]];
+  for (const [query, visible] of [['space d','Space d'],['Space D','&lt;Space&gt;D'],['Space+g','&lt;Space&gt;g'],['<Space>d','Space d'],
     ['快捷键 Space g','&lt;Space&gt;g'],['cmd+shift+g','⇧⌘G'],['Shift+Cmd+,','⌘⇧,']]) {
     const { count, body } = helpResults(shortcuts, query, true);
     assert.equal(count, 1, query);
@@ -53,6 +54,15 @@ test('full help highlights only matching rows, an empty query restores the entir
   assert.match(located.body, /搜索会话/);
   assert.match(located.body, /接回<mark>会话<\/mark>/);
   assert.match(helpResults(groups, '不存在', true).body, /没有匹配/);
+});
+
+test('overlapping search terms leave the original text intact', () => {
+  const text = '创建共识 Markdown';
+  for (const query of ['创建共 建共识', '共识 共识', 'Mark markdown', '共识 创建共识']) {
+    const { body, count } = helpResults([['画布', [[text]]]],query,true);
+    assert.equal(count, 1);
+    assert.equal(body.replace(/<[^>]+>/g, ''), '画布' + text);
+  }
 });
 
 test('help treats punctuation literally and escapes section, key and plugin content even when marked', () => {

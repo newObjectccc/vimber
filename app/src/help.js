@@ -26,29 +26,39 @@ function pattern(word) {
   const keys = word.replace(/(?:cmd|command)\+/gi, '⌘').replace(/(?:ctrl|control)\+/gi, '⌃')
     .replace(/shift\+/gi, '⇧').replace(/(?:option|alt)\+/gi, '⌥');
   const escape = c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // The help tables use "Space d", plugin shortcuts use "<Space>d".
+  // Space d and <Space>d are equivalent, but Space D runs a different action.
   const leader = /^(?:space[\s+]+|<space>)([!-~])$/i.exec(keys);
-  if (leader) return '(?:Space\\s+|Space\\+|<Space>)' + escape(leader[1]);
+  if (leader) return new RegExp('(?:\\bSpace\\s+|\\bSpace\\+|<Space>)' + escape(leader[1]) + '(?=$|\\s|/)', 'gu');
   const parts = [...keys].map(c => modifiers[c] || escape(c));
   if (/^(?:⌘⇧|⇧⌘)/.test(keys)) {
     const [a, b] = parts;
     parts.splice(0, 2, '(?:' + a + b + '|' + b + a + ')');
   }
-  return parts.join('');
+  return new RegExp(parts.join(''), 'giu');
 }
 
 export function helpResults(groups, query, filter) {
   const words = query.match(/space\s+[!-~](?=\s|$)|\S+/gi) || [];
-  const terms = [...new Set(words)].sort((a,b) => b.length - a.length).map(pattern);
-  const tests = terms.map(term => new RegExp(term, 'iu'));
-  const highlight = new RegExp('(' + terms.join('|') + ')', 'iu');
-  const mark = value => String(value).split(highlight).map((part, i) => i % 2 ? '<mark>' + esc(part) + '</mark>' : esc(part)).join('');
+  const tests = [...new Set(words)].map(pattern);
+  // Mark ranges in the source text once, including overlapping query terms.
+  function mark(value) {
+    const text = String(value);
+    const matches = tests.flatMap(test => [...text.matchAll(test)]).sort((a,b) => a.index - b.index);
+    let result = '', end = 0;
+    for (const m of matches) {
+      const next = m.index + m[0].length;
+      if (next <= end) continue;
+      result += esc(text.slice(end, m.index)) + '<mark>' + esc(text.slice(Math.max(m.index, end), next)) + '</mark>';
+      end = next;
+    }
+    return result + esc(text.slice(end));
+  }
   let count = 0, body = '';
   for (const [title, rows] of groups) {
-    const remaining = tests.filter(test => !test.test(title));
+    const remaining = tests.filter(test => title.search(test) < 0);
     let table = '';
     for (const row of rows) {
-      const match = tests.length && remaining.every(test => row.some(cell => test.test(cell)));
+      const match = tests.length && remaining.every(test => row.some(cell => String(cell).search(test) >= 0));
       if (filter && tests.length && !match) continue;
       if (match) count++;
       const format = match ? mark : esc;
