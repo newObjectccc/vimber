@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connected, connections, consensusGraph, delivery, fromLayout, toLayout, linkMenu, linkPath, noteBody, pair, setLinked, supported, targets } from '../src/consensus.js';
-import { EditHistory, shelve, draftList, distribute } from '../src/canvas.js';
+import { connected, connections, consensusGraph, delivery, fromLayout, toLayout, filterLinkTargets, linkRows, linkPath, noteBody, pair, setLinked, supported, targets } from '../src/consensus.js';
+import { cardTitles, EditHistory, shelve, draftList, distribute } from '../src/canvas.js';
 
 function fixture() {
   const node = (id, x, y) => ({ id, x, y, ws: '/one', title: '共识 <' + id + '>' });
@@ -18,7 +18,7 @@ test('legacy or imported links without revision stamps cannot claim delivery or 
   a.consensus = b.consensus = [n.id];
   const snapshot = { exists: true, contextReady: true };
   assert.equal(delivery(a, n, n, snapshot), '下次提问生效');
-  const menu = linkMenu(state, n, 0, new Map([[n.id, n]]), new Map([['a', snapshot], ['b', snapshot]]));
+  const menu = linkRows(n, targets(state, n), a.id, new Map([[n.id, n]]), new Map([['a', snapshot], ['b', snapshot]]));
   assert.match(menu, /下次提问生效/);
   assert.match(menu, /hooks/);
 });
@@ -77,7 +77,7 @@ test('either endpoint can link, and each edge is independent of the others', () 
   assert.notEqual(b.linkVersion, version);
   assert.deepEqual(connected(state, n), [a]);
   assert.deepEqual(targets(state, n, true), [a]);
-  assert.doesNotMatch(linkMenu(state, n, 0, new Map(), new Map(), false, true), /codex/);
+  assert.doesNotMatch(linkRows(n, targets(state, n, true), a.id, new Map(), new Map()), /codex/);
   assert.deepEqual(connected(state, b), [m]);
   assert.equal(pair(n, b).linked, false);
   assert.equal(pair(a, n).linked, true);
@@ -94,7 +94,7 @@ test('only active cards in the same workspace can be connected', () => {
   assert.deepEqual(targets(state, n), [b]);
   b.agent = 'local-custom-cli';
   assert.equal(setLinked(state, b, n, true), false);
-  assert.match(linkMenu(state, n, 0, new Map(), new Map(), false), /disabled.*此 CLI 暂不支持/);
+  assert.match(linkRows(n, targets(state, n), b.id, new Map(), new Map()), /disabled.*此 CLI 暂不支持/);
   for (const agent of ['claude', 'codex', 'droid', 'pi']) assert.ok(supported({ agent }));
   state.notes = [];
   assert.equal(setLinked(state, a, m, true), false);
@@ -148,6 +148,37 @@ test('a delivery receipt matches both the saved revision and this link generatio
   assert.equal(check(), '文件不可读');
 });
 
+test('link search combines title and agent terms, preserves visual order and respects project and unlink scope', () => {
+  const { state, a, b, n, m } = fixture();
+  a.title = '接口测试';
+  b.title = '接口联调';
+  b.draft = n.body = '草稿私密内容';
+  n.title = '发布约定';
+  state.cards.push({ ...b, ws: '/other', id: 'other' });
+  setLinked(state, n, a, true);
+  const list = targets(state, n);
+  assert.equal(filterLinkTargets(list, '　 '), list);
+  assert.deepEqual(filterLinkTargets(list, '接口'), [a, b]);
+  assert.deepEqual(filterLinkTargets(list, ' ＣoＤex　 接口 '), [b]);
+  assert.deepEqual(filterLinkTargets(list, '接口 claUDe'), [a]);
+  assert.deepEqual(filterLinkTargets(list, '草稿'), []);
+  assert.deepEqual(filterLinkTargets(targets(state, n, true), 'codex'), []);
+  assert.deepEqual(filterLinkTargets(targets(state, a), '约定 发'), [n]);
+  assert.deepEqual(filterLinkTargets(targets(state, a), '草稿'), []);
+  assert.deepEqual(filterLinkTargets(targets(state, a, true), m.title), []);
+});
+
+test('a duplicate title number selects the same ID in filtered and unfiltered results', () => {
+  const { state, a, b, n } = fixture();
+  b.title = a.title;
+  b.agent = a.agent;
+  const title = cardTitles(state.cards), list = targets(state, n);
+  assert.deepEqual(filterLinkTargets(list, '#2 共识', title), [a]);
+  const rows = linkRows(n, list, a.id, new Map(), new Map(), false, title);
+  assert.match(rows, /class="link-row sel" data-target="a" aria-current="true" title="#2 /);
+  assert.match(rows, /class="link-row" data-target="b" aria-current="false" title="#1 /);
+});
+
 test('preview and link menu treat Markdown and user titles as plain text', () => {
   const { state, a, n } = fixture();
   const html = noteBody(n, { lines: ['<img src=x>', 'a & b'], editing: true }, 0);
@@ -156,8 +187,10 @@ test('preview and link menu treat Markdown and user titles as plain text', () =>
   assert.match(html, /仅共享已保存内容/);
   assert.doesNotMatch(html, /<img|<n>/);
   assert.match(noteBody(n, null, 0, '#2 <同名>'), /#2 &lt;同名&gt;/);
-  const menu = linkMenu(state, a, 0, new Map(), new Map(), false);
+  n.id = 'a"b';
+  const menu = linkRows(a, targets(state, a), n.id, new Map(), new Map());
   assert.match(menu, /&lt;n&gt;/);
-  assert.match(menu, /&lt;a&gt;/);
+  assert.match(menu, /data-target="a&quot;b"/);
+  assert.doesNotMatch(menu, /<n>/);
   assert.match(menu, /aria-pressed="false"/);
 });

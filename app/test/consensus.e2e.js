@@ -47,6 +47,14 @@
     const activeNote = () => graph.notes.find(n => n.id === state.cur);
     const ready = () => rt.mode === 'session' && term.client !== null && term.text().trim().length;
     const links = () => [...document.querySelectorAll('.link-row')];
+    const search = value => {
+      if (!rt.links.searching) key('/');
+      const input = $('#link-query');
+      check(input === document.activeElement, 'link search focused');
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return input;
+    };
     const toggle = async () => {
       key(' ');
       await until(() => !rt.savingLinks, 'link save');
@@ -105,9 +113,38 @@
       await toggle();
       check(first().consensus?.includes(activeNote().id) && !second().consensus?.length, 'only first');
       await snap('links');
-      key('j'); key('Enter');
+      key('j'); key('k');
+      const field = search('');
+      key('n', { ctrlKey: true }, field);
+      check($('.link-row.sel').dataset.target === second().id, 'Ctrl+n next result');
+      key('p', { ctrlKey: true }, field);
+      check($('.link-row.sel').dataset.target === first().id, 'Ctrl+p previous result');
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      field.value = 'yan';
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+      key('Enter', { isComposing: true }, field);
+      key('Escape', {}, field);
+      check(!rt.savingLinks && rt.links.searching && links().length === 2 && first().consensus.length, 'IME keys stay in input');
+      field.value = '验收';
+      field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      check(links().length === 1 && links()[0].dataset.target === second().id, 'filter after composition');
+      search('不存在的会话');
+      key('Enter', {}, field);
+      check(!links().length && !$('.link-target') && !rt.savingLinks && !second().consensus?.length, 'empty search is inert');
+      search('Codex 验收');
+      check($('.link-target')?.dataset.id === second().id, 'canvas follows filtered result');
+      field.setSelectionRange(2, 2);
+      await snap('link-search');
+      key('Enter', {}, field);
       await until(() => !rt.savingLinks, 'second save');
+      check(document.activeElement === field && field.selectionStart === 2 && field.value === 'Codex 验收'
+        && links().length === 1 && links()[0].getAttribute('aria-pressed') === 'true', 'save keeps field, caret and result');
+      key('Escape', {}, field);
+      check(rt.mode === 'links' && links().length === 2 && !field.value && !rt.links.searching
+        && $('.link-row.sel').dataset.target === second().id, 'first Escape returns to same target');
       key('Escape');
+      check(rt.mode === 'normal' && !$('.link-target'), 'second Escape closes links');
+      await log('PASS link search with IME, Ctrl+n/p, empty result, filtered target, caret and two-step Escape');
       check(second().consensus?.includes(activeNote().id) && document.querySelectorAll('.wire').length === 2, 'both linked');
       key('u');
       await until(() => !rt.savingLinks, 'persist undo');
@@ -126,6 +163,9 @@
       await until(() => rt.mode === 'normal', 'second :wq');
       await cmd('link');
       check(!links().length && !$('.wire'), 'other workspace has no targets');
+      const isolated = search('codex');
+      check(!links().length, 'search stays in workspace');
+      key('Escape', {}, isolated);
       key('Escape'); key('g'); key('t');
       await until(() => state.ws === project, 'back to first workspace');
       check(activeNote()?.title === '订单服务约定' && document.querySelectorAll('.wire').length === 2, 'restore per workspace');
@@ -158,8 +198,12 @@
       await log('PASS archive + undo → reopen and save same Markdown, one wire remains');
     } else if (stage === 'writeError') {
       key(' '); key('l');
-      await toggle();
+      const filtered = search('codex');
+      key('Enter', {}, filtered);
+      await until(() => !rt.savingLinks, 'failed link save');
       check(rt.msg.includes('保存失败') && second().consensus.length && $('.wire'), 'failed unlink rolls back');
+      check(filtered.value === 'codex' && links()[0].getAttribute('aria-pressed') === 'true', 'rollback restores filtered row');
+      key('Escape', {}, filtered);
       key('Escape'); key('d'); key('d'); key('y');
       await until(() => !rt.savingLinks, 'failed archive');
       check(rt.msg.includes('保存失败') && activeNote() && $('.wire'), 'failed archive rolls back');
@@ -170,7 +214,13 @@
       await until(() => rt.mode === 'normal' && rt.msg.includes('找不到共识'), 'missing file feedback');
       await cmd('unlink');
       check(links().length === 1, 'unlink only offers connected sessions');
-      await toggle();
+      const field = search('claude');
+      check(!links().length, 'unlink search excludes disconnected sessions');
+      search('验收');
+      key('Enter', {}, field);
+      await until(() => !rt.savingLinks, 'filtered unlink');
+      check(!links().length && !$('.link-target'), 'unlink removes last search result');
+      key('Escape', {}, field);
       key('Escape');
       check(!$('.wire') && !first().consensus.length && !second().consensus.length, 'unlink missing file');
       await log('PASS missing file feedback, no implicit recreation, disconnect final session');

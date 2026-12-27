@@ -54,6 +54,17 @@ export function targets(state, source, detachOnly = false) {
   return order((isConsensus(source) ? state.cards : state.notes).filter(x => x.ws === source.ws));
 }
 
+// Filter the existing workspace / unlink scope, never terminal or Markdown content.
+const fold = text => text.normalize('NFKC').toLowerCase();
+export function filterLinkTargets(list, query, titleOf = c => c.title) {
+  const words = fold(query).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return list;
+  return list.filter(c => {
+    const text = fold([titleOf(c), c.agent].join(' '));
+    return words.every(word => text.includes(word));
+  });
+}
+
 export function connected(state, source) {
   if (!source) return [];
   const list = isConsensus(source) ? state.cards : state.notes;
@@ -155,22 +166,16 @@ export function port(count, note = false) {
     ' · Space l"><svg width="15" height="14" viewBox="0 0 18 16" aria-hidden="true"><circle cx="3" cy="12" r="2"/><circle cx="15" cy="4" r="2"/><path d="M5 12 C11 12 7 4 13 4"/></svg>' + label + '</button>';
 }
 
-export function linkMenu(state, source, index, files, snaps, saving, detachOnly = false) {
-  const list = targets(state, source, detachOnly);
-  const noun = isConsensus(source) ? '会话' : '共识';
-  const hint = detachOnly ? '没有可断开的连线' : isConsensus(source) ? '先按 o 新建一个会话' : '先按 Space d 新建共识 Markdown';
-  const rows = list.map((other, i) => {
+export function linkRows(source, list, selected, files, snaps, saving, titleOf = c => c.title) {
+  return list.map(other => {
     const { card, note, linked } = pair(source, other);
     const status = delivery(card, note, files.get(note.id), snaps.get(card.id));
-    return '<button class="link-row' + (i === index ? ' sel' : '') + '" data-row="' + i +
+    const title = esc(titleOf(other));
+    return '<button class="link-row' + (other.id === selected ? ' sel' : '') + '" data-target="' + esc(other.id) +
+      '" aria-current="' + (other.id === selected) + '" title="' + title +
       '" aria-pressed="' + linked + '"' + (saving || (!linked && !supported(card)) ? ' disabled' : '') +
       '><span class="tick">' + (linked ? '✓' : '·') + '</span><span class="link-name">' +
-      esc(other.title) + '</span><span class="dim">' + (isConsensus(other) ? 'MD' : esc(other.agent)) +
+      title + '</span><span class="dim">' + (isConsensus(other) ? 'MD' : esc(other.agent)) +
       '</span><span class="receipt">' + status + '</span></button>';
   }).join('');
-  return '<div class="links-head"><h3>' + (detachOnly ? '断开' : '连接') + noun + ' · ' + esc(source.title) +
-    '</h3><button class="links-close">完成 Esc</button></div>' +
-    '<div class="link-list">' + (rows || '<div class="dim">' + hint + '</div>') + '</div>' +
-    '<p>已连线的会话在下次提问时读取已保存的共识。断开不清除历史。</p>' +
-    '<div class="keys">' + (saving ? '正在保存连线…' : 'j k 选择　空格 / Enter ' + (detachOnly ? '断开' : '连线或断开') + '　Esc 返回') + '</div>';
 }

@@ -30,8 +30,9 @@ import { noteHtml } from './composer.js';
 import { createForks } from './fork.js';
 import { forkLabel } from './fork-model.js';
 import { createKeyboard } from './keyboard.js';
-import { isConsensus, consensusGraph, toLayout, fromLayout, pair, targets, connected, supported, setLinked,
-  delivery, connections, linkPath, noteBody, port, linkMenu } from './consensus.js';
+import { isConsensus, consensusGraph, toLayout, fromLayout, pair, connected, supported, setLinked,
+  delivery, connections, linkPath, noteBody, port } from './consensus.js';
+import { createLinkPicker, LINK_MENU } from './link-picker.js';
 import './consensus.css';
 
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
@@ -990,12 +991,21 @@ function showPath(note) {
   $('md-path').select();
 }
 
+const linkPicker = createLinkPicker($('pop'), {
+  rt, graph, files, snaps, titleOf: c => titleOf(c), toggle: toggleLink, close: closeLinks, renderGuide,
+  highlight(id) {
+    const current = $('world').querySelector('.link-target'), next = nodes.get(id);
+    if (current === next) return;
+    current?.classList.remove('link-target');
+    next?.classList.add('link-target');
+  },
+});
+
 function showLinks(source, detachOnly = false) {
   if (isCover(state, source)) { rt.msg = '先按 Enter 展开分组，再选择具体卡片'; return render(); }
   if (!source || isNote(source)) { rt.msg = '先选中一张会话卡或共识卡'; return render(); }
   goto(source);
-  const list = targets(graph, source, detachOnly);
-  rt.links = { source, detachOnly, index: Math.max(0, list.findIndex(x => pair(x, source).linked)) };
+  rt.links = linkPicker.open(source, detachOnly);
   Object.assign(rt, { pane: 'canvas', mode: 'links', toks: [], pop: '', msg: '' });
   render();
 }
@@ -1019,25 +1029,6 @@ async function toggleLink(a, b) {
     : '已连接「' + note.title + '」和「' + card.title + '」 · ' + status;
   render();
 }
-
-function linkKey(k) {
-  const m = rt.links, list = targets(graph, m.source, m.detachOnly);
-  if (k === 'Escape' || k === 'q') return closeLinks();
-  if (!list.length) return;
-  if (k === 'j' || k === 'ArrowDown' || k === 'Tab') m.index = (m.index + 1) % list.length;
-  if (k === 'k' || k === 'ArrowUp') m.index = (m.index + list.length - 1) % list.length;
-  if (k === ' ' || k === 'Enter') return toggleLink(m.source, list[m.index]);
-  render();
-}
-
-$('pop').addEventListener('click', e => {
-  if (!rt.links || rt.savingLinks || rt.help) return;
-  if (e.target.closest('.links-close')) return closeLinks();
-  const row = e.target.closest('.link-row');
-  if (!row) return;
-  rt.links.index = Number(row.dataset.row);
-  linkKey('Enter');
-});
 
 $('winbar').addEventListener('click', e => {
   if (rt.mobileBusy) return;
@@ -1617,7 +1608,7 @@ function handle(k) {
   if (rt.creatingNote || rt.savingLinks) return;
   if (dragLink) { if (k === 'Escape') { finishDrag(); render(); } return; }
   if (k === '?') return toggleHelp();
-  if (rt.mode === 'links') return linkKey(k);
+  if (rt.mode === 'links') return linkPicker.key(k);
   if (rt.pop === 'mdpath') { rt.pop = ''; rt.msg = ''; return render(); }
   if (rt.mode === 'read') return readKey(k);
   if (rt.mode === 'visual') {
@@ -1715,6 +1706,7 @@ addEventListener('keydown', e => {
   const k = keyName(e);
   if (!k) return;
   e.preventDefault();
+  if (rt.mode === 'links' && e.repeat && ['Enter', ' ', 'Escape'].includes(k)) return;
   handle(k);
 });
 
@@ -1769,7 +1761,7 @@ addEventListener('keydown', e => {
 /* Keyboard first: a click outside the terminal must not steal focus from it. */
 addEventListener('mousedown', e => {
   if (panelOpen()) return;
-  if (!rt.help && ($('kb-layer').contains(e.target) || e.target.id === 'md-path')) return;
+  if (!rt.help && ($('kb-layer').contains(e.target) || e.target.id === 'md-path' || e.target.id === 'link-query')) return;
   if (!rt.help && (rt.cmd ? e.target === $('cmdi') : $('station').contains(e.target) || $('term').contains(e.target) || $('readScroll').contains(e.target))) return;
   e.preventDefault();
 });
@@ -1830,6 +1822,7 @@ addEventListener('resize', () => { follow(); render(); });
 const CANVAS_HELP = [
   ['Space d  :md [标题]', '新建共识 Markdown，直接进 nvim · e 再编辑 · :mdpath 查看位置'],
   ['Space l  gl  :link', '管理连线 · j k 选目标 · Space 切换 · Esc 返回，也可拖动卡片上的连线按钮'],
+  ['连线 /  ⌃n ⌃p  Enter', '按标题或 Agent 搜索 · 选择结果并切换连线 · Esc 退出搜索'],
   ['共识生效范围', '同一工作区，已连线的会话下次提问时读取已保存内容。断开不清除历史'],
   ['⌃h   ⌃l', '项目栏 / 画布 · Space e 显示或隐藏侧栏'],
   ['侧栏 j k   h l   za', '选择 · 折叠 / 展开 · 切换折叠'],
@@ -2008,12 +2001,7 @@ function renderCards(board, r, navigating) {
   }
   classes(world, (cam.s < .75 ? 'lod-map' : 'lod-read') + (hasNotes ? ' with-notes' : ''));
   setHtml($('edges'), paths);
-  let hot;
-  if (rt.links) {
-    const m = rt.links, list = targets(graph, m.source, m.detachOnly);
-    m.index = Math.max(0, Math.min(m.index, list.length - 1));
-    hot = list[m.index]?.id;
-  }
+  const hot = rt.links?.selected;
   if (navigating) {
     world.current?.classList.remove('cur');
     nodes.get(state.cur)?.classList.add('cur');
@@ -2225,7 +2213,7 @@ function render(reason) {
   const sideAction = rt.mode === 'confirm' && !rt.help && rt.pane === 'side' && rt.confirm.action;
   let html = '';
   if (rt.help) html = helpHtml();
-  else if (rt.links) html = linkMenu(graph, rt.links.source, rt.links.index, files, snaps, rt.savingLinks, rt.links.detachOnly);
+  else if (rt.links) html = LINK_MENU;
   else if (rt.pop === 'mdpath') html = '<h3>共识文件位置</h3><input id="md-path" readonly aria-label="共识文件位置" value="' +
     esc(files.get(state.cur)?.path || '') + '"><div class="keys">⌘C 复制完整路径　Esc 返回</div>';
   else if (rt.mode === 'picker') html = agentMenu(agents, rt.picker,
@@ -2242,8 +2230,9 @@ function render(reason) {
   /* Rebuilding unchanged rows would swallow a click in progress. */
   if (pop.html !== html) {
     pop.innerHTML = html; pop.html = html; pop.scrollTop = 0;
-    pop.querySelector('.link-row.sel,.agent-option.sel')?.scrollIntoView({ block: 'nearest' });
+    pop.querySelector('.agent-option.sel')?.scrollIntoView({ block: 'nearest' });
   }
+  if (rt.links && !rt.help) linkPicker.paint();
   showFps(!!state.fps);
   revealSide($('side'), !state.sideHidden, plugins.visible);
   if (sideAction) {

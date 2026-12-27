@@ -115,10 +115,15 @@ export function guide(rt, { agent, inputMode, handoff, row, hasCards, hasWorkspa
   const edit = ['i', handoff ? '预览发送' : plan ? '启动' : '交互'];
   const prefix = rt.toks.find(k => !/^\d$/.test(k));
   const side = rt.pane === 'side', tool = rt.view?.tool;
-  const tips = (name, keys, color = 'blue') => ({ name, color, keys: [...keys, [['session','dialog'].includes(rt.mode) || rt.cmd ? '⌘/' : '?', '帮助']] });
+  const tips = (name, keys, color = 'blue') => ({ name, color, keys: [...keys, [['session','dialog'].includes(rt.mode) || rt.cmd || rt.links?.searching ? '⌘/' : '?', '帮助']] });
   if (rt.help) return { name: 'HELP', color: 'blue', keys: [...SCROLL, ['q Esc', '关闭帮助']] };
   if (rt.savingLinks || rt.creatingNote) return { name: 'BUSY', color: 'yellow', keys: [['…', rt.creatingNote ? '创建共识中' : '保存连线中']] };
-  if (rt.mode === 'links') return tips('LINK', [['j k', '选择'], ['Space Enter', rt.links.detachOnly ? '断开' : '连接 / 断开'], ['Esc', '完成']], 'magenta');
+  if (rt.mode === 'links') {
+    const action = rt.links.detachOnly ? '断开' : '连接 / 断开';
+    return tips('LINK', rt.links.searching
+      ? [['↑ ↓  ⌃n ⌃p', '选择'], ['Enter', action], ['Esc', '退出搜索']]
+      : [['/', '搜索'], ['j k', '选择'], ['Space Enter', action], ['Esc', '完成']], 'magenta');
+  }
   if (rt.pop === 'mdpath') return tips('PATH', [['⌘C', '复制路径'], ['Esc', '返回']]);
   if (rt.mode === 'busy') return { name:'BUSY', color:'yellow', keys:[['…','正在处理']] };
   if (rt.mode === 'dialog') {

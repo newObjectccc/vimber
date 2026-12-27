@@ -44,7 +44,20 @@
 #winbar .new-note{margin-left:5px;line-height:1.3}
 #pop.md-links{width:460px;max-width:calc(100% - 32px);padding:14px;box-shadow:0 12px 35px #0004}
 #pop.md-links h3{margin:0}
-.md-links .link-list{margin:12px 0;max-height:40vh;overflow:auto}
+.md-links .link-search{display:flex;align-items:center;gap:8px;margin-top:10px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;color:var(--dim);background:rgb(var(--panel));cursor:text}
+.md-links .link-search:focus-within{border-color:var(--blue)}
+.md-links .link-search:focus-within label{color:var(--blue)}
+.md-links .link-search label,.md-links .link-clear{display:grid;place-items:center;cursor:pointer}
+.md-links #link-query{flex:1;min-width:0;color:var(--fg);background:transparent;border:0;outline:0;font:inherit;caret-color:var(--blue);-webkit-user-select:text;user-select:text}
+.md-links #link-query::placeholder{color:var(--dim)}
+.md-links .link-count{font-size:11px;font-variant-numeric:tabular-nums}
+.md-links .link-clear,.md-links .link-search kbd{height:20px;width:20px;background:transparent;border-radius:4px;color:inherit;border:0}
+.md-links .link-search kbd{border:1px solid var(--line);text-align:center;font:12px/18px var(--mono)}
+.md-links .link-clear:hover{color:var(--fg);background:var(--line)}
+.md-links .link-search [hidden]{display:none}
+/* Keep the search field stationary in the bottom-anchored popup as matches narrow. */
+.md-links .link-list{margin:8px 0;height:min(40vh,calc(var(--link-count) * (1.5em + 16px)));overflow:auto;overscroll-behavior:contain}
+.md-links .link-empty{display:grid;place-items:center;min-height:100%;font-size:12px}
 .md-links .link-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 9px;line-height:1.5}
 .md-links .link-row:disabled{cursor:default;opacity:.6}
 .md-links .link-row:hover{background:color-mix(in srgb,var(--magenta) 12%,transparent)}
@@ -56,7 +69,7 @@
 .md-links [aria-pressed=true] .tick{color:var(--ink);background:var(--magenta);border-color:var(--magenta)}
 .md-links [aria-pressed=true] .receipt{color:var(--magenta)}
 .md-links p{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;line-height:1.6;font-size:12px}
-#pop.md-links .keys{padding:0;margin-top:8px;color:var(--dim);font-size:11px}
+#pop.md-links .keys{padding:0;margin-top:8px;color:var(--dim);font-size:11px;white-space:normal}
 @media (max-width:1090px){#winbar .ws-path{display:none}#tabs .tab{padding:1px 5px}#tabs .path{max-width:26%}}
 @media (max-width:1160px),(max-height:760px){
   .with-notes ~ #mini{width:100px;height:50px;top:29px}
