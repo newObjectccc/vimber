@@ -1,5 +1,6 @@
 import { W, H, center, order } from './model.js';
 import { esc } from './ansi.js';
+import { shortcut } from './bindings/runtime.js';
 
 export const isConsensus = node => node?.kind === 'markdown';
 // Canvas operations (including groups, ordering and undo) see every card.
@@ -163,7 +164,7 @@ export function noteBody(note, info, count, title = note.title) {
 export function port(count, note = false) {
   const label = note ? (count ? '连到 ' + count + ' 个会话' : '连接会话') : (count ? '共识 ' + count : '连共识');
   return '<button class="md-port" aria-label="' + label + '" title="点击管理连线，或拖到' + (note ? '会话卡' : '共识卡') +
-    ' · Space l"><svg width="15" height="14" viewBox="0 0 18 16" aria-hidden="true"><circle cx="3" cy="12" r="2"/><circle cx="15" cy="4" r="2"/><path d="M5 12 C11 12 7 4 13 4"/></svg>' + label + '</button>';
+    ' · ' + esc(shortcut('menu.links')) + '"><svg width="15" height="14" viewBox="0 0 18 16" aria-hidden="true"><circle cx="3" cy="12" r="2"/><circle cx="15" cy="4" r="2"/><path d="M5 12 C11 12 7 4 13 4"/></svg>' + label + '</button>';
 }
 
 export function linkRows(source, list, selected, files, snaps, saving, titleOf = c => c.title) {

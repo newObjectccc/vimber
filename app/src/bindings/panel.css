@@ -1,0 +1,51 @@
+#settings-open,#tabs .config-tab,#vc-settings button{font:inherit;background:none;border:0;color:inherit;cursor:pointer;border-radius:6px;white-space:nowrap}
+#settings-open{padding:1px 8px;color:var(--dim);border:1px solid var(--line);font-size:11px}
+#settings-open.problem{color:var(--yellow)}
+#tabs .config-tab{font-size:12px;padding:2px 8px}
+#tabs .config-tab kbd{font:inherit;opacity:.82}
+#tabs .config-tab.on,#vc-settings [data-open]{background:var(--blue);color:var(--on-blue,var(--ink));font-weight:700}
+#tabs .config-tab:not(.on):hover,#settings-open:hover,#vc-settings button:not([data-open]):hover{background:color-mix(in srgb,var(--fg) 10%,transparent);color:var(--fg)}
+#vc-settings{--muted:color-mix(in srgb,var(--fg) 72%,rgb(var(--panel)));--hover:color-mix(in srgb,var(--fg) 6%,transparent);--selected:color-mix(in srgb,var(--blue) 14%,transparent);padding:0;border:1px solid var(--line);border-radius:14px;background:rgb(var(--panel));color:var(--fg);width:min(780px,94vw);max-width:96vw;max-height:min(78vh,720px);font:13px/1.5 var(--mono);box-shadow:0 22px 70px #0005;overflow:hidden;margin:10vh auto auto;box-sizing:border-box}
+#vc-settings[open]{display:flex;flex-direction:column}
+#vc-settings::backdrop{background:#0004}
+#vc-settings header,#vc-settings nav,#vc-settings .settings-command{display:flex;align-items:center;gap:12px}
+#vc-settings header{padding:14px 18px;gap:18px;border-bottom:1px solid var(--line)}
+#vc-settings header strong{font-size:15px}
+#vc-settings input{flex:1;min-width:0;padding:7px 10px;font:14px var(--mono);color:inherit;background:rgb(var(--bar));border:1px solid var(--line);border-radius:7px}
+#vc-settings input:focus{outline:1px solid var(--blue);outline-offset:-1px}
+#vc-settings input::placeholder{color:var(--muted)}
+#vc-settings [data-close]{color:var(--muted);font-size:19px;line-height:26px;width:26px}
+#vc-settings nav{padding:10px 16px 8px;gap:4px}
+#vc-settings nav button{padding:4px 10px;color:var(--muted)}
+#vc-settings nav button[aria-pressed=true]{color:var(--blue);background:var(--selected);font-weight:700}
+#vc-settings nav span{margin-left:auto;font-size:11px;color:var(--muted)}
+#vc-settings .settings-error{white-space:normal;overflow:auto;text-align:left;max-height:72px;flex-shrink:0;margin:0 16px 6px;padding:6px 10px;color:var(--yellow);background:color-mix(in srgb,var(--yellow) 7%,transparent)}
+#vc-settings .settings-columns,#vc-settings .settings-row{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));align-items:center;gap:14px}
+#vc-settings .settings-columns{padding:2px 26px 6px;color:var(--muted);font-size:11px}
+#setting-list{padding:0 12px 6px;overflow-y:auto;overscroll-behavior:contain;min-height:100px;scroll-padding-block:4px}
+#setting-list p{padding:24px;text-align:center;color:var(--muted)}
+#vc-settings .settings-row{padding:7px 14px;border-radius:8px;cursor:pointer}
+#vc-settings .settings-row small,#vc-settings .settings-row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vc-settings .settings-row b{font-size:13px;font-weight:550}
+#vc-settings .settings-row small{font-size:11px;color:var(--muted)}
+#vc-settings .settings-row:hover{background:var(--hover)}
+#vc-settings .settings-row[aria-selected=true]{background:var(--selected)}
+#vc-settings code{font:inherit;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#vc-settings .settings-row code:last-child{color:var(--muted)}
+#vc-settings .settings-row code i{display:inline-block;width:12px;height:12px;margin-right:8px;border-radius:4px;vertical-align:-1px;outline:1px solid var(--line)}
+#vc-settings .changed,#vc-settings .settings-row[aria-selected=true] b{color:var(--blue)}
+#vc-settings footer{border-top:1px solid var(--line);background:rgb(var(--bar));padding:10px 20px 13px}
+#vc-settings .settings-detail{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-bottom:5px}
+#vc-settings footer code{user-select:text;-webkit-user-select:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vc-settings [data-open]{margin-left:auto;padding:4px 14px}
+#vc-settings [data-open]:disabled{opacity:.45;cursor:default}
+#vc-settings [data-open]:enabled:hover{filter:brightness(1.1)}
+@media(max-width:1130px){#tabs .config-tab span{display:none}}
+@media(max-width:880px){#win #tabs:has(.config-tab){gap:1px;overflow-x:auto}#tabs .config-tab{padding-inline:5px}#tabs .config-tab kbd{display:none}}
+@media(max-width:600px){#vc-settings nav span{display:none}#vc-settings header{gap:6px}#vc-settings nav button{padding-inline:5px}#vc-settings .settings-columns,#vc-settings .settings-row{gap:6px}#vc-settings .settings-columns{padding-inline:19px}#vc-settings .settings-row{padding-inline:7px}#vc-settings .settings-row small,#vc-settings .settings-row b{white-space:normal;overflow-wrap:anywhere}}
+#setting-list{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#setting-list::-webkit-scrollbar{width:7px}
+#setting-list::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px}
+#setting-list::-webkit-scrollbar-track{background:transparent}
+#vc-settings code:empty{display:none}
+#vc-settings .settings-row[aria-selected=true] small{color:var(--fg)}

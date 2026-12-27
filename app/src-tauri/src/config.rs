@@ -1,4 +1,4 @@
-//! The appearance config file: kept in the data directory, read with its includes.
+//! Settings in the application directory. Only appearance files expand includes.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,8 +7,19 @@ use serde::Serialize;
 
 use crate::env;
 
-pub fn path(home: &Path) -> PathBuf {
-    home.join("config")
+pub const LEGACY: &str = "config";
+pub const APPEARANCE: &str = "appearance.conf";
+pub const KEYS: &str = "keymaps.conf";
+
+pub fn editor(home: &Path, file: &str) -> Result<(PathBuf, String), String> {
+    let target = match file {
+        APPEARANCE => "vc-config-appearance",
+        KEYS => "vc-config-keys",
+        // A live pre-upgrade editor can still be attached to the old file.
+        LEGACY => "vc-config-nvim",
+        _ => return Err("未知配置文件".into()),
+    };
+    Ok((home.join(file), target.into()))
 }
 
 /// Writes the starting file unless one already exists.
@@ -30,20 +41,45 @@ pub struct Line {
     error: Option<String>,
 }
 
-/// Every setting line, with `include` expanded in place. A missing main file is
-/// just no settings.
-pub fn read(path: &Path) -> Vec<Line> {
+/// Read old settings first so an upgrade never modifies a user's original file.
+pub fn read_all(home: &Path) -> Vec<Line> {
     let mut out = Vec::new();
-    if let Ok(text) = fs::read_to_string(path) {
-        expand(path, &text, 0, &mut out);
+    for file in [LEGACY, APPEARANCE, KEYS] {
+        let path = home.join(file);
+        match fs::read_to_string(&path) {
+            Ok(text) => expand(&path, &text, 0, &mut out),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => out.push(Line { file: file.into(), line: 0, text: String::new(),
+                included: false, error: Some(format!("无法读取 {file}，{e}")) }),
+        }
     }
     out
+}
+
+/// New plugins and agents appear after first launch. Add their *commented*
+/// declarations only on opening the editor, never over an unsaved buffer.
+pub fn supplement(path: &Path, extra: &str) -> Result<(), String> {
+    use std::io::Write;
+    if extra.is_empty() { return Ok(()); }
+    if extra.lines().any(|s| !s.is_empty() && !s.starts_with('#')) {
+        return Err("补充说明只允许注释".into());
+    }
+    let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if !metadata.file_type().is_file() { return Ok(()); }
+    let body = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let mut file = fs::OpenOptions::new().append(true).open(path).map_err(|e| e.to_string())?;
+    let separator = if body.ends_with('\n') { "" } else { "\n" };
+    file.write_all(format!("{separator}{extra}").as_bytes()).map_err(|e| e.to_string())
 }
 
 fn expand(path: &Path, text: &str, depth: usize, out: &mut Vec<Line>) {
     let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for (i, text) in text.lines().enumerate() {
         let mut line = Line { file: file.clone(), line: i + 1, text: text.to_string(), included: depth > 0, error: None };
+        if depth == 0 && file == KEYS {
+            out.push(line);
+            continue;
+        }
         let Some(target) = text.trim().strip_prefix("include ") else {
             out.push(line);
             continue;
@@ -80,9 +116,28 @@ mod tests {
         fs::write(dir.join("themes/a.conf"), "color1 #ff0000\n").unwrap();
         create(&main, "font_size 14\ninclude themes/a.conf  # theme\ninclude nope.conf\n").unwrap();
         create(&main, "overwritten").unwrap();
-        let lines = read(&main);
+        let lines = read_all(&dir);
         let seen: Vec<_> = lines.iter().map(|l| (l.text.as_str(), l.included, l.error.is_some())).collect();
         assert_eq!(seen, [("font_size 14", false, false), ("color1 #ff0000", true, false), ("include nope.conf", false, true)]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn separates_files_and_never_loads_an_included_keymap() {
+        let dir = std::env::temp_dir().join(format!("vc-settings-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        create(&dir.join(LEGACY), "opacity 0.7").unwrap();
+        create(&dir.join(APPEARANCE), "opacity 0.3").unwrap();
+        let (keys, target) = editor(&dir, KEYS).unwrap();
+        assert_ne!(target, editor(&dir, LEGACY).unwrap().1);
+        assert!(editor(&dir, "../file").is_err());
+        create(&keys, "include config").unwrap();
+        assert!(supplement(&keys, "# note\nmap x y").is_err());
+        supplement(&keys, "# map x y\n").unwrap();
+        let lines = read_all(&dir);
+        assert_eq!(lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(),
+            ["opacity 0.7", "opacity 0.3", "include config", "# map x y"]);
+        assert!(lines.iter().all(|l| !l.included));
         fs::remove_dir_all(dir).unwrap();
     }
 }

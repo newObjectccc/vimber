@@ -291,33 +291,41 @@ fn resolve_dir(input: String) -> Result<String, String> {
     store::resolve_dir(&input)
 }
 
-/// The appearance file, created with `text` on first use. Returns its path.
+/// Create missing files without rewriting the user's configuration.
 #[tauri::command(async)]
-fn create_config(app: State<'_, App>, text: String) -> Result<String, String> {
-    let path = config::path(&app.core()?.home);
-    config::create(&path, &text)?;
-    Ok(path.display().to_string())
+fn create_config(app: State<'_, App>, text: String, bindings: String) -> Result<String, String> {
+    let core = app.core()?;
+    config::create(&core.home.join(config::LEGACY), "# 兼容旧配置。外观见 appearance.conf，快捷键见 keymaps.conf。\n")?;
+    let appearance = core.home.join(config::APPEARANCE);
+    config::create(&appearance, &text)?;
+    config::create(&core.home.join(config::KEYS), &bindings)?;
+    Ok(appearance.display().to_string())
 }
 
 #[tauri::command(async)]
 fn read_config(app: State<'_, App>) -> Result<Vec<config::Line>, String> {
-    Ok(config::read(&config::path(&app.core()?.home)))
+    Ok(config::read_all(&app.core()?.home))
 }
 
 /// The config file in nvim, in its own tmux session.
 #[tauri::command(async)]
-fn edit_config(app: State<'_, App>, theme: Option<String>) -> Result<String, String> {
+fn edit_config(app: State<'_, App>, file: String, row: Option<usize>, extra: Option<String>, theme: Option<String>) -> Result<String, String> {
     let core = app.core()?;
-    let name = "vc-config-nvim".to_string();
+    let (path, name) = config::editor(&core.home, &file)?;
     match core.tmux.state(&name)? {
         tmux::PaneState::Live => return Ok(name),
         tmux::PaneState::Dead => core.tmux.kill(&name)?,
         tmux::PaneState::Missing => {}
     }
     let program = env::which("nvim").ok_or("PATH 里找不到 nvim")?;
+    if file == config::KEYS {
+        config::supplement(&path, extra.as_deref().unwrap_or(""))?;
+    }
     let mut argv = vec![program.display().to_string()];
     themes::nvim_args(&mut argv, theme.as_deref());
-    argv.extend(["--".into(), config::path(&core.home).display().to_string()]);
+    if let Some(n) = row.filter(|n| *n > 0) { argv.push(format!("+{n}")); }
+    argv.push("--".into());
+    argv.push(path.display().to_string());
     core.tmux.spawn(&name, &core.home.display().to_string(), &[], &argv, false)?;
     Ok(name)
 }

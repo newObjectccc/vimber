@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
+import { keyHint, originalLabel, shortcut } from './bindings/runtime.js';
 import { asItem } from './agent-status.js';
 import { isNote, isCover, allCards } from './canvas.js';
 import {
@@ -19,7 +20,8 @@ import {
 } from './fork-model.js';
 import './fork.css';
 
-const kb = (key) => `<kbd>${key}</kbd>`;
+const kb = key => `<kbd>${esc(key === '⌘↵' ? keyHint('fork.save',key) :
+  key === '⇧⌘↵' ? keyHint('fork.send',key) : originalLabel('fork',String(key)))}</kbd>`;
 const textField = (e) => e.target.closest?.('input,textarea');
 const tabName = (t) => targets.find(([id]) => id === t)?.[1] || t;
 const size = (n) => (n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KiB');
@@ -81,12 +83,12 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     modal.open(
       '分叉快照',
       `<section class="kb-paper fork-paper fork-archive" data-phase="origin" tabindex="-1" data-autofocus>
-      <header><span class="kb-type">ORIGIN</span><strong>分叉快照 · ${esc(card.title)}</strong><button>返回 Esc</button></header>
+      <header><span class="kb-type">ORIGIN</span><strong>分叉快照 · ${esc(card.title)}</strong><button>返回 ${esc(shortcut('snapshot.exit'))}</button></header>
       <div class="fork-details"><b>${esc(find(f.parent)?.title || '原卡已移除')}</b>　${esc(forkLabel(f))} · ${esc(f.messages)} 条 · ${size(f.bytes)}
       <div>来源　${esc(f.parentSid || f.parent)}　截止　${esc(f.through)}</div>
       <div>目录　${esc(tilde(card.cwd || card.ws))}　${f.branch ? esc(f.branch + ' @ ' + f.base.slice(0, 9)) : '共享'}</div></div>
       <pre tabindex="0">正在读取本地快照…</pre>
-      <footer>仅显示分叉时选中的文字，原卡后续消息不会改变这份快照。<i></i><button>定位原卡 [f</button></footer>
+      <footer>仅显示分叉时选中的文字，原卡后续消息不会改变这份快照。<i></i><button>定位原卡 ${esc(shortcut('snapshot.parent'))}</button></footer>
     </section>`,
       (e) => {
         if (['Escape', 'q'].includes(e.key)) dialogs.close();
@@ -138,7 +140,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     modal.open(
       '读取分叉历史',
       `<section class="kb-prompt fork-loading" data-phase="fork-loading"><h3>分叉会话</h3>
-      <p role="status">正在核对 ${esc(tabName(card.agent))} 会话和已完成的回合…</p><button>取消 Esc</button></section>`,
+      <p role="status">正在核对 ${esc(tabName(card.agent))} 会话和已完成的回合…</p><button>取消 ${esc(shortcut('loading.cancel'))}</button></section>`,
       (e) => {
         if (e.key === 'Escape' || e.key === 'q') cancel();
         return true;
@@ -152,7 +154,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     } catch (err) {
       if (!loading.isConnected) return;
       loading.querySelector('p').textContent = String(err);
-      loading.querySelector('button').textContent = '返回 Esc';
+      loading.querySelector('button').textContent = '返回 ' + shortcut('loading.cancel');
       return;
     }
     if (!loading.isConnected) return;
@@ -177,7 +179,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       if (!discarded && (prompt.value.trim() || summaries.size)) {
         discarded = true;
         status.classList.add('problem');
-        status.textContent = '后续指令或摘要尚未保存。再按 Esc 丢弃编辑，或按 ⌘Enter 保存。';
+        status.textContent = `后续指令或摘要尚未保存。再按 ${shortcut('fork.exit')} 丢弃编辑，或按 ${shortcut('fork.save')} 保存。`;
         return;
       }
       cancel();
@@ -461,7 +463,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       $('.fork-grid').hidden = review;
       $('.fork-inspect').hidden = !review;
       $('footer').hidden = review;
-      close.textContent = review ? '返回 Esc' : '取消 Esc';
+      close.textContent = review ? '返回 ' + shortcut('snapshot.exit') : '取消 ' + shortcut('fork.exit');
       $('header strong').textContent = review ? '将要带走的文字' : '分叉会话';
       if (review) {
         const ctx = current(),

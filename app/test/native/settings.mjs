@@ -1,0 +1,191 @@
+// Real WKWebView, tmux and Neovim. Uses synthetic cards and a private profile.
+// VC_TEST_BINARY=src-tauri/target/release/vim-canvas node test/native/settings.mjs <output>
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const binary = resolve(process.env.VC_TEST_BINARY || 'src-tauri/target/debug/vim-canvas');
+const out = resolve(process.argv[2] || process.env.TMPDIR || '/tmp');
+mkdirSync(out,{recursive:true});
+const home = realpathSync(mkdtempSync(out + '/vc-settings-'));
+const socket = 'settings-' + randomUUID();
+const env = { PATH:process.env.PATH, HOME:home, SHELL:'/bin/zsh', USER:process.env.USER, LANG:'en_US.UTF-8', TERM:'xterm-256color',
+  VIM_CANVAS_HOME:home, VIM_CANVAS_SOCKET:socket, VIM_CANVAS_E2E:home + '/test.js' };
+const read = file => existsSync(home + '/' + file) ? readFileSync(home + '/' + file,'utf8') : '';
+const write = (file,body) => writeFileSync(home + '/' + file,body);
+const legacy = '# retained verbatim\ninclude colors.conf\nbackground_opacity 0.82\n';
+const ws = {path:home + '/atlas', name:'订单服务', color:'#78dce8'};
+const cards = ['下单接口','退款验收','数据库迁移','上线检查'].map((title,i) => ({
+  id:'k' + i, ws:ws.path, title, named:true, agent:['codex','claude','droid','pi'][i], planned:true,
+  x:Math.floor(i / 2) * 400, y:i % 2 * 265, draft:'测试草稿 ' + (i + 1),
+}));
+console.log(home);
+mkdirSync(ws.path);
+write('.zshenv','export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
+write('config',legacy);
+write('colors.conf','color4 #abc123\n');
+write('state.json',JSON.stringify({workspaces:[ws],ws:ws.path,cur:'k0',cards}));
+
+async function drive(phase) {
+  const $ = selector => document.querySelector(selector);
+  const wait = ms => new Promise(done => setTimeout(done,ms));
+  const log = line => window.__TAURI_INTERNALS__.invoke('e2e_log',{line});
+  const ok = (condition,label) => { if (!condition) throw Error(label); };
+  const until = async (condition,label) => {
+    for (let i = 0; i < 200; i++) { if (await condition()) return; await wait(60); }
+    throw Error('timeout ' + label);
+  };
+  const errors = [];
+  addEventListener('error', e => errors.push(e.message));
+  addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+  try {
+    await until(() => window.__vc?.ready,'initializing');
+    const api = window.__vc, {rt,term,invoke,plugins,bindings} = api;
+    ok(plugins.host.home.includes('/vc-settings-'),'isolated profile');
+    const snap = async name => {
+      await wait(230);
+      await invoke('e2e_snapshot',{path:plugins.host.home + '/' + name + '.png'});
+    };
+    const key = (key,options={}) => {
+      const code = /^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() : /^\d$/.test(key) ? 'Digit' + key :
+        ({' ':'Space',',':'Comma',';':'Semicolon','/':'Slash'})[key] || key;
+      return (document.activeElement || document.body).dispatchEvent(
+        new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true,...options}));
+    };
+    const cmd = str => {
+      key(':');
+      ok(rt.cmd === ':','command input for ' + str);
+      const input = $('#cmdi');
+      input.value = str;
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      key('Enter');
+      return until(() => !rt.cmd,'completed command ' + str);
+    };
+    const meta = k => key(k,{metaKey:true});
+    const opened = (name,contains) => until(() => term.target === 'vc-config-' + name && term.client !== null &&
+      term.text().includes(contains),'Neovim ' + name + ' ' + contains);
+    const normal = () => until(() => rt.mode === 'normal','canvas');
+    const send = async line => { term.send('\x1b:' + line + '\r'); await wait(200); };
+    const alpha = () => Number($('#win').style.getPropertyValue('--window-opacity'));
+    const dialog = $('#vc-settings'), query = dialog.querySelector('input');
+    const search = value => { query.value = value; query.dispatchEvent(new Event('input',{bubbles:true})); };
+    const selected = () => $('#setting-list [aria-selected="true"]');
+    const labels = () => $('#hints').innerText;
+    const menu = async () => (await invoke('e2e_plugin_menu',{select:null})).items.map(i => i.name).join(' ');
+    ok(!bindings.errors.length,bindings.errors.join(' '));
+    ok(rt.config.color4 === '#abc123','included legacy theme');
+    if (phase === 1) {
+      ok(alpha() === .82,'old config still in effect');
+      await cmd('set opacity=0.01'); ok(alpha() === .01,'minimum trial');
+      await cmd('set transparent=0.99'); ok(alpha() === .99,'transparent alias');
+      await cmd('set opacity=0.65'); ok(alpha() === .65,'temporary override');
+      await cmd('set opacity?'); ok(rt.msg.includes('0.65'),'query');
+      await cmd('set opacity=1.2'); ok(alpha() === .65 && rt.msg.includes('0 到 1'),'bad trial rejected');
+      await cmd('set opacity&'); ok(alpha() === .82,'restore config');
+      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 28 && $('#pop').innerText.includes('默认值'),'27 appearance entries');
+      key('Escape');
+      await log('PASS legacy include, temporary opacity, bounds, query, restore and :set defaults');
+      key(' '); key(',');
+      await opened('appearance','background_opacity');
+      ok($('#tabs').innerText.includes('keymaps.conf') && $('#tabs').innerText.includes('appearance.conf'),'file tabs');
+      await snap('appearance');
+      await send("call append(line('$'), ['background_opacity 0.65','background_blur 8'])");
+      meta('2');
+      await opened('keys','mapleader');
+      await snap('keymaps');
+      ok(rt.config.background_opacity === .82,'unsaved appearance not applied');
+      meta('1');
+      await opened('appearance','background_opacity');
+      await send('w');
+      await until(() => alpha() === .65 && rt.config.background_blur === 8,'appearance reload');
+      meta('3'); await opened('nvim','retained verbatim');
+      await send('q'); await normal();
+      await log('PASS Space , and all three real editors, unsaved buffer survives switching, :w applies opacity and blur');
+      meta(',');
+      ok(dialog.open && document.activeElement === query,'search settings');
+      search('透明度');
+      ok(selected().innerText.includes('0.65') && selected().innerText.includes('0.5') &&
+        dialog.innerText.includes('background_opacity 0.65'),'active and default are separate');
+      await snap('opacity');
+      search(''); key('Tab'); search('canvas.draft');
+      ok(selected().innerText.includes('cc') && dialog.innerText.includes('map canvas.draft cc'),'keyboard search by action');
+      key('Escape');
+      ok(!dialog.open,'close search');
+      await cmd('keys canvas.draft');
+      ok(dialog.open && selected().innerText.includes('cc'),':keys search');
+      key('Enter'); await opened('keys','mapleader');
+      await send("call append(line('$'), ['mapleader ,','map canvas.down <Down>','map canvas.draft <Leader>j','map app.find <D-f>','map side.menu ;'])");
+      await send('w');
+      await until(() => api.keymap.leader === ',','keymap reload');
+      await send('q'); await normal();
+      ok($('#ss-search kbd').innerText.toLowerCase() === '⌘f','header hint');
+      ok(labels().includes('↓') && labels().includes(',j'),'tips reflect new bindings');
+      key('j'); ok(api.state.cur === 'k0','old movement removed');
+      key('ArrowDown'); ok(api.state.cur === 'k1','new movement');
+      key('k'); ok(api.state.cur === 'k0','up');
+      key(','); await until(() => rt.guide?.title === ',','new leader guide');
+      ok($('#pop').innerText.includes('编辑草稿'),'remapped prefix suggestion');
+      await snap('leader');
+      key('j'); await until(() => $('#kb-editor'),'new draft mapping');
+      key('Escape'); key('Escape'); await normal();
+      meta('f'); ok($('#session-finder').open,'new search key');
+      key('Escape'); meta('k'); ok(!$('#session-finder').open,'old search key released');
+      key('h',{ctrlKey:true}); key(';'); ok($('#side-menu').open,'sidebar remap');
+      key('Escape'); key('Escape');
+      await until(async () => (await menu()).includes(',P'),'AppKit menu hint');
+      await log('PASS live keymap, leader, movement, draft, search, sidebar and native menu bindings');
+      await cmd('settings canvas.down');
+      await snap('changed');
+      key('Enter'); await opened('keys','canvas.down');
+      await send("call append(line('$'), 'map canvas.up <Down>')");
+      await send('w');
+      await until(() => bindings.errors.length,'conflict reported');
+      ok(api.keymap.leader === ',' && api.keymap.label('canvas.up') === 'k','last working map retained');
+      meta(',');
+      ok(dialog.innerText.includes('重复') && dialog.innerText.includes('行'),'actionable error');
+      await snap('conflict');
+      key('Escape');
+      await send('$delete'); await send('wq'); await normal();
+      await until(() => !bindings.errors.length,'conflict cleared');
+      await log('PASS invalid binding rejected atomically, line and conflict shown, corrected with :wq');
+    } else {
+      ok(alpha() === .65 && rt.config.background_blur === 8,'appearance persisted');
+      ok(api.keymap.label('canvas.down') === '↓' && api.keymap.leader === ',','bindings persisted');
+      key(','); key(','); await opened('appearance','background_opacity');
+      await send("g/^background_/d"); await send('wq'); await normal();
+      await until(() => alpha() === .82 && !('background_blur' in rt.config),'restored legacy appearance');
+      await cmd('keymaps'); await opened('keys','mapleader');
+      await send("g/^map/s/^/# /"); await send('wq'); await normal();
+      await until(() => api.keymap.leader === ' ' && api.keymap.label('canvas.down') === 'j','restored defaults');
+      key('?'); ok(rt.help,'default help'); key('Escape');
+      await log('PASS restart, remapped config entry and restored factory/legacy settings');
+    }
+    ok(errors.length === 0,errors.join(' / '));
+    await log('DONE ' + phase);
+  } catch (err) {
+    await log('FAIL ' + err + ' ' + JSON.stringify([err.stack,errors,window.__vc?.rt?.msg,window.__vc?.term.text().slice(-500),document.body.innerText.slice(-500)]));
+  }
+}
+
+for (const phase of [1,2]) {
+  write('test.js', '(' + drive.toString() + ')(' + phase + ')');
+  const child = spawn(binary,[],{env,cwd:home,stdio:'ignore'});
+  try {
+    for (let i=0; i<570; i++) {
+      await delay(90);
+      if (/^FAIL/m.test(read('e2e.log')) || read('e2e.log').includes('DONE ' + phase) || child.exitCode !== null) break;
+    }
+    const log = read('e2e.log');
+    console.log(log.trim());
+    assert.ok(log.includes('DONE ' + phase),'unfinished phase ' + phase);
+    assert.equal(read('config'),legacy);
+    assert.equal(read('colors.conf'),'color4 #abc123\n');
+  } finally {
+    if (child.exitCode === null) child.kill();
+    try { execFileSync('tmux',['-L',socket,'kill-server'],{env,stdio:'ignore'}); } catch {}
+    await delay(300);
+  }
+}

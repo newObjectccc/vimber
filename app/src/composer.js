@@ -7,6 +7,7 @@ import { tags } from '@lezer/highlight';
 import { vim, Vim, getCM } from '@replit/codemirror-vim';
 import MarkdownIt from 'markdown-it';
 import { esc } from './ansi.js';
+import { keyHint, shortcut } from './bindings/runtime.js';
 import { listTasks, taskChange } from './canvas.js';
 
 // Share text registers with canvas y/p, keeping macro execution confined to its
@@ -161,7 +162,8 @@ export function createDialog(renderGuide) {
       mode = 'normal';
     const at = Math.max(0, Math.min(cursor ?? value.length, value.length));
     const action = multi ? '分到各草稿' : '保存并返回';
-    const btn = (k, label, key) => `<button type="button" data-k="${k}">${label}<kbd>${key}</kbd></button>`;
+    const keyIds = { external:'nvim', check:'send' };
+    const btn = (k, label, key) => `<button type="button" data-k="${k}">${label}<kbd>${esc(keyHint('editor.' + (keyIds[k] || k), key))}</kbd></button>`;
     function checkLine() {
       const line = editor.state.doc.lineAt(editor.state.selection.main.head);
       const edit = taskChange(editor.state.doc.toString(), line.number);
@@ -229,7 +231,7 @@ export function createDialog(renderGuide) {
       title,
       `<section class="kb-paper">
       <header><span class="kb-type">${note ? 'MARKDOWN' : multi ? 'BATCH' : 'DRAFT'}</span>
-        <strong>${esc(title)}</strong><span id="kb-agent-status"></span><button data-k="back" aria-label="收起编辑器">${inCard ? '收起 ⌘;' : 'Esc'}</button></header>
+        <strong>${esc(title)}</strong><span id="kb-agent-status"></span><button data-k="back" aria-label="收起编辑器">${inCard ? '收起 ' + esc(shortcut('app.back')) : esc(shortcut('editor.close'))}</button></header>
       <div class="kb-sub">${esc(subtitle)}</div>
       <div id="kb-editor"></div>
       <div class="kb-status"><b id="kb-mode"></b><span id="kb-count"></span><span id="kb-saved"></span></div>

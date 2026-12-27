@@ -30,7 +30,6 @@ function openWithPageFonts(term, host) {
 }
 
 export class TerminalView {
-  /** `hooks.key(event)` returns true when it consumed a key. */
   constructor(host, hooks) {
     this.host = host;
     this.hooks = hooks;
@@ -72,21 +71,9 @@ export class TerminalView {
     this.fitter = fit;
     this.target = target;
 
-    term.attachCustomKeyEventHandler(e => {
-      if (e.metaKey) return false;
-      if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey) {
-        // xterm would send a plain Enter. Ctrl+J is "new line" in every built-in
-        // agent; Esc+Enter submits in droid and pi.
-        if (e.type === 'keydown') this.send('\n');
-        e.preventDefault();
-        return false;
-      }
-      if (e.type === 'keydown' && this.hooks.key(e)) {
-        e.preventDefault();
-        return false;
-      }
-      return true;
-    });
+    // Host keymaps run once during window capture. All remaining non-Command
+    // input, including IME and application-specific shortcuts, belongs to xterm.
+    term.attachCustomKeyEventHandler(e => !e.metaKey);
 
     // Registered before attaching so replies to tmux's startup queries are not lost.
     this.pending = [];

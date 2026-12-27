@@ -1,4 +1,6 @@
 import { esc } from './ansi.js';
+import { keymap, shortcut } from './bindings/runtime.js';
+import { ariaKeys } from './bindings/notation.js';
 import { icon } from './plugins/ui.js';
 
 // Both the popup and the one-key sidebar commands use this list. Project
@@ -35,7 +37,7 @@ export function neighborAfterDelete(rows, card) {
 }
 
 export function menuButton(title) {
-  return `<button type="button" class="side-more" aria-label="${esc(title)} 的操作" aria-haspopup="menu" aria-controls="side-menu" title="更多操作 · m">
+  return `<button type="button" class="side-more" aria-label="${esc(title)} 的操作" aria-haspopup="menu" aria-controls="side-menu" title="更多操作 · ${esc(shortcut('side.menu'))}">
     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="13" cy="8" r="1.25"/></svg></button>`;
 }
 
@@ -64,9 +66,7 @@ export function createSidebarMenu(dialog, onToggle) {
     if (item) activate(item.dataset.action);
     else if (e.target === dialog) close();
   });
-  dialog.addEventListener('keydown', e => {
-    // An occluded WKWebView can keep focus on a button after close().
-    // Subsequent keys belong to the confirmation or the canvas.
+  function keydown(e) {
     if (!dialog.open) return;
     // An action can close the menu and open a confirmation during this keydown.
     // Never let that same keystroke reach the newly opened UI.
@@ -83,11 +83,11 @@ export function createSidebarMenu(dialog, onToggle) {
     if (e.repeat) return;
     if (key === 'Enter' || key === ' ') return items[at]?.click();
     if (items.some(item => item.dataset.action === key)) activate(key);
-  });
+  }
   window.addEventListener('resize', close);
   window.addEventListener('blur', close);
 
-  return (button, title, detail, actions, onSelect) => {
+  function show(button, title, detail, actions, onSelect) {
     if (!button || !actions.length || dialog.open) return;
     const rect = button.getBoundingClientRect();
     trigger = button;
@@ -97,13 +97,14 @@ export function createSidebarMenu(dialog, onToggle) {
     dialog.innerHTML = `<div role="menu" aria-label="${esc(title)}">
       <div class="side-menu-title"><strong title="${esc(title)}">${esc(title)}</strong><small>${esc(detail)}</small></div>
       ${actions.map(({ key, command, label, icon: glyph }) =>
-        `<button type="button" role="menuitem" tabindex="-1" data-action="${key}" aria-keyshortcuts="${key}" class="${command}">
-          ${icon(glyph)}<span>${label}</span><kbd>${key}</kbd></button>`).join('')}
+        `<button type="button" role="menuitem" tabindex="-1" data-action="${key}" aria-keyshortcuts="${esc(ariaKeys(keymap.byId.get('actions.' + command).keys[0]) || '')}" class="${command}">
+          ${icon(glyph)}<span>${label}</span><kbd>${esc(shortcut('actions.' + command))}</kbd></button>`).join('')}
     </div>`;
     dialog.showModal();
     dialog.style.left = Math.max(6, Math.min(rect.right + 5, innerWidth - dialog.offsetWidth - 6)) + 'px';
     dialog.style.top = Math.max(6, Math.min(rect.top - 6, innerHeight - dialog.offsetHeight - 6)) + 'px';
     dialog.querySelector('[data-action]').focus({ preventScroll: true });
     onToggle();
-  };
+  }
+  return Object.assign(show, { keydown });
 }
