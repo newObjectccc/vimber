@@ -46,6 +46,7 @@ export function driverContext(h, slot, service, editors) {
     context.workflowComments = 1;
     context.workflowDelegate = 1;
     context.workflowDuty = 1;
+    context.dutySuspended = () => !!(h.applyingUpdate || h.reloading || h.acting || h.submitting || signal.aborted);
     context.duty = dutyAdapter(h,enabled);
     host.copy = text => invoke('clipboard_write',{text});
     host.latestReply = args => invoke('latest_reply',args);

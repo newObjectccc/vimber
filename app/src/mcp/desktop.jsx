@@ -4,6 +4,7 @@ import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Cable, X, KeyRound, ListChecks, Wrench, History as HistoryIcon } from 'lucide-preact';
 import { createService } from './service.js';
+import { tabWithin } from '../focus.js';
 import { Clients } from './clients.jsx';
 import { Review, Activity } from './review.jsx';
 import { roleNames } from './config.js';
@@ -181,6 +182,7 @@ export async function attachMcp(ctx) {
       dialog.querySelector('header button')?.focus();
     }
   }
+  dialog.addEventListener('keydown', e => tabWithin(dialog, e));
   dialog.addEventListener('cancel', (e) => {
     if (ctx.rt.mcpBusy || api.service?.queue.writing) e.preventDefault();
   });

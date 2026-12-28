@@ -26,8 +26,15 @@ async function run() {
     const list=[...h.page.querySelectorAll('button:not(:disabled),summary')];
     for (let i=0;i<list.length && document.activeElement!==find('update');i++) await press('j');
     assert(document.activeElement===find('update'),'keyboard navigation');
+    await press('Tab');
+    assert(h.page.contains(document.activeElement) && document.activeElement!==find('update'),'tab through operations');
+    await press('Tab',{shiftKey:true});
+    assert(document.activeElement===find('update'),'focus restored');
     find('update').click();
     await until(()=>h.dialog.open,'review update');
+    const initial=document.activeElement;
+    await press('Tab');
+    assert(h.dialog.contains(document.activeElement) && document.activeElement!==initial,'tab through confirmation');
     assert(h.dialog.innerText.includes('空闲后更新'),'busy confirmation');
     await snapshot('updates-review');
     await confirm();

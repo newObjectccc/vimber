@@ -126,8 +126,9 @@ export function manageDriver(h,op,id) {
   const title = slotFor(id).title;
   const restore = state.defaultPack ? '可从插件管理重新安装随附版本。' : '以后可用签名包重新安装。';
   h.ask('卸载「' + title + '」？',
-    `<p>将移除插件入口、快捷键和本地安装包。项目、会话和个人配置会保留，正在执行的任务不会停止。</p><p class="vc-sub">${restore}</p>`,
+    `<p>将移除插件入口、快捷键和本地安装包。项目、会话和个人配置会保留，正在执行的任务不会停止。</p>${id==='work-station' ? '<p>AI 值班将暂停，重新安装后需手动恢复。</p>' : ''}<p class="vc-sub">${restore}</p>`,
     '卸载插件',async () => {
+      await h.officialDrivers?.get(id)?.driver.pauseBackground?.();
       await driverCall(h,'remove',{id,expected:state.revision});
       await h.reload();
       h.notice('已卸载 ' + title + ' · 会话和配置已保留');

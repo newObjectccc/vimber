@@ -3,6 +3,7 @@ import { checkedShortcut } from '../shortcuts.js';
 import { slotFor } from '../contributions.js';
 import { probe } from './runtime.js';
 import { closed } from '../inbox.js';
+import { tabWithin } from '../../focus.js';
 
 const period = 6 * 60 * 60 * 1000;
 
@@ -18,13 +19,13 @@ export function driverBusy(h, id) {
   if (h.officialDrivers?.get(id)?.driver.updateBusy?.()) return true;
   if (id !== 'work-station') return false;
   if (h.real.runs.some(r => r.plugin === id && !closed(r))) return true;
-  return h.real.launches?.some(l => {
+  return [...(h.real.launches || []),...(h.real.delegations || [])].some(l => {
     if (['sending','queued','waiting'].includes(l.flow?.stage)) return true;
     return [l.work, l.check].some(role => {
       const c = role?.startedAt && h.host.byId(role.card);
       return !!c && ['starting','working','waiting'].includes(h.host.status(c));
     });
-  }) || false;
+  });
 }
 
 export const updateCount = h => [...(h.official?.values() || [])].filter(row => row.offer).length;
@@ -34,7 +35,7 @@ function signal(h) {
 }
 
 export async function checkUpdates(h, manual = false) {
-  if (h.checking || !h.official) return;
+  if (h.checking || !h.official || h.applyingUpdate) return;
   h.checkAfter = Date.now() + period;
   const todo = [...h.official.values()].filter(s => s.pack && !s.updates.pinned && !s.updates.queued &&
     (manual || s.updates.automatic !== false));
@@ -75,8 +76,12 @@ export async function installDriver(h, state, source, mode = 'install') {
   if (p.enabled) {
     await probe(h, pack);
   }
-  if (driverBusy(h,id)) throw Error('当前流程尚未结束，请稍后再试');
+  if (driverBusy(h,id)) {
+    if (mode==='applyQueued') return;
+    throw Error('当前流程尚未结束，请稍后再试');
+  }
   if (mode === 'applyQueued' && (h.dialog.open || h.acting || h.submitting || h.visible && h.panel !== 'manager')) return;
+  if (id==='work-station' && pack.mcp!=='workstation/1') await h.officialDrivers?.get(id)?.driver.pauseBackground?.();
   await driverCall(h,mode,{ id,expected,...(['install','applyQueued'].includes(mode) ? {content:source} : {}) });
   await h.reload();
   const result = h.registry.plugins.find(item => item.builtin && item.id === id);
@@ -103,6 +108,7 @@ export function updateTick(h) {
 }
 
 export function managerKey(h,e) {
+  if (tabWithin(h.page,e)) return true;
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.target.closest?.('input,textarea,select')) return;
   const next = ['j','ArrowDown'].includes(e.key), prev = ['k','ArrowUp'].includes(e.key);
   if (!next && !prev && e.key !== 'u') return;

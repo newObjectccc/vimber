@@ -43,10 +43,26 @@ async function run() {
       await until(() => el('select[name=stationTeam]'), 'signed tools opt-in');
       const scope = el('select[name=stationTeam]');
       assert(scope.value === '', 'station access defaults off');
+      input.focus();
+      for (let i=0; i<24 && document.activeElement!==scope; i++) await press('Tab');
+      assert(document.activeElement===scope,'keyboard can select a station team');
+      await press('Tab',{shiftKey:true});
+      assert(document.activeElement!==scope,'keyboard can return to the grant options');
+      await press('Tab');
+      assert(document.activeElement===scope,'station team focus restored');
       scope.value = 'AT';
       scope.dispatchEvent(new Event('change', { bubbles:true }));
       await wait(180);
-      if (role === 'planner') await snapshot('station-opt-in');
+      if (role === 'planner') {
+        await click('[data-role=reader]');
+        await click('[data-role=planner]');
+        const again = el('select[name=stationTeam]');
+        assert(again.value === '', 'changing roles requires fresh station consent');
+        again.value = 'AT';
+        again.dispatchEvent(new Event('change', { bubbles:true }));
+        again.focus();
+        await snapshot('station-opt-in');
+      }
     }
     await click('.mc-setup button[type=submit]');
     await until(() => el('[data-mcp-copy]'), 'config was issued');

@@ -1,4 +1,5 @@
 import { esc } from '../ansi.js';
+import { tabWithin } from '../focus.js';
 import { keyHint } from '../bindings/runtime.js';
 import { resolvePlugins, SERVICES, localRouting } from './registry.js';
 import { inbox, pendingCounter, defaults, emptyData, matching, worker, closed, phaseName, sourceName } from './inbox.js';
@@ -71,6 +72,9 @@ export class PluginHost {
       const suggestion = e.target.closest('[data-fill]');
       const goal = this.dialog.querySelector('[name=goal]');
       if (suggestion && goal) { goal.value = suggestion.dataset.fill; goal.focus(); }
+    });
+    this.dialog.addEventListener('keydown', e => {
+      if (this.panel === 'manager') tabWithin(this.dialog,e);
     });
     this.dialog.addEventListener('cancel', e => { if (this.submitting) e.preventDefault(); });
     this.dialog.addEventListener('submit', e => this.submit(e));
@@ -192,7 +196,9 @@ export class PluginHost {
   reload() {
     // Serialize native menu refreshes with an install or settings change.
     const prior = this.reloading || Promise.resolve();
-    return this.reloading = prior.catch(() => {}).then(() => this.loadCatalog());
+    const pending = prior.catch(() => {}).then(() => this.loadCatalog())
+      .finally(() => { if (this.reloading === pending) this.reloading = null; });
+    return this.reloading = pending;
   }
 
   async loadCatalog() {

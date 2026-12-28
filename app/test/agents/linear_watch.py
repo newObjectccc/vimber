@@ -1,5 +1,5 @@
-"""WKWebView, real Codex and isolated tmux. Loopback replies and a tool-free
-draft fixture keep the test independent of credentials and Linear."""
+"""WKWebView, real Codex and isolated tmux. Loopback replies for interactive and read-only
+Codex sessions keep the test independent of credentials and Linear."""
 import argparse
 import json
 from pathlib import Path
@@ -8,7 +8,6 @@ import shlex
 import shutil
 import sqlite3
 import tempfile
-import uuid
 
 from linear import seed
 from provider import setup, TEXT
@@ -24,35 +23,39 @@ def scenario(home, binary, artifacts):
     codex = shutil.which("codex")
     assert codex, "Install Codex to exercise the loopback model"
     draft = json.dumps({"draft": "## 安装说明\n\n打开设置，选择 **本机安装**。"})
-    events = "\n".join(json.dumps(e) for e in [
-        {"type": "thread.started", "thread_id": str(uuid.uuid4())},
-        {"type": "turn.started"},
-        {"type": "item.completed", "item": {"type": "agent_message", "text": draft}},
-        {"type": "turn.completed"},
-    ])
-    script(app.bin / "codex", f"""if [ "$1" = "exec" ]; then
+    # The isolated runner ignores the regular CLI config. Point only the
+    # disposable test process at our local Responses provider.
+    local = f'{{name="fixture",base_url="http://127.0.0.1:{server.server_port}/v1",wire_api="responses",requires_openai_auth=false}}'
+    flags = shlex.join(["-c", 'model_provider="fixture"', "-c", "model_providers.fixture=" + local, "-m", "gpt-5.4"])
+    script(app.bin / "codex", f'''if [ "$1" = "exec" ]; then
   printf '%s\\n' "$@" > "$HOME/draft.args"
   cat > "$HOME/draft.input"
-  printf '%s\\n' {shlex.quote(events)}
-  exit 0
+  shift
+  exec {shlex.quote(codex)} exec {flags} "$@" < "$HOME/draft.input" 2> "$HOME/draft.err"
 fi
-exec {shlex.quote(codex)} "$@" """)
+exec {shlex.quote(codex)} "$@" ''')
     (app.data / "config").write_text("background_opacity 0.76\nfont_size 15\n")
     received = []
+    followups = []
 
     def inspect(kind, stream, body):
         data = json.loads(body)
         users = [x for x in data.get("input", []) if x.get("role") == "user"]
         reply = TEXT
-        if kind == "responses" and users and data.get("tools"):
+        if kind == "responses" and users:
             msg = json.dumps(users[-1], ensure_ascii=False)
             cap = re.search(r"VIMBER ([a-f0-9]{16}) ", msg)
-            if cap:
+            if "请继续跟进 AT-901，只核对列顺序。" in msg and data.get("tools"):
+                followups.append("AT-901")
+            if "起草简短的中文" in msg:
+                assert not [t for t in data.get("tools", []) if t.get("name") in ["shell", "exec_command", "apply_patch"]]
+                reply = draft
+            elif cap and data.get("tools"):
                 received.append(cap[1])
                 reply = ("VIMBER " + cap[1] +
                          " dispatch 建议新开一个会话独立跟进，先核对验收条件，再检查实际结果。")
         for frame in stream:
-            yield json.loads(json.dumps(frame).replace(TEXT, reply))
+            yield json.loads(json.dumps(frame).replace(TEXT, json.dumps(reply)[1:-1]))
 
     server.stream_test = inspect
     try:
@@ -81,9 +84,22 @@ exec {shlex.quote(codex)} "$@" """)
         with sqlite3.connect(app.data / "station.sqlite3") as db:
             assert db.execute("SELECT COUNT(*) FROM duty_drafts").fetchone()[0] == 1
             assert db.execute("SELECT COUNT(*) FROM linear_delegations").fetchone()[0] == 1
-        assert not any(cwd.iterdir())
         print("PASS new watcher, same CLI PID and SID, restart dedup, pause/resume, rule-only draft and confirmed delegation")
+        with sqlite3.connect(app.data / "station.sqlite3") as db:
+            item.update(id="8" * 64, code="AT-901", external="order", version="order-v1",
+                        title="核对导出列的顺序", priority=2, body="导出时沿用列表顺序。")
+            db.execute("INSERT INTO items VALUES(?,?,?,1,0,?)", (item["id"], item["source"], item["account"], json.dumps(item)))
+            db.execute("UPDATE changes SET n=n+1 WHERE id=1")
+        before = app.panes()
+        last = app.run("forward", source)
+        assert len(received) == len(set(received)) == 4, received
+        assert followups == ["AT-901"] and len(last) == 2, followups
+        assert last[0]["sid"] == original[0]["sid"] and before == app.panes()
+        assert not any(cwd.iterdir())
+        print("PASS end duty, edit message, confirm exactly one follow-up to original CLI, no new session")
     except Exception:
+        if (home / "draft.err").exists():
+            print("Draft fixture", (home / "draft.err").read_text()[-680:])
         if (app.data / "state.json").exists():
             d = json.loads((app.data / "state.json").read_text()).get("linearDuty", {})
             print("Watcher", d.get("mode"), d.get("paused"), d.get("warning"), d.get("queue"),
