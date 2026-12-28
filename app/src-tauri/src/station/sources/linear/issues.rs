@@ -121,10 +121,16 @@ fn discussions(rpc: &mut Session<'_>, tool: &str, batch: &mut Batch, account: &s
 }
 
 pub(super) fn tool<'a>(tools: &'a [String], name: &str) -> Option<&'a str> {
-    tools.iter().find(|t| t.replace('_', "").eq_ignore_ascii_case(name)).map(String::as_str)
+    tools
+        .iter()
+        .find(|t| t.replace('_', "").eq_ignore_ascii_case(name))
+        .map(String::as_str)
 }
 
-pub(super) fn identity(rpc: &mut Session<'_>, tools: &[String]) -> Result<(String, String, bool), String> {
+pub(super) fn identity(
+    rpc: &mut Session<'_>,
+    tools: &[String],
+) -> Result<(String, String, bool), String> {
     // Linear also serves the earlier snake_case tool set to some workspaces.
     if let Some(name) = tool(tools, "GetCurrentUser") {
         let reply = rpc.call(
@@ -133,9 +139,16 @@ pub(super) fn identity(rpc: &mut Session<'_>, tools: &[String]) -> Result<(Strin
         )?;
         let viewer = reply.get("user").unwrap_or(&reply);
         let id = field(viewer, "id")?.to_owned();
-        Ok((format!("{}/{}", field(&viewer["organization"], "id")?, id), id, false))
+        Ok((
+            format!("{}/{}", field(&viewer["organization"], "id")?, id),
+            id,
+            false,
+        ))
     } else {
-        let reply = rpc.call(tool(tools, "GetUser").ok_or(UNSUPPORTED)?, json!({"query":"me"}))?;
+        let reply = rpc.call(
+            tool(tools, "GetUser").ok_or(UNSUPPORTED)?,
+            json!({"query":"me"}),
+        )?;
         let id = field(&reply, "id")?.to_owned();
         Ok((format!("mcp/{id}"), id, true))
     }

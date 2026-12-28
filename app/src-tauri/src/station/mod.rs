@@ -69,7 +69,10 @@ enum Operation {
         config: sources::Sync,
     },
     ConnectLinear { job: String },
-    LinearComments { id: String, version: String },
+    LinearComments {
+        id: String,
+        version: String,
+    },
     LinearDocs { target: pipeline::Target },
     SaveLinearDoc { target: pipeline::Target, doc: pipeline::Doc, body: String, expected: String },
     LaunchLinear { plan: pipeline::Plan },
@@ -158,8 +161,14 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
     let mut conn = db::open(home)?;
     match &request.op {
         Repository { .. } => require_driver(core, &conn, "codediff")?,
-        ConnectLinear { .. } | LinearComments { .. } | LinearDocs { .. } | SaveLinearDoc { .. }
-        | LaunchLinear { .. } | StartListener { .. } | LinearReport { .. } | ControlLinear { .. } => require_driver(core, &conn, "work-station")?,
+        ConnectLinear { .. }
+        | LinearComments { .. }
+        | LinearDocs { .. }
+        | SaveLinearDoc { .. }
+        | LaunchLinear { .. }
+        | StartListener { .. }
+        | LinearReport { .. }
+        | ControlLinear { .. } => require_driver(core, &conn, "work-station")?,
         _ => {}
     }
     match request.op {
