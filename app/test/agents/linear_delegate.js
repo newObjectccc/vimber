@@ -47,9 +47,16 @@ async function run() {
   assert(!s.count,'first sync baseline');
   assert(s.target?.workspace===config.cwd,'default workspace');
   await snapshot('native-groups');
+  const queue = $('[data-ls-list]'), detail = $('[data-ls-detail]');
   await press('f');
   assert(s.picking==='filter' && all('.ls-picker button').length===5,'filter shortcut');
-  await press('j'); await press('j');
+  const panel = $('.ls-picker>div'), list = $('.ls-picker [role=listbox]');
+  await press('j'); await press('j',{repeat:true});
+  assert(queue===$('[data-ls-list]') && detail===$('[data-ls-detail]') && panel===$('.ls-picker>div'),
+    'moving between projects preserves the queue, detail and picker');
+  assert(list && document.activeElement===list && list.getAttribute('aria-activedescendant')===$('.ls-picker [aria-selected=true]').id &&
+    all('.ls-picker [aria-selected=true]').length===1,'one active choice, stable keyboard focus');
+  assert(getComputedStyle(panel).animationName==='none','project picker does not replay entrance motion');
   await snapshot('native-picker');
   await press('Enter');
   assert(s.filtered.length===17 && s.filtered.every(r=>r.item.linearProject.id==='blue'),'precise project filter');
@@ -64,8 +71,11 @@ async function run() {
   await press('Enter');
   await press('Escape');
   assert(s.filtered.length===17 && s.scope?.key==='id:blue','clearing search keeps scope');
-  await press('f'); await press('j'); await press('j'); await press('Enter');
-  assert(s.filtered.length===17 && s.filtered.every(r=>!r.item.linearProject.id),'unassigned only');
+  await press('f'); await press('j'); await press('j');
+  await press(' ',{code:'Space',repeat:true});
+  assert(s.picking==='filter','holding Space cannot confirm a choice');
+  await press(' ',{code:'Space'});
+  assert(!s.picking && s.filtered.length===17 && s.filtered.every(r=>!r.item.linearProject.id),'Space confirms unassigned only');
   assert(s.row.item.code==='IND-3203' && s.target.workspace===config.cwd,'independent directory');
   await press('p');
   assert(s.picking && s.picking!=='filter','p selects the local workspace');
