@@ -236,7 +236,7 @@ export class PluginHost {
     this.pendingCount = pendingCounter(data);
     // Projection survives disabling a view. A previously managed session
     // keeps its resume and ownership checks even when its UI is unavailable.
-    const projected = sessionPairs(data.launches);
+    const projected = sessionPairs(data.launches, data.delegations);
     this.canvas.replace(this.host.state, [...projected, ...data.runs]);
     for (const d of this.activeDrivers) d.update?.(data);
     if (this.visible && (!this.demo || this.panel === 'manager')) this.paint();
@@ -315,7 +315,7 @@ export class PluginHost {
     const label = esc(`${p.view.title} · :${p.command}${shortcut ? ' · ' + shortcut : ''}${caption}`);
     return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}"
       ${active ? 'aria-current="page"' : ''} aria-label="${label}" title="${label}">
-      ${icon(p.view.icon, 17)}<span class="t">${esc(p.view.title)}</span>
+      ${icon(p.view.icon)}<span class="t">${esc(p.view.title)}</span>
       ${count ? `<span class="vc-count">${count}</span>` : `<span class="a">${esc(shortcut.replace(/^Space /,'␣ ') || ':' + p.command)}</span>`}
     </button>`;
   }
@@ -324,8 +324,8 @@ export class PluginHost {
     const active = this.panel === 'manager';
     const key = esc(keyHint('menu.plugins','Space P'));
     return `<button type="button" tabindex="-1" class="vc-manage${active ? ' on' : ''}" data-manage
-      ${active ? 'aria-current="page"' : ''} aria-label="管理插件${updates ? " · 可更新 " + updates : ""} · :plugins · ${key}" title="管理插件${updates ? " · 可更新 " + updates : ""} · :plugins · ${key}">${icon('plugin', 14)}
-      插件${updates ? '<b class="vu-count">↑ '+updates+'</b>' : ''}${this.registry.issues.length || this.error ? ' · 检查配置' : ''}<span>${key.replace(/^Space /,'␣ ')}</span></button>`;
+      ${active ? 'aria-current="page"' : ''} aria-label="管理插件${updates ? " · 可更新 " + updates : ""} · :plugins · ${key}" title="管理插件${updates ? " · 可更新 " + updates : ""} · :plugins · ${key}">${icon('plugin')}
+      <span class="t">插件${updates ? '<b class="vu-count">↑ '+updates+'</b>' : ''}${this.registry.issues.length || this.error ? ' · 检查配置' : ''}</span><span class="a">${key.replace(/^Space /,'␣ ')}</span></button>`;
   }
   command(name) {
     if (name === 'plugins') { this.manage(); return true; }
@@ -398,7 +398,7 @@ export class PluginHost {
       if (!spec) return this.host.notice('请先启用对应的流程插件');
       return this.open(spec, false, launch);
     }
-    if (this.real.launches?.some(launch => launch.id === id))
+    if (this.real.launches?.some(launch => launch.id === id) || this.real.delegations?.some(d => d.id === id))
       return this.host.notice('请在 :plugins 中安装并启用对应的流程插件');
     const run = (fromCanvas || fromManager ? this.real : this.data).runs.find(r => r.id === id);
     if (!run) return this.notice('找不到这次派发记录', true);

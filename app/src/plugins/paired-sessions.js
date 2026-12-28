@@ -1,4 +1,4 @@
-// A paired launch owns its labels, roles and relationship. The canvas only
+// Each launch owns its labels, role(s) and optional relationship. The canvas only
 // receives ordinary card metadata. Existing links survive disabling the entry.
 import { brief } from './inbox.js';
 import { station as contribution } from './contributions.js';
@@ -25,8 +25,8 @@ function connection(launch) {
   };
 }
 
-export function sessionPairs(launches = []) {
-  return launches.filter(l => l.work.startedAt).map(l => {
+export function sessionPairs(launches = [], delegations = []) {
+  return [...launches, ...delegations].filter(l => l.work.startedAt).sort((a,b) => b.at - a.at).map(l => {
     const input = { id:l.issue, code:l.code, title:l.title, source:'linear.mine' };
     const role = (session, label, detail) => ({
       agent:session.agent, startedAt:session.startedAt,
@@ -35,10 +35,10 @@ export function sessionPairs(launches = []) {
     });
     return {
       id:l.id, plugin:contribution.id, workspace:l.workspace, agent:l.work.agent,
-      card:l.work.card, sid:l.work.sid, review:!!l.check.startedAt,
-      reviewCard:l.check.startedAt ? l.check.card : null, reviewSid:l.check.sid,
-      inputs:[input], phase:'linked', ...connection(l),
-      roles:[
+      card:l.work.card, sid:l.work.sid, review:!!l.check?.startedAt,
+      reviewCard:l.check?.startedAt ? l.check.card : null, reviewSid:l.check?.sid,
+      inputs:[input], phase:'linked', ...(l.check ? connection(l) : {}),
+      roles:!l.check ? [role(l.work,'跟进','由一个 Agent 直接跟进 Issue')] : [
         role(l.work,'执行','按共识和验收文档执行'),
         role(l.check,'验收','监听执行会话，合入主分支后按用例验收'),
       ],

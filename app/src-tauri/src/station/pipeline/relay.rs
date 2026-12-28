@@ -377,6 +377,7 @@ mod tests {
             issue: digest("issue"),
             code: "UI-1".into(),
             title: "test".into(),
+            linear_project: None,
             version: "1".into(),
             at: 1,
             workspace: run.cwd.clone(),

@@ -181,7 +181,10 @@ fn discussion_requires_a_current_item_in_the_connected_account_before_auth() {
         oauth: true,
         ..Default::default()
     };
-    db::write(&mut conn, |c| db::sync(c, &state, true, &[(item.clone(), true)])).unwrap();
+    db::write(&mut conn, |c| {
+        db::sync(c, &state, true, &[(item.clone(), true)])
+    })
+    .unwrap();
     assert!(comments(&home, &conn, &item.id, "stale")
         .unwrap_err()
         .contains("任务已失效"));

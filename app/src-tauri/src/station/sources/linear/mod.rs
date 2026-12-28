@@ -92,7 +92,9 @@ pub fn comments(home: &Path, conn: &Connection, id: &str, version: &str) -> Resu
         return Err("Linear 账号或任务已变化，请刷新列表".into());
     }
     let rows = if state.oauth {
-        authorized(home, &state, |http, token| comments::read(http, token, &item))?
+        authorized(home, &state, |http, token| {
+            comments::read(http, token, &item)
+        })?
     } else {
         let token = auth::read(home, LINEAR, state.remembered)?;
         comments::graphql(&http::Client::new(LINEAR, &token)?, &item)?

@@ -2,21 +2,29 @@
 #win .vc-entry,#win .vc-manage,.flow-badge,.edge-tag,.flow-ghost {
   color:inherit; background:transparent; border:0; font:inherit; cursor:pointer;
 }
-#win .vc-manage {
-  display:flex; width:100%; font-size:var(--ui-label); color:var(--vc-muted); gap:6px;
-  padding:12px 15px 9px; align-items:center; text-align:left;
+/* Keep the manager and every plugin on the same icon, title and trailing columns.
+   Even line boxes center the 16px SVG on whole pixels at each UI scale. */
+#win .vc-manage,#win .vc-entry {
+  display:flex; align-items:center; gap:10px; text-align:left;
+  line-height:round(up,1.4em,2px);
 }
-#win .vc-manage span { margin-left:auto; }
+#win .vc-manage {
+  width:100%; font-size:var(--ui-label); color:var(--vc-muted); padding:10px 20px;
+}
+#win .vc-manage .t { flex:1; overflow:hidden; text-overflow:ellipsis; }
 #win .vc-manage:hover,#win .vc-manage.on { color:var(--blue); }
 #win .vc-entry {
   margin:0 8px 4px; padding:9px 11px; width:calc(100% - 16px); border:1px solid transparent;
-  border-radius:7px; gap:9px; font-weight:700; text-align:left;
+  border-radius:7px; font-weight:700;
 }
-#win .vc-entry .a { font-weight:400; max-width:43%; overflow:hidden; text-overflow:ellipsis; }
+/* WebKit draws the bold mono glyphs about 1px above the SVG center.
+   Redistribute the leading without moving the button or clipping descenders. */
+#win .vc-entry .t { line-height:calc(1lh - 2px); padding-top:2px; }
+#win :is(.vc-entry,.vc-manage) .a { font-weight:400; max-width:43%; overflow:hidden; text-overflow:ellipsis; }
 #win .vc-entry.on { background:var(--vc-soft); border-color:color-mix(in srgb,var(--blue) 30%,transparent); color:var(--blue); }
 #win .vc-entry:not(.on,.sel):hover { background:var(--vc-tint); }
 #win .vc-entry.sel { background:var(--blue); color:var(--on-blue,var(--ink)); }
-#win .vc-count { font:600 var(--ui-small) var(--mono); color:var(--blue); }
+#win .vc-count { font-size:var(--ui-small); font-weight:600; color:var(--blue); }
 #side .row:not(.hint) { cursor:pointer; }
 .vc-entry + .row.ws,.vc-manage + .row.ws { margin-top:14px; }
 #station .vc-spacer { flex:1 1 auto; min-width:0; }

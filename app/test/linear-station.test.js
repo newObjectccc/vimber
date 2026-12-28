@@ -52,6 +52,25 @@ test('projection restores only started sessions, preserves distinct CLIs and doe
   assert.ok(policy(bindings.get('first'),{...h.state.cards[0],cwd:'/elsewhere'}).blocked);
 });
 
+test('a delegation is one strict ordinary session with no acceptance or ghost edge', () => {
+  const h = host();
+  const {check, ...direct} = launch();
+  direct.work.agent = 'gemini';
+  const runs = sessionPairs([], [direct]);
+  assert.equal(runs[0].roles.length, 1);
+  assert.equal(runs[0].review, false);
+  const bindings = projectRuns(h.state,runs);
+  assert.deepEqual(h.state.cards.map(c=>c.agent), ['gemini']);
+  assert.equal(policy(bindings.get('first'),h.state.cards[0]).strict,true);
+  assert.match(flowBadge(bindings.get('first')),/跟进/);
+  assert.equal(pairs(h.state.cards,runs).length,0);
+  h.state.archive.push(h.state.cards.pop());
+  projectRuns(h.state,runs);
+  assert.equal(h.state.cards.length,0);
+  direct.work.startedAt = 0;
+  assert.deepEqual(sessionPairs([], [direct]),[]);
+});
+
 const loop = (overrides={}) => ({...launch(),flow:{
   stage:'waiting', round:1, maxRounds:3, role:'work', reports:[], ticket:'1234567890abcdef', ...overrides,
 }});

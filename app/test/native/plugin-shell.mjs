@@ -79,6 +79,16 @@ async function drive() {
       initial.items.some(x=>x.name==='提醒 & 决策    :decide'),'inherited name, binding or ampersand');
     ok(initial.items.some(x=>x.name==='Codediff    :diff    ␣ g'),'missing Codediff');
     ok((await entries()).length===6 && !h.registry.issues.length,'registration count');
+    const manager = $('#side .vc-manage');
+    const rect = (row, selector) => row.querySelector(selector).getBoundingClientRect();
+    const titleLeft = rect(manager,'.t').left, iconLeft = rect(manager,'.vc-icon').left;
+    const trailingRight = rect(manager,'.a').right;
+    for (const row of [manager,...document.querySelectorAll('#side .vc-entry')]) {
+      const glyph = rect(row,'.vc-icon'), label = rect(row,'.t'), end = rect(row,'.a,.vc-count');
+      const center = box => box.top + box.height / 2;
+      ok(glyph.left === iconLeft && label.left === titleLeft && end.right === trailingRight,'plugin columns '+row.title);
+      ok([glyph,label,end].every(box => Math.abs(center(box)-center(row.getBoundingClientRect())) < .51),'plugin alignment '+row.title);
+    }
     const side = css('#side').backgroundColor;
     await choose('Work Station');
     await until(()=>h.panel==='today' && $('.db-wrap'),'daily view');

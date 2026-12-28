@@ -69,10 +69,15 @@ enum Operation {
         config: sources::Sync,
     },
     ConnectLinear { job: String },
-    LinearComments { id: String, version: String },
+    LinearComments {
+        id: String,
+        version: String,
+    },
     LinearDocs { target: pipeline::Target },
     SaveLinearDoc { target: pipeline::Target, doc: pipeline::Doc, body: String, expected: String },
     LaunchLinear { plan: pipeline::Plan },
+    DelegateLinear { plan: pipeline::direct::Plan },
+    DelegationPrompt { id: String },
     StartListener { id: String },
     LinearReport { id: String, ticket: String },
     ControlLinear { id: String, ticket: String, action: pipeline::Control },
@@ -158,8 +163,16 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
     let mut conn = db::open(home)?;
     match &request.op {
         Repository { .. } => require_driver(core, &conn, "codediff")?,
-        ConnectLinear { .. } | LinearComments { .. } | LinearDocs { .. } | SaveLinearDoc { .. }
-        | LaunchLinear { .. } | StartListener { .. } | LinearReport { .. } | ControlLinear { .. } => require_driver(core, &conn, "work-station")?,
+        ConnectLinear { .. }
+        | LinearComments { .. }
+        | LinearDocs { .. }
+        | SaveLinearDoc { .. }
+        | DelegateLinear { .. }
+        | DelegationPrompt { .. }
+        | LaunchLinear { .. }
+        | StartListener { .. }
+        | LinearReport { .. }
+        | ControlLinear { .. } => require_driver(core, &conn, "work-station")?,
         _ => {}
     }
     match request.op {
@@ -205,6 +218,10 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         CancelLinear { job } => sources::linear::cancel(&job)?,
         LinearDocs { target } => return Ok(json!(target.read(home)?)),
         SaveLinearDoc { target, doc, body, expected } => return target.save(home, doc, &body, &expected),
+        DelegateLinear { plan } => return pipeline::direct::delegate(core, &mut conn, plan),
+        DelegationPrompt { id } => {
+            return pipeline::direct::prompt(home, &conn, &id).map(Value::String)
+        }
         LaunchLinear { plan } => {
             let result = pipeline::launch(core, &mut conn, plan)?;
             let _ = core.relay.try_send(());
