@@ -18,7 +18,9 @@ console.log(home);
 const write = (file,value) => writeFileSync(home+'/'+file,typeof value === 'string' ? value : JSON.stringify(value));
 const readLog = () => existsSync(home+'/e2e.log') ? readFileSync(home+'/e2e.log','utf8') : '';
 const ids = ['work-station','codediff'];
-const bundled = ids.every(id => existsSync(resolve(dirname(binary),'Plugins',id+'.vimber')));
+const location = dirname(binary);
+const resources = location.endsWith('/Contents/MacOS') ? resolve(location,'../Resources') : location;
+const bundled = ids.every(id => existsSync(resolve(resources,'Plugins',id+'.vimber')));
 const releases = dir => Object.fromEntries(ids.map(id => [id,readFileSync(resolve(dir,id+'.vimber'),'utf8')]));
 const files = [releases(process.env.VIMBER_RELEASES),releases(process.env.VIMBER_UPDATES)];
 
