@@ -81,3 +81,7 @@ Work Station 检测到 `workflowComments === 1` 后可调用 `workflow('linearCo
 - 在「更新源」填写公开 GitHub 仓库的 `owner/repo`，可自动检查该仓库的最新正式 GitHub Release。标签格式为 `v1.2.0`，在 Release 中上传上述同名签名附件。Vimber 不使用个人 Git 凭据，不下载源码或执行仓库脚本。尚未发布时可留空。
 - 版本说明来自签名负载的可选 `changes` 字段。仅检查不会导入新代码。确认后，宿主核对签名、服务、版本、入口和快捷键，再试加载并替换。离线或验证失败时保留现状。
 - 有正在运行的工作流时，可确认「空闲后更新」。本机只保存这次确认的包，重启后仍可取消。流程结束并离开正在使用的插件页后再次校验、安装。改变来源或卸载会清除待更新包。API v2 独立面板仍从文件安装并逐项授权。
+
+### MCP 能力
+
+已签名 Work Station 驱动可声明 `mcp: "workstation/1"`，返回 `mcp: {api:1, enabled, scopes, accepts, call}`。宿主维护工具名、参数校验、客户端授权和审计，驱动维护账号、团队、Issue 版本与流程的绑定。跨异步边界需重新校验 scope。客户端如何授权及增量读取见 [MCP](../MCP.md)。

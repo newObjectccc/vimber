@@ -50,7 +50,8 @@ export async function syncDrivers(h, catalog, files, switches) {
   const registry = resolvePlugins(files,switches);
   for (const [id, instance] of mounted) {
     const candidate = catalog.states.get(id)?.pack;
-    if (candidate?.code === instance.pack.code && candidate.css === instance.pack.css &&
+    if (candidate && candidate.version === instance.pack.version && candidate.mcp === instance.pack.mcp &&
+        candidate.code === instance.pack.code && candidate.css === instance.pack.css &&
         registry.active.some(p => p.id === id && p.view.kind === slotFor(id).kind)) continue;
     try { instance.dispose(); }
     catch (error) { files.push({file:id + '.vimber',error:String(error)}); }

@@ -2799,6 +2799,7 @@ async function start() {
     },
   }));
   mcp = import('./mcp/desktop.jsx').then(({ attachMcp }) => attachMcp({
+    mountedDriver: id => plugins.officialDrivers?.get(id),
     state, rt, invoke, snaps, files, statusOf, tilde, persist, edits: kb.edits,
     agents: () => agents, sessionRule: c => plugins.session(c),
     focusWorkspace: openWorkspace, position() { fixFocus(state); rt.last = null; fitAll(); },

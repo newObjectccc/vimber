@@ -136,3 +136,14 @@ NODE_PATH="$sdk_dir/node_modules" python3 -B test/mcp/hosts.py \
 `hosts.py` 使用一次性 HOME、合成项目和回环地址上的模拟模型。它验证实际客户端发现工具、读取权限、列出项目、收到会话失效提示、返回授权画布、提议新建共识、请求撤回并核对回执。还会确认没有实际创建卡片或文件，模型请求中没有私人便签和授权密钥。仅需验证一种客户端时，把 `--hosts` 后的名称减为一个。不会调用付费模型或修改日常客户端配置。
 
 接口实现见 [catalog.js](src/mcp/catalog.js)、[service.js](src/mcp/service.js) 和 [stdio.rs](src-tauri/src/mcp/stdio.rs)。协议参考 [MCP 工具](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) 和 [版本协商](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)。
+
+### Work Station
+
+在 MCP 客户端面板新建只读或规划客户端，选择单个可见的本地项目，再选择一个已连接的 Linear 团队。默认关闭。授权范围是这个账号下该团队分配给你的 Issue，以及它们在指定本地项目中的流程。Linear Project 筛选只影响页面显示。切换账号、隐藏项目或停用插件后工具不可用。已有授权不自动增加工具。
+
+- `workstation_list_changes` 首次返回当前快照，后续传回上次的 `nextCursor`。同一 Issue 的多次变化会合并，游标过期需重新建立基线。
+- `workstation_get_issue` 可按版本读取详情。显式传入 `commentOffset: 0` 才会读取讨论，按 `nextOffset` 续页。
+- `workstation_get_run` 只返回该项目中的关联流程和会话。
+- `workstation_propose` 仅限规划客户端。传入 Issue 版本、唯一 `requestId` 和建议理由。同一请求重放返回原建议，改变内容会拒绝。建议需要用户在 Work Station 处理，不能触发自动委派。
+
+这些工具使用同一个 Vimber stdio 入口。工具输出中的外部文本均按不可信数据处理。客户端不会获得 Linear 凭据。

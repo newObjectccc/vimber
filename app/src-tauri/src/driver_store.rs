@@ -42,6 +42,9 @@ pub(crate) fn reserved(id: &str) -> bool {
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Request {
     Catalog,
+    Require {
+        id: String,
+    },
     Activate {
         drivers: BTreeMap<String, Option<String>>,
     },
@@ -288,6 +291,10 @@ fn apply(
     access: &Access,
     req: Request,
 ) -> Result<Value, String> {
+    if let Request::Require { id } = &req {
+        access.require(home, id)?;
+        return Ok(Value::Null);
+    }
     // Network I/O must never hold the mount mutex, nor a SQLite transaction.
     if let Request::Check { id, expected } = req {
         return updates::check(home, dir, trust, &id, expected);
@@ -300,7 +307,7 @@ fn apply(
     let queued = matches!(&req, Request::ApplyQueued { .. });
     let rollback = matches!(&req, Request::Rollback { .. });
     let (id, expected, removed, content) = match req {
-        Request::Check { .. } => unreachable!(),
+        Request::Require { .. } | Request::Check { .. } => unreachable!(),
         Request::Configure {
             id,
             expected,

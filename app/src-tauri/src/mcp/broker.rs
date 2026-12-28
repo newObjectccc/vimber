@@ -26,6 +26,13 @@ pub(super) struct Grants {
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StationScope {
+    pub account: String,
+    pub team: String,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Profile {
     pub id: String,
     name: String,
@@ -34,11 +41,16 @@ pub(super) struct Profile {
     session: Option<String>,
     #[serde(default)]
     history: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workstation: Option<StationScope>,
     digest: String,
 }
 
 pub(super) fn digest(data: &[u8]) -> String {
-    Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 impl Profile {
@@ -49,10 +61,13 @@ impl Profile {
         session: Option<String>,
         history: bool,
     ) -> Result<(Self, String), String> {
-        if name.trim().is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
+        if name.trim().is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control)
+        {
             return Err("请填写 1–60 字的客户端名称".into());
         }
-        if projects.is_empty() || projects.len() > 100 || projects.iter().any(|p| Uuid::parse_str(p).is_err())
+        if projects.is_empty()
+            || projects.len() > 100
+            || projects.iter().any(|p| Uuid::parse_str(p).is_err())
         {
             return Err("请选择 1–100 个项目".into());
         }
@@ -76,13 +91,14 @@ impl Profile {
                 projects,
                 session,
                 history,
+                workstation: None,
                 digest: digest(key.as_bytes()),
             },
             key,
         ))
     }
     fn view(&self) -> Value {
-        json!({"id":self.id,"name":self.name,"role":self.role,"projects":self.projects,"session":self.session,"history":self.history})
+        json!({"id":self.id,"name":self.name,"role":self.role,"projects":self.projects,"session":self.session,"history":self.history,"workstation":self.workstation})
     }
 }
 
@@ -180,7 +196,9 @@ impl Shared {
         };
         let key = msg["key"].as_str().unwrap_or("");
         let identify = || self.grants.lock().ok().and_then(|g| g.identify(key));
-        let Some(client) = identify() else { return denied() };
+        let Some(client) = identify() else {
+            return denied();
+        };
         let ticket = Uuid::new_v4().to_string();
         let (tx, rx) = mpsc::sync_channel(1);
         if let Ok(mut waiting) = self.waiting.lock() {
@@ -190,7 +208,11 @@ impl Shared {
         }
         let event = json!({"id":ticket,"profile":client,"method":method,"params":msg["params"]});
         let sent = self.requests.lock().is_ok_and(|c| c.send(event).is_ok());
-        let response = if sent { rx.recv_timeout(TIMEOUT).ok() } else { None };
+        let response = if sent {
+            rx.recv_timeout(TIMEOUT).ok()
+        } else {
+            None
+        };
         if let Ok(mut waiting) = self.waiting.lock() {
             waiting.remove(&ticket);
         }
@@ -248,31 +270,33 @@ impl Listener {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
         let stop = Arc::new(AtomicBool::new(false));
         let done = stop.clone();
-        let thread = thread::Builder::new().name("vc-mcp".into()).spawn(move || {
-            let active = Arc::new(AtomicUsize::new(0));
-            for connection in listener.incoming() {
-                if done.load(Ordering::Acquire) {
-                    break;
+        let thread = thread::Builder::new()
+            .name("vc-mcp".into())
+            .spawn(move || {
+                let active = Arc::new(AtomicUsize::new(0));
+                for connection in listener.incoming() {
+                    if done.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let Ok(socket) = connection else { break };
+                    if active.load(Ordering::Relaxed) >= 24 {
+                        continue;
+                    }
+                    active.fetch_add(1, Ordering::Relaxed);
+                    let count = active.clone();
+                    let inner = shared.clone();
+                    if thread::Builder::new()
+                        .name("vc-mcp-call".into())
+                        .spawn(move || {
+                            let _ = inner.serve(socket);
+                            count.fetch_sub(1, Ordering::Relaxed);
+                        })
+                        .is_err()
+                    {
+                        active.fetch_sub(1, Ordering::Relaxed);
+                    }
                 }
-                let Ok(socket) = connection else { break };
-                if active.load(Ordering::Relaxed) >= 24 {
-                    continue;
-                }
-                active.fetch_add(1, Ordering::Relaxed);
-                let count = active.clone();
-                let inner = shared.clone();
-                if thread::Builder::new()
-                    .name("vc-mcp-call".into())
-                    .spawn(move || {
-                        let _ = inner.serve(socket);
-                        count.fetch_sub(1, Ordering::Relaxed);
-                    })
-                    .is_err()
-                {
-                    active.fetch_sub(1, Ordering::Relaxed);
-                }
-            }
-        })?;
+            })?;
         Ok(Self {
             path,
             _lock: lock,
@@ -300,8 +324,8 @@ pub(crate) struct Broker {
 }
 impl Broker {
     pub(super) fn new(home: &Path, requests: Channel<Value>) -> Result<Self, String> {
-        let grants =
-            Grants::load(home).map_err(|e| format!("无法读取 mcp-clients.json，MCP 已停用 · {e}"))?;
+        let grants = Grants::load(home)
+            .map_err(|e| format!("无法读取 mcp-clients.json，MCP 已停用 · {e}"))?;
         Ok(Self {
             home: home.into(),
             shared: Arc::new(Shared {
