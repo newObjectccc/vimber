@@ -105,6 +105,11 @@ test('workflow and repository services stay separate, with revocable host listen
   assert.equal(b.context.workflowComments,undefined);
   await a.context.workflow('linearComments',{id:'issue',version:'revision'});
   assert.deepEqual(calls.splice(0),[['linearComments',{id:'issue',version:'revision'}]]);
+  assert.equal(a.context.workflowDelegate,1);
+  assert.equal(b.context.workflowDelegate,undefined);
+  await a.context.workflow('delegateLinear',{plan:{id:'one'}});
+  await a.context.workflow('delegationPrompt',{id:'one'});
+  assert.deepEqual(calls.splice(0),[['delegateLinear',{plan:{id:'one'}}],['delegationPrompt',{id:'one'}]]);
   await a.context.workflow('linearReport',{id:'flow',ticket:'round'});
   await a.context.workflow('controlLinear',{id:'flow',ticket:'round',action:'stop'});
   assert.deepEqual(calls.splice(0),[
@@ -124,7 +129,7 @@ test('workflow and repository services stay separate, with revocable host listen
   target.dispatchEvent(new Event('tick'));
   assert.equal(calls.length,3);
   assert.equal(a.context.enabled,false);
-  for (const op of ['launchLinear','controlLinear','linearReport','linearComments'])
+  for (const op of ['launchLinear','controlLinear','linearReport','linearComments','delegateLinear','delegationPrompt'])
     await assert.rejects(a.context.workflow(op,{}),/停用/);
   b.revoke();
   await assert.rejects(b.context.repository('card',{kind:'commit'}),/停用/);

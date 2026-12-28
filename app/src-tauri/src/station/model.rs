@@ -18,6 +18,27 @@ pub fn uid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+/// Linear's Project is independent of the team key used for workspace routing.
+/// An empty Project is an explicitly unassigned issue. None is a pre-upgrade cache.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LinearProject {
+    pub id: String,
+    pub name: String,
+}
+
+impl LinearProject {
+    pub fn from_issue(issue: &serde_json::Value) -> Self {
+        let project = &issue["project"];
+        // Legacy MCP tools return "project" as a string and "projectId" separately.
+        let id = project["id"].as_str().or_else(|| issue["projectId"].as_str());
+        let name = project["name"].as_str().or_else(|| project.as_str());
+        Self {
+            id: clean(id.unwrap_or_default(), 128),
+            name: clean(name.unwrap_or_default(), 300).replace(['\n', '\t'], " "),
+        }
+    }
+}
+
 /// Distinguish two accounts and two conversations with the same visible key.
 /// Version includes both upstream revision and the exact content being dispatched.
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]
@@ -31,6 +52,8 @@ pub struct Item {
     pub title: String,
     pub body: String,
     pub project: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linear_project: Option<LinearProject>,
     pub priority: u8,
     pub url: String,
     pub thread: String,
