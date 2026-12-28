@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { themeVars } from '../src/config.js';
 import { prefixGuide } from '../src/keys.js';
-import { resolvePlugins, isHostCommand } from '../src/plugins/registry.js';
+import { resolvePlugins, isHostCommand, hostCommands } from '../src/plugins/registry.js';
 import { createMenuSync, menuEntries, MANAGE } from '../src/plugins/menu.js';
 import { deriveFields } from '../src/plugins/panels.js';
 
@@ -48,6 +48,7 @@ test('the wizard uses author defaults, reserves disabled bindings, and separates
 test('reserved commands and leader shortcuts stay aligned with the manifest schema and prefix guide', () => {
   const props = JSON.parse(read('manifest.schema.json')).properties;
   const commands = props.command.not.enum;
+  assert.deepEqual(new Set(commands),hostCommands);
   for (const command of ['mobile','mcp','showall','hideall','only','fork','origin','set','plugins','group','draftedit','mdpath','link']) {
     assert.ok(commands.includes(command),command);
   }

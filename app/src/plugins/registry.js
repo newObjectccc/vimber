@@ -1,6 +1,8 @@
+import { reservedViews, resolveBuiltin, canDerive } from './contributions.js';
+
 // API v1. Plugins contribute data to host-owned views. No plugin code runs in
 // the WebView. The built-in spec goes through exactly the same resolver.
-const hostCommands = new Set('ls help q w noh fps set colorscheme colo motion settings keys config appearance keymaps add rm new b shutdown resume rename restart kill plugins mobile mcp showall hideall only copy fork origin md mdpath link unlink note plan stop delete arrange registers draft drafts draftedit draftcancel clone send checked template check group'.split(' '));
+export const hostCommands = new Set('ls help q w noh fps set colorscheme colo motion settings keys config appearance keymaps add rm new b shutdown resume rename restart kill plugins mobile mcp showall hideall only copy fork origin md mdpath link unlink note plan stop delete arrange registers draft drafts draftedit draftcancel clone send checked template check group'.split(' '));
 const hostKeys = new Set('fbntmxehpoacsdl');
 export const isHostCommand = command => hostCommands.has(command);
 const name = /^[a-z][a-z0-9-]{0,39}$/;
@@ -37,7 +39,7 @@ function validate(spec) {
   required(text(id, 40) && name.test(id) && !reserved(id), 'id 应为小写字母开头的短名称');
   required(text(version, 24) && /^\d+\.\d+(\.\d+)?$/.test(version), 'version 需要精确版本号');
   fields(view, ['slot', 'kind', 'title', 'icon'], 'view');
-  required(view.slot === 'sidebar.top' && ['taskList', 'dailyBrief', 'codeDiff'].includes(view.kind), '不支持的插件视图');
+  required(view.slot === 'sidebar.top' && (['taskList', 'dailyBrief'].includes(view.kind) || reservedViews.some(d => d.kind === view.kind)), '不支持的插件视图');
   required(text(view.title, 36), '缺少或过长的视图标题');
   required(['inbox', 'layers', 'bookmark', 'sunrise', 'diff'].includes(view.icon), '未知的图标');
   required(text(command, 40) && name.test(command) && !isHostCommand(command), '命令无效或与应用冲突');
@@ -70,9 +72,6 @@ export function resolvePlugins(files, switches = {}) {
   const issues = [], entries = new Map(), derived = [], patches = [], patched = new Set();
   const reject = (file, err) => issues.push({ file, message: String(err.message || err) });
   const register = (file, spec, builtin, previous, parent = previous?.parent, override) => {
-    // Only the shipped view can reach the native Git actions. A local
-    // override can customize its entry, but can't hand it to another view.
-    required((spec.view.kind === 'codeDiff') === (builtin && spec.id === 'codediff'), 'codeDiff 仅供内置 Codediff 使用');
     for (const p of entries.values()) {
       if (p === previous) continue;
       required(spec.id !== p.id, '重复 id ' + spec.id + '，继承请使用 extends');
@@ -82,15 +81,7 @@ export function resolvePlugins(files, switches = {}) {
     const configured = spec.enabled;
     const enabled = Object.hasOwn(switches, spec.id) ? switches[spec.id] : configured;
     const entry = { ...spec, enabled, configured, file, builtin, spec, parent };
-    // Keep the published work-station@0.1 inheritance contract in spec.
-    // Only the host owns this view. Existing personal brief/list settings
-    // and independent derivatives continue to use the v1 templates.
-    const customView = override?.view?.kind || ['sources','workflow','sessions','briefPrompt']
-      .some(key => Object.hasOwn(override?.opts || {}, key));
-    if (builtin && spec.id === 'work-station' && !customView) {
-      entry.view = { ...spec.view, kind: 'linearPipeline' };
-      entry.opts = { ...spec.opts, sources: ['linear.mine'] };
-    }
+    resolveBuiltin(entry, override);
     entries.set(spec.id, entry);
   };
   for (const { file, content, error, builtin = false } of files) {
@@ -113,7 +104,7 @@ export function resolvePlugins(files, switches = {}) {
       required(patch.id && patch.version && patch.command, '派生插件需要自己的 id、version 和 command');
       const p = bases.get(ref);
       required(p, '派生插件需要完整的固定版本插件 ' + String(ref));
-      required(p.view.kind !== 'codeDiff', 'Codediff 不支持派生');
+      required(canDerive(p), p.view.title + ' 不支持派生');
       const base = { ...p.spec, keys: {} };
       register(file, validate(merge(base, patch)), false, undefined, ref);
     } catch (e) { reject(file, e); }

@@ -34,8 +34,6 @@ import { createSidebarMenu, menuButton, neighborAfterDelete, rowActions } from '
 import './sidebar-menu.css';
 import { resourceMonitor } from './resources.js';
 import './resources.css';
-import { isStation } from './plugins/linear/activity.js';
-import { helpRows as linearHelp } from './plugins/linear/keys.js';
 import { PluginHost } from './plugins/host.js';
 import { MANAGE, createMenuSync } from './plugins/menu.js';
 import { isHostCommand } from './plugins/registry.js';
@@ -140,7 +138,7 @@ const plugins = new PluginHost($('station'), {
   notice(text) { rt.msg = text; render(); },
   enter() {
     clearTimeout(guideTimer); rt.guide = null;
-    rt.briefReader = false; rt.configPanel = null;
+    rt.pluginReturn = false; rt.configPanel = null;
     if (rt.mode === 'session') { term.close(); rt.view = null; }
     if (rt.mode === 'read') reader.close();
     Object.assign(rt, { mode: 'plugin', pane: 'canvas', toks: [], pop: '', msg: '', dirs: null });
@@ -153,7 +151,7 @@ const plugins = new PluginHost($('station'), {
     render();
   },
   side() { focusSide(); render(); },
-  read(c) { openReader(c); rt.briefReader = true; },
+  read(c) { openReader(c); rt.pluginReturn = plugins.home; },
   command() { openCmd(':'); },
   leader(k) {
     clearTimeout(guideTimer); rt.guide = null; rt.toks = [];
@@ -256,7 +254,7 @@ const switcher = createSessionSwitcher($('session-strip'), finder, {
 function visitSession(row, locate) {
   const c = findCard(row.id);
   if (!c || row.archived !== state.archive.includes(c)) return;
-  const backToBrief = plugins.panel === 'today' || rt.briefReader;
+  const pluginReturn = plugins.readerReturn || rt.pluginReturn;
   if (rt.mode === 'session') closeSession();
   if (rt.mode === 'read') leaveReader();
   if (plugins.visible) plugins.exit();
@@ -270,7 +268,7 @@ function visitSession(row, locate) {
     // Reading a shelved card must not reopen it or start its agent.
     if (row.archived) openWorkspace(c.ws);
     openReader(c, row.archived);
-    rt.briefReader = backToBrief;
+    rt.pluginReturn = pluginReturn;
   }
 }
 
@@ -806,10 +804,10 @@ function openReader(c, archived = false, log) {
 
 function leaveReader(back = false) {
   reader.close();
-  if (rt.briefReader && back && plugins.spec?.enabled) {
-    plugins.panel = 'today'; plugins.enter(); return;
+  if (rt.pluginReturn && back && plugins.spec?.enabled) {
+    plugins.panel = rt.pluginReturn; plugins.enter(); return;
   }
-  rt.briefReader = false;
+  rt.pluginReturn = false;
   Object.assign(rt, { mode: 'normal', toks: [], msg: '', pop: '' });
   follow();
   render();
@@ -837,7 +835,7 @@ function readKey(k) {
   const n = Number(rt.toks.join('')) || 1;
   rt.toks = [];
   if (k === 'i' || (k === 'e' && isConsensus(c))) {
-    rt.briefReader = false;
+    rt.pluginReturn = false;
     const archived = reader.archived;
     reader.close();
     if (archived) kb.reopen(c.id);
@@ -1378,9 +1376,7 @@ function focusSide() {
 
 const actionsFor = row => {
   const actions = rowActions(row, snaps.get(row?.key));
-  if (actions.length && !row.c.kind && plugins.codediff) {
-    actions.splice(2, 0, { key:'g', command:'codediff', label:'查看代码改动', icon:'diff' });
-  }
+  if (actions.length && !row.c.kind) plugins.rowActions(actions);
   return actions;
 };
 
@@ -1394,8 +1390,7 @@ function runRowAction(row, action) {
   if (action === 'archive') kb.archive([c], { sidebar: true });
   else if (action === 'restore') kb.reopen(c.id);
   else if (action === 'copy') copyCard(c);
-  else if (action === 'codediff') plugins.open(plugins.codediff);
-  else kb.command(action);
+  else if (!plugins.runRowAction(action)) kb.command(action);
 }
 
 function openRowMenu(row, el) {
@@ -1964,14 +1959,7 @@ function keyScope(target = document.activeElement, behind = false) {
     if (layer.classList.contains('card-editor')) return 'cardEditor';
     return layer.querySelector('#kb-editor') ? 'editor' : 'prompt';
   }
-  if (plugins.visible) {
-    // Git confirmation, plugin searches and Vim drafts own their text keys.
-    if (plugins.dialog.open) return plugins.panel === 'codediff' ? 'gitDialog' : 'stationDialog';
-    if (plugins.linear.edit) return 'linearEditor';
-    if (input && (plugins.panel === 'codediff' || plugins.linear.visible)) return 'pluginSearch';
-    if (input) return 'stationInput';
-    return ['today','inbox','handoff'].includes(plugins.panel) ? plugins.panel : 'plugin';
-  }
+  if (plugins.visible) return plugins.inputScope(input);
   if (rt.mode === 'session') {
     const tool = rt.view.tool;
     if (tool === 'agent' || tool === 'config') return tool;
@@ -1983,8 +1971,7 @@ function keyScope(target = document.activeElement, behind = false) {
 function backToCanvas() {
   if (rt.mode === 'session') return closeSession();
   if (rt.mode === 'read') return leaveReader();
-  if (plugins.linear.edit) return plugins.linear.action('exit');
-  if (plugins.visible) return plugins.exit();
+  if (plugins.visible) return plugins.leave();
   if (state.external) kb.dialogs.resumeExternal(); else reopenLast();
 }
 
@@ -2040,14 +2027,7 @@ function waitForKey(scope,result) {
 }
 
 function unmapped(scope,token,e) {
-  // Pass local gestures (including multi-stroke diff motions) only to
-  // the foreground view. Never replay an unbound key into the host menu.
-  if (scope === 'gitDialog') return plugins.diff?.dialogKey(e);
-  if (scope === 'linearEditor') return plugins.linear.key(e);
-  if (scope === 'plugin' || scope === 'pluginSearch') {
-    if (plugins.panel === 'codediff') return plugins.diff?.key(e);
-    if (plugins.linear.visible) return plugins.linear.key(e);
-  }
+  if (plugins.ownsScope(scope)) return plugins.localKey(e);
   if (scope === 'command' || scope === 'readFind') {
     if (token === 'Backspace' && !$('cmdi').value) return commandKey(e);
     if (token === 'Tab') take(e);
@@ -2100,7 +2080,7 @@ addEventListener('keydown', e => {
   // The project picker moves focus between buttons; keep its selection
   // and Enter handling together, including the repeat guard.
   if (plugins.visible && e.target.tagName === 'BUTTON' && !bindings.pending && !e.metaKey && !e.ctrlKey &&
-      ['Enter',' '].includes(e.key) && !(plugins.linear.visible && plugins.linear.picking && e.key === 'Enter')) return;
+      ['Enter',' '].includes(e.key) && !plugins.driver?.ownsButton?.(e)) return;
   let result = bindings.accept(scope,e,!!rt.recording);
   if (!result) return;
   if (result.replay) {
@@ -2148,8 +2128,8 @@ addEventListener('keydown', e => {
   if (scope === 'linkFind' && id !== 'app.help') return linkPicker.key(send[0]);
   if (scope === 'actions') return showSideMenu.keydown(asKey(e,send[0]));
   if (id === 'app.settings') return preferences.show();
-  if (id === 'app.codediff') {
-    if (plugins.codediff && canVisitSession() && !reader.finding) plugins.open(plugins.codediff);
+  if (row.sessionPlugin) {
+    if (canVisitSession() && !reader.finding) plugins.menuSelect(row.sessionPlugin);
     return;
   }
   if (id === 'app.help' || id === 'app.hint' || id === 'menu.help') return toggleHelp();
@@ -2161,8 +2141,7 @@ addEventListener('keydown', e => {
   if (row.plugin) return plugins.menuSelect(row.plugin);
   if (plugins.visible && scope !== 'list') {
     if (id === 'menu.plugins') return plugins.manage();
-    // In code view Esc focuses the files, while q leaves the whole review.
-    if (id === 'station.back' && plugins.panel === 'codediff' && result.keys[0] === 'q') return plugins.exit();
+    if (plugins.driver?.shortcut?.(id, result.keys[0])) return;
     if (id.startsWith('menu.')) return plugins.host.leader(send.at(-1));
     return plugins.keydown(asKey(e,send[0]));
   }
@@ -2313,8 +2292,7 @@ function helpGroups() {
     const commands = COMMAND_HELP.filter(([key]) => key.startsWith(':'));
     const rows = keymap.rows.filter(r => r.scopes.includes(scope));
     const active = rows.map(r => [bindingText(r),r.label]);
-    if (plugins.linear.visible) active.push(...linearHelp);
-    if (plugins.panel === 'codediff' && plugins.diff) active.push(...plugins.diff.help());
+    active.push(...(plugins.driver?.help?.() || []));
     return [
       ['当前模式 · ' + currentGuide(false).name, [[shortcut('app.settings'),'查找全部设置与默认值'],...active]],
       ['命令与外观', commands],
@@ -2328,21 +2306,9 @@ function helpGroups() {
   if (rt.mode === 'dialog') groups.unshift(['编辑与分发', KEY_HELP]);
   else groups.splice(1, 0, ['编辑与分发', KEY_HELP]);
   if (rt.mode === 'visual') groups.unshift(['选区操作', VISUAL_HELP]);
-  const extensionKeys = [...plugins.registry.active.map(p => [':' + p.command + '  ' + (p.keys.open || ''), p.view.title]),
-    [':plugins  Space P', '插件管理 · 创建派生插件或重新加载'],
-    ['Space C  :colorscheme', '预览和选择主题 · 跟随系统'],
-    ['Space t  Space e', '切换窗口透明度 · 显示或隐藏侧栏'],
-    ['Space ,  :set', '编辑外观配置 · 查看或试用设置'],
-    ['⌘;  Esc', '回到画布 · 返回上一层'],
-    ...(plugins.registry.active.some(isStation) ? linearHelp : []),
-    ...(plugins.registry.active.some(p => ['dailyBrief', 'taskList'].includes(p.view.kind)) ? [
-    ['今天  j k  Enter  l', '选择 · 进入下一步 · 看原文或查看会话'],
-    ['今天  ⌘V', '从剪贴板粘贴文字，先预览再加入今天'],
-    ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
-    ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']] : [])];
-  if (plugins.codediff) extensionKeys.splice(1, 0, ['⇧⌘G', '查看当前会话的改动 · 画布、阅读或终端']);
-  groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', extensionKeys]);
-  if (plugins.panel === 'codediff' && plugins.diff) groups.unshift(['Codediff · 代码审阅', plugins.diff.help()]);
+  const { rows, extra } = plugins.helpGroups();
+  groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', rows]);
+  groups.unshift(...extra);
   groups[0][1] = [['⌘,', '查找所有设置和快捷键 · Enter 编辑 · Tab 分类'], ['⌘K', '跨项目搜索会话 · Enter 只读查看 · ⌘Enter 画布定位'], ...groups[0][1]];
   const { name, keys } = currentGuide(false);
   if (name !== 'NORMAL' && name !== 'READ') groups.unshift(['当前模式 · ' + name, keys]);
@@ -2634,21 +2600,9 @@ function currentGuide(help = rt.help) {
     name: 'MENU', color: 'blue',
     keys: [['j k / ↑ ↓', '选择'], ['Enter', '执行'], ['字母', '直接操作'], ['Esc', '取消']],
   };
-  if (plugins.visible && !help && !rt.cmd) {
-    if (plugins.panel === 'codediff' && plugins.diff) return plugins.diff.guide();
-    if (plugins.linear.visible) return plugins.linear.guide();
-    const keys = plugins.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '原文'], ['/', '搜索'], ['g','AI 整理'], ...(plugins.demo ? [] : [['⌘V','粘贴']])] :
-      plugins.panel === 'handoff' ? [['⌘↵','预览']] :
-      plugins.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
-    return { name: plugins.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Space','菜单'], ['Esc', '返回'], ['?', '帮助']] };
-  }
+  if (plugins.visible && !help && !rt.cmd) return plugins.guide();
   const hints = guide({ ...rt, help }, guideContext());
-  const spec = plugins.codediff;
-  if (spec && !rt.toks.length && !rt.cmd && plugins.host.currentSession()) {
-    const key = ['NORMAL','SIDEBAR'].includes(hints.name) ? spec.keys.open?.replace('<Space>', 'Space ') :
-      ['READ','AGENT','NVIM','YAZI'].includes(hints.name) && rt.view?.tool !== 'markdown' ? keyHint('app.codediff','⇧⌘G') : '';
-    if (key) hints.keys.splice(3, 0, [key,'代码改动']);
-  }
+  if (!rt.toks.length && !rt.cmd && plugins.host.currentSession()) plugins.decorateGuide(hints,rt.view);
   return hints;
 }
 

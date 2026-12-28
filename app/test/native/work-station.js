@@ -73,7 +73,12 @@
     key('h', {ctrlKey:true}); key('g'); key('g');
     assert($('#mode').innerText === 'SIDEBAR' && $('#hints').innerText.includes('打开插件'), 'missing plugin-specific key hints');
     key('Enter'); await until(() => h.panel === 'linear' && $('.ls-welcome'), 'built-in Linear');
-    key('Escape'); key('h', {ctrlKey:true}); key('g'); key('g'); key('j');
+    key('Escape'); key('h', {ctrlKey:true}); key('g'); key('g');
+    // Other installed plugins may sit between Work Station and this fixture.
+    const dailyRow = h.rows().findIndex(row => row.plugin.id === 'daily');
+    assert(dailyRow > 0, 'missing independent brief');
+    for (let i = 0; i < dailyRow; i++) key('j');
+    assert(rt.sideKey === 'plugin:daily', 'keyboard did not reach the Daily row');
     key('Enter'); await until(() => h.panel === 'today' && $('.db-empty'), 'plugin sidebar Enter');
     assert(!h.demo && $(op('add')) && $(op('sandbox')), 'first run needs a live start and opt-in demo');
     key('?'); assert(rt.help, 'plugin help did not open');

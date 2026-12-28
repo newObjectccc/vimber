@@ -1,3 +1,4 @@
+import { pluginEditors, sessionActions } from '../plugins/contributions.js';
 import { targets } from '../fork-model.js';
 import { notation } from './notation.js';
 
@@ -39,15 +40,15 @@ export function catalog(agents = [], plugins = []) {
   }
   group('app', '通用', global, [
     ['settings','<D-,>','查找设置和快捷键'], ['theme','<D-S-,>','选择主题'],
-    ['back','<D-;>','收起卡片 / 回画布 / 接回上一次交互或草稿', { scopes:(global + ' cardEditor linearEditor').split(' ') }],
+    ['back','<D-;>','收起卡片 / 回画布 / 接回上一次交互或草稿', { scopes:[...global.split(' '), 'cardEditor', ...pluginEditors] }],
   ]);
   group('app', '通用', menu + ' agent tool read finder', [['find','<D-k>','跨项目查找会话 / 关闭搜索']]);
-  group('app', '通用', global + ' linearEditor ' + dialog + ' ' + browse + ' visual links linkFind picker flash confirm command readFind helpFind path',
+  group('app', '通用', [global, ...pluginEditors, dialog].join(' ') + ' ' + browse + ' visual links linkFind picker flash confirm command readFind helpFind path',
     [['help','<D-/>','显示 / 关闭帮助']]);
   group('app', '通用', menu + ' visual read links picker flash confirm list help path', [['hint','?','按键帮助']]);
-  if (plugins.some(p => p.view.kind === 'codeDiff')) {
-    group('app', 'Codediff', 'canvas side read agent tool', [['codediff','<D-S-g>','查看当前会话的代码改动']]);
-    group('actions', '侧栏操作菜单', 'actions', [['codediff','g','查看代码改动']]);
+  for (const a of sessionActions(plugins)) {
+    group('app', a.title, 'canvas side read agent tool', [[a.command,a.shortcut,a.label,{sessionPlugin:a.plugin.id}]]);
+    group('actions', '侧栏操作菜单', 'actions', [[a.command,a.key,a.label]]);
   }
   group('menu', '前缀菜单', menu, [
     ['config','<Leader>,','编辑配置文件'], ['help','<Leader>? <Leader>h','打开帮助'],

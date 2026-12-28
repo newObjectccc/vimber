@@ -1,10 +1,11 @@
+import { optionalBinding, pluginEditors } from '../plugins/contributions.js';
 import { catalog, notes } from './catalog.js';
 import { display, displayStroke, sequence } from './notation.js';
 
 export const keyFile = 'keymaps.conf';
 export const isMap = line => line.file === keyFile && !line.included;
 const countModes = new Set(['canvas','side','visual','read']);
-const typing = new Set(['command','readFind','linkFind','helpFind','prompt','file','editor','cardEditor','finder','forkInput','stationInput','stationDialog','linearEditor','settings','themeFind']);
+const typing = new Set(['command','readFind','linkFind','helpFind','prompt','file','editor','cardEditor','finder','forkInput','stationInput','stationDialog',...pluginEditors,'settings','themeFind']);
 const terminal = new Set(['agent','tool','external','config']);
 const canRegister = new Set(['canvas.yank','canvas.preview','canvas.copyDraft','canvas.paste',
   'canvas.copyCard','canvas.copyGroup','canvas.copyProject']);
@@ -114,7 +115,7 @@ export function compile(rows, parsed = parseMaps([])) {
   });
   for (const [id, line] of inputs) {
     // Optional plugins or discovered CLIs can disappear and return later.
-    if (id !== 'mapleader' && !byId.has(id) && !/^(?:(?:plugin|agent)\.\S+|(?:app|actions)\.codediff)$/.test(id)) errors.push(at(line) + '未知操作 ' + id);
+    if (id !== 'mapleader' && !byId.has(id) && !/^(?:plugin|agent)\.\S+$/.test(id) && !optionalBinding(id)) errors.push(at(line) + '未知操作 ' + id);
   }
   const conflicts = new Set();
   for (const row of definitions) {

@@ -33,7 +33,7 @@ export class Codediff {
   }
 
   start(card) {
-    this.h.diffCard = this.card = card;
+    this.card = card;
     this.target = this.origin = this.picker = null;
     this.h.toast.hidden = true;
     this.scope = 'work'; this.path = ''; this.filter = '';
