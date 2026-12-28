@@ -20,7 +20,7 @@ function pickerMarkup() {
   return `<div class="cd-picker">
     <div class="cd-pick-top vc-row">
       ${action('trees','工作树 <small></small>','layers','quiet','w')}
-      ${action('branches','本地分支 <small></small>','branch','quiet','B')}
+      ${action('branches','本地分支 <small></small>','branch','quiet','b')}
       <span class="vc-spacer"></span>
       <button type="button" data-ref="reload" class="vc-button quiet square" aria-label="刷新分支和工作树" title="刷新">${icon('sync')}</button>
       <button type="button" data-op="dismiss" class="vc-button quiet square" aria-label="关闭" title="关闭 · Esc">${icon('x')}</button>
@@ -29,7 +29,7 @@ function pickerMarkup() {
       aria-label="筛选分支和工作树" role="combobox" aria-controls="cd-choices" aria-expanded="true" aria-autocomplete="list"
       spellcheck="false" autocapitalize="off" autocomplete="off"></div>
     <div class="cd-pick-grid cd-pick-labels"></div>
-    <div class="cd-choices" role="listbox" id="cd-choices" aria-label="工作树与本地分支"></div>
+    <div class="cd-choices" role="listbox" tabindex="0" id="cd-choices" aria-label="工作树与本地分支"></div>
     <div class="cd-pick-hint" role="status"></div>
     <div class="cd-pick-actions vc-actions"></div>
   </div>`;
@@ -68,11 +68,13 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
   h.ask('工作树与分支',pickerMarkup(),'',null);
   const root=h.dialog.querySelector('.cd-picker'), input=root.querySelector('input');
   const list=root.querySelector('.cd-choices'), hint=root.querySelector('.cd-pick-hint'), actions=root.querySelector('.cd-pick-actions');
-  const picker = v.picker = {key};
+  const tabs=root.querySelectorAll('[data-ref="trees"],[data-ref="branches"]');
+  const picker = v.picker = {key, get searching(){return document.activeElement===input}};
+  const focusList=()=>list.focus({preventScroll:true});
   const current=()=>h.dialog.open && root.isConnected && v.el.isConnected && v.picker===picker;
   const trees=()=>tab==='trees';
   let repo, choices=[], index=0, generation=0, measuring=false, frame=0;
-  let first=0;
+  let first=0, reposition=false;
   const stats=new Map();
   input.value=query;
   function position() {
@@ -80,9 +82,10 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
     const y=box.bottom+6;
     h.dialog.style.setProperty('--cd-pick-top',(innerHeight-y>345?y:14)+'px');
     h.dialog.style.setProperty('--cd-pick-right',Math.max(12,innerWidth-box.right+14)+'px');
-    schedule();
   }
-  const resize=new ResizeObserver(position);
+  // Changing tabs can resize the list. Moving its dialog in the observer
+  // would resize the same list again during that notification.
+  const resize=new ResizeObserver(()=>{reposition=true;schedule()});
   resize.observe(v.$('belt'));
   resize.observe(list);
   // The host reuses one <dialog>. WebKit can deliver the previous dialog's
@@ -115,10 +118,11 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
   function highlight() {
     const el=choices[index] && list.children[index-first];
     list.querySelector('[aria-selected=true]')?.setAttribute('aria-selected','false');
-    if(el) {
-      el.setAttribute('aria-selected','true');
-      input.setAttribute('aria-activedescendant',el.id);
-    } else input.removeAttribute('aria-activedescendant');
+    el?.setAttribute('aria-selected','true');
+    for(const target of [input,list]) {
+      if(el)target.setAttribute('aria-activedescendant',el.id);
+      else target.removeAttribute('aria-activedescendant');
+    }
   }
   function positionRows(reveal=false) {
     if(!choices.length)return 0;
@@ -137,7 +141,12 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
     return height;
   }
   function schedule() {
-    if (!frame) frame=requestAnimationFrame(()=>{frame=0;void measure()});
+    if (!frame) frame=requestAnimationFrame(()=>{
+      frame=0;
+      if(!current())return;
+      if(reposition){reposition=false;position()}
+      void measure();
+    });
   }
   async function measure() {
     if (!current() || !repo || !choices.length) return;
@@ -205,16 +214,14 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
     }
     actions.innerHTML=controls;
   }
+  function markTab() {
+    for(const button of tabs)button.setAttribute('aria-pressed',String(tab===button.dataset.ref));
+  }
   function filter(preferred) {
     if(!repo)return;
     const all=locations(repo.entries,trees(),input.value);
     choices=compare ? all.filter(e=>e.name!=='main'&&e.head) : all;
     query=input.value;
-    for(const name of ['trees','branches']) {
-      const b=root.querySelector('[data-ref='+name+']');
-      b.setAttribute('aria-pressed',String(tab===name));
-      b.querySelector('small').textContent=locations(repo.entries,name==='trees').length;
-    }
     root.querySelector('.cd-pick-labels').innerHTML='<span>'+(trees()?'分支 / 目录':'分支 / 最近提交')+
       '</span><span>'+(trees()?'未提交文件':'工作树')+'</span><span>未进 main</span>';
     list.scrollTop=0;
@@ -233,13 +240,14 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
     list.replaceChildren();
     list.style.removeProperty('--before');
     list.style.removeProperty('--after');
-    input.removeAttribute('aria-activedescendant');
+    highlight();
     try {
       await h.host.flush();
       if(!current() || id!==generation)return;
       const data=await v.rpc('repository');
       if(!current() || id!==generation)return;
       repo=data;
+      for(const button of tabs)button.querySelector('small').textContent=locations(repo.entries,button.dataset.ref==='trees').length;
       filter(selected);
     } catch(err) {
       if(!current() || id!==generation)return;
@@ -250,8 +258,9 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
   function show(op) {
     const e=choices[index];
     if(op==='trees'||op==='branches') {
-      const keep=e?.key;
-      tab=op;compare=false;filter(keep);input.focus();return;
+      tab=op;compare=false;markTab();filter(e?.key);
+      if(!picker.searching)focusList();
+      return;
     }
     if(op==='reload'){selected=e?.key;void load();return}
     if(op==='clear'){input.value='';filter();input.focus();return}
@@ -276,7 +285,19 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
   }
   function key(e) {
     const k=e.key;
-    if(k==='Escape'||e.ctrlKey&&k==='['){e.preventDefault();h.dialog.close();return}
+    if(k==='Escape'||e.ctrlKey&&k==='['){
+      e.preventDefault();
+      if(e.repeat)return;
+      if(picker.searching)focusList();
+      else h.dialog.close();
+      return;
+    }
+    if(!picker.searching && !e.ctrlKey && !e.metaKey && !e.altKey && ['w','b','B','/'].includes(k)){
+      e.preventDefault();
+      if(k==='/')input.focus();
+      else show(k==='w'?'trees':'branches');
+      return;
+    }
     if(e.target.tagName==='BUTTON' && k==='Enter')return;
     if(k==='Enter'){
       e.preventDefault();
@@ -290,15 +311,22 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
       if(repo)select(index+(['j','n','ArrowDown'].includes(k)?1:-1));
     }
   }
+  input.addEventListener('focus',()=>h.host.guide());
+  input.addEventListener('blur',()=>h.host.guide());
   list.addEventListener('scroll',schedule,{passive:true});
+  // The host skips IME keystrokes, but WebKit can still cancel the dialog on Escape.
+  input.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && (e.isComposing || e.keyCode===229))e.preventDefault();
+  });
   input.addEventListener('input',e=>{if(!e.isComposing)filter()});
   input.addEventListener('compositionend',()=>filter());
   root.addEventListener('click',e=>{
     const row=e.target.closest('[data-index]'), button=e.target.closest('[data-ref]');
-    if(row){select(+row.dataset.index);input.focus({preventScroll:true})}
+    if(row){select(+row.dataset.index);focusList()}
     if(button)show(button.dataset.ref);
   });
   list.addEventListener('dblclick',e=>{if(e.target.closest('[data-index]'))show(compare?'compare':'open')});
+  markTab();
   h.host.guide();
   void load();
 }

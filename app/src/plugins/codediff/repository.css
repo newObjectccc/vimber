@@ -27,7 +27,8 @@
 #station .vc-modal:has(.cd-picker) form { max-height:none; }
 #station .vc-modal .vc-dialog-body:has(.cd-picker) { padding:0; overflow:hidden; }
 #station .cd-picker {
-  display:flex; flex-direction:column; max-height:min(700px,calc(100vh - var(--cd-pick-top,120px) - 22px));
+  /* Leave the keyboard guide visible even at the minimum window height. */
+  display:flex; flex-direction:column; max-height:min(700px,calc(100vh - var(--cd-pick-top,120px) - 42px));
   color:var(--fg); font-size:var(--ui-body); min-width:0;
 }
 #station .cd-picker > *:not(.cd-choices) { flex:none; }
@@ -50,6 +51,10 @@
 }
 #station .cd-pick-find input { font-size:var(--ui-body); height:38px; padding-inline:34px 9px; }
 #station .cd-choices { min-height:62px; padding:0 8px; overflow:auto; overscroll-behavior:contain; overflow-anchor:none; }
+#station .cd-choices:focus-visible { outline:none; }
+#station .cd-choices:focus-visible :is(.cd-choice[aria-selected=true],.vc-list-empty) {
+  outline:2px solid var(--blue); outline-offset:-2px; border-radius:7px;
+}
 #station .cd-choices::before,#station .cd-choices::after { display:block; content:""; }
 #station .cd-choices::before { height:var(--before,0); }
 #station .cd-choices::after { height:var(--after,0); }

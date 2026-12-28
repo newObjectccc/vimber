@@ -83,7 +83,12 @@ export class Codediff {
     const guide = (name,keys) => ({name, color:'blue', keys});
     if (this.h.dialog.open) {
       if (this.dialog === 'choose') return guide('SESSION',[['↑ ↓','选择'],['Enter','查看改动'],['Esc','取消']]);
-      if (this.dialog === 'repository') return guide('GIT',[['↑ ↓','选择'],['Enter','查看'],['⇧Enter','对比 main'],['⌥Enter','核对切换'],['⌥ ← →','换列表'],['Esc','返回']]);
+      if (this.dialog === 'repository') {
+        const navigation = this.picker?.searching
+          ? [['⌥ ← →','换列表'],['Esc','回到列表']]
+          : [['w','工作树'],['b','本地分支'],['/','搜索'],['Esc','关闭']];
+        return guide('GIT',[['↑ ↓','选择'],['Enter','查看'],['⇧Enter','对比 main'],['⌥Enter','核对切换'],...navigation]);
+      }
       if (this.dialog === 'history') return guide('LOG',[['Ctrl u/d','滚动'],['Esc','返回']]);
       return guide('GIT',this.h.submitting ? [['…','Git 处理中']] :
         [['⌘Enter',this.dialog],['Ctrl u/d','查看详情'],['Esc','取消']]);
@@ -117,7 +122,8 @@ export class Codediff {
       ['1  2  3','工作区全部未提交 · 本会话相关 · 所有已暂存'],
       ['w  B','浏览工作树 · 管理本地分支，搜索名称、路径或提交号'],
       ['4  L','与 main 对比已提交改动 · 最近的分支提交'],
-      ['工作树与分支','Enter 查看，Shift Enter 对比 main。Esc 回原会话。查看不会切换目录的分支。'],
+      ['工作树与分支','搜索时按 Esc 回到列表。w 看工作树，b 看本地分支，/ 继续搜索，Esc 关闭。'],
+      ['查看与对比','Enter 查看，Shift Enter 对比 main。查看不会切换分支，Esc 回原会话。'],
       ['新建与切换','选中未检出的分支按 ⌥Enter 预览切换，核对分支和目录后按 ⌘Enter。'],
       ['j k  gg G','选择文件或逐行读代码 · 到开头或末尾'],
       ['Enter l  h Tab','进入代码 · 回文件栏 · 切换焦点'],
