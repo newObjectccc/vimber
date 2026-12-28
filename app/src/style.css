@@ -46,7 +46,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #cursor i{display:block;width:100%;height:100%;border-radius:inherit;box-shadow:0 0 0 1px rgb(var(--panel)),0 0 0 3px var(--blue),0 7px 24px color-mix(in srgb,var(--blue) 19%,transparent)}
 .lod-map #cursor i{box-shadow:0 0 0 5px var(--blue)}
 #world,#cursor,.card{transition-property:none}
-.motion #world,.motion #cursor,.motion .card{transition-property:transform;transition-timing-function:var(--motion-ease)}
+.motion #world,.motion #cursor,.motion .card{transition-property:transform;transition-timing-function:var(--travel-ease,var(--motion-ease))}
 /* Only nearby, full-detail cards need a backing layer while panning. */
 .motion .lod-read .card:not([hidden]){will-change:transform}
 .lod-read .card .body{contain:content}
@@ -60,7 +60,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .card.cur{z-index:5}
 .card.cur .title{color:var(--blue)}
 #world:not(.connecting) .card{cursor:pointer}
-@media(hover:hover){.card:not(.cur):hover{box-shadow:0 0 0 1px color-mix(in srgb,var(--blue) 42%,transparent)}}
+@media(hover:hover){.card:not(.cur):hover{box-shadow:0 0 0 1px color-mix(in srgb,var(--blue) 42%,transparent),var(--state-glow,0 0 transparent)}}
 .card.saved{border-style:dashed;background:rgba(var(--panel),.5)}
 .card.saved.cur{background:rgba(var(--panel),.82)}
 .rel,.mk{position:absolute;top:-11px;padding:0 6px;border-radius:5px;background:var(--ink);border:1px solid var(--line);font-size:11px;font-weight:700;white-space:nowrap}

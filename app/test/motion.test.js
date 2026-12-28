@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { travel } from '../src/motion.js';
-import { drawRegion, previewCache } from '../src/canvas-dom.js';
+import { drawRegion, previewCache, statusChip } from '../src/canvas-dom.js';
+import { createHighlight, motionStyle, motionStyles } from '../src/motion-style.js';
 import { parseConfig, parseValue } from '../src/config.js';
 import { W, H, STEP } from '../src/model.js';
 import { setColors } from '../src/ansi.js';
@@ -9,6 +10,64 @@ import { setColors } from '../src/ansi.js';
 const origin = { ws: 'one', width: 1100, height: 740, x: 100, y: 110, scale: 1, id: 'a', cx: 0, cy: 0 };
 const right = { ...origin, id: 'b', cx: W + STEP, x: origin.x - W - STEP };
 const snap = { cursor: 0, camera: 0 };
+
+test('motion presets share camera timing, bound repeats and tolerate older layouts', () => {
+  assert.deepEqual(motionStyles.map(s => s.id), ['glide','spring','echo']);
+  assert.equal(motionStyle(undefined), motionStyle('glide'));
+  assert.equal(motionStyle('unknown'), motionStyle('glide'));
+  assert.equal(new Set(motionStyles.map(s => s.ease)).size, 3);
+  for (const style of motionStyles) {
+    assert.deepEqual(travel(origin, right, Infinity, style), { camera:style.duration, cursor:style.duration });
+    assert.deepEqual(travel(right, origin, 12, style), { camera:42, cursor:42 });
+    assert.deepEqual(travel(origin, { ...right, ws:'another' }, 180, style), snap);
+    const far = travel(origin, { ...right, x:-12000, cx:12000 }, Infinity, style);
+    assert.ok(far.arrival && far.camera === far.cursor && far.camera <= 210);
+  }
+});
+
+test('highlights follow direction, cancel on reversal and skip repeat or a stationary cursor', () => {
+  const runs = [];
+  const frame = { dataset:{}, children:['rim','a','b'].map(name => ({
+    animate(frames, options) {
+      const effect = { name, frames, options, cancel() { this.stopped = true; } };
+      runs.push(effect);
+      return effect;
+    },
+  })) };
+  const fx = createHighlight(frame);
+  fx.play(motionStyle(), 1, 0, 136);
+  assert.equal(frame.dataset.effect, 'glide-x');
+  assert.match(runs[0].frames[0].transform, /translateX\(-/);
+  fx.play(motionStyle(), 0, -244, 136);
+  assert.equal(frame.dataset.effect, 'glide-y');
+  assert.ok(runs.slice(0,2).every(r => r.stopped));
+  assert.match(runs.at(-1).frames[0].transform, /translateY\(90%/);
+  fx.play(motionStyle('spring'), -380, 0, 174);
+  assert.equal(frame.dataset.effect, 'spring');
+  assert.deepEqual(runs.slice(-3).map(r => r.name), ['rim','a','b']);
+  fx.play(motionStyle('echo'), -380, 0, 116);
+  assert.equal(frame.dataset.effect, 'echo');
+  const normal = runs.slice(-2);
+  assert.match(normal[0].frames[1].transform, /translate\(4.5%,0%\)/);
+  fx.play(motionStyle('echo'), 380, 0, 116, 3);
+  const slow = runs.slice(-2);
+  assert.equal(slow[1].options.duration, normal[1].options.duration * 3);
+  const count = runs.length;
+  fx.play(motionStyle('echo'), 380, 0, 42);
+  fx.play(motionStyle('spring'), 0, 0, 174);
+  assert.equal(runs.length, count);
+  assert.ok(runs.every(r => r.stopped));
+  assert.ok(runs.every(r => r.frames.every(f => Object.keys(f).every(k => ['offset','transform','opacity'].includes(k)))));
+});
+
+test('status chips distinguish outcomes while preserving detail and passive labels', () => {
+  for (const [status,mark] of [['waiting','!'],['error','×'],['blocked','×'],['done','✓'],['working',''],['starting','']]) {
+    const html = statusChip(status, '● 任务 &lt;1&gt;');
+    assert.ok(html.includes('aria-hidden="true">' + mark + '</span>'));
+    assert.ok(html.includes('>任务 &lt;1&gt;</span>'));
+  }
+  for (const status of ['saved','planned','note','idle','interrupted']) assert.equal(statusChip(status, '◌ 休眠'), '◌ 休眠');
+});
 
 test('a viewport contains its edges and the incoming row in every direction, at any zoom', () => {
   for (const s of [.25, .5, 1]) {

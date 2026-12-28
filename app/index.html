@@ -13,6 +13,7 @@
     </div>
     <dialog id="session-finder" aria-label="查找会话"></dialog>
     <dialog id="theme-picker" aria-labelledby="th-title"></dialog>
+    <dialog id="motion-picker" aria-labelledby="motion-title"></dialog>
     <dialog id="side-menu" aria-label="卡片操作"></dialog>
     <aside id="sidebar" aria-label="项目与资源">
       <div id="side"></div>
@@ -35,7 +36,7 @@
     <div id="canvas">
       <div id="world">
         <svg id="wires" aria-hidden="true"><g id="edges"></g><path id="lead"/></svg>
-        <div id="cursor" aria-hidden="true" hidden><i></i></div>
+        <div id="cursor" class="focus-frame" aria-hidden="true" hidden><i></i><b></b><b></b></div>
         <div class="project-labels" id="project-labels"></div>
         <div id="directions" aria-hidden="true"></div>
       </div>

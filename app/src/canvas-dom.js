@@ -14,6 +14,23 @@ export function agentName(card) {
   return `<span class="agent-name" data-agent="${name}" title="${name}">${cliLabels.get(card.agent) || name}</span>`;
 }
 
+// Keep the existing escaped agent message (including an approval or error
+// detail), with a distinct shape even when two palette roles share a color.
+export function statusChip(status, escapedLabel) {
+  let mark;
+  switch (status) {
+    case 'working': case 'starting': mark = ''; break;
+    case 'waiting': mark = '!'; break;
+    case 'error': case 'blocked': mark = '×'; break;
+    case 'done': mark = '✓'; break;
+    default: return escapedLabel;
+  }
+  const text = escapedLabel.replace(/^[●✕…] /, '');
+  const title = text.length > 9 ? ' title="' + text + '"' : '';
+  return '<span class="status-chip"' + title + '><span class="status-mark" aria-hidden="true">' + mark +
+    '</span><span class="status-text">' + text + '</span></span>';
+}
+
 // Idempotent writes matter here. Even assigning the same textContent replaces
 // a text node, which can invalidate an entire line of mixed CJK/terminal text.
 export function text(el, value) {

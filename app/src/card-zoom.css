@@ -8,7 +8,7 @@
 .card.cur .card-expand{color:var(--blue);border-color:var(--blue)}
 .card .card-expand:hover{color:var(--on-blue,var(--ink));background:var(--blue)}
 .card .badges:not(:empty)~.card-expand{right:45%}
-.lod-map .card-expand{transform:scale(1.5);transform-origin:right center}
+.lod-map .card-expand{top:-22px;transform:scale(1.5);transform-origin:right center}
 
 /* The terminal and the note editor use the same on-canvas bounds. Only
    animate the reveal, so text and terminal measurement stay at 1:1. */

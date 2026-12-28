@@ -69,7 +69,8 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 | `:restart` / 终端里的 `⌘r` | 确认后重启所选进程，接回已保存的对话 |
 | `:kill` / `:shutdown` | 确认后停止这张卡片的进程 / 所有 tmux 进程。旧版简报的独立自动流程需在流程页单独停止 |
 | `:fps` / 状态栏 FPS 按钮 | 帧率和最慢帧显示开关 |
-| `:set motion=off` / `:set motion=auto` | 关闭过渡 / 跟随 macOS 的“减弱动态效果”设置 |
+| `:motion` | 预览和切换画布动效，`1` 流光、`2` 轻弹、`3` 叠影 |
+| `:set motion=off` / `:set motion=auto` | 关闭过渡与状态呼吸 / 跟随 macOS 的“减弱动态效果”设置 |
 | `Space C` / `:colorscheme` / `⌘⇧,` | 选择主题，`j k` 预览，`Enter` 应用，`Esc` 取消 |
 | `<Space>,` | 进入配置编辑器，`⌘1` 外观、`⌘2` 快捷键、`⌘3` 原配置 |
 | `⌘,` / `:settings` / `:keys` | 查找设置、默认值和当前绑定，`Enter` 在 Neovim 编辑 |
@@ -321,6 +322,10 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 ## 设置与快捷键
 
+点底部 **设置 → 画布动效**，或输入 `:motion`。用 `←` `→`、`h` `l` 或数字切换预览。**流光**（默认）沿移动方向扫过选框边缘，**轻弹**让四角轻弹回落，**叠影**留下两道逐渐消失的轮廓。按空格重播，点「慢放」可以看清细节。按 `Enter` 应用并记住方案，`Esc` 取消。预览只移动示例选框。
+
+工作中的会话显示发光圆点，等你确认时显示感叹号，请求失败用叉号标出，本轮结束显示对勾。选中或悬停在工作中、启动中或等待确认的卡片上，状态光晕会轻柔呼吸。缩到总览或关闭动效后，状态光晕保持静止。打开系统的「减弱动态效果」也会停止动效，已选方案会保留。
+
 点底栏 **主题** 或按 `Space C` 直接预览 Tokyo Night、Catppuccin、Gruvbox 和 Everforest 的 12 套深浅配色。按 `/` 搜索，也可以输入 `:colo tokyonight-moon`。勾选 **跟随系统** 可分别指定浅色和深色。`:colo config` 恢复个人配置。详见[主题列表、Neovim 联动与个人配色](THEMES.md)。
 
 在画布依次按 `Space` 和 `,`，用 Neovim 打开设置。中文输入法发出全角逗号时也可用。上方的文件标签可点击，编辑期间也可以用下表的组合键切换，未保存的修改随各自的缓冲区保留。`:w` 保存后约一秒生效，`:wq` 保存并退出，`:q!` 放弃本次未保存的修改。
@@ -514,6 +519,8 @@ python3 test/native/keyboard.py
 python3 -B test/native/resources.py src-tauri/target/release/vim-canvas
 node test/reader.e2e.mjs
 node test/native/motion.mjs src-tauri/target/release/vim-canvas 96
+node test/native/motion.mjs src-tauri/target/release/vim-canvas 240 spring active
+VC_TEST_BINARY=src-tauri/target/release/vim-canvas node test/native/canvas-motion.mjs ../.e2e/runs
 node test/native/sidebar-scale.mjs src-tauri/target/release/vim-canvas
 VC_SCROLL_RENDERER=webgl node test/native/nvim-scroll.mjs ../.e2e/runs
 VC_SCROLL_RENDERER=fallback node test/native/nvim-scroll.mjs ../.e2e/runs
@@ -527,6 +534,6 @@ Neovim 回归使用真实 tmux、独立的 `init.lua` 和 `src/app.js` 副本。
 
 侧栏回归用 12 个插件、50 个项目和 1,000 条待启动会话，检查导航、折叠、菜单、改变字号后保留位置和点击内存行定位。设置 `VC_SINGLE_PROJECT=1` 可把全部会话放在同一个项目中。在 `sidebar-scale.mjs` 命令末尾加上目录路径即可保存截图。计时只覆盖按键分发到布局完成，未启动真实 Agent。
 
-`motion.mjs` 性能回归使用临时目录里的合成终端预览。最后一个参数可以改为 `240`。保持测试窗口可见，脚本逐帧发出 72 次方向键，核对每一步落点、连按后进入的只读会话、首尾跳转和最后保存的位置。`keyLayoutMs` 统计按键分发到同步布局完成的耗时，`frameMs` 统计相邻帧回调的间隔。两项均以毫秒表示。窗口被遮挡、帧回调暂停时应重新测量。
+`motion.mjs` 性能回归使用临时目录里的合成终端预览。卡片数后可指定 `glide`、`spring` 或 `echo`，再加 `active` 可模拟多张卡片同时工作、等待或报错。保持测试窗口可见，脚本逐帧发出 72 次方向键，核对每一步落点、连按后进入的只读会话、首尾跳转和最后保存的位置。`keyLayoutMs` 统计按键分发到同步布局完成的耗时，`frameMs` 统计相邻帧回调的间隔。两项均以毫秒表示。窗口被遮挡、帧回调暂停时应重新测量。`canvas-motion.mjs` 还会检查动效选择器、移动卡片、关闭动效、保存失败后的重试和重启恢复。
 
 重新执行 `npm run tauri -- build` 生成不含测试入口的发布包。

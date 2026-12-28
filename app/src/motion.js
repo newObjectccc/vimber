@@ -1,13 +1,14 @@
 import { W, H } from './model.js';
 import { drawRegion } from './canvas-dom.js';
+import { createHighlight, motionStyle } from './motion-style.js';
 
-const EASE = 'cubic-bezier(.2,.82,.22,1)';
+const EASE = motionStyle().ease;
 const translate = (x, y) => 'translate(' + x + 'px,' + y + 'px)';
 
 // Motion is presentation only. Every key commits its target immediately.
 // Use the same timing for the camera and cursor so their translations cancel
 // when the cursor moves along a screen edge. Never fly through another board.
-export function travel(previous, next, gap) {
+export function travel(previous, next, gap, style = motionStyle()) {
   if (!previous || previous.ws !== next.ws || previous.width !== next.width || previous.height !== next.height) {
     return { camera: 0, cursor: 0 };
   }
@@ -16,7 +17,7 @@ export function travel(previous, next, gap) {
   if (ratio > 3.5 || !previous.id || !next.id) return { camera: 0, cursor: 0 };
   const dx = previous.x - next.x, dy = previous.y - next.y;
   const distance = Math.max(Math.abs(previous.cx - next.cx) / W, Math.abs(previous.cy - next.cy) / H);
-  const limit = distance <= 1.55 ? 136 : Math.min(210, 146 + distance * 12);
+  const limit = distance <= 1.55 ? style.duration : Math.min(210, style.duration + 10 + distance * 12);
   const ms = zoom ? 180 : Math.round(Math.min(limit, Math.max(42, gap * 1.1)));
   const timing = { camera: ms, cursor: ms };
   if (!zoom && (Math.abs(dx) > next.width * .85 || Math.abs(dy) > next.height * .85)) {
@@ -33,17 +34,21 @@ export function travel(previous, next, gap) {
   return timing;
 }
 
-export function createMotion(doc) {
+export function createMotion(doc, availability) {
   const $ = id => doc.getElementById(id);
   const world = $('world'), cursor = $('cursor'), win = $('win');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const highlight = createHighlight(cursor);
+  let style = motionStyle();
   const effects = new Map();
   win.style.setProperty('--motion-ease', EASE);
   let configured = true, enabled, previous, lastMove = -Infinity, surface, priorRegion, region, panUntil, moveTime;
   function update() {
     enabled = configured && !reduce.matches && !doc.hidden;
     win.classList.toggle('motion', enabled);
+    availability(enabled, !configured ? 'off' : reduce.matches ? 'reduce' : '');
     if (!enabled) {
+      highlight.stop();
       for (const effect of effects.values()) effect.cancel();
       effects.clear();
       previous = null;
@@ -59,11 +64,11 @@ export function createMotion(doc) {
     effects.get(el)?.cancel();
     effects.delete(el);
   }
-  function enter(el, from, duration, transform = 'none') {
+  function enter(el, from, duration, transform = 'none', easing = EASE) {
     cancel(el);
     if (!enabled) return;
     const to = from.opacity == null ? { transform } : { opacity: 1, transform };
-    const effect = el.animate([from, to], { duration, easing: EASE });
+    const effect = el.animate([from, to], { duration, easing });
     effects.set(el, effect);
     effect.onfinish = () => {
       if (effects.get(el) === effect) effects.delete(el);
@@ -89,7 +94,11 @@ export function createMotion(doc) {
       if (now >= panUntil) priorRegion = null;
       return;
     }
-    const timing = travel(previous, next, now - lastMove);
+    const timing = travel(previous, next, now - lastMove, style);
+    if (enabled && timing.cursor && previous.scale === next.scale) {
+      cancel(cursor.firstElementChild);
+      highlight.play(style, next.cx - previous.cx, next.cy - previous.cy, timing.cursor);
+    } else highlight.stop();
     // Retain the outgoing viewport through a zoom or half-page pan. There is
     // no timer: the next input or snapshot retires the old cells.
     const arrival = enabled && timing.arrival;
@@ -107,8 +116,8 @@ export function createMotion(doc) {
       if (arrival) {
         // Keep the board transform-only. Fading the entire layer can force
         // an offscreen composite of every terminal preview in the viewport.
-        enter(world, { transform: translate(arrival.x, arrival.y) + scale }, timing.camera, world.destination);
-        enter(cursor, { transform: translate(arrival.cx, arrival.cy), opacity: .65 }, timing.cursor, cursor.destination);
+        enter(world, { transform: translate(arrival.x, arrival.y) + scale }, timing.camera, world.destination, style.ease);
+        enter(cursor, { transform: translate(arrival.cx, arrival.cy), opacity: .65 }, timing.cursor, cursor.destination, style.ease);
       }
     }
   }
@@ -117,7 +126,7 @@ export function createMotion(doc) {
     // Changing the focused project rebases every visible layer at once.
     // Move cards in lockstep with the camera on that coordinate change.
     const ms = el.destination && previous && el.surface === previous.ws
-      ? (card.id === previous.id ? moveTime : 136) : 0;
+      ? (card.id === previous.id ? moveTime : style.duration) : 0;
     el.surface = previous?.ws;
     place(el, 'translate(' + card.x + 'px,' + card.y + 'px)', ms);
   }
@@ -130,6 +139,7 @@ export function createMotion(doc) {
     if (surface === next) return;
     const old = surface;
     surface = next;
+    highlight.stop();
     if (next !== 'canvas') { previous = null; lastMove = -Infinity; }
     for (const el of effects.keys()) cancel(el);
     if (!enabled || !old) return;
@@ -177,12 +187,23 @@ export function createMotion(doc) {
   }
 
   function snap() {
+    highlight.stop();
     previous = null;
     lastMove = -Infinity;
     for (const el of [world, cursor, world.querySelector('.card.cur')]) {
       if (!el) continue;
-      for (const a of el.getAnimations()) a.finish();
+      for (const a of el.getAnimations()) {
+        if (a.effect?.getTiming().iterations !== Infinity) a.finish();
+      }
     }
   }
-  return { canvas, position, nearby, panel, changePage, scroll, stopScroll, snap, configure(value) { configured = value !== 'off'; update(); } };
+  function configure(value, id) {
+    const next = motionStyle(id);
+    if (style !== next) highlight.stop();
+    style = next;
+    win.style.setProperty('--travel-ease', style.ease);
+    configured = value !== 'off';
+    update();
+  }
+  return { canvas, position, nearby, panel, changePage, scroll, stopScroll, snap, configure };
 }

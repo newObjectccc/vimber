@@ -1,0 +1,71 @@
+/* A single reusable frame lives behind the cards. Its beams, corners and
+   outlines share the same two layers and never participate in hit testing. */
+.focus-frame {
+  --rim-light:color-mix(in srgb,var(--blue) 44%,white);
+  --rim-offset:-4px;
+  --rim-stroke:3px;
+  pointer-events:none;
+}
+.lod-map .focus-frame { --rim-offset:-7px; --rim-stroke:5px }
+.focus-frame b { position:absolute;opacity:0;pointer-events:none }
+.focus-frame:is([data-effect="glide-x"],[data-effect="glide-y"]) b {
+  border-radius:100%;
+  background:var(--rim-light);
+  box-shadow:0 0 5px var(--rim-light),0 0 12px 1px var(--blue);
+}
+.focus-frame[data-effect="glide-x"] b {
+  left:33%;width:34%;top:var(--rim-offset);height:var(--rim-stroke)
+}
+.focus-frame[data-effect="glide-x"] b+b { top:auto;bottom:var(--rim-offset) }
+.focus-frame[data-effect="glide-y"] b {
+  top:33%;height:34%;left:var(--rim-offset);width:var(--rim-stroke)
+}
+.focus-frame[data-effect="glide-y"] b+b { left:auto;right:var(--rim-offset) }
+.focus-frame[data-effect="spring"] b { inset:calc(var(--rim-offset) - 2px);border-radius:inherit }
+.focus-frame[data-effect="spring"] b::before,.focus-frame[data-effect="spring"] b::after {
+  content:"";position:absolute;width:9%;height:14%;border:var(--rim-stroke) solid var(--rim-light);
+}
+.focus-frame[data-effect="spring"] b::before { left:0;top:0;border-width:var(--rim-stroke) 0 0 var(--rim-stroke);border-top-left-radius:inherit }
+.focus-frame[data-effect="spring"] b::after { right:0;top:0;border-width:var(--rim-stroke) var(--rim-stroke) 0 0;border-top-right-radius:inherit }
+.focus-frame[data-effect="spring"] b+b::before,.focus-frame[data-effect="spring"] b+b::after { top:auto;bottom:0;transform:scaleY(-1) }
+.focus-frame[data-effect="echo"] b {
+  inset:0;border-radius:inherit;box-shadow:0 0 0 var(--rim-stroke) var(--blue),0 0 13px color-mix(in srgb,var(--blue) 45%,transparent);
+}
+
+/* State uses its own part of the card. Keep it legible under the focus
+   frame, search outline, multi-select and the zoom handle. */
+.card.working { --signal:var(--yellow);border-color:color-mix(in srgb,var(--yellow) 48%,var(--line)) }
+.card.starting { --signal:var(--blue) }
+.card.waiting { --signal:var(--red);--breath:3.2s }
+.card:is(.error,.blocked) { --signal:var(--orange) }
+.card:is(.working,.starting,.waiting,.error,.blocked) {
+  --state-glow:0 0 13px color-mix(in srgb,var(--signal) 24%,transparent);
+  box-shadow:var(--state-glow);
+}
+/* Keep the status legible everywhere. Only the current or hovered card
+   needs an animated layer; terminal refreshes never replace its shell. */
+.motion .lod-read .card:is(.cur,:hover):is(.working,.starting,.waiting)::after {
+  content:"";position:absolute;z-index:-1;right:-12px;top:-12px;width:132px;height:60px;pointer-events:none;
+  background:radial-gradient(ellipse closest-side at 57% 47%,color-mix(in srgb,var(--signal) 17%,transparent),transparent);
+  animation:status-breathe var(--breath,2.4s) ease-in-out infinite;
+}
+@keyframes status-breathe { 0%,100% { opacity:.28 } 50% { opacity:1 } }
+.status-chip {
+  display:inline-flex;align-items:center;gap:.46em;max-width:100%;vertical-align:top;
+  padding:0 .56em;border-radius:1em;font-weight:650;
+  background:color-mix(in srgb,currentColor 11%,transparent);
+}
+.lod-read .session-head .status-chip { max-width:175px }
+.status-chip .status-mark {
+  display:inline-grid;place-items:center;flex:none;line-height:1;width:1em;height:1em;
+  font:bold .92em/1 system-ui,sans-serif;text-shadow:0 0 6px currentColor;
+}
+.status-chip .status-mark:empty {
+  width:.63em;height:.63em;margin-inline:.15em;background:currentColor;border-radius:100%;
+  box-shadow:0 0 0 .18em color-mix(in srgb,currentColor 16%,transparent),0 0 .65em currentColor;
+}
+.status-chip .status-text { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+#side .row[data-side-card] > :is(.s-working,.s-waiting,.s-error,.s-blocked,.s-starting) {
+  text-shadow:0 0 7px currentColor;
+}
+#side.active .row.sel[data-side-card] > span { text-shadow:none }

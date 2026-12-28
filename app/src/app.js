@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { W, H, STEP, OPP, freeSpot, nearest, order, bbox, previewLines, titleFrom } from './model.js';
 import { plain, esc, setColors } from './ansi.js';
-import { text as setText, html as setHtml, classes, previewCache, cardBody, directions, minimap, agentName } from './canvas-dom.js';
+import { text as setText, html as setHtml, classes, previewCache, cardBody, directions, minimap, agentName, statusChip } from './canvas-dom.js';
 import { agentState, asItem, singleFlight, needsAttention, resumeCandidate } from './agent-status.js';
 import { agentChoice, agentMenu, missingAgent } from './agent-picker.js';
 import './agent-picker.css';
@@ -15,6 +15,7 @@ import { guide, prefixGuide, READ_HELP, TOOL_HELP, KEY_HELP, VISUAL_HELP } from 
 import { createHelp, HELP_MENU } from './help.js';
 import { fpsMeter } from './fps.js';
 import { createMotion } from './motion.js';
+import { createMotionPicker } from './motion-picker.js';
 import { KEYS, TEMPLATE, ALPHAS, appearanceFile, appearancePositions, keyOf, parseValue, parseConfig, readConfigChange, themeVars, windowColor, fontChain } from './config.js';
 import { keyFile, isMap, mapTemplate } from './bindings/map.js';
 import { catalog, notes } from './bindings/catalog.js';
@@ -22,6 +23,7 @@ import { ariaKeys, asKey, display } from './bindings/notation.js';
 import { createBindings, keymap, shortcut, keyHint, bindingText, guideLabels } from './bindings/runtime.js';
 import { createSettings, appearanceList, schemeList, fileTabs, files as configFiles } from './bindings/panel.js';
 import './style.css';
+import './canvas-motion.css';
 import { createThemes } from './themes/picker.js';
 import { createSessionSwitcher } from './session-switcher.js';
 import './session-switcher.css';
@@ -80,14 +82,14 @@ let agents = [], userHome = '', configPath = '', themed = [], blur = null, loadi
 const term = new TerminalView($('term'), { typed, exit: onExit });
 const reader = new ReadView($('reader'), invoke);
 const showFps = fpsMeter($('fps'));
-const motion = createMotion(document);
 const previews = previewCache();
 let mobile, mcp;
 const mobilePanel = $('mobile-panel'), mcpPanel = $('mcp-panel');
 const sideMenu = $('side-menu');
 const showSideMenu = createSidebarMenu(sideMenu, () => { updatePluginMenu(); renderGuide(); });
 const themePanel = $('theme-picker');
-const panelOpen = () => mobilePanel.open || mcpPanel.open || sideMenu.open || themePanel.open || preferences.dialog.open;
+const motionPanel = $('motion-picker');
+const panelOpen = () => mobilePanel.open || mcpPanel.open || sideMenu.open || themePanel.open || motionPanel.open || preferences.dialog.open;
 
 /* ---------- lookup ---------- */
 const byId = id => state.cards.find(c => c.id === id);
@@ -293,6 +295,20 @@ const themes = createThemes(themePanel, $('theme-button'), {
 });
 const look = () => ({ ...(state.alpha && { background_opacity: ALPHAS[state.alpha] }), ...themes.values() });
 const opacity = (v = look()) => v.background_opacity ?? ALPHAS[0];
+const motionPicker = createMotionPicker(motionPanel, {
+  state, persist, available:canPickTheme, prepare:resetKeys,
+  restore(previous) {
+    if (rt.mode === 'session') term.focus();
+    else previous?.focus({ preventScroll:true });
+  },
+  applied(style) {
+    motion.configure(look().motion, style.id);
+    const message = '已保存画布动效 · ' + style.name;
+    if (plugins.visible) plugins.notice(message);
+    else { rt.msg = message; renderGuide(); }
+  },
+});
+const motion = createMotion(document, motionPicker.availability);
 
 let paintedBackground;
 function renderBackground() {
@@ -306,7 +322,7 @@ function renderBackground() {
 
 async function applyAppearance() {
   const v = look(), root = document.documentElement.style;
-  motion.configure(v.motion);
+  motion.configure(v.motion, state.motionStyle);
   const vars = themeVars(v);
   themed.forEach(name => root.removeProperty(name));
   themed = Object.keys(vars);
@@ -331,11 +347,11 @@ async function applyAppearance() {
 let configLines = [], appearanceErrors = [], positions = new Map(), sources = {}, configRegistry;
 const settingData = () => ({
   values:look(), overrides:rt.overrides, bindings, positions, sources,
-  theme:themes.selected(), schemes:themes.settings(),
+  theme:themes.selected(), schemes:themes.settings(), motionId:state.motionStyle,
   errors:[...bindings.errors, ...appearanceErrors],
 });
 const preferences = createSettings({
-  read:settingData, available:canPickTheme, edit:editConfig, pickTheme:themes.open, prepare:resetKeys,
+  read:settingData, available:canPickTheme, edit:editConfig, pickTheme:themes.open, pickMotion:motionPicker.open, prepare:resetKeys,
   restore() { if (rt.mode === 'session') term.focus(); },
 });
 function updateBindings() {
@@ -344,6 +360,7 @@ function updateBindings() {
     resetKeys();
     preferences.refresh();
     if (themePanel.open) themes.hints();
+    if (motionPanel.open) motionPicker.hints();
     const keys = keymap.byId.get('app.theme').keys.map(ariaKeys).filter(Boolean);
     if (keys.length) $('theme-button').setAttribute('aria-keyshortcuts',keys.join(' '));
     else $('theme-button').removeAttribute('aria-keyshortcuts');
@@ -358,7 +375,7 @@ function loadConfig() {
       return;
     }
     const { lines, raw } = change;
-    const previous = rt.config;
+    const previous = rt.config, firstLoad = !rt.configRaw;
     const nextSources = {};
     const { values, errors } = parseConfig(lines.filter(l => !isMap(l)), previous, nextSources);
     const oldError = settingData().errors[0];
@@ -372,7 +389,9 @@ function loadConfig() {
     if (problems.length) rt.msg = problems[0] + (bindings.errors.length ? ' · 保留上次可用键位' : '');
     else if (oldError && rt.msg.startsWith(oldError)) rt.msg = '配置已更新';
     preferences.refresh();
-    if (!previous || JSON.stringify(values) !== JSON.stringify(previous) || !paintedBackground) await applyAppearance();
+    // A resize may have painted the background before init restored the
+    // saved motion and theme. Apply them even for a comments-only config.
+    if (firstLoad || JSON.stringify(values) !== JSON.stringify(previous) || !paintedBackground) await applyAppearance();
   })().catch(err => { rt.msg = `配置：${err}`; }).finally(() => { loadingConfig = null; });
   return loadingConfig;
 }
@@ -1496,6 +1515,7 @@ function runCommand(v) {
   if (help) return toggleHelp(help[1]);
   const settingsCmd = /^(settings|keys)(?:\s+(.*))?$/.exec(v);
   if (settingsCmd) return preferences.show(settingsCmd[1] === 'keys' ? keyFile : 'all', settingsCmd[2]);
+  if (v === 'motion') return motionPicker.open();
   if (v === 'config' || v === 'appearance') return editConfig();
   if (v === 'keymaps') return editConfig(keyFile);
   if (themes.command(v) || plugins.command(v)) return;
@@ -1896,6 +1916,7 @@ function resetKeys() {
 
 function keyScope(target = document.activeElement, behind = false) {
   if (themePanel.open) return target?.id === 'th-query' ? 'themeFind' : 'theme';
+  if (motionPanel.open) return 'motion';
   if (!behind && preferences.dialog.open) return 'settings';
   if (sideMenu.open) return 'actions';
   if (!behind && finder.open) return 'finder';
@@ -2044,6 +2065,10 @@ addEventListener('keydown', e => {
     if (themes.saving) return take(e);
     if (e.target.closest?.('button') && !e.ctrlKey && !e.altKey && !e.metaKey && ['Enter',' '].includes(e.key)) return;
   }
+  if (motionPanel.open) {
+    if (motionPicker.saving) return take(e);
+    if (e.target.closest?.('button:not([data-style])') && !e.ctrlKey && !e.altKey && !e.metaKey && ['Enter',' '].includes(e.key)) return;
+  }
   if (configRegistry !== plugins.registry) updateBindings();
   // The project picker moves focus between buttons; keep its selection
   // and Enter handling together, including the repeat guard.
@@ -2069,9 +2094,9 @@ addEventListener('keydown', e => {
   const { row, count, send } = result;
   const id = row.id;
   if (['canvas.zoom','canvas.interact','canvas.nvim','canvas.yazi','canvas.draft','canvas.append','app.back',
-       'help.search','helpFind.locate','helpFind.cancel','popup.close','app.help','app.hint'].includes(id))
+       'help.search','helpFind.locate','helpFind.cancel','popup.close','app.help','app.hint','motion.apply','motion.cancel'].includes(id))
     heldOpener = e.code || e.key;
-  if (e.repeat && (['confirm','picker','actions','settings','review','fork','loading','links','linkFind','theme','themeFind'].includes(scope) && !/\.(?:down|up|pageDown|pageUp)$/.test(id)
+  if (e.repeat && (['confirm','picker','actions','settings','review','fork','loading','links','linkFind','theme','themeFind','motion'].includes(scope) && !/\.(?:down|up|pageDown|pageUp)$/.test(id)
     || /^side\.(?:menu|rename|copy|archive|stop|delete)$/.test(id) || /^(?:app\.|config\.|menu\.|agent\.|plugin\.|terminal\.restart)/.test(id)))
     return take(e);
   // Leave Escape and movement to the foreground editor when a host dialog
@@ -2090,6 +2115,7 @@ addEventListener('keydown', e => {
   }
   take(e);
   if (scope === 'settings') return preferences.key(id);
+  if (scope === 'motion') return motionPicker.key(id);
   if (scope === 'theme' || scope === 'themeFind') return themes.key(id);
   if (id === 'app.theme' || id === 'menu.theme') return themes.open();
   if (scope === 'linkFind' && id !== 'app.help') return linkPicker.key(send[0]);
@@ -2242,6 +2268,7 @@ const COMMAND_HELP = [
   [':appearance / :keymaps', '在 Neovim 打开 appearance.conf / keymaps.conf'],
   ['Space ,', '用 nvim 编辑配置，保存生效'],
   [':set opacity=0.7   :set   :set blur&', '临时改外观 / 查看设置 / 恢复配置值'],
+  [':motion', '画布动效 · 预览并选择流光、轻弹或叠影'],
   [':set motion=off   :set motion=auto', '关闭过渡 / 跟随系统减弱动态效果设置'],
 ];
 const table = rows => '<table>' + rows.map(r => '<tr>' + r.map(x => `<td>${esc(x)}</td>`).join('') + '</tr>').join('') + '</table>';
@@ -2458,7 +2485,7 @@ function renderCards(board, r, navigating) {
     const count = counts.get(card.id) || 0;
     const html = (!folded && isConsensus(card) ? noteBody(card, files.get(card.id), count, title)
       : `<div class="head card-head${session ? ' session-head' : ''}"><span class="title">${folded ? '▸ ' : ''}${esc(title)}</span>`
-      + `<span class="st s-${status}">${folded ? stack.length + ' 张' + (waiting ? ' · ' + waiting + ' 待处理' : '') : badge(card, status)}</span>`
+      + `<span class="st s-${status}">${folded ? stack.length + ' 张' + (waiting ? ' · ' + waiting + ' 待处理' : '') : statusChip(status, badge(card, status))}</span>`
       + (folded ? `<div class="meta">${esc(shortcut('canvas.read'))} 展开 · ${esc(shortcut('canvas.group'))} 选中整组</div>`
         : `<div class="meta">${isNote(card) ? 'Markdown' : agentName(card)}${lineage}${group ? ' · <span class="group-tag">' + esc(group.name) + '</span>' : ''}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${projectsWithNotes.has(card.ws) && supported(card) ? port(count) : ''}</div>`)
       + '</div>'
@@ -2761,7 +2788,7 @@ async function start() {
       plugins.session(c).blocked || plugins.bindings.has(c.id) && !closed(plugins.bindings.get(c.id).run))),
     async edit(fn) {
       if (!['normal', 'read', 'session'].includes(rt.mode) || rt.recording || rt.cmd || rt.savingLinks ||
-          rt.creatingNote || rt.starting.size || shuttingDown || resumeBatch || stopping.size || themePanel.open ||
+          rt.creatingNote || rt.starting.size || shuttingDown || resumeBatch || stopping.size || themePanel.open || motionPanel.open ||
           rt.mcpBusy || rt.mobileBusy || dragLink || finder.open || mcpPanel.open || plugins.dialog.open)
         throw Error('Mac 正在编辑画布，请稍后重试');
       rt.mobileBusy = true;
@@ -2781,7 +2808,7 @@ async function start() {
     focusWorkspace: openWorkspace, position() { fixFocus(state); rt.last = null; fitAll(); },
     canOpen: () => menuAvailable() && rt.mode !== 'plugin',
     async approval(apply) {
-      if (rt.mode !== 'normal' || rt.recording || rt.savingLinks || rt.creatingNote || rt.starting.size || themePanel.open ||
+      if (rt.mode !== 'normal' || rt.recording || rt.savingLinks || rt.creatingNote || rt.starting.size || themePanel.open || motionPanel.open ||
         shuttingDown || resumeBatch || stopping.size || rt.mcpBusy || rt.mobileBusy) throw 'DESKTOP_BUSY';
       rt.mcpBusy = true;
       try {

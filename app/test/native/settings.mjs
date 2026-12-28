@@ -103,7 +103,8 @@ async function drive(phase) {
       await cmd('set opacity?'); ok(rt.msg.includes('0.65'),'query');
       await cmd('set opacity=1.2'); ok(alpha() === .65 && rt.msg.includes('0 到 1'),'bad trial rejected');
       await cmd('set opacity&'); ok(alpha() === .82,'restore config');
-      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 33 && $('#pop').innerText.includes('默认值') && $('#pop').innerText.includes('colorscheme'),'27 appearance entries + 5 theme preferences');
+      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 34 && $('#pop').innerText.includes('默认值') && $('#pop').innerText.includes('colorscheme') &&
+        $('#pop').innerText.includes('canvas.motion'),'27 appearance entries + 5 theme preferences + motion style');
       key('Escape');
       await log('PASS legacy include, temporary opacity, bounds, query, restore and :set defaults');
       key(' '); key(',');

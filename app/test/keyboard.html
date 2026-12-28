@@ -61,6 +61,10 @@
       const markdown = new Map();
       const snapshot = JSON.parse(sessionStorage.getItem(storage) || 'null');
       const initial = snapshot || { workspaces: [ws], ws: base, cards, cur: 'c0', alpha: 3 };
+      if (new URLSearchParams(location.search).has('motion')) {
+        Object.assign(cards[2], { event:'Working', screen:'检查索引命中率\nWorking · esc to interrupt' });
+        Object.assign(cards[3], { event:'StopFailure', screen:'连接失败，请检查网络后重试。' });
+      }
       if (new URLSearchParams(location.search).has('projects')) {
         const path = '/Projects/orbit';
         if (!snapshot) initial.workspaces.push({ path, name: 'orbit', color: '#a9dc76' });

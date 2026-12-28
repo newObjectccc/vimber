@@ -1,5 +1,7 @@
 import { esc } from '../ansi.js';
 import { appearanceFile, defaultValue, effectiveValue, settings } from '../config.js';
+import { motionStyle, motionStyles } from '../motion-style.js';
+import { icon } from '../plugins/ui.js';
 import { keyFile } from './map.js';
 import { displayStroke } from './notation.js';
 import { bindingText, keymap, shortcut } from './runtime.js';
@@ -34,12 +36,12 @@ export function appearanceList({ positions, sources, values, overrides, theme })
   });
 }
 
-// The existing theme picker owns these layout preferences. Point to it
-// directly instead of maintaining a second copy of the same selections.
-export function schemeList({ schemes }) {
+// Layout preferences are edited in their respective pickers, never in the
+// user's open Neovim buffers.
+export function schemeList({ schemes, motionId }) {
   const { current, defaults, name } = schemes;
   const format = v => typeof v === 'boolean' ? v ? '开启' : '关闭' : name(v);
-  return [
+  const themes = [
     ['fixed','固定主题','关闭跟随系统时使用。用 :colo config 启用配置文件的配色。'],
     ['system','跟随系统','随系统外观切换浅色和深色主题。'],
     ['light','浅色主题','勾选跟随系统，选择浅色方案。'],
@@ -49,8 +51,15 @@ export function schemeList({ schemes }) {
     id:key === 'fixed' ? 'colorscheme' : 'appearance.' + key, label, detail, section:'主题',
     source:'主题选择器', current:format(current[key]), factory:format(defaults[key]),
     changed:current[key] !== defaults[key], file:'state.json', code:':colorscheme',
-    terms:['主题', String(current[key]), String(defaults[key])], picker:true,
+    terms:['主题', String(current[key]), String(defaults[key])], picker:'theme',
   }));
+  const style = motionStyle(motionId);
+  return [...themes, {
+    id:'canvas.motion', label:'画布动效', section:'外观', source:'动效选择器', file:'state.json',
+    current:style.name, factory:motionStyle().name, changed:style !== motionStyle(),
+    code:':motion', picker:'motion', detail:'预览移动与选框高亮，应用后记住方案。过渡动画关闭时保留静态提示。',
+    terms:['动画','移动','高亮','光晕',...motionStyles.flatMap(s => [s.name,s.id])],
+  }];
 }
 
 function keyList({ bindings }) {
@@ -85,7 +94,8 @@ export function createSettings(host) {
   dialog.setAttribute('aria-label','设置与快捷键');
   dialog.innerHTML = `<header><strong>设置与快捷键</strong><input type="search" autocomplete="off" spellcheck="false"
     aria-label="查找设置" role="combobox" aria-expanded="true" aria-controls="setting-list"
-    placeholder="按名称、按键或文件查找"><button data-close title="关闭" aria-label="关闭">×</button></header>
+    placeholder="按名称、按键或文件查找"><button data-motion aria-haspopup="dialog" aria-controls="motion-picker">${icon('spark',15)} 画布动效</button>
+    <button data-close title="关闭" aria-label="关闭">×</button></header>
     <nav></nav><button class="settings-error" role="alert" hidden></button>
     <div class="settings-columns"><span>操作 / 设置</span><span>当前值</span><span>默认值</span></div>
     <div id="setting-list" role="listbox" aria-label="匹配设置"></div>
@@ -106,7 +116,7 @@ export function createSettings(host) {
     index = Math.max(0,Math.min(filtered.length - 1,next));
     const item = filtered[index], el = list.children[index];
     find('[data-open]').disabled = !item;
-    find('[data-open]').textContent = (shortcut('settings.open',false,'') + (item?.picker ? ' 选择主题' : ' 编辑')).trim();
+    find('[data-open]').textContent = (shortcut('settings.open',false,'') + (item?.picker === 'motion' ? ' 预览动效' : item?.picker ? ' 选择主题' : ' 编辑')).trim();
     if (!item) {
       find('.settings-detail').textContent = '试试「透明度」、cc 或 canvas.draft，按 ' + shortcut('settings.next') + ' 切换分类。';
       code.textContent = '';
@@ -156,6 +166,7 @@ export function createSettings(host) {
     button.classList.toggle('problem', !!error);
     button.title = error || (shortcut('app.settings') + ' 查找设置与快捷键');
     if (!dialog.open) return;
+    find('[data-motion]').title = '当前 · ' + motionStyle(data.motionId).name + ' · :motion';
     const id = filtered?.[index]?.id;
     warning.hidden = !error;
     warning.textContent = error || '';
@@ -186,7 +197,8 @@ export function createSettings(host) {
   function edit(item) {
     if (!item) return;
     close(false);
-    if (item.picker) return host.pickTheme();
+    if (item.picker === 'motion') return host.pickMotion();
+    if (item.picker === 'theme') return host.pickTheme();
     host.edit(item.file,item.line,item);
   }
   function key(id) {
@@ -215,6 +227,7 @@ export function createSettings(host) {
       return edit({file:match?.[1] || 'config', line:Number(match?.[2]) || null});
     }
     if (target.hasAttribute('data-close')) return close();
+    if (target.hasAttribute('data-motion')) return edit({picker:'motion'});
     if (target.hasAttribute('data-open')) return edit(filtered[index]);
     if (target.dataset.group) { group = +target.dataset.group; paint(); input.focus(); }
     if (target.dataset.index) { select(+target.dataset.index,false); input.focus(); if (e.detail > 1) edit(filtered[index]); }

@@ -1,4 +1,4 @@
-// From app/: node test/native/motion.mjs ./src-tauri/target/release/vim-canvas 96
+// From app/: node test/native/motion.mjs ./src-tauri/target/release/vim-canvas 96 [glide|spring|echo] [active]
 // No external agents or user data. Timings are diagnostics, not CI thresholds.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { motionStyle } from '../../src/motion-style.js';
 
 export function board(path, count) {
   const cards = Array.from({ length: count }, (_, i) => ({
@@ -17,8 +18,14 @@ export function board(path, count) {
   return { workspaces: [{ name: 'atlas', path, color: '#fc9867' }], ws: path, cards, cur: 's0', alpha: 3 };
 }
 
-export async function benchmark() {
-  const { state } = window.__vc;
+export async function benchmark(active = false) {
+  const { state, statuses } = window.__vc;
+  if (active) {
+    // Synthetic status load for the visible cards. Do not spawn processes.
+    const pattern = ['working','working','waiting','error','done','working'];
+    statuses.get = id => pattern[Number(id.slice(1)) % pattern.length];
+    window.dispatchEvent(new Event('resize'));
+  }
   const nextFrame = () => new Promise(resolve => {
     const id = requestAnimationFrame(t => { clearTimeout(timeout); resolve(t); });
     const timeout = setTimeout(() => { cancelAnimationFrame(id); resolve(null); }, 1200);
@@ -34,7 +41,7 @@ export async function benchmark() {
     return { samples: values.length, p50: p(.5), p95: p(.95), max: p(1),
       mean: +(values.reduce((s, v) => s + v, 0) / values.length).toFixed(2) };
   };
-  const info = { count: state.cards.length, viewport: [innerWidth, innerHeight], hidden: document.hidden,
+  const info = { count: state.cards.length, style:state.motionStyle, active, viewport: [innerWidth, innerHeight], hidden: document.hidden,
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches };
   const journey = 'lllllljjjhhhhhhkkk'.repeat(4);
   for (const k of 'lljjhhkk') key(k);
@@ -150,22 +157,24 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!readFileSync(binary).includes('VIM_CANVAS_E2E')) throw Error('Use a local e2e build');
   const count = Number(process.argv[3] || 96);
   if (!Number.isInteger(count) || count < 48 || count > 1000) throw Error('Expected 48–1000 cards');
+  const style = motionStyle(process.argv[4]);
+  if (process.argv[4] && style.id !== process.argv[4]) throw Error('Unknown motion style');
   const home = mkdtempSync(join(tmpdir(), 'vc-motion-')), project = join(home, 'atlas');
   const env = { PATH: process.env.PATH, HOME: home, USER: process.env.USER, SHELL: '/bin/zsh', LANG: 'en_US.UTF-8',
     VIM_CANVAS_HOME: home, VIM_CANVAS_SOCKET: 'motion-' + randomUUID(), VIM_CANVAS_E2E: join(home, 'drive.js') };
   let child;
   try {
     mkdirSync(project);
-    writeFileSync(join(home, 'state.json'), JSON.stringify(board(project, count)));
+    writeFileSync(join(home, 'state.json'), JSON.stringify({ ...board(project, count), motionStyle:style.id }));
     writeFileSync(join(home, 'config'), 'background_opacity 1\nbackground_blur 0\n');
     writeFileSync(join(home, '.zshenv'), 'export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"\n');
-    async function drive(run) {
+    async function drive(run, active) {
       while (!window.__vc?.ready) await new Promise(r => setTimeout(r, 25));
       let line;
-      try { line = JSON.stringify(await run()); } catch (e) { line = 'FAIL ' + e.message; }
+      try { line = JSON.stringify(await run(active)); } catch (e) { line = 'FAIL ' + e.message; }
       await window.__vc.invoke('e2e_log', { line });
     }
-    writeFileSync(env.VIM_CANVAS_E2E, '(' + drive + ')(' + benchmark + ')');
+    writeFileSync(env.VIM_CANVAS_E2E, '(' + drive + ')(' + benchmark + ',' + (process.argv[5] === 'active') + ')');
     child = spawn(binary, { cwd: home, env, stdio: ['ignore', 'ignore', 'inherit'] });
     const log = join(home, 'e2e.log');
     let line = '';

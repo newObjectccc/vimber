@@ -11,6 +11,8 @@
 #vc-settings header,#vc-settings nav,#vc-settings .settings-command{display:flex;align-items:center;gap:12px}
 #vc-settings header{padding:14px 18px;gap:18px;border-bottom:1px solid var(--line)}
 #vc-settings header strong{font-size:15px}
+#vc-settings [data-motion]{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;color:var(--blue);background:var(--selected)}
+@media(max-width:500px){#vc-settings header{padding-inline:10px}#vc-settings header strong{display:none}}
 #vc-settings input{flex:1;min-width:0;padding:7px 10px;font:14px var(--mono);color:inherit;background:rgb(var(--bar));border:1px solid var(--line);border-radius:7px}
 #vc-settings input:focus{outline:1px solid var(--blue);outline-offset:-1px}
 #vc-settings input::placeholder{color:var(--muted)}

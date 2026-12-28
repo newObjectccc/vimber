@@ -148,6 +148,11 @@ export function catalog(agents = [], plugins = []) {
     ['apply','<CR>','应用主题'], ['cancel','<Esc> q','取消预览'],
   ]);
   group('themeFind', '主题 · 搜索', 'themeFind', [...arrows, ['apply','<CR>','应用主题'], ['cancel','<Esc>','取消预览']]);
+  group('motion', '画布动效', 'motion', [
+    ['previous','<Left> h <Up> k','上一套动效'], ['next','<Right> l <Down> j','下一套动效'],
+    ['glide','1','预览流光'], ['spring','2','预览轻弹'], ['echo','3','预览叠影'],
+    ['replay','<Space>','重播动效'], ['apply','<CR>','应用画布动效'], ['cancel','<Esc> q','取消动效预览'],
+  ]);
   group('picker', '新建会话 · 选择 Agent', 'picker', [
     ['down','<Down> <Tab> <C-n>','下一项'], ['up','<Up> <C-p>','上一项'], accept, ['scan','<C-r>','重新检测'],
     ['close','<Esc> q','取消新建'],
