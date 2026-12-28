@@ -35,6 +35,11 @@ async function run() {
     return;
   }
   const s = ui.forSpec(ui.registry.byKey('w')).inspect();
+  // Full discussions use a separate read. Keep this synthetic account local.
+  const rpc = ui.rpc.bind(ui);
+  ui.rpc = (op,args) => op === 'linearComments'
+    ? Promise.resolve([{id:'fixture',author:'Fixture',body:s.row.item.lastComment || '',createdAt:s.row.item.updated}])
+    : rpc(op,args);
   const meta = key => press(key, {metaKey:true});
   const text = () => $('#station').innerText;
   const enterStation = async () => {
@@ -63,7 +68,7 @@ async function run() {
     assert(s.row.item.code === 'AT-420', 'select fixture');
     await press('l');
     assert($('.ls-body h2')?.textContent === '目标和范围' && $('.ls-body ul ul') && $('.ls-body pre code') &&
-      $('.ls-body table') && $('.ls-body .ls-task') && $('.ls-comment strong'), 'rich issue and comment');
+      $('.ls-body table') && $('.ls-body .ls-task') && $('.ls-discussion .ls-md strong'), 'rich issue and comment');
     assert(!/linear-image|signature=/.test(text()) && !$('.ls-body img'), 'no raw metadata or third-party request');
     await snapshot('native-issue-markdown');
     const detail = $('[data-ls-detail]');
@@ -146,7 +151,7 @@ async function run() {
   }
   await until(() => s.docs,'Markdown drafts');
   const listTint = css('.ls-list').backgroundColor;
-  assert(css('.ls-list').borderRightWidth==='0px' && css('.ls-comment').borderLeftWidth==='0px', 'queue and comment dividers');
+  assert(css('.ls-list').borderRightWidth==='0px' && css('.ls-discussion').borderLeftWidth==='0px', 'queue and comment dividers');
   assert(s.count === 2 && text().includes('高 → 紧急') && text().includes('1 条新评论'), 'missing Linear delta');
   await snapshot('native-activity');
   await press('j'); assert(s.row.item.code === 'AT-420','select next');

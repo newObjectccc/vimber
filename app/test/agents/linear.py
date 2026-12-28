@@ -41,7 +41,7 @@ def seed(app, phase):
                 continue
             updated = phase != "baseline"
             item = dict(id=issue_id, external=f'atlas-{n}', code=f'AT-{421-n}', title=title,
-                        project='AT', body='快速输入关键词后清空输入框，旧响应仍会更新列表。清空后应保留最近的会话。',
+                        project='AT', linearProject={'id':'atlas','name':'Atlas'}, body='快速输入关键词后清空输入框，旧响应仍会更新列表。清空后应保留最近的会话。',
                         priority=1 if n==0 and updated else 2 if not n else 3, source='linear.mine', account='local-test',
                         stage='等待评审' if n==1 and updated else '待处理' if n else '进行中',
                         url='https://linear.app/example/issue/AT-421', thread='', version=phase,
