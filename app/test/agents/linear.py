@@ -183,6 +183,13 @@ exec ''' + shlex.quote(codex) + ' "$@"')
         assert len(retried)==2 and len(app.panes())==2 and app.panes()[work]==first[work]
         assert requests[3:]==[('observe',target),('reply',target)], requests
         assert len(list((app.data/'linear-runs').glob('*')))==1 and not any(cwd.iterdir())
+        pair_panes = app.panes()
+        for phase in ('remove-driver', 'without-driver'):
+            active = app.run(phase,source)
+            assert pair_panes == app.panes(), 'removing Work Station changed live tmux sessions'
+            assert sorted(c['sid'] for c in active) == sorted(c['sid'] for c in retried)
+            assert requests[3:] == [('observe',target),('reply',target)], requests
+        print('PASS removed Work Station, exact sessions and tmux panes survived restart and terminal re-entry')
         print('PASS keyboard, two Markdown files, independent Codex sessions, exact listener prompt, responses, restart, listener-only retry')
     except Exception:
         print('events', requests, flush=True)

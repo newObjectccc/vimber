@@ -1,19 +1,14 @@
 import { esc } from '../../ansi.js';
 import { keyHint, keymap } from '../../bindings/runtime.js';
-import { compile, menuTitle } from '../../bindings/map.js';
-import { catalog as keyCatalog } from '../../bindings/catalog.js';
+import { menuTitle } from '../../bindings/map.js';
 import { button, block, check, icon, key } from '../ui.js';
 import { packageCall, reference, previewInstall } from './catalog.js';
 import { capabilities, needsSessions, validateGrants } from './manifest.js';
 
-// Compile the same user mappings as the live dispatcher, including mappings
-// for plugins that have never been installed or are currently disabled.
-export function checkedShortcut(p, active, agents, bindings = keymap) {
-  const plugins = [...active.filter(item => item.id !== p.id), p];
-  const preview = compile(keyCatalog(agents, plugins), bindings);
-  if (preview.errors.length) throw Error('插件快捷键不可用 · ' + preview.errors[0]);
-  return preview.label('plugin.' + p.id, true, '');
-}
+import { checkedShortcut } from '../shortcuts.js';
+import { isDriver } from '../official/catalog.js';
+import { reviewDriver } from '../official/manager.js';
+export { checkedShortcut };
 
 export function packageCard(p) {
   const attr = `data-id="${esc(p.id)}"`;
@@ -124,7 +119,10 @@ export async function managePackage(h, op, id) {
   const p = h.registry.plugins.find(p => p.id === id && p.package);
   if (op === 'package-install' || op === 'package-update') {
     const file = await h.host.invoke('choose_plugin_file',{bundle:true});
-    if (file && h.panel === 'manager') reviewPackage(h,file.content,id);
+    if (file && h.panel === 'manager') {
+      if (isDriver(file.content)) reviewDriver(h,file.content,id);
+      else reviewPackage(h,file.content,id);
+    }
   } else if (op === 'package-sample') {
     reviewPackage(h,JSON.stringify(h.views.samples.find(s => s.manifest.id === id)));
   } else if (!p) {

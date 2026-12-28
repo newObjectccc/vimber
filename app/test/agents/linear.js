@@ -10,11 +10,37 @@ async function run() {
     await log('Hidden WebView: using timers for screenshot frames');
   }
   const ui = window.__vc.plugins;
+  if (config.phase === 'remove-driver' || config.phase === 'without-driver') {
+    if (config.phase === 'remove-driver') {
+      await cmd('plugins');
+      const selector = '[data-op="driver-remove"][data-id="work-station"]';
+      await until(() => $(selector),'remove control');
+      $(selector).click();
+      await until(() => ui.dialog.open,'uninstall confirmation');
+      ui.dialog.querySelector('form').requestSubmit();
+      await until(() => !ui.dialog.open && !ui.registry.byCommand('work'),'uninstalled');
+      await press('Escape');
+    }
+    assert(!ui.registry.byCommand('work') && !ui.drivers.has('linearPipeline'),'driver still mounted');
+    assert(state.cards.length === 2 && state.cards.every(c => ui.canvas.linked(c) && ui.canvas.rule(c).strict),
+      'removing a plugin must preserve both card links and strict resume policy');
+    const selected = state.cur;
+    const card = byId(selected);
+    assert(card?.sid, 'selected session ID required');
+    await press('i');
+    await attached();
+    assert(rt.view.id === selected && byId(selected).sid === card.sid, 'incorrect session after uninstall');
+    await back();
+    await snapshot('native-' + config.phase);
+    return;
+  }
   const s = ui.forSpec(ui.registry.byKey('w')).inspect();
   const meta = key => press(key, {metaKey:true});
   const text = () => $('#station').innerText;
   const enterStation = async () => {
-    await press(' '); await press('w');
+    // Dispatch both keys before a background WKWebView can receive a blur
+    // from another test window and legitimately cancel the pending leader.
+    await Promise.all([press(' '),press('w')]);
     await until(() => s.visible, 'Space w');
   };
   const type = async body => {

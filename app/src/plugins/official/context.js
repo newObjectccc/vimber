@@ -1,0 +1,54 @@
+// The adapter is a versioned SDK, not a security sandbox. Only releases
+// signed by the publisher pinned for this slot can run in the host WebView.
+const workflow = new Set(['connectLinear','sync','linearDocs','saveLinearDoc','startListener',
+  'launchLinear','cancelLinear','disconnect','original']);
+
+export function driverContext(h, slot, service, editors) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const enabled = () => !signal.aborted && h.registry.active.some(p => p.id === slot.id && p.view.kind === slot.kind);
+  const invoke = (cmd, args) => {
+    if (signal.aborted) return Promise.reject(Error('插件已停用'));
+    return h.host.invoke(cmd, args);
+  };
+  const call = (op, args) => {
+    if (signal.aborted) return Promise.reject(Error('插件已停用'));
+    return h.rpc(op, args);
+  };
+  const forward = (target, names) => Object.fromEntries(names.map(key =>
+    [key, (...args) => { if (!signal.aborted) return target[key](...args); }]));
+  const host = {
+    get state() { return h.host.state; },
+    ...forward(h.host,['currentSession','agents','title','tilde','guide','flush','status','detail',
+      'byId','sessionEvent','sessionWarning','read','terminal','render','addWorkspace','canvas']),
+  };
+  const context = {
+    host, signal,
+    get enabled() { return enabled(); },
+    get acting() { return h.acting; },
+    set acting(value) { if (!signal.aborted) h.acting = value; },
+    ...forward(h,['ask','notice','exit','refresh']),
+    listen(target, event, callback, capture = false) {
+      target.addEventListener(event, callback, { capture, signal });
+    },
+  };
+  for (const name of ['page','dialog','toast','panel','spec','real','routing','submitting']) {
+    Object.defineProperty(context, name, { get: () => h[name] });
+  }
+  if (service === 'repository') {
+    host.copy = text => invoke('clipboard_write',{text});
+    context.repository = (card, action) => call('repository',{card,action});
+  } else if (service === 'workflow') {
+    Object.assign(host, editors);
+    host.latestReply = args => invoke('latest_reply',args);
+    host.directory = (cmd, {input}) => {
+      if (!['complete_dir','resolve_dir'].includes(cmd)) throw Error('不支持的目录操作');
+      return invoke(cmd,{input});
+    };
+    context.workflow = (op, args = {}) => {
+      if (!workflow.has(op) || Object.hasOwn(args,'api') || Object.hasOwn(args,'op')) throw Error('未知的流程操作');
+      return call(op,args);
+    };
+  } else throw Error('不支持的插件服务');
+  return { context, revoke: () => controller.abort() };
+}

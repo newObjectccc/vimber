@@ -1,7 +1,7 @@
-//! Host-owned API v1 for taskList, dailyBrief and Codediff. No raw file, URL, SQL,
+//! Host-owned API v1 for taskList, dailyBrief and repository operations. No raw file, URL, SQL,
 //! terminal input or process execution command is exposed to plugin manifests.
 mod briefing;
-pub(crate) mod codediff;
+pub(crate) mod repository;
 mod db;
 mod files;
 pub(crate) mod git;
@@ -31,9 +31,9 @@ pub(crate) struct Request {
 )]
 enum Operation {
     Catalog,
-    Codediff {
+    Repository {
         card: String,
-        action: codediff::Action,
+        action: repository::Action,
     },
     Install {
         example: String,
@@ -144,7 +144,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
     use Operation::*;
     let mut conn = db::open(home)?;
     match request.op {
-        Codediff { card, action } => return codediff::handle(home, &conn, &core.tmux, &card, action),
+        Repository { card, action } => return repository::handle(home, &conn, &core.tmux, &card, action),
         Catalog => return Ok(json!({"files": files::scan(home), "switches":db::switches(&conn)?})),
         Install { example } => files::install(home, &example)?,
         Derive { draft, save } => return files::derive(home, draft, save),

@@ -11,10 +11,8 @@ export function setColors(values) {
   Object.assign(inverse, { fg: values.background || '#000', bg: values.foreground || '#ddd' });
 }
 
-export const esc = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
-
-const ESCAPES = /\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Z0-9]|\x1b./g;
-export const plain = s => s.replace(ESCAPES, '');
+import { esc, ESCAPES } from '../plugins/driver-sdk/text.js';
+export { esc, plain } from '../plugins/driver-sdk/text.js';
 
 function color256(n) {
   if (n < 16) return PALETTE[n];

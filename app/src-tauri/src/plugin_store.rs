@@ -288,8 +288,13 @@ fn read_selection(path: &Path, bundle: bool) -> Result<Value, String> {
         return Err("请选择 .vimber 插件包".into());
     }
     let name = path.file_name().ok_or("无效文件名")?.to_string_lossy();
-    let limit = if bundle { MAX_PACKAGE } else { MAX_STORAGE };
+    let limit = if bundle { crate::driver_store::LIMIT } else { MAX_STORAGE };
     let content = crate::private_store::read(path, limit as u64)?;
+    if bundle && content.len() > MAX_PACKAGE
+        && !serde_json::from_str::<Value>(&content).is_ok_and(|v| v["format"] == "vimber-driver/1")
+    {
+        return Err("独立面板超过 256 KiB".into());
+    }
     Ok(json!({"name":name,"content":content}))
 }
 

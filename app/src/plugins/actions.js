@@ -1,3 +1,5 @@
+import { fullCatalog } from './official/catalog.js';
+import { manageDriver } from './official/manager.js';
 import { managePackage } from './packages/manager.js';
 import { esc } from '../ansi.js';
 import { keymap, keyHint } from '../bindings/runtime.js';
@@ -57,8 +59,9 @@ function derive(h) {
       draft.sources = [...v.getAll('sources'),...feeds.map(name=>'file.'+name)];
     }
     const candidate = await h.rpc('derive', { draft, save:false });
-    const { files, switches } = await h.rpc('catalog');
-    if (files.length > 64) throw new Error('插件目录已满，请先整理配置文件');
+    const { files, switches, offline } = await fullCatalog(h);
+    if (offline) throw Error('请重新加载插件后再试');
+    if (files.filter(f => !f.builtin && !f.package && f.file.endsWith('.json')).length >= 64) throw new Error('插件目录已满，请先整理配置文件');
     if (files.some(f => f.file === candidate.file)) throw new Error('已有同名文件，请更换插件标识');
     const preview = resolvePlugins([...files, candidate], switches);
     const issue = preview.issues.find(i => i.file === candidate.file);
@@ -278,6 +281,7 @@ async function flow(h, op) {
 }
 
 export async function operate(h, op, { id, version, tab, source, folder, example }) {
+  if (h.panel === 'manager' && op.startsWith('driver-')) return manageDriver(h, op, id);
   if (h.panel === 'manager' && op.startsWith('package-')) return managePackage(h, op, id);
   const row = ['inbox','handoff'].includes(h.panel) && h.selectedRow(), f = h.form;
   switch (op) {

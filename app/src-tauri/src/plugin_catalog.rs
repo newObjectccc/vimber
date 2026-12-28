@@ -1,27 +1,6 @@
-//! Explicit whitelist of trusted, shipped manifests. External packages are
-//! discovered at runtime and never added to this list.
-use serde_json::{json, Value};
-
-const SHIPPED: &[(&str, &str)] = &[
-    (
-        "work-station.json",
-        include_str!("../../plugins/work-station.json"),
-    ),
-    ("codediff.json", include_str!("../../plugins/codediff.json")),
-];
-
-pub(crate) fn reserved(id: &str) -> bool {
-    SHIPPED
-        .iter()
-        .any(|(name, _)| name.strip_suffix(".json") == Some(id))
-}
-
-pub(crate) fn bundled() -> Vec<Value> {
-    SHIPPED
-        .iter()
-        .map(|(file, content)| json!({"file":file, "builtin":true, "content":content}))
-        .collect()
-}
+//! Names reserved for signed drivers remain unavailable to ordinary manifests,
+//! even in a core-only build or after removal of a bundled release.
+pub(crate) use crate::driver_store::reserved;
 
 pub(crate) fn name(s: &str) -> bool {
     !s.is_empty()

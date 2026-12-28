@@ -1,0 +1,68 @@
+# 官方插件与发行包
+
+用户可以单独安装和更新 Work Station、Codediff。主程序构建时无需这两个仓库、签名密钥或预先生成的包。官方插件在主窗口里运行，具备和 Vimber 相同的访问权限。写普通插件请从 [API v2 独立面板](PANELS.md) 开始。
+
+## 用户安装
+
+1. 在 Vimber 输入 `:plugins` 或按 `Space P`。点「安装插件…」，选择维护者提供的 `.vimber` 文件。
+2. 核对名称、签名提示、版本和访问范围。确认后，侧栏、命令、快捷键和 macOS 菜单同步生效。
+3. 以后在同一张卡片上点「更新…」。选到其他插件、签名不匹配、版本不兼容或快捷键冲突时，当前版本保持不变。选择更低版本时会明确显示「回退」。
+4. 停用或卸载保留项目、文档、已有会话、来源授权和个人配置。若要断开来源，请先在相应界面断开。卸载不会停止运行中的会话。随应用附带的插件卸载后，重启仍保持卸载，可在管理页恢复。
+
+| 仓库 | 包标识 | 服务 | 默认入口 |
+| --- | --- | --- | --- |
+| `vimber-workstation` | `work-station` | `workflow` v1 | `:work` · `Space w` |
+| `vimber-codediff` | `codediff` | `repository` v1 | `:diff` · `Space g` |
+
+## 三种版本各自负责什么
+
+- **发行版本** 取自各自仓库的 `package.json`。示例 `1.0.0`，按三段整数比较。
+- **接口版本** 由 `api` 和 `serviceVersion` 协商。当前都支持整数 `1`。更换不兼容的服务接口需要先升级宿主，再发布依赖新接口的插件。
+- **配置版本** 由 `entry.version` 表达。保留 `work-station@0.1` 和 `codediff@0.1` 兼容原有的 `extends`。卸载期间个人覆盖休眠，重装后继续生效。工作台的旧版简报派生视图仍能独立运行。
+
+## 插件维护者
+
+每个仓库包含 `plugin.json`、`package.json`、锁文件、源码、测试、`publisher.json` 和 [SDK 快照](driver-sdk/README.md)。改动只涉及当前能力内的界面、键盘、工作流或交互时，在对应仓库测试并签发即可。普通面板沿用可独立导出的 `npm run plugin:kit`。新增原生服务或新的可信发布者需要主程序变更与审核。
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run build
+npm run release -- "$VIMBER_SIGNING_KEY_FILE"
+```
+
+最后一步需要维护者在本机将环境变量指向匹配 `publisher.json` 的私钥文件。对生成的单个文件运行 `npm run verify -- dist/work-station-1.0.0.vimber`，按实际文件名替换。发布只使用经过验证的 `.vimber`。没有密钥时可构建、审查并测试未签名包。不要把私钥、令牌、应用数据或用户截图放进仓库。请自行备份每把发布私钥。遗失密钥、换钥或撤销发布者时，必须更新宿主信任清单并发布新版宿主。
+
+宿主仓库中的 `npm run plugin:check -- <包路径>` 和离线开发包内的 `node plugins/check.mjs <包路径>` 都可单独验证官方签名、接口版本与入口冲突，不会执行插件。可在同一条命令中追加本地 JSON 和 API v2 面板包。
+
+## Vimber 发行维护者
+
+默认构建生成纯主程序。若需要随附插件，用已签名的插件包进行下列可选步骤。脚本会验证发布者、服务、兼容性、注册冲突和重复文件。可以只提供一个文件。命令从 `app/` 运行。
+
+```sh
+npm ci
+npm run tauri -- build --bundles app
+app_path="${CARGO_TARGET_DIR:-src-tauri/target}/release/bundle/macos/Vimber.app"
+npm run plugin:seed -- "$app_path/Contents/Resources/Plugins" \
+  "$HOME/Downloads/work-station-1.0.0.vimber" \
+  "$HOME/Downloads/codediff-1.0.0.vimber"
+codesign --force --sign - --timestamp=none "$app_path"
+codesign --verify --deep --strict "$app_path"
+```
+
+最后两条命令用于本机临时签名及验证。公开分发时请在放入资源后使用维护者自己的应用签名和公证流程。应用签名与插件发布签名各自独立。不要修改用户已经安装的应用。无需随附插件时省去 `plugin:seed` 及其后的命令。
+
+## 代码与数据边界
+
+1. [原生存储](../src-tauri/src/driver_store.rs) 从应用资源的 `Plugins/` 或开发二进制旁的同名目录读取可选文件。每个 ID 单独绑定 [公钥与服务](official-keys.json)。原生层通过 [ed25519-dalek](https://docs.rs/ed25519-dalek/) 验证签名，拒绝无效版本和过大文件。
+2. 应用数据目录里的 `drivers.sqlite3` 保存用户安装包或卸载标记。每次安装、卸载、恢复都在 SQLite 事务中比较并轮换修订号，过期的确认框不能覆盖新选择。用户安装版本优先于随附版本。损坏的覆盖包会提示修复，不会静默运行其他版本。
+3. [注册表](../src/plugins/official/catalog.js) 在消费端使用 [TweetNaCl](https://github.com/dchest/tweetnacl-js) 再验一次签名，合并本地 JSON 和隔离面板，解决名称、按键和个人配置。手工编辑 JSON 或设置 `builtin` 字段无法注册官方身份。没有有效签名时不会导入代码。
+4. [运行时](../src/plugins/official/runtime.js) 只为激活的驱动挂载界面与 CSS。卸载、更新、停用会释放旧监听器和样式。安装时验证启用版本的模块导出和实例工厂。已停用版本等到启用时加载。
+5. [接口适配器](../src/plugins/official/context.js) 提供面板生命周期、对话框、提示和当前会话。`workflow` 调用文档、来源和双会话服务。`repository` 使用卡片 ID 和类型化操作，写入仍经本机仓库状态、预览和确认校验。适配器用于控制版本耦合。签名驱动有 DOM 访问权，必须按同等于宿主代码的标准审查。
+6. [画布](../src/plugins/paired-sessions.js) 继续维护已有双会话的卡片、身份和关联。API v2 面板继续在隔离的 QuickJS 中运行，无法通过请求服务或声明标识获得官方驱动权限。
+
+## 原生回归
+
+以 `cargo build --locked --features e2e,tauri/custom-protocol --bin vim-canvas` 构建测试程序前，先在 `app/` 运行 `npm run build`，然后进入 `src-tauri/`。测试程序只用于隔离环境。把同一个可执行文件分别复制到空目录、已按上文装入 `Plugins/` 的目录。
+
+从 `app/` 运行 `node test/native/official-plugins.mjs /tmp/vimber-driver-tests`，设置 `VC_TEST_BINARY`、`VIMBER_RELEASES` 和 `VIMBER_UPDATES`。后两者为签名包目录，都使用 `work-station.vimber` 与 `codediff.vimber` 两个文件名。测试用升级包在临时源码中把版本改为 `1.0.1`，在两个页头的 `h1` 结束前加入 ` · 1.0.1`，并在 `.ls-top` 与 `.cd-top` 分别设置 CSS 属性 `--release-marker:101`，用于排除只更新版本文本的假阳性。测试会隔离数据目录和 tmux，替代文件选择结果，实际验证 WKWebView、AppKit 菜单、签名校验、重启与卸载。纯主程序的常规构建及单元测试无需上述密钥和文件。

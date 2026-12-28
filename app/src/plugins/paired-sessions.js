@@ -1,7 +1,7 @@
 // A paired launch owns its labels, roles and relationship. The canvas only
 // receives ordinary card metadata. Existing links survive disabling the entry.
-import { brief } from '../inbox.js';
-import { contribution } from './contribution.js';
+import { brief } from './inbox.js';
+import { station as contribution } from './contributions.js';
 
 export function sessionPairs(launches = []) {
   return launches.filter(l => l.work.startedAt).map(l => {

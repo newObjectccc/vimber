@@ -46,9 +46,9 @@ function feed(path) {
 const paths = process.argv.slice(2);
 if (!paths.length || paths.includes('--help')) {
   console.log('node plugins/check.mjs [插件.json …] [插件.vimber …] [--feed 任务文件.json] …');
-  console.log('自动载入内置 work-station.json 和 codediff.json，只读取指定文件。');
+  console.log('默认模拟两份官方入口。传入签名包时替换相应模板，只校验文件，不运行代码。');
 } else {
-  const files = builtinFiles(), shipped = files.length;
+  const files = builtinFiles(), shipped = files.length, drivers = new Set();
   const fail = (file,msg) => { console.error('✗',file,msg); process.exitCode=1; };
   while (paths.length) {
     const isFeed = paths[0] === '--feed';
@@ -57,7 +57,16 @@ if (!paths.length || paths.includes('--help')) {
     try {
       requireValue(path,'文件路径');
       if (isFeed) feed(path);
-      else if (path.endsWith('.vimber')) files.push(inspect(path));
+      else if (path.endsWith('.vimber')) {
+        const entry = inspect(path);
+        if (entry.builtin) {
+          const {id} = JSON.parse(entry.content);
+          requireValue(!drivers.has(id),'重复的官方插件 ' + id);
+          drivers.add(id);
+          files[files.findIndex(f => f.file === id+'.json')] = entry;
+          console.log('✓',id,'v'+entry.release,'签名已验证');
+        } else files.push(entry);
+      }
       else files.push({file:path,content:read(path,65536)});
     } catch (e) { fail(path || '--feed',e instanceof SyntaxError ? 'JSON 格式错误' : e.message); }
   }

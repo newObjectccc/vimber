@@ -181,7 +181,7 @@ pub fn spawn(
         // A resume must not move the beginning of the review range.
         code_base: match previous.as_ref() {
             Some(old) => old.code_base.clone(),
-            None if item.sid.is_none() && item.started_at == 0 => crate::station::codediff::initial_head(&cwd),
+            None if item.sid.is_none() && item.started_at == 0 => crate::station::repository::initial_head(&cwd),
             None => None,
         },
         started_at: poll::now_ms(),

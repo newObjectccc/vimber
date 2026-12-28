@@ -1,5 +1,6 @@
+import { driverActions, availableDrivers } from './official/manager.js';
 import { packageCard, sampleCards } from './packages/manager.js';
-import { canDerive } from './contributions.js';
+import { canDerive, slotFor } from './contributions.js';
 import { esc } from '../ansi.js';
 import { keymap, shortcut as binding, keyHint } from '../bindings/runtime.js';
 import { menuTitle } from '../bindings/map.js';
@@ -27,7 +28,7 @@ const information = {
   },
 };
 
-const pageTop = (title, glyph, sub, buttons) => `<header class="vc-head">
+const pageTop = (title, glyph, sub, buttons) => `<header class="vc-head vp-head">
   <h1>${icon(glyph, 20)}${title}</h1><span class="vc-head-note">${sub}</span>
   <span class="vc-spacer"></span>${buttons}${small('close', '返回 · ' + binding('station.back'), 'x')}</header>`;
 
@@ -39,7 +40,7 @@ export function manager(h) {
     (plugins.some(canDerive) ? button('derive', '创建派生插件', 'plus', 'outline') : '') +
     button('package-install', '安装插件…', 'pull', 'primary'));
   return top + `<main class="vc-page-body" data-scroll="manager"><div class="vc-content">
-    <p class="vc-text">选择 .vimber 文件安装独立插件，授权后可随时调整。停用会保留偏好、已派任务和会话。</p>
+    <p class="vc-text">选择 .vimber 文件安装插件。官方插件会核验发布者签名，独立面板可逐项授权。停用会保留偏好和会话。</p>
     ${h.error ? errorBox(h.error) : ''}
     ${h.menuError ? errorBox('系统插件菜单暂不可用，仍可使用侧栏或命令。' + h.menuError) : ''}
     ${issues.map(i => errorBox(i.file + ' · ' + i.message)).join('')}
@@ -47,33 +48,38 @@ export function manager(h) {
       ${pending.map(r => `<div class="vc-row vc-managed-run"><span class="vc-status ${badge(r)}">${phaseName[r.phase]}</span>
         <span class="vc-trunc">${esc(r.inputs[0].title)}</span><span class="vc-spacer"></span>
         ${button('manage-run', '查看流程', 'flow', 'outline tight', `data-id="${esc(r.id)}"`)}</div>`).join('')}</section>` : ''}
-    ${sampleCards(plugins, h.views?.samples)}
+    ${availableDrivers(h)}
     ${plugins.map(p => {
       if (p.package) return packageCard(p);
       const attr = `data-id="${esc(p.id)}"`;
+      const state = p.builtin && h.official?.get(p.id);
+      const shortcut = keyHint('plugin.' + p.id,p.keys.open?.replace('<Space>',menuTitle(keymap) + ' ') || '');
+      const slot = state && slotFor(p.id);
       const runs = h.real.runs.filter(r => r.plugin === p.id && !closed(r));
-      return `<section class="vc-panel">
-        <div class="vc-row">
+      return `<section class="vc-panel vp-package"${state ? ` data-driver="${esc(p.id)}"` : ''}>
+        <div class="vc-row vc-wrap">
           <h2>${icon(p.view.icon, 18)} ${esc(p.view.title)}</h2>
-          <span class="vc-hash">v${p.version} · ${p.builtin ? '内置' : '本地'}</span>
+          <span class="vc-hash">v${esc(state?.pack?.version || p.version)} · ${state ? '官方插件' + (state.content ? '' : ' · 随附') : '本地'}</span>
           <span class="vc-spacer"></span>
-          ${p.enabled ? button('open-plugin', '打开', 'right', 'quiet', attr) : ''}
+          ${p.enabled ? button('open-plugin', '打开', 'right', 'quiet', attr) : '<span class="vc-sub">已停用</span>'}
           ${button('toggle', p.enabled ? '停用' : '启用', '', 'outline', attr)}
         </div>
-        <p class="vc-text">${esc(p.file)}　${key(':' + p.command)} ${key(keyHint('plugin.' + p.id,p.keys.open?.replace('<Space>',menuTitle(keymap) + ' ') || ''))}</p>
+        <p class="vc-text">${esc(slot && p.view.kind === slot.kind ? slot.description : p.file)}</p>
         ${p.parent ? `<p class="vc-sub">继承自 ${esc(p.parent)}</p>` : ''}
-        <div class="vc-row vc-wrap">${p.opts.sources.map(s => provider(s)).join('')}
+        <div class="vc-row vc-wrap">${key(':' + p.command)} ${shortcut ? key(shortcut) : ''}
+          ${!slot || slot.kind !== p.view.kind ? p.opts.sources.map(s => provider(s)).join('') : ''}
           <span class="vc-spacer"></span>${Object.hasOwn(h.switches, p.id) ? button('reset-switch', '跟随配置', 'sync', 'quiet tight', attr) : ''}
+          ${driverActions(state,attr)}
         </div>
         ${runs.length ? `<p class="vc-sub">${runs.length} 条未结束流程。停用不会停止后台任务，请先在流程中明确停止。</p>` : ''}
-        ${p.view.kind !== p.spec.view.kind ? `<p class="vc-sub">运行视图 <code>${esc(p.view.kind)}</code> · 派生时使用 <code>${esc(p.spec.view.kind)}</code> 模板</p>` : ''}
-        ${block('有效配置', `<pre class="vc-code">${esc(JSON.stringify({ ...p.spec, view: p.view, opts: localRouting(p, h.host.state).opts, enabled: p.enabled }, null, 2))}</pre>`)}
+        ${block('有效配置', (state ? `<p class="vc-sub">${esc(p.file)} · 配置版本 ${esc(p.id)}@${p.version} · ${esc(p.spec.view.kind)} 模板</p>` : '') + `<pre class="vc-code">${esc(JSON.stringify({ ...p.spec, view: p.view, opts: localRouting(p, h.host.state).opts, enabled: p.enabled }, null, 2))}</pre>`)}
       </section>`;
     }).join('')}
+    ${sampleCards(plugins, h.views?.samples)}
     <section class="vc-panel"><h2>本地 JSON 插件 · API v1</h2>
       <p class="vc-text">从 ${esc(h.host.tilde(h.host.home))}/plugins/ 加载 JSON 文件。生成个人配置可调整原有入口。Team Triage 附带两条本地示例。</p>
       <div class="vc-actions">
-        ${button('install', '生成个人配置', 'doc', 'outline', 'data-example="personal"')}
+        ${plugins.some(p=>p.builtin && p.id==='work-station') ? button('install', '生成个人配置', 'doc', 'outline', 'data-example="personal"') : ''}
         ${button('install', '安装示例插件', 'layers', 'outline', 'data-example="triage"')}
         ${button('folder', '任务文件目录', 'folder', 'quiet', 'data-folder="feeds"')}
       </div>

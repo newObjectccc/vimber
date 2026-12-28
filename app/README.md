@@ -16,10 +16,12 @@ Vimber 和 Vimber Pocket 继续使用原有的应用标识、配对记录和数�
 
 ```sh
 cd app
-npm install
+npm ci
 PATH="/opt/homebrew/opt/rustup/bin:$PATH" npx tauri build
 open src-tauri/target/release/bundle/macos/Vimber.app
 ```
+
+默认构建不依赖插件仓库。Work Station 和 Codediff 可从 `:plugins` 选择各自签名的 `.vimber` 文件安装，也可随发行包附带。更新和卸载无需重新编译应用。详见[官方插件与发行包](plugins/DRIVERS.md)。
 
 ## 认出卡片
 
@@ -225,6 +227,8 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 ## 用 Codediff 审阅一个会话
 
+需要安装并启用 Codediff。若入口缺失，请先到 `:plugins` 安装或恢复随附版本。
+
 选中会话后依次按 `Space`、`g`。也可用 `:diff`，在侧栏会话的 `m` 菜单按 `g`，或在阅读和终端里按 `⇧⌘G`。不需要启动 Agent。`b` 可切换会话，包括已收起的卡片。
 
 默认显示这个会话实际所在工作树的**全部未提交改动**，包括已暂存和未跟踪文件。有成功编辑记录的文件排在前面并标出「本会话」。标记按文件计算，同一文件里可能还有其他人的改动。只读过文件、只在提示词里提到文件、编辑失败都不会打标。终端脚本写入、缺少记录或超出最近 16 MiB 的历史可能没有标记。
@@ -259,6 +263,8 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 ## 第一次用 Work Station
 
+需要安装并启用 Work Station。若入口缺失，请先到 `:plugins` 安装或恢复随附版本。
+
 1. 按 `Space w`，再按 `Enter`，到浏览器确认 Linear 的只读授权。授权后会自动同步分给你的未关闭 Issue。首次读取建立基线，已有任务不会全部亮起未读。
 2. 用 `j` / `k` 选一条，`/` 搜索，`l` 展开描述，`o` 打开 Linear 原文。`m` 标记本地提醒已读。优先级、截止日、状态、标题、描述、评论或指派有变化时，侧栏会提示。只改更新时间不会提醒。关闭工作台后，Vimber 运行期间仍每三分钟尝试同步。`r` 立即刷新，`⇧L` 重新授权，`⇧D` 确认断开。
 3. 检查项目路径，`p` 切换或添加项目。`c` 写共识，说明目标、范围和执行约定。按 `⌘Enter` 切到验收文档，写测试用例和预期结果，再按 `⌘Enter` 回到准备页。也可以按 `t` 直接编辑验收。编辑器支持 Vim 模式，`Esc` 从插入回到普通模式，再按一次保存并返回。`⌘I` 对照需求和共识，`Esc` 回到编辑。草稿在本机自动保存。
@@ -275,7 +281,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 ### 自定义工作台与旧版简报
 
-`Space P` 管理插件。已有 `work-station@0.1` 派生视图或显式配置的每日简报仍使用下列流程。内置 Linear 双会话不使用这些简报的自动执行、冻结差异或人工复审步骤。
+`Space P` 管理插件。已有 `work-station@0.1` 派生视图或显式配置的每日简报仍使用下列流程。Work Station 的 Linear 双会话不使用这些简报的自动执行、冻结差异或人工复审步骤。
 
 1. 打开每日简报，直接看自己的「今天」。没有账号也能点「粘贴第一件事」或直接按 `⌘V`，先检查剪贴板里的文字，再点「加入今天」。想自己写时点「加一件事」。想先练习就点「试试示例」或「看示例」，在退款示例里点「让 Codex 继续」→「模拟派发」。示例只在内存中演示流程，使用预写建议。
 2. 「连接来源」可只读汇总 Linear 分给我的未关闭 Issue、Outlook 指定文件夹的标旗邮件和飞书任务中心「我负责的」。等你回应的会话、到期工作和需要你验收的结果排在一起，点风险数字就能只看风险。「Agent 在做」里的会话可以先不用管。
@@ -289,7 +295,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 ### 安装独立插件
 
-在 `:plugins` 点「查看并安装」体验会话时间线，或点「安装插件…」选择自己的 `.vimber` 包。权限默认关闭。允许读取当前项目的会话后，输入 `:timeline` 可按最近活动筛选、收藏会话。需要下次保留收藏时再勾选「保存偏好」。权限、停用、更新、卸载都在同一张插件卡片上。
+在 `:plugins` 点「查看并安装」体验会话时间线，或点「安装插件…」选择自己的 API v2 面板包。面板权限默认关闭。允许读取当前项目的会话后，输入 `:timeline` 可按最近活动筛选、收藏会话。需要下次保留收藏时再勾选「保存偏好」。权限、停用、更新、卸载都在同一张插件卡片上。
 
 [独立插件开发指南](plugins/PANELS.md)包含从零开始的示例、清单、组件和事件。在 `app/` 运行 `node plugins/kit.mjs /tmp/vimber-plugin-kit` 可导出一个只依赖 Node.js 的开发包。使用现有 API 开发和分发新插件无需重新编译 Vimber。
 

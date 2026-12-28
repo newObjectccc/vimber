@@ -1,4 +1,5 @@
-import { reservedViews, resolveBuiltin, canDerive } from './contributions.js';
+import briefTemplate from '../../plugins/work-station.json' with { type: 'json' };
+import { slotFor, reservedViews, resolveBuiltin, canDerive } from './contributions.js';
 import { name, text, fields, record, required, reserved, identity } from './contract.js';
 import { installedPanel } from './packages/manifest.js';
 export { hostCommands, isHostCommand } from './contract.js';
@@ -54,6 +55,7 @@ export function resolvePlugins(files, switches = {}) {
   const issues = [], entries = new Map(), derived = [], patches = [], patched = new Set();
   const reject = (file, err) => issues.push({ file, message: String(err.message || err) });
   const register = (file, spec, builtin, previous, parent = previous?.parent, override) => {
+    required(builtin || !slotFor(spec.id), spec.id + ' 是官方插件保留标识');
     for (const p of entries.values()) {
       if (p === previous) continue;
       required(spec.id !== p.id, '重复 id ' + spec.id + '，继承请使用 extends');
@@ -83,6 +85,12 @@ export function resolvePlugins(files, switches = {}) {
   // A single inheritance step keeps resolution deterministic and rejects
   // dependency cycles without evaluating scripts or making network calls.
   const bases = new Map([...entries.values()].map(p => [p.id + '@' + p.version, p]));
+  // Existing declarative children are independent of the optional UI driver.
+  // Keep the immutable 0.1 template available without registering its entry.
+  if (!entries.has(briefTemplate.id)) {
+    const spec = normalize(briefTemplate);
+    bases.set(spec.id + '@' + spec.version, { ...spec, spec });
+  }
   for (const { file, raw } of derived) {
     try {
       const { extends: ref, ...patch } = raw;
@@ -100,6 +108,8 @@ export function resolvePlugins(files, switches = {}) {
       const { extends: ref, ...patch } = raw;
       fields(patch, ['enabled', 'view', 'keys', 'command', 'opts'], '继承配置');
       const p = [...entries.values()].find(x => x.id + '@' + x.version === ref);
+      // An absent driver's personal override stays dormant until reinstall.
+      if (!p && typeof ref === 'string' && ref.endsWith('@0.1') && slotFor(ref.slice(0,-4))) continue;
       required(p, '找不到固定版本 ' + String(ref));
       required(!p.package, '请在插件管理中修改独立插件');
       required(!patched.has(p.id), p.id + ' 已有一份覆盖配置');
@@ -115,14 +125,7 @@ export function resolvePlugins(files, switches = {}) {
   };
 }
 
-export function targetFor(spec, project, workspaces, current) {
-  const mapping = spec.opts.workspaceByProject;
-  if (!project || !Object.hasOwn(mapping, project)) return { path: current || workspaces[0]?.path || '' };
-  const target = mapping[project];
-  const found = workspaces.filter(w => w.path === target || w.name === target);
-  if (found.length === 1) return { path: found[0].path, mapped: true };
-  return { path: '', warning: `${project} 映射到「${target}」，${found.length ? '有多个同名项目' : '尚未找到此项目'}，请选择目录。` };
-}
+export { targetFor } from '../../plugins/driver-sdk/session.js';
 
 // An explicit local choice is per view. No configuration file is rewritten.
 // Fresh objects also let us roll the choice back if the layout save fails.
