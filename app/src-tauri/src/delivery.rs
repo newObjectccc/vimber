@@ -307,9 +307,16 @@ fn classic_claude_input(pane: &Pane, lines: &[&str], expected: Option<&str>) -> 
         return false;
     }
     let visible = &lines[..pane.y];
+    // Offline Claude Code 2.0 appends a transient marketplace notice on
+    // the same status row. No arbitrary suffix or extra row is acceptable.
+    const OFFLINE: &str = "Failed to install Anthropic marketplace · Will retry on next startup";
+    let status = |line: &str, hint: &str| {
+        let tail = line.trim().strip_suffix(OFFLINE);
+        line.trim() == hint || tail.is_some_and(|s| s.ends_with(' ') && s.trim_end() == hint)
+    };
     let frame = match (expected, visible.split_last()) {
-        (None, Some((footer, rest))) if footer.trim() == "? for shortcuts" => rest,
-        (Some(_), Some((footer, rest))) if footer.trim() == "ctrl+g to edit in Vim" => rest,
+        (None, Some((footer, rest))) if status(footer, "? for shortcuts") => rest,
+        (Some(_), Some((footer, rest))) if status(footer, "ctrl+g to edit in Vim") || footer.trim() == OFFLINE => rest,
         (Some(_), _) => visible,
         _ => return false,
     };
@@ -449,8 +456,8 @@ pub fn review_delivery(app: State<'_, App>, target: Recipient) -> Result<String,
 // of failure. Make that distinction explicit, independent of translated text.
 #[derive(Debug, Serialize)]
 pub struct DeliveryError {
-    message: String,
-    uncertain: bool,
+    pub(crate) message: String,
+    pub(crate) uncertain: bool,
 }
 
 impl DeliveryError {
@@ -475,6 +482,22 @@ impl From<&str> for DeliveryError {
     fn from(message: &str) -> Self {
         message.to_owned().into()
     }
+}
+
+// Pipeline follow-ups only go to existing sessions. Persist the pending send
+// after the idle check, before the first byte can leave the app. The caller
+// holds the same lifecycle lock as a normal draft submission.
+pub(crate) fn relay(
+    core: &Core, id: &str, binding: &run::Run, text: String,
+    before_send: impl FnOnce() -> Result<(), String>,
+) -> Result<(), DeliveryError> {
+    let r = Recipient {
+        id: id.into(), agent: binding.agent.clone(), cwd: binding.cwd.clone(),
+        sid: Some(binding.sid.clone().ok_or("正在等待原会话 ID")?), fresh: false, text,
+    };
+    let (token, _) = prepare(core, &r)?;
+    before_send()?;
+    submit(core, &r, &token, false, &[]).map(|_| ())
 }
 
 fn stage(core: &Core, r: &Recipient, original: &Pane) -> Result<(), DeliveryError> {
@@ -520,7 +543,8 @@ fn submit(core: &Core, r: &Recipient, expected: &str, mobile: bool, images: &[st
             sid: None,
             started_at: 0,
         };
-        let launched = run::spawn(core, &item, false, false, Some(run::Prompt { text: &r.text, standalone: mobile, images }))
+        let source = if mobile { run::PromptSource::Mobile } else { run::PromptSource::Draft };
+        let launched = run::spawn(core, &item, false, false, Some(run::Prompt { text: &r.text, source, images }))
             .map_err(|e| DeliveryError::uncertain(&format!("{}，请核对启动结果", e)))?;
         thread::sleep(Duration::from_millis(180));
         if !matches!(core.tmux.state(&name), Ok(PaneState::Live)) {
@@ -543,6 +567,11 @@ fn submit(core: &Core, r: &Recipient, expected: &str, mobile: bool, images: &[st
         }
         let second = snapshot(core, r).map_err(|_| DeliveryError::uncertain("已粘贴未回车，请核对原终端"))?;
         if second != current {
+            // A status row can disappear while the composer repaints.
+            // Only observe again, never paste a second time.
+            if second.identity == pane.identity && second.hook == pane.hook && r.agent == "claude" {
+                continue;
+            }
             break;
         }
         tm.run(&["send-keys", "-t", &pane.pane, "Enter"])
@@ -702,6 +731,13 @@ mod tests {
         let mut p = framed(">", footer);
         assert!(empty_input("claude", &p));
         assert!(empty_input("claude", &framed(">\u{a0}", footer)));
+        let offline = "  ? for shortcuts       Failed to install Anthropic marketplace · Will retry on next startup\n";
+        assert!(empty_input("claude", &framed(">", offline)));
+        let echo = framed(">\u{a0}Vimber", "    Failed to install Anthropic marketplace · Will retry on next startup\n");
+        assert!(echo_matches("claude", &echo, "Vimber"));
+        assert!(!echo_matches("claude", &echo, "other"));
+        assert!(!empty_input("claude", &framed(">draft", offline)));
+        assert!(!empty_input("claude", &framed(">", "? for shortcuts  Press enter to confirm\n")));
         assert!(!empty_input("droid", &p));
         p.hidden_cursor = false;
         assert!(!empty_input("claude", &p));

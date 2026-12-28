@@ -239,7 +239,7 @@ export class PluginHost {
         Date.now() - this.lastDaySync > 5 * 60 * 1000) {
       void this.syncAll(true);
     }
-    if (this.polling || !this.real.runs.some(worker)) return;
+    if (this.polling || (!this.real.runs.some(worker) && ![...this.activeDrivers].some(d => d.polling?.()))) return;
     this.polling = this.refresh(true).catch(e => this.notice(e, true)).finally(() => { this.polling = null; });
   }
 

@@ -75,9 +75,16 @@ pub struct Spawned {
     pub started_at: u64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PromptSource {
+    Draft,
+    Mobile,
+    Station,
+}
+
 pub struct Prompt<'a> {
     pub text: &'a str,
-    pub standalone: bool,
+    pub source: PromptSource,
     pub images: &'a [std::path::PathBuf],
 }
 
@@ -120,7 +127,7 @@ pub fn spawn(
         .ok_or_else(|| agents::unavailable(&item.agent))?;
     let cwd = store::resolve_dir(&item.cwd)?;
     // Pocket and pipeline launches expect the original canonical project path.
-    if prompt.as_ref().is_some_and(|p| p.standalone) && cwd != item.cwd {
+    if prompt.as_ref().is_some_and(|p| p.source != PromptSource::Draft) && cwd != item.cwd {
         return Err("项目目录已变化，请在 Mac 上核对后重新选择".into());
     }
     if sid.is_none() && (strict || previous.is_some() || item.started_at > 0 || restart || exists) {
@@ -148,7 +155,7 @@ pub fn spawn(
     let variant = agents::variant(&item.agent);
     // A new phone or pipeline card has no linked canvas consensus. Skip
     // only our optional Codex hook. CLI trust and login still apply.
-    let context = !(item.agent == "codex" && prompt.as_ref().is_some_and(|p| p.standalone));
+    let context = !(item.agent == "codex" && prompt.as_ref().is_some_and(|p| p.source != PromptSource::Draft));
     let (mut argv, sid) = if context {
         agents::launch(&def, sid.as_deref(), Path::new(&cwd), hooks, variant)?
     } else {
@@ -165,11 +172,19 @@ pub fn spawn(
         }
         let text = initial.text;
         // tmux treats an unescaped trailing semicolon as a separator.
-        argv.push("--".into());
-        argv.push(match text.strip_suffix(';') {
-            Some(s) => format!("{s}\\;"),
-            None => text.into(),
-        });
+        let flag = if def.command.is_empty() {
+            "--"
+        } else {
+            def.station_prompt.filter(|_| initial.source == PromptSource::Station && def.detected.is_some())
+                .ok_or("此终端不支持自动发送首条提示")?
+        };
+        if flag != agents::MANUAL_PICKUP {
+            argv.push(flag.into());
+            argv.push(match text.strip_suffix(';') {
+                Some(s) => format!("{s}\\;"),
+                None => text.into(),
+            });
+        }
     }
 
     // Validate the entire restart before stopping a running process.

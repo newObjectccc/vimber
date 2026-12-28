@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { builtinAgents } from '../src/agent-status.js';
 import { resolvePlugins } from '../src/plugins/registry.js';
 import { sessionPairs } from '../src/plugins/paired-sessions.js';
 import { policy, projectRuns, pairs, flowBadge } from '../src/plugins/canvas.js';
@@ -49,4 +50,42 @@ test('projection restores only started sessions, preserves distinct CLIs and doe
   projectRuns(h.state,runs);
   assert.equal(h.state.cards.length,1);
   assert.ok(policy(bindings.get('first'),{...h.state.cards[0],cwd:'/elsewhere'}).blocked);
+});
+
+const loop = (overrides={}) => ({...launch(),flow:{
+  stage:'waiting', round:1, maxRounds:3, role:'work', reports:[], ticket:'1234567890abcdef', ...overrides,
+}});
+
+test('all compatible Agent combinations keep exactly two original cards and direct the next handoff', () => {
+  const installed = [...builtinAgents,'opencode','mimo','copilot','cursor-agent','devin','qwen','gemini','kimi','zcode','crush','dsh'];
+  for (const work of installed) for (const check of installed) {
+    const h=host(), pair=loop();
+    pair.work.agent=work;
+    pair.check.agent=check;
+    for (const [role,round,stage,reverse] of [
+      ['work',1,'waiting',false],['check',1,'waiting',false],['work',2,'queued',true],
+      ['work',2,'waiting',true],['check',2,'waiting',false],['check',2,'passed',false],
+    ]) {
+      Object.assign(pair.flow,{role,round,stage});
+      const runs=sessionPairs([pair]);
+      projectRuns(h.state,runs);
+      assert.equal(runs[0].reverse,reverse);
+      assert.equal(runs[0].edgeTone,stage === 'passed' ? 'good' : 'live');
+      assert.ok(runs[0].relation.startsWith(round + '/3'));
+      assert.deepEqual(h.state.cards.map(c=>[c.id,c.agent]),[['first',work],['second',check]]);
+      assert.equal(pairs(h.state.cards,runs).length,1);
+    }
+  }
+});
+
+test('the arrow identifies the terminal needing a first prompt', () => {
+  const pair = loop({role:'work', note:'首条提示', recovery:{role:'check',text:'check.sh wait'}});
+  assert.equal(sessionPairs([pair])[0].relation, '1/3 · 等待验收接入');
+});
+
+test('an idle card cannot turn a relay alert into a passing edge', () => {
+  for (const stage of ['exhausted','blocked','missing','uncertain'])
+    assert.equal(sessionPairs([loop({stage})])[0].edgeTone,'alert');
+  assert.equal(sessionPairs([loop({stage:'stopped'})])[0].edgeTone,'dim');
+  assert.equal(sessionPairs([launch()])[0].relation,'监听');
 });

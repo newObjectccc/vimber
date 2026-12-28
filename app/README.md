@@ -31,7 +31,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 ## 跨项目找会话
 
-窗口顶部的「会话」汇总所有项目的会话，含已收起的记录，便签和共识文档不计入。点「待处理」集中查看等待回答、确认、登录或遇到异常的会话。点「进行中」看正在启动和执行的会话。这两个数字统计的是 Agent 会话，Work Station 侧栏的数字统计有新动态的 Issue。
+窗口顶部的「会话」汇总所有项目的会话，含已收起的记录，便签和共识文档不计入。点「待处理」集中查看等待回答、确认、登录或遇到异常的会话。点「进行中」看正在启动和执行的会话。这两个数字统计的是 Agent 会话，Work Station 侧栏的数字统计有新动态或流程需要处理的 Issue。
 
 按 `⌘K` 或点标题栏中间的搜索框。试试输入 `checkout pi 退款`，可组合匹配标题、项目名、路径、分支、Agent 和状态。搜索在本地完成，不查终端正文和草稿，搜索词不写入布局。
 
@@ -268,8 +268,14 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 1. 按 `Space w`，再按 `Enter`，到浏览器确认 Linear 的只读授权。授权后会自动同步分给你的未关闭 Issue。首次读取建立基线，已有任务不会全部亮起未读。
 2. 用 `j` / `k` 选一条，`/` 搜索，`l` 展开描述，`o` 打开 Linear 原文。`m` 标记本地提醒已读。优先级、截止日、状态、标题、描述、评论或指派有变化时，侧栏会提示。只改更新时间不会提醒。关闭工作台后，Vimber 运行期间仍每三分钟尝试同步。`r` 立即刷新，`⇧L` 重新授权，`⇧D` 确认断开。
 3. 检查项目路径，`p` 切换或添加项目。`c` 写共识，说明目标、范围和执行约定。按 `⌘Enter` 切到验收文档，写测试用例和预期结果，再按 `⌘Enter` 回到准备页。也可以按 `t` 直接编辑验收。编辑器支持 Vim 模式，`Esc` 从插入回到普通模式，再按一次保存并返回。`⌘I` 对照需求和共识，`Esc` 回到编辑。草稿在本机自动保存。
-4. `e` 和 `a` 分别切换执行与验收 Agent，优先使用可用的 Codex。**在准备页按 `⌘Enter` 才会启动两个独立会话。** 它们使用选定项目目录、本机 CLI 权限和模型额度。验收提示里附有执行会话的确切 tmux 地址与只读查看命令。执行 Agent 自主交付，验收 Agent 自行监听、确认本次变更合入主分支并按用例验收。Vimber 负责发出初始提示、关联会话和显示回复，不运行中间的 Git 检查或合并。
-5. `Esc` 离开，两个会话继续运行。回来按 `Space w` 看原始回复，`1` / `2` 进入执行或验收会话，`v` 定位到画布。CLI 的「本轮结束」只表示有一轮回复，验收结论请看 Agent 原文。授权、项目访问、审批或无法观察目标会话都可能需要你介入。只缺验收会话时，`⌘Enter` 可以单独补开。`n` 准备新一轮，`[` / `]` 查看往期。Issue 关闭或改派后仍能看已有的会话。
+4. `e` 和 `a` 分别切换执行与验收 Agent，可以混用。`-` / `+` 调整验收上限（1–9 轮，`=` 也可增加）。默认 **3 轮，包含首次验收和最多两次复验**。设为 1 就只验收一次。按 `⌘Enter` 启动两个独立会话，使用所选项目目录、本机 CLI 的权限和模型额度。
+5. `Esc` 离开后可做别的事。保持 Vimber 和原终端运行。按 `Space w` 回来看进度与回报，`,` / `.` 回看上轮、下轮的报告，`Esc` 回到最新。`1` / `2` 进入原执行、验收会话，`v` 定位画布。`⇧X` 后确认可停止后续交接，两个原会话和正在执行的操作保留。`n` 准备新流程，`[` / `]` 切换不同流程。Issue 关闭或改派后仍能看已有会话。
+
+**交接规则**　执行 Agent 自主交付并报告 `READY`。原验收 Agent 决定是否已完成、是否合入主分支及如何验收。`REWORK` 把原始问题与证据交回原执行会话，修复方再次报告 `READY` 后，原验收会话复验。`PASS` 结束流程。最后一轮仍被退回会保留原因并停下。Vimber 只按当前会话、交接编号和明确标记转发，从不根据自然语言、终端空闲、Git 状态或测试结果判定成败。升级前启动的历史流程仍按原方式监听。
+
+**需要介入时**　`BLOCKED` 表示本轮受阻。处理登录、审批或环境问题后按 `⌘Enter` 请原 Agent 继续，不占新一轮。回复缺少交接标记时，同一按键请它补充结果。仅验收会话启动失败时可单独补开。应用重新打开后会读取原流程进度。遇到送达不明的提示，先按 `1` / `2` 核对原终端，确认未送达再按 `y` 复制交接提示、回原终端粘贴。不会自动重发、改投其他会话或启动替补。
+
+**CLI 与数据**　Codex、Claude Code、Droid、Pi、Grok 使用原会话的最终回复。自动发现的 OpenCode、MiMo Code、GitHub Copilot、Devin、Cursor Agent、Gemini CLI 和 Qwen Code 会在启动时传入首条提示。Kimi Code、Crush、ZCode 和 DeepSeek Harness（`dsh tui`）需要手动接入。启动后按 `y` 复制首条提示，按 `1` 或 `2` 到对应终端粘贴回车。`⌘;` 返回画布，`Space w` 查看另一端。以上自动发现的 CLI 通过本机 shell 工具读取任务、提交报告和等待下一轮。它们需要保留 `VC_SESSION` 环境变量并允许访问本次流程目录，等待也可能消耗模型额度。部分 CLI 或版本会要求确认工具权限或忽略初始提示。交接后约 20 秒仍未读取任务会提示检查原终端，确认未送达后可按 `y` 复制提示，按 `1` / `2` 进入原终端粘贴。部分版本的 Copilot 在本地模型模式下需要这样提交首条提示。自动发现的会话需要保留原进程。应用不向这些终端模拟键入。Issue 快照、两份文档、逐轮报告和交接文件存放在 `~/.vim-canvas/linear-runs/<流程 ID>/`，进度与摘要保存在本机工作台数据库里。
 
 **添加项目**　输入 `~/Workspace` 就能浏览子目录，继续输入可筛选。用 `↑` / `↓` 或 `⌃N` / `⌃P` 选文件夹，`Tab` 进入，`⌃W` 返回上级。按 `Enter` 或 `⌘Enter` 添加高亮的文件夹，没有高亮时添加输入的路径。`Esc` 取消。弹窗在前台时每两秒检查目录变化，切回窗口时立即刷新。
 
@@ -450,7 +456,7 @@ Droid 主对话默认隐藏画布钩子的成功记录。执行时可能短暂�
 - **检测范围**　启动、回到窗口、打开选择器和创建会话时会检测已知命令。选择器打开期间每 3 秒检查一次，切到其他窗口安装工具时也会更新。先查登录 Shell 的 PATH 中的绝对目录，再查 `~/.local/bin`、`~/.bun/bin`、各自的安装目录和 Devin.app 内的 CLI。悬停可看实际命令。检测不会启动候选程序、安装软件或验证登录。
 - **安装后没出现**　若安装脚本修改了 PATH，在选择器里按 `Ctrl+R` 或点击「重新检测」重新读取登录 Shell。未能读取时会保留原路径。只写在 Shell 里的别名或函数需要改成可执行文件，其他启动方式可用下方配置。
 - **DeepSeek Harness**　`dsh` 也可能是同名的分布式 Shell。自动识别要求有 DeepSeek 的包路径或启动器标记，且需先安装 `$DSH_HOME/profiles/tui`（默认 `~/.dsh/profiles/tui`）。仅有 Web 配置时不会自动打开网页。其他命名的终端配置可通过 `agents.json` 指定。
-- **终端接入**　CLI 在项目目录中使用原有终端界面，按 `⌘;` 返回画布、`i` 接回运行中的进程。进程退出后保留原卡，可另开卡片使用 CLI 自己的历史命令。状态按终端活动估计，暂不支持画布恢复历史、自动发送、共识注入和 MCP 创建此类会话。草稿可复制到终端手动发送。
+- **终端接入**　CLI 在项目目录中使用原有终端界面，按 `⌘;` 返回画布、`i` 接回运行中的进程。进程退出后保留原卡，可另开卡片使用 CLI 自己的历史命令。状态按终端活动估计，暂不支持画布恢复历史、草稿自动发送、共识注入和 MCP 创建此类会话。草稿可复制到终端手动发送。上文列出的兼容 CLI 在 Work Station 中另有专用的首条提示与本地交接方式。
 
 ## 自定义 agent
 
@@ -499,7 +505,13 @@ python3 -B test/agents/grok.py      # 复用上一步构建，单独运行已安
 ```sh
 npm run tauri build -- --debug --features e2e --no-bundle
 node test/reader.e2e.mjs src-tauri/target/debug/vim-canvas ../.e2e/runs/reader
+# 下列 linear.py、relay.py 需要已签名的 Work Station。新测试目录首次放入 1.1 版。
+npm run plugin:seed -- src-tauri/target/debug/Plugins /path/to/work-station-1.1.0.vimber
 python3 -B test/agents/linear.py --artifacts ../.e2e/runs/linear
+python3 -B test/agents/relay.py --restart --artifacts ../.e2e/runs/relay
+python3 -B test/agents/relay.py --work codex --check pi --outcome limit --artifacts ../.e2e/runs/relay-limit
+python3 -B test/agents/relay.py --work opencode --check mimo --installed --artifacts ../.e2e/runs/relay-discovered
+python3 -B test/agents/relay.py --work zcode --check dsh --artifacts ../.e2e/runs/relay-manual
 bash test/native/work-station.sh ../.e2e/runs
 node test/native/plugin-shell.mjs ../.e2e/runs
 node test/native/session-switcher.mjs ../.e2e/runs
@@ -509,6 +521,8 @@ node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 node test/native/codex-workflow.mjs ../.e2e/runs
 VC_TEST_ISOLATED=1 VC_TEST_CHANGES=1 node test/native/codex-workflow.mjs ../.e2e/runs
 ```
+
+`relay.py` 用合成 Issue 和本机模型响应核对两张卡、原进程、逐轮回报、交接顺序和没有多发。`--outcome` 还支持 `pass`、`blocked`、`missing`、`uncertain`。默认使用已安装的 Codex、Claude Code、Pi 或 Grok；Droid 和发现式 CLI 使用进程替身。加 `--installed` 可改用已安装的 OpenCode、MiMo Code、GitHub Copilot、Kimi Code 或 Crush。测试在空目录、临时 HOME 和回环模型下允许测试工具调用，产品不会添加这些测试权限。请勿将测试用的权限参数带入真实项目。
 
 ### 分叉与阅读理解回归
 

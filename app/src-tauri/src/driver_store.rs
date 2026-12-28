@@ -204,6 +204,11 @@ fn catalog(conn: &Connection, dir: &Path, trust: &Publishers) -> Result<Value, S
 pub(crate) struct Access(Mutex<BTreeMap<String, Option<String>>>);
 
 impl Access {
+    #[cfg(test)]
+    pub(crate) fn mounted_for_test(id: &str) -> Self {
+        Self(Mutex::new(BTreeMap::from([(id.to_owned(), None)])))
+    }
+
     pub(crate) fn require(&self, home: &Path, id: &str) -> Result<(), String> {
         let active = self.0.lock().map_err(|_| CHANGED)?;
         let expected = active

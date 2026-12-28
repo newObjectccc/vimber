@@ -268,6 +268,17 @@ impl Log {
 
 // Don't copy the partial response of a failed, interrupted or active turn.
 pub fn last_reply(bytes: &[u8], partial: bool, sid: &str) -> Option<String> {
+    reply(bytes, partial, sid, false)
+}
+
+// Clipboard history may fall back to a previous answer. Handoffs must only
+// read the exact last completed turn, even if it returned no assistant text.
+pub(crate) fn completed_reply(bytes: &[u8], partial: bool, sid: &str) -> Option<(String, usize)> {
+    let end = idle_end(bytes, partial, sid)?;
+    Some((reply(&bytes[..end], partial, sid, true)?, end))
+}
+
+fn reply(bytes: &[u8], partial: bool, sid: &str, latest_only: bool) -> Option<String> {
     let start = if partial {
         bytes.iter().position(|b| *b == b'\n')? + 1
     } else {
@@ -283,13 +294,13 @@ pub fn last_reply(bytes: &[u8], partial: bool, sid: &str) -> Option<String> {
         let u = update(&row, sid)?;
         match u["sessionUpdate"].as_str() {
             Some("turn_completed") => {
-                if !parts.is_empty() {
+                if (latest_only && completed) || !parts.is_empty() {
                     break;
                 }
                 completed = matches!(u["stop_reason"].as_str(), Some("end_turn" | "stop"));
             }
             Some("user_message_chunk") => {
-                if !parts.is_empty() {
+                if latest_only || !parts.is_empty() {
                     break;
                 }
                 completed = false;
@@ -306,23 +317,26 @@ pub fn last_reply(bytes: &[u8], partial: bool, sid: &str) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
-fn idle_tail(bytes: &[u8], partial: bool, sid: &str) -> bool {
-    let Some(rows) = bytes.strip_suffix(b"\n") else {
-        return false;
-    };
+// Offset after the committed turn. Background task updates don't start a new one.
+fn idle_end(bytes: &[u8], partial: bool, sid: &str) -> Option<usize> {
+    let rows = bytes.strip_suffix(b"\n")?;
+    let mut end = bytes.len();
     for line in rows.rsplit(|b| *b == b'\n') {
-        let Ok(row) = serde_json::from_slice(line) else {
-            return false;
-        };
-        let Some(u) = update(&row, sid) else { return false };
+        let row = serde_json::from_slice(line).ok()?;
+        let u = update(&row, sid)?;
         if empty_tasks(u) {
+            end -= line.len() + 1;
             continue;
         }
-        return u["sessionUpdate"] == "turn_completed"
-            && matches!(u["stop_reason"].as_str(), Some("end_turn" | "stop"));
+        return (u["sessionUpdate"] == "turn_completed"
+            && matches!(u["stop_reason"].as_str(), Some("end_turn" | "stop"))).then_some(end);
     }
     // A tail cut from a large file cannot prove that this is an empty session.
-    !partial
+    (!partial).then_some(0)
+}
+
+fn idle_tail(bytes: &[u8], partial: bool, sid: &str) -> bool {
+    idle_end(bytes, partial, sid).is_some()
 }
 
 // Delivery requires both the original live session and the latest committed
