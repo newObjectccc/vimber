@@ -1,8 +1,8 @@
 // Node-only tooling. Compile for syntax checking, never evaluate package code.
 import { lstatSync, readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
-import { verify } from 'node:crypto';
-import { readSource, DOMAIN, FORMAT, signed } from './source-sdk/protocol.js';
+import { verifySource } from './source-sdk/verify.mjs';
+import { FORMAT } from './source-sdk/protocol.js';
 import { LIMIT } from './driver-sdk/protocol.js';
 import { verifyRelease } from './driver-sdk/verify.mjs';
 import publishers from './official-keys.json' with { type:'json' };
@@ -26,12 +26,7 @@ export function builtinFiles() {
 export function inspect(file, text = read(file,LIMIT)) {
   const envelope = JSON.parse(text);
   if (envelope?.format===FORMAT) {
-    const { manifest,code } = readSource(text);
-    if (signed(manifest.id)) {
-      const x = Buffer.from(publishers['work-station'].publicKey,'base64').toString('base64url');
-      if (!verify(null,Buffer.from(DOMAIN+envelope.payload),{key:{kty:'OKP',crv:'Ed25519',x},format:'jwk'},Buffer.from(envelope.signature,'base64')))
-        throw Error('来源签名无效');
-    }
+    const { manifest,code } = verifySource(text,publishers['work-station'].publicKey);
     new Script('"use strict";\n' + code,{filename:'source.js'});
     return {file,source:manifest};
   }

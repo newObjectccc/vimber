@@ -1,7 +1,9 @@
 // macOS WKWebView + AppKit + private SQLite home. Only the file chooser is
 // substituted. Supply the same binary with / without sibling Plugins/.
-// VIMBER_RELEASES and VIMBER_UPDATES contain <id>.vimber files. The second
-// test release adds " · 1.0.1" to the h1 and --release-marker:101 to its bar.
+// VIMBER_RELEASES and VIMBER_UPDATES each contain two signed <id>.vimber
+// files. At least one driver must advance. An unchanged driver is reinstalled.
+import { verifyDriver } from '../../src/plugins/official/catalog.js';
+import { compareVersions } from '../../src/plugins/official/updates.js';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
@@ -11,6 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { board } from './motion.mjs';
 
 const binary = resolve(process.env.VC_TEST_BINARY);
+assert.ok(readFileSync(binary).includes('VIM_CANVAS_E2E'),'use a local e2e build');
 const out = resolve(process.argv[2] || process.env.TMPDIR || '/tmp');
 mkdirSync(out,{recursive:true});
 const home = realpathSync(mkdtempSync(out+'/vc-drivers-'));
@@ -20,9 +23,23 @@ const readLog = () => existsSync(home+'/e2e.log') ? readFileSync(home+'/e2e.log'
 const ids = ['work-station','codediff'];
 const location = dirname(binary);
 const resources = location.endsWith('/Contents/MacOS') ? resolve(location,'../Resources') : location;
-const bundled = ids.every(id => existsSync(resolve(resources,'Plugins',id+'.vimber')));
+const count = ids.filter(id => existsSync(resolve(resources,'Plugins',id+'.vimber'))).length;
+assert.ok(count === 0 || count === ids.length,'supply both bundled drivers or neither');
+const bundled = count === ids.length;
 const releases = dir => Object.fromEntries(ids.map(id => [id,readFileSync(resolve(dir,id+'.vimber'),'utf8')]));
 const files = [releases(process.env.VIMBER_RELEASES),releases(process.env.VIMBER_UPDATES)];
+
+const [first,latest] = files;
+let upgrades = 0;
+for (const id of ids) {
+  const old = verifyDriver(first[id],id), next = verifyDriver(latest[id],id);
+  if (bundled) assert.equal(readFileSync(resolve(resources,'Plugins',id+'.vimber'),'utf8'),first[id]);
+  const order = compareVersions(next.version,old.version);
+  assert.ok(order >= 0,'expected an upgrade or identical package for '+id);
+  if (order) upgrades++;
+  else assert.ok(first[id] === latest[id],'same version with different bytes for '+id);
+}
+assert.ok(upgrades,'provide at least one newer driver');
 
 async function drive(pass,bundled,[first,latest]) {
   const $ = s => document.querySelector(s);
@@ -67,6 +84,9 @@ async function drive(pass,bundled,[first,latest]) {
       ? Promise.resolve({name:'local.vimber',content:selection}) : original(command,args);
     const ws = 'work-station', di = 'codediff';
     const title = id => id === ws ? 'Work Station' : 'Codediff';
+    const expected = (set,id) => JSON.parse(JSON.parse(set[id]).payload);
+    const initial = id => expected(first,id).version;
+    const target = id => expected(latest,id).version;
     const version = id => h.official.get(id)?.pack?.version;
     const manager = async () => {
       if (h.panel !== 'manager') chord('P');
@@ -103,8 +123,11 @@ async function drive(pass,bundled,[first,latest]) {
       chord(id === ws ? 'v' : 'g');
       const bar = id === ws ? '.ls-top' : '.cd-top';
       await until(() => $(bar + ' h1'),'command '+id);
-      ok($(bar + ' h1').innerText.includes('1.0.1') === updated,'stale JS '+id);
-      ok((getComputedStyle($(bar)).getPropertyValue('--release-marker').trim() === '101') === updated,'stale CSS '+id);
+      const pack = expected(updated ? latest : first,id);
+      const mounted = h.officialDrivers.get(id);
+      ok(version(id) === pack.version && mounted?.pack.version === pack.version,'stale version '+id);
+      ok(mounted.pack.code === pack.code,'stale JS '+id);
+      ok(mounted.style.isConnected && mounted.style.textContent === pack.css,'stale CSS '+id);
       if (updated) await snap(id+'-updated');
       key('Escape');
       await until(() => !h.visible,'exit '+id);
@@ -143,12 +166,14 @@ async function drive(pass,bundled,[first,latest]) {
       await snap('installed');
       await log('PASS '+(bundled ? 'bundled discovery' : 'core-only boot, cancelled install, separate installs')+', menu, bindings, commands and both views');
       const before = h.official.get(ws).revision;
-      for (const [source,reason] of [[first[di],'一致'],[first[ws].replace('1.0.0','9.0.0'),'签名']]) {
+      const damaged = JSON.parse(first[ws]);
+      damaged.payload += ' '; // Same valid JSON, different signed bytes regardless of the version.
+      for (const [source,reason] of [[first[di],'一致'],[JSON.stringify(damaged),'签名']]) {
         selection = source;
         click(op('package-update',ws));
         await until(() => !h.acting && !h.toast.hidden,'rejected selection');
         ok(!h.dialog.open && h.toast.textContent.includes(reason),'wrong rejection '+h.toast.textContent);
-        ok(h.official.get(ws).revision === before && version(ws) === '1.0.0','bad update persisted');
+        ok(h.official.get(ws).revision === before && version(ws) === initial(ws),'bad update persisted');
       }
       await snap('rejected');
       let invalid = false;
@@ -168,17 +193,19 @@ async function drive(pass,bundled,[first,latest]) {
       await check(ws,false);
       await toggle(ws,true); await open(ws,true);
       await review(latest[di],di); await submit(); await open(di,true);
-      await review(first[di],di);
+      const newer = initial(di) === target(di) ? ws : di;
+      await review(first[newer],newer);
       ok(h.dialog.innerText.includes('回退'),'unmarked downgrade'); await cancel();
       await snap('upgraded');
-      await log('PASS both 1.0.0 → 1.0.1 with changed JS and CSS, disabled choice and custom binding retained, downgrade cancelled');
+      await log('PASS '+[ws,di].map(id => id+' '+initial(id)+' → '+target(id)).join(', ')+
+        ', mounted JS and CSS, disabled choice and custom binding retained, downgrade cancelled');
     } else if (pass === 'restart') {
       for (const id of [ws,di]) {
-        ok(version(id) === '1.0.1','version lost '+id);
+        ok(version(id) === target(id),'version lost '+id);
         await check(id,true); await open(id,true);
-        if (bundled) {
+        if (bundled && initial(id) !== target(id)) {
           click(op('driver-restore',id)); await dialog(); await submit();
-          ok(version(id) === '1.0.0','restore failed'); await open(id,false);
+          ok(version(id) === initial(id),'restore failed'); await open(id,false);
         }
         await remove(id);
       }
@@ -222,7 +249,7 @@ try {
         if (text.includes('PASS '+pass+'\n') || text.includes('FAIL') || child.exitCode !== null) break;
       }
       const result = readLog();
-      assert.ok(result.includes('PASS '+pass+'\n'),result);
+      assert.ok(!result.includes('FAIL') && result.includes('PASS '+pass+'\n'),result);
     } finally { if (child.exitCode === null) child.kill(); await done; }
   }
   console.log(readLog().trim());

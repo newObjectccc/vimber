@@ -3,6 +3,13 @@ async function run() {
   const h=window.__vc.plugins, id='work-station';
   const row=()=>h.official.get(id);
   const driver=()=>h.officialDrivers.get(id).driver;
+  const mounted=(version,mcp)=>{
+    const {pack}=h.officialDrivers.get(id);
+    assert(pack.version===version && pack.code===row().pack.code && pack.css===row().pack.css,
+      'unexpected driver mounted '+version);
+    assert((pack.mcp ?? null)===mcp && (mcp ? driver().mcp?.api===1 : !driver().mcp),
+      'MCP capability differs from the signed release '+version);
+  };
   const find=op=>h.page.querySelector('[data-op="driver-'+op+'"]');
   const confirm=async()=>{
     await until(()=>h.dialog.open,'confirmation');
@@ -43,20 +50,21 @@ async function run() {
     await snapshot('updates-queue');
   } else if (config.phase==='resume') {
     await until(()=>row()?.pack?.version===config.after && find('back') && !h.applyingUpdate,'installed from cache');
-    assert(driver().mcp?.api===1,'new driver mounted');
+    mounted(config.after,config.afterMcp);
     assert(row().previous===config.before,'last known version');
     find('back').click();
     await confirm();
     await until(()=>row().updates.pinned && row().pack.version===config.before,'rolled back');
-    assert(!driver().mcp,'removed previous extension');
+    mounted(config.before,config.beforeMcp);
   } else {
     await press('u'); await wait(200);
     assert(row().updates.pinned && !row().offer && row().pack.version===config.before,'pin survived restart');
+    mounted(config.before,config.beforeMcp);
     await snapshot('updates-pin');
     find('pin').click();
     await until(()=>!row().updates.pinned && find('update'),'unlocked');
     find('update').click(); await confirm();
-    assert(row().pack.version===config.after,'manual install');
+    mounted(config.after,config.afterMcp);
   }
   await press('Escape'); await until(()=>rt.mode==='normal','exit manager');
 }

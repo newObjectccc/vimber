@@ -9,7 +9,9 @@ from run import Desktop, HERE
 
 
 def scenario(home, binary, previous, upgrade, artifacts=None):
-    versions = [json.loads(json.loads(p.read_text())["payload"])["version"] for p in (previous, upgrade)]
+    releases = [json.loads(json.loads(p.read_text())["payload"]) for p in (previous, upgrade)]
+    assert all(p["id"] == "work-station" for p in releases)
+    versions = [p["version"] for p in releases]
     assert list(map(int, versions[1].split("."))) > list(map(int, versions[0].split(".")))
     root = home / "app"
     plugins = root / "Plugins"
@@ -17,7 +19,8 @@ def scenario(home, binary, previous, upgrade, artifacts=None):
     shutil.copy2(previous, plugins / "work-station.vimber")
     shutil.copy2(binary, root / binary.name)
     app = Desktop(home, root / binary.name, artifacts)
-    app.config.update(before=versions[0], after=versions[1])
+    app.config.update(before=versions[0], after=versions[1],
+                      beforeMcp=releases[0].get("mcp"), afterMcp=releases[1].get("mcp"))
     source = (HERE / "driver_updates.js").read_text()
     local = app.data / "plugin-updates"
     local.mkdir()

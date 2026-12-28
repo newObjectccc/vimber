@@ -150,8 +150,11 @@ mod tests {
         assert!(which(path.to_str().unwrap()).is_none());
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert!(which(path.to_str().unwrap()).is_some());
-        assert_eq!(output(&mut Command::new(&path), 2), Some(b"ok".to_vec()));
+        // Executing a newly written file can stall on first launch on macOS.
+        // Use the system shell to exercise the same pipe and deadline separately.
+        let bytes = output(Command::new("/bin/sh").arg(&path), 2);
         std::fs::remove_file(path).unwrap();
+        assert_eq!(bytes, Some(b"ok".to_vec()));
         assert!(output(Command::new("/bin/sleep").arg("30"), 0).is_none());
     }
 }

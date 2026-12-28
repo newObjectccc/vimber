@@ -265,4 +265,19 @@ test('the exported author kit scaffolds, packs and validates outside the app wit
     assert.equal(run.status,0,run.stderr);
   }
   assert.deepEqual(unpack(readFileSync(join(kit,'session-timeline.vimber'),'utf8')),example);
+  const starter = join(kit,'vimber-source-tickets');
+  for (const [cwd,args] of [
+    [kit,['plugins/source-sdk/init.mjs','tickets']],
+    [starter,['sdk/pack.mjs','--unsigned']],
+    [starter,['sdk/pack.mjs']],
+    [kit,['plugins/check.mjs','vimber-source-tickets/dist/source-tickets-1.0.0.vimber']],
+  ]) {
+    const run = spawnSync(process.execPath,args,{cwd,encoding:'utf8',env:{}});
+    assert.equal(run.status,0,run.stderr);
+  }
+  for (const file of ['LICENSE','NOTICE']) {
+    assert.equal(readFileSync(join(kit,file),'utf8'),readFileSync(join(starter,'sdk',file),'utf8'));
+  }
+  const product = join(starter,'dist','source-tickets-1.0.0');
+  assert.equal(JSON.parse(readFileSync(product+'.vimber','utf8')).payload,readFileSync(product+'.json','utf8'));
 });

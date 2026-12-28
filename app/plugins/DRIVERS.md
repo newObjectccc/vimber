@@ -35,28 +35,24 @@ npm ci --ignore-scripts
 npm test
 npm run build
 npm run release -- "$VIMBER_SIGNING_KEY_FILE"
+name="$(node -p 'require("./plugin.json").id + "-" + require("./package.json").version')"
+npm run verify -- "dist/$name.vimber"
 ```
 
-最后一步需要维护者在本机将环境变量指向匹配 `publisher.json` 的私钥文件。对生成的单个文件运行 `npm run verify -- dist/work-station-1.0.0.vimber`，按实际文件名替换。发布只使用经过验证的 `.vimber`。没有密钥时可构建、审查并测试未签名包。不要把私钥、令牌、应用数据或用户截图放进仓库。请自行备份每把发布私钥。遗失密钥、换钥或撤销发布者时，必须更新宿主信任清单并发布新版宿主。
+签发时需要维护者在本机将环境变量指向匹配 `publisher.json` 的私钥文件。发布只使用经过验证的 `.vimber`。没有密钥时可构建、审查并测试未签名包。不要把私钥、令牌、应用数据或用户截图放进仓库。请自行备份每把发布私钥。遗失密钥、换钥或撤销发布者时，必须更新宿主信任清单并发布新版宿主。
 
 宿主仓库中的 `npm run plugin:check -- <包路径>` 和离线开发包内的 `node plugins/check.mjs <包路径>` 都可单独验证官方签名、接口版本与入口冲突，不会执行插件。可在同一条命令中追加本地 JSON 和 API v2 面板包。
 
 ## Vimber 发行维护者
 
-默认构建生成纯主程序。若需要随附插件，用已签名的插件包进行下列可选步骤。脚本会验证发布者、服务、兼容性、注册冲突和重复文件。可以只提供一个文件。命令从 `app/` 运行。
+默认从本仓库构建纯主程序。在仓库根目录执行以下命令可同时生成纯主程序和带两个驱动的预装版。变量指向各仓库已验证的签名安装包，输出目录须不存在。
 
 ```sh
-npm ci
-npm run tauri -- build --bundles app
-app_path="${CARGO_TARGET_DIR:-src-tauri/target}/release/bundle/macos/Vimber.app"
-npm run plugin:seed -- "$app_path/Contents/Resources/Plugins" \
-  "$HOME/Downloads/work-station-1.0.0.vimber" \
-  "$HOME/Downloads/codediff-1.0.0.vimber"
-codesign --force --sign - --timestamp=none "$app_path"
-codesign --verify --deep --strict "$app_path"
+(cd app && npm ci --ignore-scripts)
+node scripts/macos-release.mjs local release "$WS_PACKAGE" "$DIFF_PACKAGE"
 ```
 
-最后两条命令用于本机临时签名及验证。公开分发时请在放入资源后使用维护者自己的应用签名和公证流程。应用签名与插件发布签名各自独立。不要修改用户已经安装的应用。无需随附插件时省去 `plugin:seed` 及其后的命令。
+脚本先核对插件身份、版本与签名，随后调用 `plugins/seed.mjs` 写入临时副本，不会改动已安装的应用。本地测试包只用于本机。正式分发的签名、公证、附件和下载检验详见[发行指南](../../RELEASING.md)。
 
 ## 代码与数据边界
 

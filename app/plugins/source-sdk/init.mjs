@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Standalone scaffold. Never install dependencies or run a downloaded plugin.
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { manifest, POINT, signed } from './protocol.js';
 
@@ -16,6 +16,10 @@ const config=manifest({
 const {version,...entry}=config;
 mkdirSync(dir);
 for(const part of ['src','sdk','test']) mkdirSync(join(dir,part));
+// The SDK may be used from the standalone kit or from the application repo.
+const licenseRoot = existsSync(new URL('../../LICENSE',import.meta.url)) ? '../../' : '../../../';
+for(const file of ['LICENSE','NOTICE'])
+  copyFileSync(new URL(licenseRoot+file,import.meta.url),join(dir,'sdk',file));
 for(const file of ['pack.mjs','protocol.js','source.d.ts'])
   copyFileSync(new URL('./'+file,import.meta.url),join(dir,'sdk',file));
 const write=(file,str)=>writeFileSync(join(dir,file),str+'\n',{flag:'wx'});
@@ -46,11 +50,11 @@ test('mapping a local export',()=>{
   assert.equal(packs[0].account,'demo');
   assert.equal(packs[0].items[0].external,'42');
 });`);
-write('.gitignore','dist/\nnode_modules/\n*.vimber\n*.pem\n*.key\n.env\n'+id+'.json');
+write('.gitignore','dist/\nnode_modules/\n*.vimber\n*.pem\n*.key\n*.p8\n*.p12\n.env\n.env.*\n!.env.example\n'+id+'.json');
 write('README.md',`# ${entry.name}
 
 编辑 src/source.js 的 sync 和 plugin.json 中的名称、说明。字段见 sdk/source.d.ts。
 运行 npm test 和 npm run build。在工作台按 s、a 安装 dist 下的来源包。
 展开「管理」，按 f 打开数据目录。把 sample.json 复制为 ${id}.json，再按 Enter 连接。
-每次同步提供完整任务列表。请勿把真实任务和凭据提交到仓库。`);
+每次同步提供完整任务列表。请勿把真实任务和凭据提交到仓库。\nSDK 自带 Apache-2.0 许可，分发时请保留 sdk/LICENSE 和 sdk/NOTICE。`);
 console.log(dir);
