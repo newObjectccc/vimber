@@ -62,6 +62,10 @@ pub struct Item {
     pub group: Option<LinearProject>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub discussion_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_count: Option<u8>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub attachment_version: String,
     pub priority: u8,
     pub url: String,
     pub thread: String,
@@ -131,6 +135,10 @@ pub struct FeedState {
     /// A same-name reinstall must not inherit the previous package's local feed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub source_instance: String,
+    /// A connection lives across polling and token renewal, not disconnects
+    /// or a mailbox folder change. Scoped grants include this generation.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub access_id: String,
     pub account: String,
     pub folder: String,
     pub at: u64,

@@ -71,6 +71,7 @@ enum Operation {
         config: sources::Sync,
     },
     SourceAccess { source: Option<String>, revision: Option<String>, account: String },
+    SourceAttachments { binding: crate::plugin_store::extensions::Binding, id: String, version: String, open: Option<usize> },
     SourceComments { binding: crate::plugin_store::extensions::Binding, id: String, version: String },
     SourceDisconnect { binding: crate::plugin_store::extensions::Binding },
     ConnectLinear { job: String },
@@ -170,6 +171,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
     match &request.op {
         Repository { .. } => require_driver(core, &conn, "codediff")?,
         SourceComments { .. }
+        | SourceAttachments { .. }
         | SourceDisconnect { .. }
         | ConnectLinear { .. }
         | LinearComments { .. }
@@ -220,6 +222,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
             adapters::access(core, source.as_deref(), revision.as_deref(), &account)?;
             return Ok(Value::Null);
         }
+        SourceAttachments {binding,id,version,open} => return adapters::attachments::handle(core,&conn,&binding,&id,&version,open),
         SourceComments {binding,id,version} => return adapters::comments(core,&conn,&binding,&id,&version),
         SourceDisconnect {binding} => return adapters::disconnect(core,&mut conn,&binding),
         ConnectLinear { job } => {

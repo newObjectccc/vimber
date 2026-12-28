@@ -1,6 +1,7 @@
 //! The host supplies a single read-only transport to a headless guest. Only
 //! complete, validated snapshots are published. The guest never owns a token,
 //! filesystem path, source namespace, local task ID, or dispatch capability.
+pub(super) mod attachments;
 use super::{db, files, model::*, require_driver, sources};
 use crate::{
     plugin_store::extensions::{self, Active, Binding},
@@ -83,6 +84,7 @@ struct Entry {
     last_comment: String,
     comment_id: String,
     discussion: Option<Vec<Comment>>,
+    attachments: Option<Vec<attachments::Link>>,
 }
 
 #[derive(Deserialize)]
@@ -109,6 +111,7 @@ struct Batch {
     account: String,
     items: Vec<(Item, bool)>,
     threads: Vec<(String, String, String)>,
+    links: Vec<(String, String, String)>,
     seen: HashSet<String>,
 }
 
@@ -118,6 +121,58 @@ fn valid(s: &str, max: usize) -> bool {
         && !s
             .chars()
             .any(|c| c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
+}
+
+// External replies may arrive before their parent. Resolve every path to a
+// visible root once and reject orphaned/cyclic trees before touching storage.
+fn prepare_discussion(discussion: &mut [Comment]) -> Result<(), String> {
+    let mut parents = HashMap::new();
+    let mut times = HashMap::new();
+    for post in discussion.iter_mut() {
+        if !valid(&post.id, 128)
+            || parents
+                .insert(post.id.clone(), post.parent_id.clone())
+                .is_some()
+            || post.body.len() > 131072
+            || !valid(&post.created_at, 128)
+        {
+            return Err(INVALID.into());
+        }
+        let time = time::OffsetDateTime::parse(
+            &post.created_at,
+            &time::format_description::well_known::Rfc3339,
+        )
+        .map_err(|_| INVALID)?;
+        times.insert(post.id.clone(), time);
+        post.author = clean(&post.author, 128);
+        post.url.clear();
+    }
+    for post in discussion.iter_mut().filter(|c| !c.parent_id.is_empty()) {
+        let mut branch = Vec::new();
+        let mut root = post.parent_id.clone();
+        loop {
+            let parent = parents.get(&root).ok_or(INVALID)?;
+            if parent.is_empty() {
+                break;
+            }
+            if branch.len() >= parents.len() {
+                return Err(INVALID.into());
+            }
+            branch.push(root);
+            root = parent.clone();
+        }
+        for id in branch {
+            parents.insert(id, root.clone());
+        }
+        post.parent_id = root;
+    }
+    // Text order disagrees with instant order for different UTC offsets.
+    discussion.sort_by(|a, b| {
+        times[&a.id]
+            .cmp(&times[&b.id])
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    Ok(())
 }
 
 impl Batch {
@@ -132,6 +187,12 @@ impl Batch {
             || !valid(&e.code, 256)
         {
             return Err(INVALID.into());
+        }
+        // A team is a permission boundary. Never let display cleanup collapse
+        // two distinct grants into the same key or the ungrouped range.
+        if !e.project.is_empty() && (!valid(&e.project, 400) || clean(&e.project, 100) != e.project)
+        {
+            return Err("来源的权限分组需为 1 到 100 字且不含首尾空白或控制字符".into());
         }
         let linear = source.source == "linear.mine";
         let mut item = Item {
@@ -176,7 +237,11 @@ impl Batch {
         }
         // Third-party comment counters are derived from the validated thread.
         if !linear {
-            item.comments = None;
+            item.comments = source
+                .capabilities
+                .iter()
+                .any(|s| s == "comments")
+                .then_some(0);
             item.last_comment.clear();
             item.comment_id.clear();
         }
@@ -188,26 +253,9 @@ impl Batch {
             {
                 return Err(INVALID.into());
             }
-            let mut ids = HashSet::new();
-            for post in &mut discussion {
-                if !valid(&post.id, 128)
-                    || !ids.insert(post.id.clone())
-                    || post.body.len() > 131072
-                    || !valid(&post.created_at, 128)
-                {
-                    return Err(INVALID.into());
-                }
-                post.author = clean(&post.author, 128);
-                // External comment text is display-only, including Markdown links.
-                post.url.clear();
-            }
-            if discussion.iter().any(|p| {
-                !p.parent_id.is_empty() && (p.parent_id == p.id || !ids.contains(&p.parent_id))
-            }) {
-                return Err(INVALID.into());
-            }
+            prepare_discussion(&mut discussion)?;
             item.comments = Some(discussion.len() as u64);
-            if let Some(last) = discussion.iter().max_by_key(|p| &p.created_at) {
+            if let Some(last) = discussion.last() {
                 item.comment_id = last.id.clone();
                 item.last_comment = last.body.clone();
             }
@@ -215,7 +263,16 @@ impl Batch {
             item.discussion_version = digest(&raw);
             thread = Some(raw);
         }
+        let links = if let Some(links) = e.attachments {
+            attachments::prepare(source, &mut item, links)?
+        } else {
+            None
+        };
         let item = item.finish(&source.source, &self.account)?;
+        if let Some(data) = links {
+            self.links
+                .push((item.id.clone(), item.version.clone(), data));
+        }
         if let Some(raw) = thread {
             self.threads
                 .push((item.id.clone(), item.version.clone(), raw))
@@ -240,6 +297,10 @@ impl Batch {
         let state = FeedState {
             source: source.source.clone(),
             source_instance: source.instance.clone(),
+            access_id: previous
+                .filter(|p| !replacing && !p.access_id.is_empty())
+                .map(|p| p.access_id)
+                .unwrap_or_else(uid),
             account: self.account.clone(),
             folder: if has_input {
                 "snapshot".into()
@@ -258,7 +319,19 @@ impl Batch {
                 [&source.source],
             )
             .map_err(|_| INVALID)?;
+            c.execute(
+                "DELETE FROM source_links WHERE item IN (SELECT id FROM items WHERE source=?1)",
+                [&source.source],
+            )
+            .map_err(|_| INVALID)?;
             db::sync(c, &state, true, &self.items)?;
+            for (id, version, data) in &self.links {
+                c.execute(
+                    "INSERT INTO source_links(item,version,data) VALUES (?1,?2,?3)",
+                    params![id, version, data],
+                )
+                .map_err(|_| INVALID)?;
+            }
             for (id, version, text) in &self.threads {
                 c.execute(
                     "INSERT INTO source_threads(item,version,data) VALUES (?1,?2,?3)",
@@ -517,28 +590,42 @@ pub(crate) fn access(
     require_driver(core, &conn, "work-station")?;
     let active = match (key, revision) {
         (None, None) => extensions::for_source(home, "linear.mine")?,
-        (Some(k), Some(rev)) if k.starts_with("ext.") && !rev.is_empty() => {
+        (Some(k), Some(_)) if k.starts_with("ext.") => {
             let source = extensions::for_source(home, k)?;
-            if source.binding.revision != rev {
-                return Err(MISMATCH.into());
-            }
             core.drivers.require_source(home, source.minimum)?;
             source
         }
         _ => return Err(MISMATCH.into()),
     };
-    let feed = db::feed(&conn, &active.source)?.ok_or(MISMATCH)?;
-    if feed.account != account
-        || (active.source != "linear.mine" && feed.source_instance != active.instance)
-        || (matches!(
-            active.input.as_str(),
-            "linear.mcp" | "outlook.flagged" | "feishu.my_tasks"
-        ) && !feed.remembered
-            && !sources::has(home, &active.source, feed.oauth))
+    let feed = check_scope(&conn, &active, revision, account)?;
+    if matches!(
+        active.input.as_str(),
+        "linear.mcp" | "outlook.flagged" | "feishu.my_tasks"
+    ) && !feed.remembered
+        && !sources::has(home, &active.source, feed.oauth)
     {
         return Err(MISMATCH.into());
     }
     Ok(active)
+}
+
+pub(super) fn check_scope(
+    conn: &Connection,
+    active: &Active,
+    revision: Option<&str>,
+    account: &str,
+) -> Result<FeedState, String> {
+    let feed = db::feed(conn, &active.source)?.ok_or(MISMATCH)?;
+    if feed.account != account
+        || (active.source != "linear.mine"
+            && (feed.source_instance != active.instance
+                || feed.access_id.is_empty()
+                || revision.and_then(|v| v.split_once(':'))
+                    != Some((active.binding.revision.as_str(), feed.access_id.as_str()))))
+    {
+        return Err(MISMATCH.into());
+    }
+    Ok(feed)
 }
 
 pub(super) fn comments(
@@ -696,13 +783,87 @@ mod tests {
         }
     }
     #[test]
+    fn authorization_groups_must_be_stable_without_display_normalization() {
+        for project in [" ".into(), " OPS".into(), "OPS\nX".into(), "a".repeat(101)] {
+            assert!(collect_pages(vec![
+                json!({"account":"me","items":[{"external":"id","title":"t","code":"k","project":project}]}),
+                json!({"done":true})
+            ]).is_err());
+        }
+    }
+
+    #[test]
+    fn comments_are_rooted_in_time_order_and_optional_fields_require_declared_capabilities() {
+        let collect_one = |discussion: Value| {
+            collect_pages(vec![
+                json!({"account":"x","items":[{"external":"T","title":"t","code":"T",
+                "comments":55,"commentId":"wrong","lastComment":"spoof","discussion":discussion}]}),
+                json!({"done":true}),
+            ])
+        };
+        let top = json!({"id":"a","createdAt":"2026-02-02T07:00:00+08:00","body":"top"});
+        let reply =
+            json!({"id":"b","parentId":"a","createdAt":"2026-02-02T07:01:00+08:00","body":"reply"});
+        let child =
+            json!({"id":"c","parentId":"b","createdAt":"2026-02-01T23:02:00Z","body":"latest"});
+        let batch = collect_one(json!([child, top, reply])).unwrap();
+        let item = &batch.items[0].0;
+        assert_eq!(item.comment_id, "c");
+        assert_eq!(item.comments, Some(3));
+        assert_eq!(item.last_comment, "latest");
+        let posts: Value = serde_json::from_str(&batch.threads[0].2).unwrap();
+        assert_eq!(posts[2]["parentId"], "a");
+        let mut cycle = top.clone();
+        cycle["parentId"] = json!("c");
+        for invalid in [
+            json!([cycle, reply, child]),
+            json!([reply]),
+            json!([top, top]),
+            json!([{"id":"new","createdAt":"yesterday"}]),
+        ] {
+            assert!(collect_one(invalid).is_err());
+        }
+        assert!(collect_pages(vec![
+            json!({"account":"x","items":[{"external":"T","title":"t","code":"T",
+            "attachments":[{"name":"file","url":"https://example.com"}]}]}),
+            json!({"done":true})
+        ])
+        .is_err());
+    }
+
+    #[test]
+    fn refresh_keeps_grants_but_reconnecting_the_same_account_invalidates_them() {
+        let dir = std::env::temp_dir().join(uid());
+        std::fs::create_dir(&dir).unwrap();
+        let mut conn = db::open(&dir).unwrap();
+        let source = company();
+        let batch = collect_pages(vec![
+            json!({"account":"company","items":[]}),
+            json!({"done":true}),
+        ])
+        .unwrap();
+        batch.publish(&mut conn, &source, true).unwrap();
+        let state = db::feed(&conn, &source.source).unwrap().unwrap();
+        let grant = format!("{}:{}", source.binding.revision, state.access_id);
+        assert!(check_scope(&conn, &source, Some(&grant), "other").is_err());
+        assert!(check_scope(&conn, &source, Some(&source.binding.revision), "company").is_err());
+        batch.publish(&mut conn, &source, true).unwrap();
+        check_scope(&conn, &source, Some(&grant), "company").unwrap();
+        db::write(&mut conn, |c| db::disconnect(c, &source.source)).unwrap();
+        batch.publish(&mut conn, &source, true).unwrap();
+        assert!(check_scope(&conn, &source, Some(&grant), "company").is_err());
+        drop(conn);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn normalized_dispatch_ids_and_private_comments_survive_source_refresh() {
         let dir = std::env::temp_dir().join(uid());
         std::fs::create_dir(&dir).unwrap();
         let mut conn = db::open(&dir).unwrap();
         let item = json!({"external":"a","title":"编写文档","code":"OPS-1","discussion":[
-            {"id":"c","author":"A","body":"**private**","createdAt":"2026-01-01"},
-            {"id":"c2","author":"B","body":"summary","createdAt":"2026-01-02"}]});
+            {"id":"c","author":"A","body":"**private**","createdAt":"2026-01-01T08:00:00+08:00"},
+            {"id":"c2","author":"B","body":"summary","createdAt":"2026-01-02T00:00:00Z"}]});
         let sync = |acct: &str| {
             collect_pages(vec![
                 json!({"account":acct,"items":[item]}),

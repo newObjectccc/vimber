@@ -24,7 +24,7 @@ class Provider(BaseHTTPRequestHandler):
         if url.path == '/me':
             assert params == {'$select':['id']}
             result = dict(id='one')
-        elif url.path == '/me/mailFolders/inbox/messages/delta':
+        elif url.path in ('/me/mailFolders/inbox/messages/delta','/me/mailFolders/archive/messages/delta'):
             assert self.headers.get('Prefer') and 'bodyPreview' in params['$select'][0]
             result = {'@odata.deltaLink':base + 'next',
                       'value':[dict(id='K', subject='请确认发版窗口', importance='high',
@@ -59,7 +59,8 @@ def scenario(home, args, server):
     try:
         app.run('authorize',source)
         assert server.requests == ['/me','/me/mailFolders/inbox/messages/delta',
-                                   '/authen/v1/user_info','/task/v2/tasks','/me','/next'], server.requests
+                                   '/authen/v1/user_info','/task/v2/tasks','/me',
+                                   '/me/mailFolders/archive/messages/delta','/me','/next'], server.requests
         with sqlite3.connect(app.data/'station.sqlite3') as db:
             rows = db.execute('SELECT source, present, data FROM items ORDER BY source').fetchall()
             assert [(k, present) for k,present,_ in rows] == [('ext.source-feishu',1),('ext.source-outlook',0)]
@@ -68,9 +69,9 @@ def scenario(home, args, server):
             assert json.loads(rows[1][2])['thread'] == 'mail-thread'
             stored = ''.join(db.iterdump())
             assert 'test-token' not in stored and 'private unflagged subject' not in stored
-        print('PASS signed services, cancel, explicit authorization, identity, flag removal and Feishu isolation')
+        print('PASS signed services, cancel, explicit authorization, identity, folder grant expiry, flag removal and Feishu isolation')
         app.run('restart',source)
-        assert len(server.requests)==6
+        assert len(server.requests)==8
         with sqlite3.connect(app.data/'station.sqlite3') as db:
             assert not db.execute('SELECT source FROM feeds').fetchall()
         print('PASS no token after restart, cached tasks and explicit disconnect')

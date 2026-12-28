@@ -36,7 +36,7 @@ export function reviewSource(h,raw,updateId) {
   h.ask(label+' · '+m.name,
     `<section class="vp-intro"><strong>${esc(m.name)}</strong> <span class="vc-hash">${esc(upgrading && old.version ? 'v'+old.version+' → ' : '')}v${esc(m.version)}</span>
       <p>${esc(m.description)}</p>
-      <p class="vc-sub">${esc(m.id)} · Work Station ${esc(m.dependencies['work-station'])} · 任务${capabilities.includes('projects')?'、项目':''}${capabilities.includes('comments')?'、评论':''}</p></section>
+      <p class="vc-sub">${esc(m.id)} · Work Station ${esc(m.dependencies['work-station'])} · 任务${capabilities.includes('projects')?'、项目':''}${capabilities.includes('comments')?'、评论':''}${capabilities.includes('attachments')?'、附件链接':''}</p></section>
       <p class="vp-notice">${icon('shield')} ${signed(m.id)?'已核验官方签名':'第三方来源 · 未核验发布者'}　${esc(access(m.id,input))}</p>
       <p class="vc-sub">${esc(status ? status+'，安装后暂不运行。' : upgrading ? '保留启用状态。已连接的来源将使用新版同步。' : '安装后在 Work Station 的「来源」中连接。不会自动派发。')}</p>`,
     label, async () => {

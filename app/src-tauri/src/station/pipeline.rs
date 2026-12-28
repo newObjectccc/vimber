@@ -74,7 +74,7 @@ impl Target {
             || self.workspace.len() > 4096
             || !Path::new(&self.workspace).is_absolute()
         {
-            return Err("需要选择 Issue 和项目".into());
+            return Err("需要选择任务和项目".into());
         }
         let root = files::dir(home, "linear-drafts")?;
         files::dir(&root, &digest(format!("{}\n{}", self.issue, self.workspace)))

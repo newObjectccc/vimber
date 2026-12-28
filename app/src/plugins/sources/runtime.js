@@ -100,7 +100,9 @@ export function sourceAPI(h, enabled) {
       const feed=h.real.feeds.find(f=>f.source===p.source);
       return new Promise(resolve=>{
         let result={cancelled:true};
-        h.ask('连接 '+p.name,connectionFields(p.input,feed),'连接并同步',async values=>{
+        const warning=feed && p.input==='outlook.flagged'
+          ? '<p class="vc-sub">更换邮件文件夹会重新建立列表，原有 AI 值班和 MCP 客户端需要重新选择范围。</p>' : '';
+        h.ask('连接 '+p.name,connectionFields(p.input,feed)+warning,'连接并同步',async values=>{
           result=await run(p,null,true,{
             token:values.get('token'),remember:values.has('remember'),folder:values.get('folder'),
           });
@@ -108,6 +110,7 @@ export function sourceAPI(h, enabled) {
         dialog.addEventListener('close',()=>resolve(result),{once:true});
       });
     },
+    attachments:(ref,id,version,open=null) => h.rpc('sourceAttachments',{binding:binding(current(ref)),id,version,open}),
     comments:(ref,id,version) => h.rpc('sourceComments',{binding:binding(current(ref)),id,version}),
     disconnect:ref => h.rpc('sourceDisconnect',{binding:binding(current(ref))}),
     cancel:job => h.rpc('cancelLinear',{job}),

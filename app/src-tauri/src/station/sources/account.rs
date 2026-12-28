@@ -76,7 +76,11 @@ pub(in crate::station) fn sync(
     };
     let mut full = request.full;
     let client = client(&source.input, &token)?;
+    let folder = state.folder.clone();
     let items = fetch_remote(&client, &request, &mut state, &mut full)?;
+    if state.access_id.is_empty() || state.folder != folder {
+        state.access_id = crate::station::model::uid();
+    }
     let items = map(&state.account, items)?;
     state.source.clone_from(&source.source);
     state.source_instance.clone_from(&source.instance);

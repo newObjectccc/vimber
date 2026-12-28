@@ -65,6 +65,8 @@ pub fn open(home: &Path) -> Result<Connection, String> {
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS source_threads (
         item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, version TEXT NOT NULL, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS source_links (
+        item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, version TEXT NOT NULL, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS duty_drafts (
         issue TEXT PRIMARY KEY, day TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS linear_delegations (
@@ -165,6 +167,8 @@ pub fn put(conn: &Connection, item: &Item, present: bool) -> Result<(), String> 
 }
 
 pub fn disconnect(conn: &Connection, source: &str) -> Result<(), String> {
+    conn.execute("DELETE FROM source_links WHERE item IN (SELECT id FROM items WHERE source=?1)", [source])
+        .map_err(sql)?;
     conn.execute("DELETE FROM source_threads WHERE item IN (SELECT id FROM items WHERE source=?1)", [source])
         .map_err(sql)?;
     conn.execute("DELETE FROM feeds WHERE source=?1", [source])

@@ -8,10 +8,17 @@ export interface WorkComment {
   id: string
   parentId?: string
   author?: string
+  /** RFC 3339 timestamp including UTC offset or Z. */
   createdAt: string
   body: string
   quotedText?: string
   resolved?: boolean
+}
+
+/** A reference, never a filesystem path, file upload or automatic download. */
+export interface WorkAttachment {
+  name: string
+  url: string // HTTPS, no user information
 }
 
 export interface WorkItem {
@@ -31,6 +38,8 @@ export interface WorkItem {
   group?: {id:string, name:string}
   /** All replies for the item. Requires comments in capabilities. */
   discussion?: WorkComment[]
+  /** Optional desktop-only links. Requires attachments in capabilities. */
+  attachments?: WorkAttachment[]
 }
 
 export interface SourceBatch {

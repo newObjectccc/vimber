@@ -14,6 +14,10 @@
 | `vimber-workstation` | `work-station` | `workflow` v1 | `:work` · `Space w` |
 | `vimber-codediff` | `codediff` | `repository` v1 | `:diff` · `Space g` |
 
+## Work Station 提供的数据来源接口
+
+签名版 Work Station 1.4.0 声明 `extensionPoints["workstation.source"] = 1`。Vimber 0.2.1 支持按需安装[独立来源包](SOURCES.md)。来源只提交任务数据，复用工作台提供的界面和交互。宿主内置的 `plugins/sources/source-linear.vimber` 是独立 Linear 仓库的签名发布产物。其他来源通过管理页安装，无需随主程序打包。
+
 ## 三种版本各自负责什么
 
 - **发行版本** 取自各自仓库的 `package.json`。示例 `1.0.0`，按三段整数比较。

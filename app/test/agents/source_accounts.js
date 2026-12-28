@@ -61,14 +61,35 @@ async function run() {
     assert(!JSON.stringify(s.h.real).includes('test-token')&&!JSON.stringify(s.h.real).includes('/next'),'private cursor and token');
     assert(s.filtered.length===1 && s.row.item.source===source(id),'scoped tasks');
     assert(s.row.item.code===(id==='outlook'?'重要邮件':'T-37'),'mapped title and importance');
+    const meta=document.querySelector('.ls-meta').innerText;
+    assert(!meta.includes('未归属项目') && meta.includes(id==='feishu'?'2026-12-29':'2026-12-30'),'readable deadline '+meta);
     await snapshot('source-'+id);
   }
   assert(s.rows.length===2 && s.rows[0].id!==s.rows[1].id,'same external ID in two services');
   await pick('outlook');
   await press('m');
   await snapshot('source-addons');
+  const grant=id=>s.port.scopes().find(g=>g.source===source(id));
+  const old=grant('outlook'), other=grant('feishu');
+  assert(old.label.includes('inbox') && s.port.accepts(old),'initial Outlook grant');
+  await press('L',{shiftKey:true});
+  await until(()=>dialog.open,'select another folder');
+  assert(dialog.innerText.includes('重新选择范围'),'folder change warning');
+  dialog.querySelector('[name=token]').value='test-token';
+  dialog.querySelector('[name=folder]').value='archive';
+  await submit('连接并同步');
+  await until(()=>!s.busy,'change folder');
+  const next=grant('outlook');
+  assert(next.label.includes('archive') && old.revision!==next.revision && !s.port.accepts(old) &&
+    s.port.accepts(next) && s.port.accepts(other),'folder change invalidates only Outlook');
+  const check=({source,revision,account})=>ui.rpc('sourceAccess',{source,revision,account});
+  await check(next);
+  let denied=false;
+  try { await check(old); } catch { denied=true; }
+  assert(denied,'stale grant rejected natively');
   await press('r');
   await until(()=>!s.busy,'read delta');
+  await check(next);
   assert(s.rows.length===2 && s.rows.some(r=>r.removed && r.item.source===source('outlook')) &&
     s.rows.some(r=>!r.removed && r.item.source===source('feishu')),'flag removal preserves other service '+JSON.stringify({rows:s.rows.map(r=>[r.item.source,r.removed]),err:[...menu.errors],cursor:menu.cursor}));
   assert(!state.cards.length,'no automatic delegation');

@@ -53,7 +53,7 @@ export function manifest(m) {
       .some(([name])=>name.toLowerCase()===m.name.toLowerCase()), '请使用自定义名称和本地输入');
   }
   require(Array.isArray(e.capabilities) && new Set(e.capabilities).size === e.capabilities.length &&
-    e.capabilities.every(c => ['projects','comments'].includes(c)), '来源能力无效');
+    e.capabilities.every(c => ['projects','comments','attachments'].includes(c)), '来源能力无效');
   return m;
 }
 

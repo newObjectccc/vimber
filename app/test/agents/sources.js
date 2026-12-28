@@ -23,6 +23,39 @@ async function run() {
   const original=ui.host.invoke;
   ui.host.invoke=async (op,args)=>op==='choose_plugin_file'?{content:payload}:original(op,args);
   await open();
+  if (config.phase==='starter') {
+    assert(!s.rows.length && !s.feed && $('.ls-welcome [data-op=source-menu]'),'new user can skip Linear');
+    await press('s'); await press('a'); await submit('安装来源');
+    const pick=async()=>{
+      for (let n=0;n<menu.options.length && menu.current.id!=='source-my-company';n++) await press('j');
+      assert(menu.current.id==='source-my-company','choose scaffold');
+    };
+    await until(()=>document.activeElement?.dataset.sourceId==='source-my-company','focus just-installed source');
+    await press('Enter'); await until(()=>!s.busy,'missing export');
+    assert(menu.open && menu.errors.size===1 && !menu.feeds.size,'no fabricated data for a missing file');
+    assert(document.body.innerText.includes('source-my-company.json'),'show file destination');
+    assert($('.ls-source-entry [role=alert] [data-op=source-folder]'),'offer a direct link to the data folder');
+    await snapshot('source-kit-missing');
+    await log('Sample');
+    await wait(300);
+    const connect=async()=>{
+      await press('Enter');
+      await until(()=>!s.busy,'read sample');
+      assert(!menu.open && !menu.errors.size && s.rows.length===1 && s.row.item.title==='检查发布说明','starter sync');
+      const scope=s.port.scopes().find(g=>g.source==='ext.source-my-company');
+      assert(scope && scope.team==='' && s.port.accepts(scope),'ungrouped scope');
+      return scope;
+    };
+    const grant=await connect();
+    assert(!s.canFilter && !menu.hasAttachments && !$('.ls-thread') && !$('.ls-project-name'),'no undeclared capabilities');
+    await snapshot('source-kit');
+    await press('s'); await pick();
+    await press('D',{shiftKey:true}); await submit('断开');
+    const renewed=await connect();
+    assert(grant.revision!==renewed.revision && !s.port.accepts(grant),'reconnecting cannot revive old grants');
+    await press('Escape');
+    return;
+  }
   if (config.phase==='paired') {
     await press('s'); await press('a'); await submit('安装来源');
     for (let n=0;n<3 && menu.current.source!==company;n++) await press('j');
@@ -135,8 +168,8 @@ async function run() {
   await snapshot('source-install');
   await submit('安装来源');
   assert(current()?.active && s.rows.length===4 && !menu.feeds.has(company),'install without ambient access');
-  await press('j');
-  assert(menu.current.source===company,'keyboard focus after install');
+  await until(()=>document.activeElement?.dataset.sourceId==='source-company','keyboard focus after install');
+  assert(menu.current.source===company,'keyboard cursor after install');
   await press('Enter');
   await until(()=>!s.busy,'synchronize demo dataset');
   assert(!menu.open || menu.errors.size,'connect activation '+ui.toast.innerText);
@@ -147,6 +180,15 @@ async function run() {
   await until(()=>s.discussion?.error || s.discussion?.comments?.length || $('.ls-thread code'),'load replies');
   assert(!s.discussion?.error && $('.ls-thread code')?.innerText==='验收证据','Markdown in local comment');
   await snapshot('source-comments');
+  await press('A',{shiftKey:true});
+  await until(()=>ui.dialog.open,'attachment picker');
+  assert(ui.dialog.innerText.includes('https://example.com') && ui.dialog.textContent.includes('上线核对表.pdf') &&
+    !ui.dialog.innerHTML.includes('checklist.pdf') && !JSON.stringify(s.row.item).includes('checklist.pdf'),
+    'expose only name and destination origin');
+  assert(document.activeElement===ui.dialog.querySelector('select[name=file]'),'focus attachments for keyboard use');
+  await snapshot('source-attachment');
+  ui.dialog.querySelector('[data-op=dismiss]').click();
+  await until(()=>!ui.dialog.open,'cancel attachment');
   await press('s');
   await press('k'); await press('k');
   assert(!menu.current.id,'all sources');

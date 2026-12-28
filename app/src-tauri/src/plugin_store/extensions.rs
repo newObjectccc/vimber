@@ -134,7 +134,7 @@ fn verify(raw: &str) -> Result<Payload, String> {
         || point.api != 1
         || !label(&point.noun, 10)
         || point.capabilities.iter().enumerate().any(|(i, c)| {
-            !matches!(c.as_str(), "comments" | "projects") || point.capabilities[..i].contains(c)
+            !matches!(c.as_str(), "comments" | "projects" | "attachments") || point.capabilities[..i].contains(c)
         })
     {
         return Err(BAD.into());
