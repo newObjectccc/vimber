@@ -132,6 +132,9 @@ const plugins = new PluginHost($('station'), {
   sessionWarning(c) { return snaps.get(c.id)?.warning; },
   sessionEvent(c) { return snaps.get(c.id)?.eventAt; },
   refreshSessions: refresh,
+  dutyBusy: c => rt.view?.id === c.id || rt.mcpBusy || rt.mobileBusy || resumeBatch ||
+    !!plugins.session(c).blocked || plugins.canvas.pending(c),
+  dutySubmitted: id => kb.edits.submitted(id),
   inputBusy(c) { return !!(rt.recording || state.external?.ids?.includes(c.id) || rt.starting.has(c.id) || stopping.has(c.id) || shuttingDown); },
   notice(text) { rt.msg = text; render(); },
   enter() {

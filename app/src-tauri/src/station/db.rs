@@ -63,7 +63,9 @@ pub fn open(home: &Path) -> Result<Connection, String> {
     }
     // Additive storage, so older installations still read existing workflows.
     c.execute_batch(
-        "CREATE TABLE IF NOT EXISTS linear_delegations (
+        "CREATE TABLE IF NOT EXISTS duty_drafts (
+        issue TEXT PRIMARY KEY, day TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS linear_delegations (
         id TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS linear_launches (
         id TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);",
