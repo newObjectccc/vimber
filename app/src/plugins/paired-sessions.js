@@ -27,7 +27,7 @@ function connection(launch) {
 
 export function sessionPairs(launches = [], delegations = []) {
   return [...launches, ...delegations].filter(l => l.work.startedAt).sort((a,b) => b.at - a.at).map(l => {
-    const input = { id:l.issue, code:l.code, title:l.title, source:'linear.mine' };
+    const input = { id:l.issue, code:l.code, title:l.title, source:l.source || 'linear.mine' };
     const role = (session, label, detail) => ({
       agent:session.agent, startedAt:session.startedAt,
       title:label + ' · ' + brief(input), badge:label + ' · ' + l.code + ' ↗',
@@ -38,7 +38,7 @@ export function sessionPairs(launches = [], delegations = []) {
       card:l.work.card, sid:l.work.sid, review:!!l.check?.startedAt,
       reviewCard:l.check?.startedAt ? l.check.card : null, reviewSid:l.check?.sid,
       inputs:[input], phase:'linked', ...(l.check ? connection(l) : {}),
-      roles:!l.check ? [role(l.work,'跟进','由一个 Agent 直接跟进 Issue')] : [
+      roles:!l.check ? [role(l.work,'跟进','由一个 Agent 直接跟进任务')] : [
         role(l.work,'执行','按共识和验收文档执行'),
         role(l.check,'验收','监听执行会话，合入主分支后按用例验收'),
       ],

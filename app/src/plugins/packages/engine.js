@@ -13,10 +13,25 @@ const adapter = `(function (input) {
   return JSON.stringify({ ui, storage: ctx.storage });
 })`;
 
-export async function startGuest(code, compileOnly = false) {
+// Only JSON crosses the boundary. A source requests one read or emits one
+// batch per turn. It cannot see native handles, callbacks, credentials or DOM.
+const sourceAdapter = `(function () {
+  let iter;
+  return function (input) {
+    const event = JSON.parse(input);
+    if (event.start) iter = sync(event.data);
+    if (!iter || typeof iter.next !== 'function') throw '来源需要 function* sync(ctx)';
+    const step = iter.next(event.start ? undefined : event.data);
+    if (typeof step.done !== 'boolean') throw '来源返回的步骤无效';
+    return JSON.stringify(step.done ? { done:true } : step.value);
+  };
+})()`;
+
+export const SOURCE_BYTES = 8 * 1024 * 1024;
+export async function startGuest(code, compileOnly = false, source = false) {
   const module = await newQuickJSWASMModuleFromVariant(variant);
   const vm = module.newContext();
-  vm.runtime.setMemoryLimit(16 * 1024 * 1024);
+  vm.runtime.setMemoryLimit((source ? 96 : 16) * 1024 * 1024);
   vm.runtime.setMaxStackSize(384 * 1024);
   let deadline, render;
   vm.runtime.setInterruptHandler(() => performance.now() >= deadline);
@@ -41,11 +56,11 @@ export async function startGuest(code, compileOnly = false) {
     const script = vm.evalCode(code, 'main.js', { type: 'global', strict:true, compileOnly });
     checked(script, compileOnly ? 'main.js 编译失败，请检查脚本语法。原有插件未更改。' : '无法执行 main.js，请检查语法与内存使用').dispose();
     if (compileOnly) { close(); return; }
-    const present = checked(vm.evalCode('typeof render'), '无法解析插件入口');
+    const present = checked(vm.evalCode(source ? 'typeof sync' : 'typeof render'), '无法解析插件入口');
     try {
-      if (vm.getString(present) !== 'function') throw Error('main.js 需要定义 render(ctx)');
+      if (vm.getString(present) !== 'function') throw Error(source ? '来源需要定义 function* sync(ctx)' : 'main.js 需要定义 render(ctx)');
     } finally { present.dispose(); }
-    render = checked(vm.evalCode(adapter), '初始化插件入口失败');
+    render = checked(vm.evalCode(source ? sourceAdapter : adapter), '初始化插件入口失败');
   } catch (error) {
     close();
     throw error;
@@ -53,14 +68,15 @@ export async function startGuest(code, compileOnly = false) {
 
   return {
     send(input) {
-      deadline = performance.now() + 150;
+      deadline = performance.now() + (source ? 1200 : 150);
       const arg = vm.newString(input);
       let result;
       try {
-        result = checked(vm.callFunction(render, vm.undefined, arg), '插件处理事件失败，请检查 render(ctx)');
+        result = checked(vm.callFunction(render, vm.undefined, arg), source ? '来源读取失败，请检查输入数据和 sync(ctx)' : '插件处理事件失败，请检查 render(ctx)');
         if (vm.typeof(result) !== 'string') throw Error('插件返回值无效');
         const output = vm.getString(result);
-        if (byteLength(output) > BUNDLE_BYTES) throw Error('界面与偏好总计不能超过 256 KB');
+        if (source && byteLength(output) > SOURCE_BYTES) throw Error('来源单次返回不能超过 8 MiB');
+        if (!source && byteLength(output) > BUNDLE_BYTES) throw Error('界面与偏好总计不能超过 256 KB');
         return output;
       } finally {
         result?.dispose();

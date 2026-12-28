@@ -11,6 +11,7 @@ import './appearance.css';
 import { fullCatalog } from './official/catalog.js';
 import { checkUpdates, updateTick, updateCount, managerKey } from './official/updates.js';
 import { syncDrivers } from './official/runtime.js';
+import { loadSources } from './sources/runtime.js';
 import { sessionPairs } from './paired-sessions.js';
 import { createDrivers } from './drivers.js';
 import { sessionActions } from './contributions.js';
@@ -215,6 +216,9 @@ export class PluginHost {
       }
     }
     this.registry = await syncDrivers(this, official, files, switches);
+    this.sourceError = '';
+    try { this.sourcePackages = await loadSources(this); }
+    catch (e) { this.sourcePackages = []; this.sourceError = String(e.message || e); }
     this.dayCache.clear();
     this.error = '';
     if (this.spec) this.spec = this.registry.active.find(p => p.id === this.spec.id);

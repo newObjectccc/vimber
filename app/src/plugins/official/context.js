@@ -2,6 +2,8 @@ import { dutyAdapter } from './duty.js';
 
 // The adapter is a versioned SDK, not a security sandbox. Only releases
 // signed by the publisher pinned for this slot can run in the host WebView.
+import { sourceAPI } from '../sources/runtime.js';
+
 const workflow = new Set(['connectLinear','sync','linearDocs','saveLinearDoc','startListener',
   'launchLinear','delegateLinear','delegationPrompt','cancelLinear','disconnect','original','linearReport','controlLinear','linearComments','dutyDraft']);
 
@@ -45,6 +47,7 @@ export function driverContext(h, slot, service, editors) {
     context.workflowRelay = 1;
     context.workflowComments = 1;
     context.workflowDelegate = 1;
+    context.sources = sourceAPI(h, enabled);
     context.workflowDuty = 1;
     context.dutySuspended = () => !!(h.applyingUpdate || h.reloading || h.acting || h.submitting || signal.aborted);
     context.duty = dutyAdapter(h,enabled);

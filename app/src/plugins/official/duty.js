@@ -42,7 +42,7 @@ export function dutyAdapter(h, enabled) {
       throw Error('此会话暂时不能值班，请核对终端或选择其他会话');
     return {card:c.id,agent:c.agent,sid:c.sid || null,startedAt:c.startedAt || 0,workspace:path};
   }
-  async function send(b,text,check,{account,team,issueId,version}) {
+  async function send(b,text,check,{source,revision,account,team,issueId,version}) {
     function verify() {
       check();
       const reason = wait(b);
@@ -65,7 +65,7 @@ export function dutyAdapter(h, enabled) {
       if (card(b) !== c || api.inputBusy(c) || api.dutyBusy?.(c) || c.draft || !c.deliveryPending)
         throw Error('会话已变化，未发送');
       submitted = true;
-      const sent = await api.invoke('deliver_watch',{target,token,account,team,item:{id:issueId,version}});
+      const sent = await api.invoke('deliver_watch',{target,token,account,team,...(source && {source,revision}),item:{id:issueId,version}});
       if (sent.launched) {
         delete c.planned;
         Object.assign(c,{startedAt:sent.startedAt || Date.now(),sid:sent.sid,answeredAt:0,interruptedAt:0});

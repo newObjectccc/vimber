@@ -454,7 +454,7 @@ def exercise(app, sdk):
             c.close()
 
 
-def station(app):
+def station(app, package=None):
     from linear import seed
     keys = {}
     clients = []
@@ -462,6 +462,15 @@ def station(app):
     app.config["signals"] = str(app.home / "signal")
     app.run("empty", "async function run() {}")
     seed(app, "baseline")
+    if package:
+        # Same account and team as Linear. Only source ID and revision distinguish these grants.
+        app.config["source"]=package.read_text()
+        feed=app.data / 'feeds' / 'source-company.json'
+        feed.parent.mkdir(exist_ok=True,mode=0o700)
+        feed.write_text(json.dumps(dict(account='local-test',tickets=[
+            dict(ref='CO-1',subject='供应商审核',team='AT',replies=[
+                dict(id='post',at='2026-12-28T08:00:00Z',by='齐',text='需要补充样品照片')])])))
+        feed.chmod(0o600)
     try:
         with desktop(app, "station", keys) as step:
             for role in ["reader", "planner"]:
@@ -477,10 +486,21 @@ def station(app):
             assert first["hasMore"] and len(first["changes"]) == 2
             second = reader.tool("workstation_list_changes", dict(**root, cursor=first["nextCursor"]))
             assert not second["hasMore"] and len(second["changes"]) == 2
-            assert not planner.tool("workstation_list_changes", dict(**root, cursor=second["nextCursor"]))["changes"]
+            if package:
+                planner.tool("workstation_list_changes",dict(**root,cursor=second['nextCursor']),error="WORKSTATION_CHANGED")
+                external=planner.tool("workstation_list_changes",root)['changes']
+                assert [r['code'] for r in external]==['CO-1']
+            else:
+                assert not planner.tool("workstation_list_changes", dict(**root, cursor=second["nextCursor"]))["changes"]
             ref = dict(**root, issueId="a"*64)
             issue = reader.tool("workstation_get_issue", dict(**ref, commentOffset=0))
             assert issue["code"] == "AT-421" and issue["comments"] == []
+            if package:
+                planner.tool("workstation_get_issue",ref,error="ACCESS_DENIED")
+                ref=dict(**root,issueId=external[0]['issueId'])
+                reader.tool("workstation_get_issue",ref,error="ACCESS_DENIED")
+                issue=planner.tool("workstation_get_issue",dict(**ref,commentOffset=0))
+                assert issue['comments'][0]['body']=='需要补充样品照片'
             assert "run" not in planner.tool("workstation_get_run", ref)
             rec = dict(**ref, version=issue["version"], reason="请先检查验收条件，确认后再分配。", intent="dispatch", requestId="first")
             reader.tool("workstation_propose", rec, error="ACCESS_DENIED")
@@ -489,6 +509,13 @@ def station(app):
             planner.tool("workstation_propose", dict(rec, reason="different"), error="REQUEST_ID_CONFLICT")
             step("station-inbox")
             assert not app.panes()
+            if package:
+                step("disable-source")
+                assert not tools(planner) and tools(reader)==read
+                step("enable-source")
+                assert not tools(planner) and tools(reader)==read
+                planner.tool("workstation_get_issue",ref,error="ACCESS_DENIED")
+                print("PASS two real stdio clients, same account and team, source-isolated cursor, comments and permission expiry")
             step("revoke")
             reader.tool("workstation_get_issue", ref, error="ACCESS_DENIED")
             step("disable-station")
@@ -506,13 +533,14 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--sdk", action="store_true")
     parser.add_argument("--station", action="store_true")
+    parser.add_argument("--source", type=Path, help="Use source-company.vimber for an isolated second scope")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="vc-mcp-native-", dir="/tmp") as tmp:
         app = Desktop(Path(tmp).resolve(), args.binary.resolve(), str(args.output.resolve()))
         try:
             if args.station:
-                station(app)
+                station(app,args.source)
             else:
                 populate(app)
                 exercise(app, args.sdk)

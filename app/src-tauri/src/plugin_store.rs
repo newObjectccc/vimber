@@ -7,6 +7,8 @@ use serde_json::{json, Value};
 use std::path::Path;
 use uuid::Uuid;
 
+pub(crate) mod extensions;
+
 const MAX_PACKAGE: usize = 256 * 1024;
 const MAX_STORAGE: usize = 64 * 1024;
 const MAX_INSTALLED: usize = 32;
@@ -27,6 +29,9 @@ const CAPABILITIES: &[&str] = &[
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Request {
     Catalog,
+    Extensions,
+    Extension { change: extensions::Change },
+    ExtensionLoad { binding: extensions::Binding },
     Install {
         bundle: Value,
         grants: Vec<String>,
@@ -62,7 +67,10 @@ fn open(home: &Path) -> Result<Connection, String> {
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS packages (
           id TEXT PRIMARY KEY, manifest TEXT NOT NULL, source TEXT NOT NULL, revision TEXT NOT NULL,
-          grants TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL DEFAULT '{}');",
+          grants TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL DEFAULT '{}');
+         CREATE TABLE IF NOT EXISTS extensions (
+          id TEXT PRIMARY KEY, revision TEXT NOT NULL, enabled INTEGER NOT NULL,
+          removed INTEGER NOT NULL, content TEXT, previous TEXT, instance TEXT NOT NULL);",
     )
     .map_err(sql)?;
     Ok(c)
@@ -131,6 +139,7 @@ fn install(
     {
         return Err("无效的插件包或保留标识".into());
     }
+    extensions::check_panel(c, id)?;
     check_grants(m, &grants)?;
     let grants = json!(grants).to_string();
     let rev = Uuid::new_v4().to_string();
@@ -193,6 +202,8 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
     let mut c = open(home)?;
     match &request {
         Catalog => return catalog(&c),
+        Extensions => return extensions::catalog(&c),
+        ExtensionLoad { binding } => return extensions::load(&c, binding),
         Load { id, revision } => return load(&c, id, revision),
         _ => {}
     }
@@ -200,6 +211,7 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(sql)?;
     match request {
+        Extension { change } => extensions::apply(&tx, change)?,
         Install {
             bundle,
             grants,

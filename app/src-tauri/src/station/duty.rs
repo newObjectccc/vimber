@@ -20,30 +20,36 @@ pub(crate) fn deliver_watch(
     target: crate::delivery::Recipient,
     token: String,
     account: String,
+    source: Option<String>,
+    revision: Option<String>,
     team: String,
     item: Ref,
 ) -> Result<crate::delivery::Receipt, crate::delivery::DeliveryError> {
     let core = app.core()?;
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
     let conn = db::open(&core.home)?;
-    require_driver(core, &conn, "work-station")?;
-    let i = db::item(&conn, &item.id)?;
-    if i.version != item.version
-        || i.source != "linear.mine"
-        || i.account != account
-        || i.project != team
-        || team.is_empty()
-        || !db::feed(&conn, "linear.mine")?.is_some_and(|f| f.account == account)
-    {
-        return Err("授权或任务已变化，请检查值班范围".into());
-    }
-    crate::delivery::submit(
-        core,
-        &target,
-        &token,
-        crate::run::PromptSource::Station,
-        &[],
-    )
+    let active = super::adapters::access(core, source.as_deref(), revision.as_deref(), &account)?;
+    active.commit(&core.home, || {
+        // Recheck the feed and item under the same barrier as synchronization.
+        // A refresh, reconnect or folder change can race the first check.
+        super::adapters::check_scope(&conn, &active, revision.as_deref(), &account)?;
+        let i = db::item(&conn, &item.id)?;
+        if i.version != item.version
+            || i.source != active.source
+            || i.account != account
+            || i.project != team
+            || (team.is_empty() && source.is_none())
+        {
+            return Err("授权或任务已变化，请检查值班范围".into());
+        }
+        Ok(crate::delivery::submit(
+            core,
+            &target,
+            &token,
+            crate::run::PromptSource::Station,
+            &[],
+        ))
+    })?
 }
 
 const INELIGIBLE: &str = "未满足自动起草规则，请手动确认";

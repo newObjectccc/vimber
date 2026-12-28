@@ -28,6 +28,10 @@ pub(super) struct Grants {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StationScope {
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub revision: Option<String>,
     pub account: String,
     pub team: String,
 }

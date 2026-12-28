@@ -1,5 +1,6 @@
 //! Read-only providers. Cursor advancement and the complete batch commit in
 //! one transaction. A failed fetch cannot clear the last successful inbox.
+pub(super) mod account;
 mod auth;
 mod http;
 pub(super) mod linear;
@@ -70,32 +71,45 @@ pub fn sync(home: &Path, request: Sync) -> Result<Value, String> {
             None => auth::read(home, source, was_saved)?,
         };
         let client = Client::new(source, &token)?;
-        state.account = providers::identity(&client, source)?;
-        if previous.as_ref().is_some_and(|p| p.account != state.account) {
-            return Err("检测到另一个账号，请先断开原账号再连接。已派任务保留原账号记录".into());
-        }
-        if source == OUTLOOK {
-            let folder = request.folder.as_deref().unwrap_or(&state.folder).trim();
-            let folder = if folder.is_empty() { "inbox" } else { folder };
-            if folder.len() > 512 {
-                return Err("文件夹 ID 过长".into());
-            }
-            if folder != state.folder {
-                full = true;
-            }
-            state.folder = folder.to_string();
-            if full {
-                state.cursor.clear();
-            }
-        }
-        let batch = providers::fetch(&client, &mut state)?;
-        state.remembered = request.remember.unwrap_or(was_saved);
+        let batch = fetch_remote(&client, &request, &mut state, &mut full)?;
         auth::save(home, source, &token, state.remembered, was_saved)?;
         batch
     };
     state.at = now_ms();
     db::write(&mut conn, |c| db::sync(c, &state, full, &items))?;
     Ok(json!({"more":state.more, "count":items.iter().filter(|(_,present)| *present).count()}))
+}
+
+// The built-in workflow and signed sources share the same identity checks,
+// read-only HTTP clients, folder validation and delta handling. A source
+// package never supplies a URL, cursor, token, account or request parameters.
+fn fetch_remote(
+    client: &Client,
+    request: &Sync,
+    state: &mut FeedState,
+    full: &mut bool,
+) -> Result<providers::Batch, String> {
+    let account = providers::identity(client, &request.source)?;
+    if !state.account.is_empty() && state.account != account {
+        return Err("检测到另一个账号，请先断开原账号再连接。已派任务保留原账号记录".into());
+    }
+    state.account = account;
+    state.source.clone_from(&request.source);
+    if request.source == OUTLOOK {
+        let folder = request.folder.as_deref().unwrap_or(&state.folder).trim();
+        let folder = if folder.is_empty() { "inbox" } else { folder };
+        if folder.len() > 512 {
+            return Err("文件夹 ID 过长".into());
+        }
+        *full |= folder != state.folder;
+        state.folder = folder.to_string();
+        if *full {
+            state.cursor.clear();
+        }
+    }
+    let items = providers::fetch(client, state)?;
+    state.remembered = request.remember.unwrap_or(state.remembered);
+    Ok(items)
 }
 
 pub fn disconnect(home: &Path, source: &str) -> Result<(), String> {

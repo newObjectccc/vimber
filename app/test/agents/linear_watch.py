@@ -14,7 +14,7 @@ from provider import setup, TEXT
 from run import APP, HERE, Desktop, script
 
 
-def scenario(home, binary, artifacts):
+def scenario(home, binary, artifacts, package=None):
     cwd = home / "工程 with spaces"
     cwd.mkdir()
     server, env = setup(home, cwd)
@@ -61,6 +61,16 @@ exec {shlex.quote(codex)} "$@" ''')
     try:
         app.run("empty", source)
         seed(app, "baseline")
+        if package:
+            app.config['source']=package.read_text()
+            cards=app.run('source',source)
+            assert len(received)==1 and len(cards)==2 and len(app.panes())==2
+            assert not (home/'draft.input').exists()
+            with sqlite3.connect(app.data / "station.sqlite3") as db:
+                data=json.loads(db.execute("SELECT data FROM linear_delegations").fetchone()[0])
+                assert data["source"]=="ext.source-company" and data["code"]=="OPS-24"
+            print("PASS adapter-bound duty, no unreviewed launch, one confirmed delegation")
+            return
         original = app.run("new", source)
         pid = app.panes()
         assert len(received) == len(pid) == len(original) == 1
@@ -115,8 +125,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, default=APP / "src-tauri/target/debug/vim-canvas")
     parser.add_argument("--artifacts", type=Path)
+    parser.add_argument("--source", type=Path, help="Run with source-company.vimber")
     args = parser.parse_args()
     if args.artifacts:
         args.artifacts.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="vc-watch-") as temp:
-        scenario(Path(temp).resolve(), args.binary.resolve(), str(args.artifacts.resolve()) if args.artifacts else None)
+        scenario(Path(temp).resolve(), args.binary.resolve(), str(args.artifacts.resolve()) if args.artifacts else None,args.source)

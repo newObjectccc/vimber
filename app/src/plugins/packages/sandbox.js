@@ -35,6 +35,16 @@ export function sandbox() {
   }
   return {
     start(code, compileOnly = false) { return request({ code, compileOnly }, 6000); },
+    source(code) { return request({code,source:true}, 6000); },
+    async step(event) {
+      const input = JSON.stringify(event);
+      required(byteLength(input) <= 9 * 1024 * 1024, '单页输入过大，已保留上次结果');
+      const { output } = await request({input}, 5000);
+      required(typeof output === 'string' && byteLength(output) <= 8 * 1024 * 1024, '来源返回值过大');
+      const value = JSON.parse(output);
+      required(record(value), '来源返回值无效');
+      return value;
+    },
     async send(ctx) {
       const { output } = await request({ input: JSON.stringify(ctx) }, 1200);
       required(typeof output === 'string' && byteLength(output) <= BUNDLE_BYTES, '插件返回值过大');

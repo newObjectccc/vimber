@@ -16,10 +16,21 @@ async function run() {
       assert(!modal(),$('.vc-dialog-error')?.textContent);
     }
   };
-  const watch=()=>state.linearDuty;
+  const watch=()=>state.linearDuty || state.sourceDuty;
   const suggestions=()=>state.stationSuggestions || [];
   await press(' '); await press('w');
   await until(()=>s.visible && s.rows.length,'station');
+  if (config.phase==='source') {
+    const invoke=h.host.invoke;
+    h.host.invoke=(op,args)=>op==='choose_plugin_file'?Promise.resolve({content:config.source}):invoke(op,args);
+    await press('s'); await press('a');
+    await until(modal,'install source');
+    await save();
+    await press('j'); await press('Enter');
+    await until(()=>!s.busy && !s.sources.open,'company connected');
+    if (s.row.item.code!=='OPS-24') await press('j');
+    assert(s.row.item.code==='OPS-24','company ticket');
+  }
   if (config.phase==='forward') {
     await press('/');
     const search=$('[data-ls-search]');
@@ -42,7 +53,31 @@ async function run() {
       throw e;
     }
   };
-  if (config.phase==='new') {
+  if (config.phase==='source') {
+    await press('Enter'); await until(modal,'choose source');
+    const range=$('[name=team]');
+    assert(range.selectedOptions[0].textContent==='示例公司 / OPS','defaults to selected ticket');
+    const option=$('option[value=rule]');
+    assert(option.disabled,'rule unavailable for external tasks');
+    const company=range.value,linear=[...range.options].find(x=>x.textContent==='Linear / AT');
+    select('team',linear.value);
+    assert(!option.disabled && $('input[name=first]').disabled,'Linear can opt in, external sample hidden');
+    select('team',company);
+    select('session','new:codex');
+    await snapshot('source-watch-options');
+    await save();
+    assert(!state.linearDuty && watch().source==='ext.source-company','watch namespace');
+    await waitFor(1);
+    assert(suggestions()[0].source===watch().source && watch().revision===suggestions()[0].revision,'bound suggestion');
+    assert(state.cards.length===1,'no implicit delegation');
+    await snapshot('source-watch-result');
+    await press('Enter'); await until(modal,'review dispatch');
+    select('target','new:codex');
+    await save();
+    await until(()=>state.cards.length===2 && suggestions()[0].status==='sent','confirmed dispatch');
+    await press('p');
+    assert(watch().paused,'paused correctly');
+  } else if (config.phase==='new') {
     await snapshot('watch-start');
     await press('t');
     assert(modal() && h.dialog.innerText.includes('不调用 CLI'),'local trial');

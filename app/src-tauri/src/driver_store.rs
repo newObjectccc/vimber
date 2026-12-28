@@ -244,6 +244,27 @@ impl Access {
         Self(Mutex::new(BTreeMap::from([(id.to_owned(), None)])))
     }
 
+    // Negotiate against the exact signed provider mounted in this window.
+    pub(crate) fn require_source(&self, home: &Path, minimum: [u32; 3]) -> Result<(), String> {
+        let id = "work-station";
+        self.require(home, id)?;
+        let state = choice(&open(home)?, id)?;
+        let raw = match state.content {
+            Some(value) => value,
+            None => bundled(&plugins_dir()?, id, &publishers()[id])?.ok_or(CHANGED)?,
+        };
+        verify(id, &publishers()[id], &raw)?;
+        let env: Envelope = serde_json::from_str(&raw).map_err(|_| CHANGED)?;
+        let pack: Value = serde_json::from_str(&env.payload).map_err(|_| CHANGED)?;
+        let version = pack["version"].as_str()
+            .and_then(crate::plugin_store::extensions::version).ok_or(CHANGED)?;
+        if pack["extensionPoints"]["workstation.source"] != 1
+            || version[0] != minimum[0] || version < minimum {
+            return Err("来源与当前 Work Station 不兼容，请更新后再试".into());
+        }
+        self.require(home, id)
+    }
+
     pub(crate) fn require(&self, home: &Path, id: &str) -> Result<(), String> {
         let active = self.0.lock().map_err(|_| CHANGED)?;
         let expected = active

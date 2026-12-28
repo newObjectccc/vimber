@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Offline authoring check. No application launch, file writes, imports from
 // plugin files, service credentials or connection to the user's inbox.
+import { signed } from './source-sdk/protocol.js';
 import { read, builtinFiles, inspect } from './author.mjs';
 import { resolvePlugins } from '../src/plugins/registry.js';
 
@@ -59,7 +60,12 @@ if (!paths.length || paths.includes('--help')) {
       if (isFeed) feed(path);
       else if (path.endsWith('.vimber')) {
         const entry = inspect(path);
-        if (entry.builtin) {
+        if (entry.source) {
+          const {id,version} = entry.source;
+          requireValue(!drivers.has(id),'重复来源 '+id);
+          drivers.add(id);
+          console.log('✓',id,'v'+version,'Work Station 来源',signed(id)?'签名已验证':'隔离运行');
+        } else if (entry.builtin) {
           const {id} = JSON.parse(entry.content);
           requireValue(!drivers.has(id),'重复的官方插件 ' + id);
           drivers.add(id);

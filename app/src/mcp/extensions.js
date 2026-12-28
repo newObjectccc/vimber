@@ -10,6 +10,9 @@ function station(ctx) {
   return port;
 }
 
+export const sameScope = (a,b) => a.account===b.account && a.team===b.team &&
+  a.source===b.source && a.revision===b.revision;
+
 export function stationScopes(ctx) {
   return station(ctx)?.scopes() || [];
 }
@@ -18,6 +21,10 @@ function binding(ctx,grant) {
   const scope = grant.workstation;
   if (!scope || !['reader','planner'].includes(grant.role) || grant.projects?.length !== 1) return;
   const port = station(ctx);
+  // A downgrade must not reinterpret another provider's grant as Linear.
+  if (scope.source || scope.revision) {
+    if (port?.sourceApi!==1 || !scope.source?.startsWith('ext.source-') || !scope.revision) return;
+  }
   if (!port?.accepts({...scope,workspaceId:grant.projects[0]})) return;
   const w = getWorkspace(ctx,grant,grant.projects[0]);
   return { port, w };
@@ -33,23 +40,25 @@ export async function pluginCall(ctx,grant,name,args,authorize) {
   const active = binding(ctx,grant);
   if (!active) fail('ACCESS_DENIED');
   const {port,w} = active;
+  const scope={...grant.workstation};
   const check = () => {
     const client = authorize();
     const current = binding(ctx,client);
     if (current?.port !== port || current.w !== w || w.mcpId !== args.workspaceId ||
-        client.workstation.account !== grant.workstation.account || client.workstation.team !== grant.workstation.team ||
+        !sameScope(client.workstation,scope) ||
         name === 'workstation_propose' && client.role !== 'planner') fail('ACCESS_DENIED');
     if (args.sessionId) getSession(ctx,client,w,args.sessionId);
   };
   check();
-  const requireMounted = () => ctx.invoke('driver_packages',{request:{op:'require',id:'work-station'}})
+  const requireMounted = () => ctx.invoke('plugin_host',{request:{api:1,op:'sourceAccess',
+    account:scope.account,source:scope.source,revision:scope.revision}})
     .catch(() => fail('ACCESS_DENIED'));
   await requireMounted();
   check();
   let result;
   try {
     result = await port.call(name,args,{
-      ...grant.workstation,workspaceId:w.mcpId, workspace:w.path, client:grant.id,
+      ...scope,workspaceId:w.mcpId, workspace:w.path, client:grant.id,
       fingerprint:hash(args), check,
     });
   } catch (e) { throw safeError(e,'WORKSTATION_UNAVAILABLE'); }

@@ -134,6 +134,28 @@ fn plugin_package(app: State<'_, App>, request: plugin_store::Request) -> Result
     plugin_store::handle(&app.core()?.home, request)
 }
 
+// A background sync may be waiting for an OAuth round trip or a sandbox
+// response. Never occupy the UI thread or exhaust the IPC executor.
+#[tauri::command]
+async fn plugin_source(
+    app: State<'_, App>,
+    binding: plugin_store::extensions::Binding,
+    job: Option<String>,
+    connect: bool,
+    credentials: Option<station::adapters::Credentials>,
+    channel: Channel<Value>,
+) -> Result<Value, String> {
+    let core = app.core.get_or_init(open_core).clone()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        station::adapters::run(&core, &binding, job.as_deref(), connect, credentials, channel)
+    }).await.map_err(|_| "来源读取已中止")?
+}
+
+#[tauri::command]
+fn plugin_source_reply(ticket: String, result: Value) -> Result<(), String> {
+    station::adapters::reply(&ticket, result)
+}
+
 #[tauri::command(async)]
 fn plugin_host(app: State<'_, App>, request: station::Request) -> Result<Value, String> {
     station::handle(app.core()?, request)
@@ -584,7 +606,7 @@ pub fn run() {
     let builder = builder
         .invoke_handler(tauri::generate_handler![
             mcp::mcp_open, mcp::mcp_control, mcp::mcp_receipts, mcp::mcp_reply, mcp::documents::mcp_document, mcp::documents::mcp_replace, mcp::documents::mcp_commit,
-            init, refresh_agents, plugin_host, plugin_package, driver_packages, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+            init, refresh_agents, plugin_host, plugin_package, plugin_source, plugin_source_reply, driver_packages, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
             editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
             editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
             fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
@@ -610,7 +632,7 @@ pub fn run() {
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         mcp::mcp_open, mcp::mcp_control, mcp::mcp_receipts, mcp::mcp_reply, mcp::documents::mcp_document, mcp::documents::mcp_replace, mcp::documents::mcp_commit,
-        init, refresh_agents, plugin_host, plugin_package, driver_packages, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+        init, refresh_agents, plugin_host, plugin_package, plugin_source, plugin_source_reply, driver_packages, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
         editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
         editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
         fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
