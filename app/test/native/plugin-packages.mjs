@@ -145,6 +145,8 @@ async function drive(pass, file) {
       chord('u'); await ready();
       ok($('.vp-root').innerText.includes('独立插件已运行') && !$('.vp-root').innerText.includes('进入交互'),'foreign package or unauthorized control');
       const input = $('[data-panel-field]');
+      const spacing = $('.vp-root [data-index]').getBoundingClientRect().top - input.getBoundingClientRect().bottom;
+      ok(spacing >= 0 && spacing < 48,'stacked form vertical gap ' + spacing);
       input.focus(); input.value = '<img src=x onerror=alert(1)> 本地笔记';
       key('Enter',input);
       await until(() => $('.vp-text')?.textContent === input.value,'form and escape');
