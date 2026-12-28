@@ -10,7 +10,7 @@ import './appearance.css';
 import { catalog } from './packages/catalog.js';
 import { createDrivers } from './drivers.js';
 import { sessionActions } from './contributions.js';
-import { projectRuns, policy, effectiveStatus, pairs, sessionPairs } from './canvas.js';
+import { CanvasLinks } from './canvas.js';
 import { icon, button, small, errorBox } from './ui.js';
 import './station.css';
 import './today.css';
@@ -25,7 +25,7 @@ export class PluginHost {
     this.switches = {};
     this.real = emptyData();
     this.pendingCount = pendingCounter(this.real);
-    this.bindings = new Map();
+    this.canvas = new CanvasLinks();
     this.samples = new Map();
     this.dayCache = new Map();
     this.insights = new Map();
@@ -73,7 +73,7 @@ export class PluginHost {
     this.dialog.addEventListener('submit', e => this.submit(e));
     this.dialog.addEventListener('close', () => {
       if (this.dialog.open) return;
-      this.dialog.innerHTML = ''; this.onSubmit = null;
+      this.dialog.innerHTML = ''; this.onSubmit = null; this.canSubmit = null;
       this.driver?.dialogClosed?.();
     });
   }
@@ -215,8 +215,10 @@ export class PluginHost {
     if (!data || data.revision < this.real.revision) return;
     this.real = data;
     this.pendingCount = pendingCounter(data);
-    this.canvasRuns = [...sessionPairs(data.launches), ...data.runs];
-    this.bindings = projectRuns(this.host.state, this.canvasRuns);
+    // Projection survives disabling a view. A previously managed session
+    // keeps its resume and ownership checks even when its UI is unavailable.
+    const projected = [...this.drivers.values()].flatMap(d => d.project?.(data) || []);
+    this.canvas.replace(this.host.state, [...projected, ...data.runs]);
     for (const d of this.activeDrivers) d.update?.(data);
     if (this.visible && (!this.demo || this.panel === 'manager')) this.paint();
     this.host.render();
@@ -260,14 +262,20 @@ export class PluginHost {
     return value;
   }
 
-  updateDay() {
+  sessionsChanged() {
+    this.mounted?.sessionsChanged?.();
     if (this.panel !== 'today' || this.demo || !this.views || this.dialog.open || this.acting) return;
     if (this.day !== this.dayFor(this.spec)) this.paint();
   }
 
-  session(card) { return policy(this.bindings.get(card.id), card); }
-  statusFor(card, fallback) { return effectiveStatus(this.bindings.get(card.id), fallback); }
-  links(cards) { return pairs(cards, this.canvasRuns || this.real.runs); }
+  get bindings() { return this.canvas.bindings; }
+  session(card) { return this.canvas.rule(card); }
+  revealOwner(card) {
+    const owner = this.canvas.owner(card);
+    if (owner) this.openLink(owner);
+    else this.manage();
+  }
+  openLink(id) { this.showRun(id, true); }
   rows() {
     return this.registry.active.map(p => ({ type: 'plugin', key: 'plugin:' + p.id, plugin: p }));
   }
@@ -362,9 +370,10 @@ export class PluginHost {
     this.panel = 'manager'; this.enter();
   }
   showRun(id, fromCanvas = false, fromManager = false) {
-    const launch = this.real.launches?.find(l => l.id === id);
-    if (launch) {
-      const spec = this.registry.active.find(p => this.forSpec(p)?.acceptsLaunch);
+    for (const driver of this.drivers.values()) {
+      const launch = driver.launch?.(id,this.real);
+      if (!launch) continue;
+      const spec = this.registry.active.find(p => this.forSpec(p) === driver);
       if (!spec) return this.host.notice('请先启用对应的流程插件');
       return this.open(spec, false, launch);
     }
@@ -548,9 +557,10 @@ export class PluginHost {
     this.toastTimer = setTimeout(() => { this.toast.hidden = true; }, error ? 6900 : 3000);
   }
 
-  ask(title, body, ok, onSubmit, destructive = false) {
+  ask(title, body, ok, onSubmit, destructive = false, canSubmit = null) {
     if (this.dialog.open) return;
     this.onSubmit = onSubmit;
+    this.canSubmit = canSubmit;
     this.dialog.setAttribute('aria-label', title);
     this.dialog.innerHTML = `<form><div class="vc-row vc-dialog-top"><h2>${esc(title)}</h2><span class="vc-spacer"></span>${small('dismiss', '关闭', 'x')}</div>
       <div class="vc-dialog-body">${body}<div class="vc-dialog-error"></div></div><div class="vc-actions vc-dialog-foot">
@@ -562,7 +572,7 @@ export class PluginHost {
 
   async submit(e) {
     e.preventDefault();
-    if (this.submitting || !this.onSubmit) return;
+    if (this.submitting || !this.onSubmit || this.canSubmit?.() === false) return;
     this.submitting = true;
     const form = e.target, values = new FormData(form), submit = form.querySelector('[type="submit"]'), label = submit.textContent;
     form.querySelector('.vc-dialog-error').replaceChildren();
@@ -574,7 +584,7 @@ export class PluginHost {
       form.querySelector('.vc-dialog-error').innerHTML = errorBox(error);
       form.querySelector('.vc-dialog-error').scrollIntoView({ block: 'nearest' });
     } finally {
-      this.submitting = false; submit.disabled = false; submit.textContent = label;
+      this.submitting = false; submit.disabled = this.canSubmit?.() === false; submit.textContent = label;
       this.driver?.submitted?.();
     }
   }

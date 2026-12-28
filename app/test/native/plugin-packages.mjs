@@ -115,9 +115,9 @@ async function drive(pass, file) {
       await log('Timeline ready, hidden=' + document.hidden);
       const before = state.cards[0].title;
       state.cards[0].title = '状态变更已送达';
-      h.tick();
+      h.sessionsChanged();
       await until(() => $('.vp-root')?.innerText.includes('状态变更已送达'),'subscribed title change');
-      state.cards[0].title = before; h.tick();
+      state.cards[0].title = before; h.sessionsChanged();
       await until(() => !$('.vp-root').innerText.includes('状态变更已送达'),'event refresh');
       await log('PASS subscribed change and restore');
       all('.vp-panel [data-index]')[0].click();

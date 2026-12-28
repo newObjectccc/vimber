@@ -37,8 +37,6 @@ import './resources.css';
 import { PluginHost } from './plugins/host.js';
 import { MANAGE, createMenuSync } from './plugins/menu.js';
 import { isHostCommand } from './plugins/registry.js';
-import { closed } from './plugins/inbox.js';
-import { drawEdges, flowBadge, flowPreview, flowSummary } from './plugins/canvas.js';
 import { allCards, cardTitles, fixFocus, groupOf, isCover, isNote, members, reveal, visible } from './canvas.js';
 import { createSaver } from './saver.js';
 import { eyeButton, shownPaths, restoreFilter, projectScene, selection, workspaceHint } from './visibility.js';
@@ -96,14 +94,14 @@ const byId = id => state.cards.find(c => c.id === id);
 const cur = () => { const c = byId(state.cur); return c && c.ws === state.ws ? c : null; };
 const inWs = ws => state.cards.filter(c => c.ws === ws);
 const here = () => visible(state);
-const scene = () => projectScene(state, ws => visible(state, ws), cards => plugins.links(cards));
+const scene = () => projectScene(state, ws => visible(state, ws), cards => plugins.canvas.links(cards));
 const all = () => allCards(state);
 const findCard = id => byId(id) || state.archive.find(c => c.id === id);
 const allOrder = () => state.workspaces.flatMap(w => order(inWs(w.path)));
 const wsOf = path => state.workspaces.find(w => w.path === path) || { path, name: path.split('/').pop(), color: WS_COLORS[0] };
 const kindOf = c => isConsensus(c) ? '共识' : isNote(c) ? '便签' : c.agent;
 const statusOf = c => isConsensus(c) ? 'markdown' : isNote(c) ? 'note' : rt.starting.has(c.id) ? 'starting' : launchErrors.has(c.id) ? 'blocked' :
-  (!c.stationRun && !c.startedAt && !c.sid && !snaps.get(c.id)?.exists) ? 'planned' : plugins.statusFor(c, statuses.get(c.id) || 'saved');
+  (!c.stationRun && !c.startedAt && !c.sid && !snaps.get(c.id)?.exists) ? 'planned' : plugins.canvas.status(c, statuses.get(c.id) || 'saved');
 const attention = c => needsAttention(statusOf(c), snaps.get(c.id)?.exitCode);
 const warningOf = c => launchErrors.get(c.id) || snaps.get(c.id)?.warning;
 const badge = (c, status) => {
@@ -176,7 +174,7 @@ const plugins = new PluginHost($('station'), {
     // while the web view is occluded or throttling animation frames.
     motion.snap();
     goto(c);
-    const link = plugins.links(here()).find(x => x.run.id === r.id);
+    const link = plugins.canvas.links(here()).find(x => x.run.id === r.id);
     if (link) fitCards([c, link.to]); else follow(true);
     render();
   },
@@ -797,7 +795,7 @@ function openReader(c, archived = false, log) {
     goto(c);
   }
   Object.assign(rt, { mode: 'read', pane: 'canvas', toks: [], pop: '', msg: '', cmd: null });
-  reader.open(c, snaps.get(c.id), archived, log, flowSummary(plugins.bindings.get(c.id)));
+  reader.open(c, snaps.get(c.id), archived, log, plugins.canvas.summary(c));
   render();
   if (reader.follow) reader.bottom();
 }
@@ -880,9 +878,7 @@ function renderReader() {
 function explainBlockedSession(c) {
   const { blocked } = plugins.session(c);
   if (!blocked) return false;
-  const binding = plugins.bindings.get(c.id);
-  if (binding) plugins.showRun(binding.run.id, true);
-  else plugins.manage();
+  plugins.revealOwner(c);
   plugins.notice(blocked, true);
   return true;
 }
@@ -1593,7 +1589,7 @@ function runCommand(v) {
   else if (v === 'resume all') {
     if (resumeBatch) { rt.msg = '正在接回会话 · i 查看进度 · :shutdown 停止所有终端'; return; }
     const candidates = inWs(state.ws).filter(x => resumeCandidate(statusOf(x)));
-    const asleep = candidates.filter(x => !plugins.session(x).blocked && (!plugins.bindings.has(x.id) || x.startedAt || x.sid));
+    const asleep = candidates.filter(x => plugins.canvas.canResume(x));
     const skipped = candidates.length - asleep.length;
     const note = skipped ? ` · 跳过 ${skipped} 个未启动或需要核对的工作台会话` : '';
     if (!asleep.length) rt.msg = '没有需要恢复的会话' + note;
@@ -1715,8 +1711,7 @@ function leader(k) {
 }
 
 function canArchive(c) {
-  const binding = plugins.bindings.get(c.id);
-  if (binding && !closed(binding.run)) {
+  if (plugins.canvas.pending(c)) {
     rt.msg = '这张卡片正在执行流程，请先在工作台完成或停止流程';
     return false;
   }
@@ -2223,7 +2218,7 @@ $('canvas').addEventListener('click', e => {
     return;
   }
   const link = e.target.closest('[data-flow]');
-  if (!rt.help && !rt.savingLinks && !rt.creatingNote && link && (rt.mode === 'normal' || rt.mode === 'session')) plugins.showRun(link.dataset.flow, true);
+  if (!rt.help && !rt.savingLinks && !rt.creatingNote && link && (rt.mode === 'normal' || rt.mode === 'session')) plugins.openLink(link.dataset.flow);
 });
 addEventListener('resize', () => { follow(); render(); });
 // A growing footer or a font change can move the selection off screen even
@@ -2387,7 +2382,7 @@ function cardContent(card, status, folded) {
   const origin = card.fork && !preview
     ? `<div class="fork-empty"><b>${esc(card.fork.messages)} 条历史 · ${card.fork.branch ? '独立工作树' : '共享目录'}</b>
       <span>${esc(shortcut('canvas.read'))} 看历史 · ${esc(shortcut('project.parent'))} 回原卡 · :origin 快照</span><span>${esc(draft ? shortcut('menu.send') + ' 预览发送' : shortcut('canvas.interact') + ' 接手 · ' + shortcut('canvas.draft') + ' 写草稿')}</span></div>` : '';
-  const fallback = origin || (!preview && flowPreview(plugins.bindings.get(card.id)));
+  const fallback = origin || (!preview && plugins.canvas.preview(card));
   const empty = fallback || (status === 'planned' && !badge ? '<span class="dim">' + esc(shortcut('canvas.draft')) + ' 写草稿 · ' + esc(shortcut('canvas.interact')) + ' 启动会话</span>' : '');
   return `<div class="body${!preview ? ' no-output' : ''}">${preview}${empty}${badge}</div>`;
 }
@@ -2454,7 +2449,7 @@ function renderCards(board, r, navigating) {
     world.current?.classList.remove('cur');
     nodes.get(state.cur)?.classList.add('cur');
   } else {
-    drawEdges(world, board.links);
+    plugins.canvas.draw(world, board.links);
     renderGroups(world, list);
     for (const [id, el] of nodes) if (!visibleCards.has(id)) { el.remove(); nodes.delete(id); }
   }
@@ -2467,14 +2462,14 @@ function renderCards(board, r, navigating) {
     if (el.hidden !== hide) el.hidden = hide;
     // Navigation changes link highlights and labels, never the card body.
     if (navigating) continue;
-    const binding = plugins.bindings.get(card.id);
+    const linked = plugins.canvas.linked(card);
     const group = groupOf(state, card), folded = isCover(state, card);
     const stack = folded ? members(state, card) : [];
     const waiting = stack.filter(attention).length;
     const status = waiting ? 'waiting' : statusOf(card);
     classes(el, `card ${status}` + (card.id === state.cur ? ' cur' : '') + (rt.search && matches(card, rt.search) ? ' hit' : '')
       + (selected.has(card) ? ' picked' : '') + (folded ? ' folded' : '') + (card.deliveryPending ? ' needs-check' : '')
-      + (binding && !folded ? ' linked' : '') + (card.id === hot ? ' link-target' : ''));
+      + (linked && !folded ? ' linked' : '') + (card.id === hot ? ' link-target' : ''));
     const title = folded ? group.name : titleOf(originals.get(card.id));
     const session = !folded && !isNote(card) && !isConsensus(card);
     const label = title + (session ? ' · ' + card.agent : '') + ' · ' + LABEL[status];
@@ -2501,7 +2496,7 @@ function renderCards(board, r, navigating) {
       + (family ? `<div class="fork-map">${family}</div>` : '')
       + (issue ? `<div class="agent-warning">${esc(issue)}</div>` : '')
       + cardContent(originals.get(card.id), status, folded)
-      + (folded ? '' : flowBadge(binding)));
+      + (folded ? '' : plugins.canvas.badge(card)));
     cardBody(el, folded ? html : html + expand, badges);
   }
   world.current = nodes.get(state.cur);
@@ -2564,7 +2559,7 @@ function tabsHtml() {
   const receipt = states.find(label => !label.startsWith('已提供')) || states.find(label => label.includes('节选')) || states[0];
   return `<span class="path workspace-name" style="--ws-color:${esc(w.color)}">${esc(titleOf(c))}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
     + (linked.length ? `<span class="session-notes">共识 ${linked.length} · ${receipt}</span>` : '')
-    + flowBadge(plugins.bindings.get(c.id))
+    + plugins.canvas.badge(c)
     + [['agent', c.agent], ['nvim', 'nvim'], ['yazi', 'yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(shortcut('terminal.' + id) + ' ' + label)}</span>`).join('')
     + '<span class="tab">' + esc(shortcut('app.back')) + ' 画布</span>';
 }
@@ -2786,7 +2781,7 @@ async function start() {
     state, snaps, statusOf, rt, invoke, refresh, tilde, registerPath, local: info.e2e,
     agents: () => agents, persist, edits: kb.edits, statuses,
     locked: c => !!(c && (reader.card?.id === c.id && rt.mode === 'read' ||
-      plugins.session(c).blocked || plugins.bindings.has(c.id) && !closed(plugins.bindings.get(c.id).run))),
+      plugins.session(c).blocked || plugins.canvas.pending(c))),
     async edit(fn) {
       if (!['normal', 'read', 'session'].includes(rt.mode) || rt.recording || rt.cmd || rt.savingLinks ||
           rt.creatingNote || rt.starting.size || shuttingDown || resumeBatch || stopping.size || themePanel.open || motionPanel.open ||
@@ -2842,7 +2837,7 @@ async function start() {
     if (rt.mcpBusy || rt.mobileBusy) return;
     Promise.all([refresh(), loadConfig(), plugins.tick()]).then(() => {
       if (rt.mcpBusy || rt.mobileBusy) return;
-      plugins.updateDay(); render();
+      plugins.sessionsChanged(); render();
       mobile.then(m => m.tick()).catch(() => {});
       mcp.then(panel => panel.tick()).catch(() => {});
     });

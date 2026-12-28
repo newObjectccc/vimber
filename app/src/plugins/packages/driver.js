@@ -240,7 +240,7 @@ export default {
       open() { view = new Panel(h); void view.open(); },
       close() { view?.close(); view = null; },
       back: () => h.exit(),
-      tick: () => view?.tick(),
+      sessionsChanged: () => view?.tick(),
       key: e => view?.key(e),
       action: (op, data) => view?.act(op,data.index).catch(error => h.notice(error,true)),
       guide: () => ({ name:'PLUGIN', color:'blue', keys:[...(view?.shortcuts() || []).slice(0,4),['R','刷新'],['Space','菜单'],['Esc','返回'],['?','帮助']] }),

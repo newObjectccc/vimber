@@ -1,3 +1,4 @@
+import { sessionPairs } from './projection.js';
 import { contribution } from './contribution.js';
 import { LinearStation } from './station.js';
 import { helpRows } from './keys.js';
@@ -15,7 +16,9 @@ export default {
       tick: () => view.tick(),
       count: () => view.count,
       caption: count => count + ' 条 Issue 有变化',
-      acceptsLaunch: true,
+      inspect: () => view,
+      project: data => sessionPairs(data.launches),
+      launch: (id, data) => data.launches?.find(l => l.id === id),
       back: () => view.back(),
       leave() {
         if (!view.edit) return false;

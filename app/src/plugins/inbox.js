@@ -11,7 +11,7 @@ export const statusLabel = {
   error: '请求失败', blocked: '无法启动', verify: '核对上次发送', planned: '待启动',
 };
 // Session pairs remain ordinary, archivable cards after launch.
-export const closed = r => !!r.linear || ['accepted', 'cancelled', 'returned'].includes(r.phase);
+export const closed = r => ['linked', 'accepted', 'cancelled', 'returned'].includes(r.phase);
 export const worker = r => ['working', 'checking', 'reviewing', 'cancelling'].includes(r.phase);
 export const halted = r => ['paused', 'uncertain'].includes(r.phase);
 export const reviewing = r => ['reviewDraft', 'reviewing', 'reviewLive'].includes(r.phase);

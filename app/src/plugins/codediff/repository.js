@@ -74,7 +74,7 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
   const current=()=>h.dialog.open && root.isConnected && v.el.isConnected && v.picker===picker;
   const trees=()=>tab==='trees';
   let repo, choices=[], index=0, generation=0, measuring=false, frame=0;
-  let first=0, reposition=false;
+  let first=0, reposition=false, measureTimer;
   const stats=new Map();
   input.value=query;
   function position() {
@@ -95,6 +95,7 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
     h.dialog.removeEventListener('close',closed);
     resize.disconnect();
     cancelAnimationFrame(frame);
+    clearTimeout(measureTimer);
     if(v.picker===picker)v.picker=null;
   }
   h.dialog.addEventListener('close',closed);
@@ -141,12 +142,19 @@ export function browse(v, tab, {compare=false, selected=v.status?.location?.key,
     return height;
   }
   function schedule() {
-    if (!frame) frame=requestAnimationFrame(()=>{
+    if (frame) return;
+    // WebKit can suspend frames for an obscured window. Never hold the
+    // repository stats request hostage to the next visible paint.
+    const next = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(measureTimer);
       frame=0;
       if(!current())return;
       if(reposition){reposition=false;position()}
       void measure();
-    });
+    };
+    frame=requestAnimationFrame(next);
+    measureTimer=setTimeout(next,120);
   }
   async function measure() {
     if (!current() || !repo || !choices.length) return;

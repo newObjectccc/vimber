@@ -50,10 +50,9 @@ export function changeBranch(v,entries,entry,operation,initial,showBranch) {
     } catch(error) {
       // A failed or stale request always needs another reviewed preview.
       for(const field of box.querySelectorAll('input,select,button'))field.disabled=false;
-      requestAnimationFrame(()=>{if(!preview)submit.disabled=true});
       throw error;
     } finally {v.busy=''}
-  });
+  },false,()=>!!preview);
   const box=dialog.querySelector('.cd-change'), form=dialog.querySelector('form'), fieldsByName=form.elements;
   const plan=box.querySelector('.cd-plan'), submit=form.querySelector('[type=submit]');
   const alternatives=box.querySelector('.cd-alternatives');

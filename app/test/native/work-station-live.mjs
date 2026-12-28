@@ -59,7 +59,7 @@ async function drive(pass) {
     card.draft = 'private note';
     await prepare();
     ok(!h.proposal?.delivery && card.draft==='private note','existing draft not protected');
-    await h.act('back'); delete card.draft; h.updateDay();
+    await h.act('back'); delete card.draft; h.sessionsChanged();
     // Start over as if the user picked a different task, to exercise the new match.
     h.forms.clear();
     await prepare();

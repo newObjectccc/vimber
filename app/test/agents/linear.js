@@ -2,8 +2,15 @@
 async function run() {
   const $ = q => document.querySelector(q);
   const css = q => getComputedStyle($(q));
+  // Like the settings fixture, let CodeMirror draw actual caret layers
+  // when WKWebView suspends the frame clock on a sleeping display.
+  if (document.hidden) {
+    window.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()),16);
+    window.cancelAnimationFrame = id => clearTimeout(id);
+    await log('Hidden WebView: using timers for screenshot frames');
+  }
   const ui = window.__vc.plugins;
-  const s = ui.linear;
+  const s = ui.forSpec(ui.registry.byKey('w')).inspect();
   const meta = key => press(key, {metaKey:true});
   const text = () => $('#station').innerText;
   const enterStation = async () => {
@@ -145,7 +152,13 @@ async function run() {
   await press('Escape');
   assert(s.edit && s.mode === 'normal','Esc should first enter Vim normal mode');
   await until(() => $('.cm-fat-cursor'), 'Vim block cursor');
-  assert(css('.cm-fat-cursor').backgroundColor===css('#station').caretColor, 'Vim block cursor must use the app cursor');
+  const focused = !!$('.cm-editor.cm-focused');
+  assert(focused || !document.hasFocus(), 'the editor lost focus inside an active window');
+  const cursor = css('.cm-fat-cursor');
+  const color = focused ? cursor.backgroundColor : cursor.outlineColor;
+  assert(color === css('#station').caretColor && (focused || cursor.outlineStyle === 'solid'),
+    'Vim block cursor must use the app cursor ' + JSON.stringify({focused,color,caret:css('#station').caretColor}));
+  await log('CURSOR',focused ? 'focused fill' : 'inactive outline');
   await press('Escape');
   assert(!s.edit && s.visible,'second Esc should return to the flow');
   await press('c'); await meta('Enter');

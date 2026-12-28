@@ -6,6 +6,7 @@ export default {
   create(h) {
     let view, generation = 0, card;
     return {
+      inspect: () => view,
       open({ resume }) {
         if (!resume) card = h.host.currentSession?.();
         const request = ++generation;
@@ -13,7 +14,6 @@ export default {
         import('./view.js').then(({ Codediff }) => {
           if (request !== generation) return;
           view = new Codediff(h);
-          h.diff = view; // Kept for the native review test inspector.
           view.start(card);
         }).catch(() => {
           if (request === generation) h.page.innerHTML = errorBox('加载 Codediff 失败，按 Esc 返回后重试。');
@@ -23,7 +23,7 @@ export default {
         ++generation;
         if (view) card = view.card;
         view?.destroy();
-        view = h.diff = null;
+        view = null;
       },
       back: () => h.exit(),
       key: e => view?.key(e),

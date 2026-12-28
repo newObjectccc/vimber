@@ -58,7 +58,7 @@ async function drive() {
     const original = state.cards[0];
     original.deliveryPending = true;
     original.draft = 'fixture draft must stay private';
-    h.updateDay();
+    h.sessionsChanged();
     ok(h.day.checks.length===1 && !h.day.waiting.length && !h.day.running.length &&
       h.day.risks.length===1 && !$('.db-first').innerText.includes('fixture draft'),'pending receipt classification');
     ok(h.cursor===original.id && $('.db-first').dataset.cursor===original.id,'uncertain receipt must be first');
@@ -68,7 +68,7 @@ async function drive() {
     key('q');
     ok(!term.target && original.deliveryPending && original.draft==='fixture draft must stay private','inspection modified the draft');
     delete original.deliveryPending; delete original.draft;
-    h.updateDay();
+    h.sessionsChanged();
     await log('PASS uncertain send is a separate risk, read only with the draft intact');
     h.command('personal');
     await until(()=>h.spec.id==='personal' && !h.syncing && h.day.all.length===3,'file load');
