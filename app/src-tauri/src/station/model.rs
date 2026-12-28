@@ -56,6 +56,12 @@ pub struct Item {
     pub project: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linear_project: Option<LinearProject>,
+    // Custom sources have their own project namespace. Absent fields keep the
+    // version and on-disk representation of every pre-extension item stable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<LinearProject>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub discussion_version: String,
     pub priority: u8,
     pub url: String,
     pub thread: String,
@@ -122,6 +128,9 @@ impl Item {
 #[serde(rename_all = "camelCase")]
 pub struct FeedState {
     pub source: String,
+    /// A same-name reinstall must not inherit the previous package's local feed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source_instance: String,
     pub account: String,
     pub folder: String,
     pub at: u64,

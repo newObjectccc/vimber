@@ -1,5 +1,7 @@
 // The adapter is a versioned SDK, not a security sandbox. Only releases
 // signed by the publisher pinned for this slot can run in the host WebView.
+import { sourceAPI } from '../sources/runtime.js';
+
 const workflow = new Set(['connectLinear','sync','linearDocs','saveLinearDoc','startListener',
   'launchLinear','delegateLinear','delegationPrompt','cancelLinear','disconnect','original','linearReport','controlLinear','linearComments']);
 
@@ -43,6 +45,7 @@ export function driverContext(h, slot, service, editors) {
     context.workflowRelay = 1;
     context.workflowComments = 1;
     context.workflowDelegate = 1;
+    context.sources = sourceAPI(h, enabled);
     host.copy = text => invoke('clipboard_write',{text});
     host.latestReply = args => invoke('latest_reply',args);
     host.directory = (cmd, {input}) => {

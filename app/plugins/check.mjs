@@ -59,7 +59,12 @@ if (!paths.length || paths.includes('--help')) {
       if (isFeed) feed(path);
       else if (path.endsWith('.vimber')) {
         const entry = inspect(path);
-        if (entry.builtin) {
+        if (entry.source) {
+          const {id,version} = entry.source;
+          requireValue(!drivers.has(id),'重复来源 '+id);
+          drivers.add(id);
+          console.log('✓',id,'v'+version,'Work Station 来源',id==='source-linear'?'签名已验证':'隔离运行');
+        } else if (entry.builtin) {
           const {id} = JSON.parse(entry.content);
           requireValue(!drivers.has(id),'重复的官方插件 ' + id);
           drivers.add(id);

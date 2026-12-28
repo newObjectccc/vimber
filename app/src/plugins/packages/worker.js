@@ -5,7 +5,7 @@ let guest;
 self.onmessage = async ({ data }) => {
   try {
     if (typeof data.code === 'string') {
-      guest = await startGuest(data.code, !!data.compileOnly);
+      guest = await startGuest(data.code, !!data.compileOnly, !!data.source);
       self.postMessage({ ready: true });
     } else {
       self.postMessage({ output: guest.send(data.input) });

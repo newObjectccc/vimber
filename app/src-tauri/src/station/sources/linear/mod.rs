@@ -108,7 +108,19 @@ fn commit(conn: &mut Connection, mut state: FeedState, items: Batch) -> Result<V
     Ok(json!({"count":items.len(),"remembered":state.remembered}))
 }
 
+mod adapter;
+pub(in crate::station) use adapter::read as adapter;
+
 pub fn connect(home: &Path, job: &str) -> Result<Value, String> {
+    connect_with(home, job, issues::read, None)
+}
+
+fn connect_with(
+    home: &Path,
+    job: &str,
+    query: impl FnOnce(&Http, &str) -> Result<(String, Batch), String>,
+    binding: Option<(&crate::Core, &crate::plugin_store::extensions::Active)>,
+) -> Result<Value, String> {
     let attempt = Attempt::new(job)?;
     let _lock = files::lock(home, LINEAR)?;
     let mut conn = db::open(home)?;
@@ -116,33 +128,42 @@ pub fn connect(home: &Path, job: &str) -> Result<Value, String> {
     let http = Http::new();
     let grant = oauth::authorize(&http, &attempt, crate::station::open)?;
     attempt.check()?;
-    let (account, items) = issues::read(&http, &grant.access_token)?;
+    let (account, items) = query(&http, &grant.access_token)?;
     attempt.check()?;
     if old.as_ref().is_some_and(|f| f.account != account) {
         return Err("授权账号与本地记录不同，请先断开原账号再连接".into());
     }
-    let remembered = save(home, &grant, true).is_ok();
-    if !remembered {
-        if old.as_ref().is_some_and(|f| f.oauth && f.remembered) {
-            return Err("无法更新钥匙串，原授权保留".into());
+    let publish = || {
+        attempt.check()?;
+        let remembered = save(home, &grant, true).is_ok();
+        if !remembered {
+            if old.as_ref().is_some_and(|f| f.oauth && f.remembered) {
+                return Err("无法更新钥匙串，原授权保留".into());
+            }
+            save(home, &grant, false)?;
         }
-        save(home, &grant, false)?;
+        let result = commit(
+            &mut conn,
+            FeedState {
+                source: LINEAR.into(),
+                account,
+                remembered,
+                oauth: true,
+                ..Default::default()
+            },
+            items,
+        )?;
+        if let Some(previous) = old.filter(|f| !f.oauth) {
+            auth::remove(home, LINEAR, previous.remembered)?;
+        }
+        Ok(result)
+    };
+    if let Some((core, source)) = binding {
+        crate::station::require_driver(core, &db::open(home)?, "work-station")?;
+        source.commit(home, publish)
+    } else {
+        publish()
     }
-    let result = commit(
-        &mut conn,
-        FeedState {
-            source: LINEAR.into(),
-            account,
-            remembered,
-            oauth: true,
-            ..Default::default()
-        },
-        items,
-    )?;
-    if let Some(previous) = old.filter(|f| !f.oauth) {
-        auth::remove(home, LINEAR, previous.remembered)?;
-    }
-    Ok(result)
 }
 
 pub(super) fn sync(home: &Path, conn: &mut Connection, state: FeedState) -> Result<Value, String> {

@@ -1,5 +1,6 @@
 //! Host-owned API v1 for taskList, dailyBrief and repository operations. No raw file, URL, SQL,
 //! terminal input or process execution command is exposed to plugin manifests.
+pub(crate) mod adapters;
 mod briefing;
 pub(crate) mod repository;
 mod db;
@@ -68,6 +69,8 @@ enum Operation {
     Sync {
         config: sources::Sync,
     },
+    SourceComments { binding: crate::plugin_store::extensions::Binding, id: String, version: String },
+    SourceDisconnect { binding: crate::plugin_store::extensions::Binding },
     ConnectLinear { job: String },
     LinearComments {
         id: String,
@@ -163,7 +166,9 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
     let mut conn = db::open(home)?;
     match &request.op {
         Repository { .. } => require_driver(core, &conn, "codediff")?,
-        ConnectLinear { .. }
+        SourceComments { .. }
+        | SourceDisconnect { .. }
+        | ConnectLinear { .. }
         | LinearComments { .. }
         | LinearDocs { .. }
         | SaveLinearDoc { .. }
@@ -197,21 +202,26 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
                 let _ = core.relay.try_send(());
             }
             let mut result = db::snapshot(&mut conn, since)?;
-            if let Some(feeds) = result.get_mut("feeds").and_then(|v| v.as_array_mut()) {
-                for f in feeds {
-                    f["connected"] =
-                        json!(f["remembered"] == true || sources::has(home, f["source"].as_str().unwrap_or_default(), f["oauth"] == true));
-                }
-            }
+            adapters::filter_snapshot(home, &mut result);
             return Ok(result);
         }
         BriefPreview { topics } => return Ok(json!(briefing::preview(&mut conn, &topics)?)),
         Brief { job, day, goal, topics } => return briefing::plan(&mut conn, job, day, goal, topics),
         CancelBrief { job } => briefing::cancel(&job)?,
-        Sync { config } => return sources::sync(home, config),
-        ConnectLinear { job } => return sources::linear::connect(home, &job),
+        Sync { config } => {
+            if config.source == "linear.mine" { crate::plugin_store::extensions::for_source(home, &config.source)?; }
+            return sources::sync(home, config);
+        }
+        SourceComments {binding,id,version} => return adapters::comments(core,&conn,&binding,&id,&version),
+        SourceDisconnect {binding} => return adapters::disconnect(core,&mut conn,&binding),
+        ConnectLinear { job } => {
+            crate::plugin_store::extensions::for_source(home, "linear.mine")?;
+            return sources::linear::connect(home, &job);
+        }
         LinearComments { id, version } => {
+            let active = crate::plugin_store::extensions::for_source(home, "linear.mine")?;
             let comments = sources::linear::comments(home, &conn, &id, &version)?;
+            active.check(home)?;
             require_driver(core, &conn, "work-station")?;
             return Ok(comments);
         }

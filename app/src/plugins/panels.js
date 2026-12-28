@@ -1,5 +1,6 @@
 import { driverActions, availableDrivers } from './official/manager.js';
 import { packageCard, sampleCards } from './packages/manager.js';
+import { sourceCards } from './sources/manager.js';
 import { canDerive, slotFor } from './contributions.js';
 import { esc } from '../ansi.js';
 import { keymap, shortcut as binding, keyHint } from '../bindings/runtime.js';
@@ -49,6 +50,7 @@ export function manager(h) {
         <span class="vc-trunc">${esc(r.inputs[0].title)}</span><span class="vc-spacer"></span>
         ${button('manage-run', '查看流程', 'flow', 'outline tight', `data-id="${esc(r.id)}"`)}</div>`).join('')}</section>` : ''}
     ${availableDrivers(h)}
+    ${sourceCards(h)}
     ${plugins.map(p => {
       if (p.package) return packageCard(p);
       const attr = `data-id="${esc(p.id)}"`;

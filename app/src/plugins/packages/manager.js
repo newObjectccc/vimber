@@ -8,6 +8,7 @@ import { capabilities, needsSessions, validateGrants } from './manifest.js';
 import { checkedShortcut } from '../shortcuts.js';
 import { isDriver } from '../official/catalog.js';
 import { reviewDriver } from '../official/manager.js';
+import { isSource, reviewSource, manageSource } from '../sources/manager.js';
 export { checkedShortcut };
 
 export function packageCard(p) {
@@ -116,11 +117,15 @@ export function reviewPackage(h, source, updateId) {
 }
 
 export async function managePackage(h, op, id) {
+  if (op.startsWith('package-source-')) return manageSource(h,op.slice(15),id);
   const p = h.registry.plugins.find(p => p.id === id && p.package);
   if (op === 'package-install' || op === 'package-update') {
     const file = await h.host.invoke('choose_plugin_file',{bundle:true});
     if (file && h.panel === 'manager') {
-      if (isDriver(file.content)) reviewDriver(h,file.content,id);
+      if (isSource(file.content)) {
+        if (id) throw Error('请选择当前面板的安装包');
+        reviewSource(h,file.content);
+      } else if (isDriver(file.content)) reviewDriver(h,file.content,id);
       else reviewPackage(h,file.content,id);
     }
   } else if (op === 'package-sample') {

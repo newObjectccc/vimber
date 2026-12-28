@@ -7,6 +7,8 @@ import { builtinFiles } from './author.mjs';
 
 const files = [
   'plugins/PANELS.md', 'plugins/panel.schema.json', 'plugins/manifest.schema.json',
+  'plugins/SOURCES.md', 'plugins/source-sdk/protocol.js', 'plugins/source-sdk/pack.mjs',
+  'plugins/source-sdk/init.mjs', 'plugins/source-sdk/source.d.ts',
   'plugins/official-keys.json', 'plugins/driver-sdk/protocol.js', 'plugins/driver-sdk/verify.mjs',
   'plugins/pack.mjs', 'plugins/check.mjs', 'plugins/author.mjs',
   'plugins/examples/session-timeline/plugin.json', 'plugins/examples/session-timeline/main.js',
@@ -33,6 +35,13 @@ function createKit(out) {
     'node plugins/check.mjs my-counter.vimber',
     '```', '',
     '在 Vimber 输入 `:plugins`，点「安装插件…」选择 `my-counter.vimber`，再输入 `:my-counter`。', '',
+    '要接入自己的工单或邮件，请看 [Work Station 来源指南](plugins/SOURCES.md)。', '',
+    '```sh',
+    'node plugins/source-sdk/init.mjs my-company',
+    'cd vimber-source-my-company',
+    'npm test && npm run build',
+    'node ../plugins/check.mjs dist/*.vimber',
+    '```', '',
   ].join('\n'));
   console.log('✓',out,'· 将整个目录交给作者，按 README.md 操作');
 }
