@@ -50,7 +50,10 @@ async function run() {
       assert(document.activeElement!==scope,'keyboard can return to the grant options');
       await press('Tab');
       assert(document.activeElement===scope,'station team focus restored');
-      scope.value = 'AT';
+      const selected = role==='planner' && config.source ? '示例公司 / AT' : 'Linear / AT';
+      const option=[...scope.options].find(o=>o.textContent.startsWith(selected));
+      assert(option,selected+' permission');
+      scope.value=option.value;
       scope.dispatchEvent(new Event('change', { bubbles:true }));
       await wait(180);
       if (role === 'planner') {
@@ -58,10 +61,10 @@ async function run() {
         await click('[data-role=planner]');
         const again = el('select[name=stationTeam]');
         assert(again.value === '', 'changing roles requires fresh station consent');
-        again.value = 'AT';
+        again.value = option.value;
         again.dispatchEvent(new Event('change', { bubbles:true }));
         again.focus();
-        await snapshot('station-opt-in');
+        await snapshot(config.source?'station-source-opt-in':'station-opt-in');
       }
     }
     await click('.mc-setup button[type=submit]');
@@ -70,6 +73,19 @@ async function run() {
     await close();
   }
   if (config.phase === 'station') {
+    if (config.source) {
+      const ui=window.__vc.plugins,s=ui.forSpec(ui.registry.byKey('w')).inspect();
+      const invoke=ui.host.invoke;
+      ui.host.invoke=(op,args)=>op==='choose_plugin_file'?Promise.resolve({content:config.source}):invoke(op,args);
+      await press(' '); await press('w'); await press('s'); await press('a');
+      await until(()=>ui.dialog.open,'install source');
+      await press('Enter',{metaKey:true}); await until(()=>!ui.dialog.open,'installed');
+      await press('j');
+      assert(s.sources.current.id==='source-company','choose company');
+      await press('Enter'); await until(()=>!s.busy && !s.sources.open,'company feed');
+      assert(s.row.item.code==='CO-1','external row selected');
+      await press('Escape');
+    }
     await issue('reader', '只读检查');
     await issue('planner', '本地值班建议');
   }
@@ -260,8 +276,12 @@ async function run() {
       await press(' '); await press('w'); await press('w');
       await until(() => el('.wd-detail')?.innerText.includes('检查验收条件'), 'MCP suggestion');
       assert(!state.cards.length && !state.linearDuty && state.stationSuggestions.length === 1, 'no implicit action');
-      await snapshot('station-mcp');
+      await snapshot(config.source?'station-source-mcp':'station-mcp');
       await press('Escape'); await press('Escape');
+    } else if (action === 'disable-source' || action === 'enable-source') {
+      const ui=window.__vc.plugins, view=ui.forSpec(ui.registry.byKey('w')).inspect();
+      await view.sources.api.manage('toggle','source-company');
+      assert(view.sources.all.find(p=>p.id==='source-company').enabled===(action==='enable-source'),'source toggled');
     } else if (action === 'disable-station') {
       await window.__vc.plugins.rpc('toggle', { plugin:'work-station', enabled:false });
       await window.__vc.plugins.reload();

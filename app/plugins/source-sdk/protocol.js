@@ -1,6 +1,12 @@
 // No host or Node dependencies. This file is also shipped to adapter authors.
 export const FORMAT = 'vimber-source/1';
 export const DOMAIN = 'Vimber source v1\n';
+export const SERVICES = Object.freeze({
+  'source-linear':['Linear','linear.mcp'],
+  'source-outlook':['Outlook','outlook.flagged'],
+  'source-feishu':['飞书','feishu.my_tasks'],
+});
+export const signed = id => Object.hasOwn(SERVICES,id);
 export const LIMIT = 256 * 1024;
 export const POINT = 'workstation.source';
 export const version = value => typeof value === 'string' && /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/.test(value);
@@ -38,9 +44,14 @@ export function manifest(m) {
   keys(m.contributes,[POINT]);
   const e = m.contributes[POINT];
   keys(e,['api','input','capabilities','noun']);
-  require(e.api === 1 && title(e.noun,10) && ['snapshot','embedded','linear.mcp'].includes(e.input), '不支持的来源接口或读取方式');
-  require((e.input === 'linear.mcp') === (m.id === 'source-linear') &&
-    (m.id === 'source-linear' ? m.name === 'Linear' : m.name.toLowerCase() !== 'linear'), 'Linear 是保留来源');
+  require(e.api === 1 && title(e.noun,10), '不支持的来源接口或任务名称');
+  const service = SERVICES[m.id];
+  if (service) {
+    require(m.name === service[0] && e.input === service[1], '官方来源与读取方式不匹配');
+  } else {
+    require(['snapshot','embedded'].includes(e.input) && !Object.values(SERVICES)
+      .some(([name])=>name.toLowerCase()===m.name.toLowerCase()), '请使用自定义名称和本地输入');
+  }
   require(Array.isArray(e.capabilities) && new Set(e.capabilities).size === e.capabilities.length &&
     e.capabilities.every(c => ['projects','comments'].includes(c)), '来源能力无效');
   return m;
@@ -55,7 +66,7 @@ export function readSource(raw) {
   keys(payload,['manifest','code']);
   const m = manifest(payload.manifest);
   require(typeof payload.code === 'string' && payload.code.trim(), '缺少来源脚本');
-  if (m.id === 'source-linear') require(typeof envelope.signature === 'string' && envelope.signature.length === 88, '缺少 Linear 发布签名');
+  if (signed(m.id)) require(typeof envelope.signature === 'string' && envelope.signature.length === 88, '缺少官方来源发布签名');
   else require(envelope.signature === undefined, '仅官方来源支持固定发布者签名');
   return { ...payload, envelope };
 }

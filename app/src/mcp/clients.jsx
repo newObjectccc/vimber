@@ -14,9 +14,13 @@ import {
 } from 'lucide-preact';
 import { clientConfig, roleNames } from './config.js';
 import { allowedTools } from './catalog.js';
-import { stationScopes } from './extensions.js';
+import { stationScopes, sameScope } from './extensions.js';
 import { shownPaths } from '../visibility.js';
 import { cardTitles } from '../canvas.js';
+
+const rangeLabel = s => s.source ?
+  (s.label || s.source.slice(4)+' / '+(s.team || '未分组'))+' 〔'+s.source.slice(4)+'〕' : 'Linear / '+s.team;
+const rangeGrant = ({account,team,source,revision}) => ({account,team,...(source && {source,revision})});
 
 const roleHints = {
   reader: '查看项目、会话状态、分叉点和共识正文。',
@@ -73,7 +77,7 @@ function Issue({ api, issued, done }) {
       </h3>
       <p>
         {roleNames[profile?.role]} · {profile && scopeName(api, profile)}
-        {profile?.workstation && <span> · Work Station / {profile.workstation.team} · {profile.role === 'planner' ? '读取与建议' : '只读'}</span>}
+        {profile?.workstation && <span> · Work Station / {rangeLabel(profile.workstation)} · {profile.role === 'planner' ? '读取与建议' : '只读'}</span>}
       </p>
       <div class="mc-caution">
         完整配置只在此页可复制，包含客户端密钥。请只粘贴到可信客户端的私人配置中，避免放入项目、聊天或日志。关闭后需重新授权才能再次取得密钥。
@@ -123,8 +127,8 @@ function NewClient({ api, back, onCreate }) {
   const single = role === 'session',
     oneVisible = paths.length === 1 && shownPaths(state).includes(paths[0]),
     workstation = !single && oneVisible && scoped?.path === paths[0]
-      ? scopes.find(s => s.team === scoped.team && s.account === scoped.account) : null,
-    grant = { role, history: !single && history, workstation:workstation ? {account:workstation.account,team:workstation.team} : null };
+      ? scopes.find(s => sameScope(s,scoped)) : null,
+    grant = { role, history: !single && history, workstation:workstation ? rangeGrant(workstation) : null };
   function toggle(path) {
     setScoped(null);
     if (single) setPaths([path]);
@@ -147,8 +151,8 @@ function NewClient({ api, back, onCreate }) {
       if (!(await api.ctx.persist())) throw Error('项目标识未保存，未建立授权。请检查磁盘后重试。');
       if (workstation && (!shownPaths(state).includes(paths[0]) ||
           !state.workspaces.some(w => w.path === paths[0] && w.mcpId === projects[0]) ||
-          !stationScopes(api.ctx).some(s => s.team === workstation.team && s.account === workstation.account)))
-        throw Error('可见项目或 Linear 账号、团队已变化，请重新选择。');
+          !stationScopes(api.ctx).some(s => sameScope(s,workstation))))
+        throw Error('项目、来源版本或账号已变化，请重新选择。');
       const result = await api.service.change({
         type: 'create',
         name: name.trim(),
@@ -251,17 +255,17 @@ function NewClient({ api, back, onCreate }) {
       {!single && scopes.length > 0 && (
         <fieldset class="mc-station">
           <legend>Work Station · 可选</legend>
-          {!oneVisible ? <small>请选择一个可见项目，再授权一个 Linear 团队。</small> :
-            <label>指派给我的 Linear 任务
-              <select name="stationTeam" aria-label="授权 Work Station 团队"
-                value={workstation?.team || ''} onChange={e => {
-                  const scope = scopes.find(s=>s.team===e.currentTarget.value);
+          {!oneVisible ? <small>请选择一个可见项目，再选择一个任务范围。</small> :
+            <label>允许读取哪个来源的任务
+              <select name="stationTeam" aria-label="授权 Work Station 来源和范围"
+                value={workstation ? String(scopes.indexOf(workstation)) : ''} onChange={e => {
+                  const scope = scopes[e.currentTarget.value];
                   setScoped(scope ? {...scope,path:paths[0]} : null);
                 }}>
                 <option value="">不授权</option>
-                {scopes.map(s=><option key={s.team} value={s.team}>{s.team} · {role === 'planner' ? '读取任务并建议' : '只读'}</option>)}
+                {scopes.map((s,i)=><option key={i} value={String(i)}>{rangeLabel(s)} · {role === 'planner' ? '读取任务并建议' : '只读'}</option>)}
               </select>
-              <small>包含需求正文、评论及关联的执行与验收进度。停用插件或切换账号会暂停访问。</small>
+              <small>仅限选定的来源和账号，包含正文、评论与执行进度。停用来源或切换账号会暂停访问。</small>
             </label>}
         </fieldset>
       )}
@@ -377,7 +381,7 @@ export function Clients({ api, showTools, setSetup, setup }) {
             <p>
               {scopeName(api, p)}
               {p.history ? ' · 可读对话正文' : ''}
-              {p.workstation ? ' · Work Station / '+p.workstation.team+(api.service.tools(p).some(t=>t.name==='workstation_get_issue')?'':'（已暂停）') : ''}
+              {p.workstation ? ' · Work Station / '+rangeLabel(p.workstation)+(api.service.tools(p).some(t=>t.name==='workstation_get_issue')?'':'（已暂停）') : ''}
             </p>
             <div class="mc-title">
               <small>

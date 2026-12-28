@@ -1,13 +1,15 @@
 import { esc } from '../../ansi.js';
 import { icon,button } from '../ui.js';
 import { packageCall } from '../packages/catalog.js';
-import { compatibility, POINT, FORMAT } from '../../../plugins/source-sdk/protocol.js';
+import { compatibility, POINT, FORMAT, signed } from '../../../plugins/source-sdk/protocol.js';
 import { verifySource, provider, binding, loadSources } from './runtime.js';
 
 export function isSource(text) {
   try {return JSON.parse(text)?.format === FORMAT;} catch {return false;}
 }
 const access = (id,input) => input === 'linear.mcp' ? '读取当前 Linear 账号的任务和评论。凭据由 Vimber 保管。'
+  : input === 'outlook.flagged' ? '只同步指定文件夹的标旗邮件及正文预览。无需向来源包提供令牌，不下载附件。'
+  : input === 'feishu.my_tasks' ? '只读当前账号负责的未完成任务。无需向来源包提供令牌，不读取聊天消息。'
   : input === 'snapshot' ? '只读本机 feeds/'+id+'.json。脚本没有网络、终端和其他来源的访问权。'
   : '只使用包内数据。脚本没有网络、文件或终端访问权。';
 
@@ -35,7 +37,7 @@ export function reviewSource(h,raw,updateId) {
     `<section class="vp-intro"><strong>${esc(m.name)}</strong> <span class="vc-hash">${esc(upgrading && old.version ? 'v'+old.version+' → ' : '')}v${esc(m.version)}</span>
       <p>${esc(m.description)}</p>
       <p class="vc-sub">${esc(m.id)} · Work Station ${esc(m.dependencies['work-station'])} · 任务${capabilities.includes('projects')?'、项目':''}${capabilities.includes('comments')?'、评论':''}</p></section>
-      <p class="vp-notice">${icon('shield')} ${input==='linear.mcp'?'已核验官方签名':'第三方来源 · 未核验发布者'}　${esc(access(m.id,input))}</p>
+      <p class="vp-notice">${icon('shield')} ${signed(m.id)?'已核验官方签名':'第三方来源 · 未核验发布者'}　${esc(access(m.id,input))}</p>
       <p class="vc-sub">${esc(status ? status+'，安装后暂不运行。' : upgrading ? '保留启用状态。已连接的来源将使用新版同步。' : '安装后在 Work Station 的「来源」中连接。不会自动派发。')}</p>`,
     label, async () => {
       const { sandbox } = await import('../packages/sandbox.js');

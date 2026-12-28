@@ -56,3 +56,26 @@ test('output schemas compile, stale native mounts, revoked grants & delayed data
   assert.equal(response.error.code,'ACCESS_DENIED');
   assert.doesNotMatch(JSON.stringify(response),/must not/);
 });
+
+test('source consent requires a compatible driver, an exact revision and a successful second native check',async()=>{
+  const {grant,port,ctx,invoke,list}=setup();
+  const source='ext.source-company', revision='version-one';
+  grant.workstation={...grant.workstation,source,revision};
+  assert.deepEqual(await list(),[]); // pre-source driver
+  port.sourceApi=1;
+  assert.equal((await list()).length,3);
+  let count=0;
+  ctx.invoke=async (op,{request})=>{
+    assert.equal(op,'plugin_host');
+    assert.deepEqual(request,{op:'sourceAccess',source,revision,api:1,account:'me'});
+    if (++count===2) throw Error('disabled');
+  };
+  const result=await invoke('workstation_list_changes');
+  assert.equal(count,2);
+  assert.equal(result.error.code,'ACCESS_DENIED');
+  ctx.invoke=async ()=>{};
+  port.call=async()=>{grant.workstation.revision='version-two';return {body:'private'};};
+  const changed=await invoke('workstation_get_issue',{workspaceId:'abc',issueId:'id'});
+  assert.equal(changed.error.code,'ACCESS_DENIED');
+  assert.doesNotMatch(JSON.stringify(changed),/private/);
+});

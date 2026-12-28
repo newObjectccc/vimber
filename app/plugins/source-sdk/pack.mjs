@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createPrivateKey, sign, verify } from 'node:crypto';
 import { Script } from 'node:vm';
-import { DOMAIN, FORMAT, readSource, manifest } from './protocol.js';
+import { DOMAIN, FORMAT, readSource, manifest, signed } from './protocol.js';
 
 const dir = process.cwd();
 const read = path => readFileSync(join(dir,path),'utf8');
@@ -12,7 +12,7 @@ new Script('"use strict";\n' + code, { filename:'source.js' });
 if (!/\bfunction\s*\*\s*sync\s*\(/.test(code)) throw Error('请提供 function* sync(ctx) 入口');
 const payload = JSON.stringify({ manifest:m, code });
 const envelope = { format:FORMAT, payload };
-if (m.id === 'source-linear') {
+if (signed(m.id)) {
   const file = process.argv[2] || process.env.VIMBER_SIGNING_KEY_FILE;
   if (!file) throw Error('请指定发布密钥文件');
   const bytes = Buffer.from(DOMAIN + payload);

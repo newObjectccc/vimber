@@ -1,7 +1,7 @@
 import { Channel } from '@tauri-apps/api/core';
 import nacl from 'tweetnacl';
 import publishers from '../../../plugins/official-keys.json' with {type:'json'};
-import { readSource, POINT, DOMAIN, manifest, compatibility } from '../../../plugins/source-sdk/protocol.js';
+import { readSource, POINT, DOMAIN, manifest, compatibility, signed } from '../../../plugins/source-sdk/protocol.js';
 import { packageCall } from '../packages/catalog.js';
 
 const changed = '该来源已变更，请刷新后重试';
@@ -9,7 +9,7 @@ export const binding = ({id,revision}) => ({id,revision});
 export function verifySource(raw, expected) {
   const pkg = readSource(raw);
   if (expected && pkg.manifest.id !== expected) throw Error('请选择标识为 ' + expected + ' 的来源包');
-  if (pkg.manifest.id === 'source-linear') {
+  if (signed(pkg.manifest.id)) {
     const decode = (b64,n) => {
       const a = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
       if (a.length !== n) throw Error('发布签名长度无效');
@@ -17,7 +17,7 @@ export function verifySource(raw, expected) {
     };
     const message = new TextEncoder().encode(DOMAIN + pkg.envelope.payload);
     if (!nacl.sign.detached.verify(message,decode(pkg.envelope.signature,64),decode(publishers['work-station'].publicKey,32)))
-      throw Error('Linear 来源签名无效，请重新下载');
+      throw Error(pkg.manifest.name+' 来源签名无效，请重新下载');
   }
   return pkg;
 }
@@ -36,7 +36,7 @@ export function sourceInfo(row, host) {
     api:1,source:input === 'linear.mcp' ? 'linear.mine' : 'ext.'+m.id,
     enabled:row.enabled && !row.removed,removed:!!row.removed,active:!!(row.enabled && !blocked && !row.removed),
     blocked,bundled:!!row.bundled,overridden:!!row.overridden,previous:row.previous,input,capabilities,
-    authorization:input==='linear.mcp' ? 'browser' : 'local' };
+    official:signed(m.id),authorization:input==='linear.mcp' ? 'browser' : signed(m.id) ? 'token' : 'local' };
 }
 
 export async function loadSources(h) {
@@ -59,7 +59,7 @@ export function sourceAPI(h, enabled) {
     if (!enabled() || !record) throw Error(changed);
     return record;
   };
-  const run = async (ref, job=null, connect=false) => {
+  const run = async (ref, job=null, connect=false, credentials=null) => {
     const b = binding(current(ref));
     const { raw } = await packageCall(h,'extensionLoad',{binding:b});
     const pkg = verifySource(raw,b.id);
@@ -79,7 +79,7 @@ export function sourceAPI(h, enabled) {
         // out failed/late requests without replacing the prior snapshot.
         await h.host.invoke('plugin_source_reply',{ticket,result}).catch(()=>{});
       });
-      const result = await h.host.invoke('plugin_source',{binding:b,job,connect,channel});
+      const result = await h.host.invoke('plugin_source',{binding:b,job,connect,credentials,channel});
       current(b);
       return result;
     } finally { worker.stop(); }
@@ -88,7 +88,26 @@ export function sourceAPI(h, enabled) {
     api:1,
     list:()=>enabled() ? h.sourcePackages || [] : [],
     error:()=>h.sourceError || '',
-    sync:run,
+    async sync(ref,job,connect) {
+      const p=current(ref);
+      if (!connect || p.authorization!=='token') return run(p,job,connect);
+      // Keep credentials in the host dialog. Even the signed driver and its
+      // adapter receive only the outcome, never the submitted fields.
+      const { connectionFields }=await import('../panels.js');
+      current(p);
+      const dialog=h.dialog;
+      if (dialog.open || !h.visible) return {cancelled:true};
+      const feed=h.real.feeds.find(f=>f.source===p.source);
+      return new Promise(resolve=>{
+        let result={cancelled:true};
+        h.ask('连接 '+p.name,connectionFields(p.input,feed),'连接并同步',async values=>{
+          result=await run(p,null,true,{
+            token:values.get('token'),remember:values.has('remember'),folder:values.get('folder'),
+          });
+        });
+        dialog.addEventListener('close',()=>resolve(result),{once:true});
+      });
+    },
     comments:(ref,id,version) => h.rpc('sourceComments',{binding:binding(current(ref)),id,version}),
     disconnect:ref => h.rpc('sourceDisconnect',{binding:binding(current(ref))}),
     cancel:job => h.rpc('cancelLinear',{job}),

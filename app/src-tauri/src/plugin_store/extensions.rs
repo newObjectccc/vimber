@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 const OFFICIAL: &str = "source-linear";
 const DEFAULT: &str = include_str!("../../../plugins/sources/source-linear.vimber");
 const BAD: &str = "来源包格式无效，请检查接口版本和权限";
-const SIGNATURE: &str = "Linear 来源签名无效，已保留当前版本";
+const SIGNATURE: &str = "官方来源签名无效，已保留当前版本";
 const UNAVAILABLE: &str = "来源已停用、更新或卸载，请重新打开工作台";
 const DOMAIN: &str = "Vimber source v1\n";
 
@@ -139,8 +139,13 @@ fn verify(raw: &str) -> Result<Payload, String> {
     {
         return Err(BAD.into());
     }
-    if m.id == OFFICIAL {
-        if point.input != "linear.mcp" || m.name != "Linear" {
+    let services = [
+        (OFFICIAL, "Linear", "linear.mcp"),
+        ("source-outlook", "Outlook", "outlook.flagged"),
+        ("source-feishu", "飞书", "feishu.my_tasks"),
+    ];
+    if let Some((_, name, input)) = services.iter().find(|(id, _, _)| *id == m.id) {
+        if point.input != *input || m.name != *name {
             return Err(BAD.into());
         }
         let keys: Value = serde_json::from_str(include_str!("../../../plugins/official-keys.json"))
@@ -165,7 +170,9 @@ fn verify(raw: &str) -> Result<Payload, String> {
         .map_err(|_| SIGNATURE)?;
     } else if !matches!(point.input.as_str(), "embedded" | "snapshot")
         || envelope.signature.is_some()
-        || m.name.eq_ignore_ascii_case("linear")
+        || services
+            .iter()
+            .any(|(_, name, _)| m.name.eq_ignore_ascii_case(name))
     {
         return Err(BAD.into());
     }

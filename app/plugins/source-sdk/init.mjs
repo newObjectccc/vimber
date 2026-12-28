@@ -2,10 +2,10 @@
 // Standalone scaffold. Never install dependencies or run a downloaded plugin.
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { manifest, POINT } from './protocol.js';
+import { manifest, POINT, signed } from './protocol.js';
 
 const [name,...rest]=process.argv.slice(2);
-if (rest.length || !/^[a-z][a-z0-9-]{0,32}$/.test(name || '') || name==='linear')
+if (rest.length || !/^[a-z][a-z0-9-]{0,32}$/.test(name || '') || signed('source-'+name))
   throw Error('请提供一个小写短名称，如 node plugins/source-sdk/init.mjs my-company');
 const id='source-'+name, dir=resolve('vimber-'+id);
 const config=manifest({

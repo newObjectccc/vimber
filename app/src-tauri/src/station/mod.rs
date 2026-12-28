@@ -70,6 +70,7 @@ enum Operation {
     Sync {
         config: sources::Sync,
     },
+    SourceAccess { source: Option<String>, revision: Option<String>, account: String },
     SourceComments { binding: crate::plugin_store::extensions::Binding, id: String, version: String },
     SourceDisconnect { binding: crate::plugin_store::extensions::Binding },
     ConnectLinear { job: String },
@@ -214,6 +215,10 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         Sync { config } => {
             if config.source == "linear.mine" { crate::plugin_store::extensions::for_source(home, &config.source)?; }
             return sources::sync(home, config);
+        }
+        SourceAccess {source,revision,account} => {
+            adapters::access(core, source.as_deref(), revision.as_deref(), &account)?;
+            return Ok(Value::Null);
         }
         SourceComments {binding,id,version} => return adapters::comments(core,&conn,&binding,&id,&version),
         SourceDisconnect {binding} => return adapters::disconnect(core,&mut conn,&binding),

@@ -142,11 +142,12 @@ async fn plugin_source(
     binding: plugin_store::extensions::Binding,
     job: Option<String>,
     connect: bool,
+    credentials: Option<station::adapters::Credentials>,
     channel: Channel<Value>,
 ) -> Result<Value, String> {
     let core = app.core.get_or_init(open_core).clone()?;
     tauri::async_runtime::spawn_blocking(move || {
-        station::adapters::run(&core, &binding, job.as_deref(), connect, channel)
+        station::adapters::run(&core, &binding, job.as_deref(), connect, credentials, channel)
     }).await.map_err(|_| "来源读取已中止")?
 }
 

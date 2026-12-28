@@ -9,6 +9,7 @@ use crate::{
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+pub(crate) use sources::account::Credentials;
 use std::{
     collections::{HashMap, HashSet},
     sync::{mpsc, LazyLock, Mutex},
@@ -173,6 +174,12 @@ impl Batch {
         {
             return Err(INVALID.into());
         }
+        // Third-party comment counters are derived from the validated thread.
+        if !linear {
+            item.comments = None;
+            item.last_comment.clear();
+            item.comment_id.clear();
+        }
         let mut thread = None;
         if let Some(mut discussion) = e.discussion {
             if linear
@@ -321,11 +328,60 @@ fn collect(
     Err(LIMIT.into())
 }
 
+// Graph can report several changes to a message within one delta window.
+// Only the last state counts. Preserve native removals, dates, URLs, thread
+// identifiers and content. A mapping cannot invent or drop a single row.
+fn map_headers(
+    source: &Active,
+    account: &str,
+    mut rows: Vec<(Item, bool)>,
+    exchange: impl FnMut(bool, Value) -> Result<Value, String>,
+) -> Result<Vec<(Item, bool)>, String> {
+    let mut seen = HashSet::new();
+    rows.reverse();
+    rows.retain(|(i, _)| seen.insert(i.external.clone()));
+    rows.reverse();
+    let headers:Vec<_> = rows.iter().filter(|(_,present)| *present).map(|(i,_)| {
+        json!({"external":i.external,"code":i.code,"title":i.title,"priority":i.priority})
+    }).collect();
+    if headers.len() > 2000 {
+        return Err(LIMIT.into());
+    }
+    let batch = collect(
+        source,
+        json!({"items":headers}),
+        Some(account),
+        exchange,
+        |_, _| Err(INVALID.into()),
+    )?;
+    let mut mapped: HashMap<_, _> = batch
+        .items
+        .into_iter()
+        .map(|(i, _)| (i.external.clone(), i))
+        .collect();
+    if mapped.len() != headers.len() {
+        return Err(INVALID.into());
+    }
+    rows.into_iter()
+        .map(|(mut item, present)| {
+            if present {
+                let m = mapped.remove(&item.external).ok_or(INVALID)?;
+                item.code = m.code;
+                item.stage = m.stage;
+                item.project = m.project;
+                item.priority = m.priority;
+            }
+            Ok((item.finish(&source.source, account)?, present))
+        })
+        .collect()
+}
+
 pub(crate) fn run(
     core: &Core,
     binding: &Binding,
     job: Option<&str>,
     connect: bool,
+    credentials: Option<Credentials>,
     channel: Channel<Value>,
 ) -> Result<Value, String> {
     let home = &core.home;
@@ -341,12 +397,23 @@ pub(crate) fn run(
         core.drivers.require(home, "work-station")?;
         Ok(result)
     };
+    let account = sources::account::accepts(&source.input);
+    if credentials.is_some() != (account && connect)
+        || (job.is_some() && source.input != "linear.mcp")
+    {
+        return Err(INVALID.into());
+    }
     if source.input == "linear.mcp" {
         return sources::linear::adapter(core, &source, job, |identity, ctx, call| {
             Ok(collect(&source, ctx, Some(identity), exchange, call)?.items)
         });
     }
     let _lease = files::lock(home, &source.source)?;
+    if account {
+        return sources::account::sync(core, &mut conn, &source, credentials, |id, rows| {
+            map_headers(&source, id, rows, exchange)
+        });
+    }
     let previous =
         db::feed(&conn, &source.source)?.filter(|f| f.source_instance == source.instance);
     if previous.is_none() && !connect {
@@ -400,9 +467,13 @@ pub(super) fn filter_snapshot(home: &std::path::Path, snapshot: &mut Value) {
             if s.source != key || feed["sourceInstance"] != s.instance {
                 return false;
             }
+            feed["connected"] = json!(
+                !sources::account::accepts(&s.input)
+                    || feed["remembered"] == true
+                    || sources::has(home, &key, false)
+            );
             visible.insert(key);
             feed.as_object_mut().unwrap().remove("sourceInstance");
-            feed["connected"] = json!(true);
         } else {
             let available = key != "linear.mine" || extensions::for_source(home, &key).is_ok();
             feed["connected"] = json!(
@@ -431,6 +502,43 @@ pub(super) fn require_connected(conn: &Connection, source: &Active) -> Result<()
         return Err(MISMATCH.into());
     }
     Ok(())
+}
+
+// Validate the origin of a scoped reader or delivery in native storage too.
+// A grant made before source packages existed always means Linear only.
+pub(crate) fn access(
+    core: &Core,
+    key: Option<&str>,
+    revision: Option<&str>,
+    account: &str,
+) -> Result<Active, String> {
+    let home = &core.home;
+    let conn = db::open(home)?;
+    require_driver(core, &conn, "work-station")?;
+    let active = match (key, revision) {
+        (None, None) => extensions::for_source(home, "linear.mine")?,
+        (Some(k), Some(rev)) if k.starts_with("ext.") && !rev.is_empty() => {
+            let source = extensions::for_source(home, k)?;
+            if source.binding.revision != rev {
+                return Err(MISMATCH.into());
+            }
+            core.drivers.require_source(home, source.minimum)?;
+            source
+        }
+        _ => return Err(MISMATCH.into()),
+    };
+    let feed = db::feed(&conn, &active.source)?.ok_or(MISMATCH)?;
+    if feed.account != account
+        || (active.source != "linear.mine" && feed.source_instance != active.instance)
+        || (matches!(
+            active.input.as_str(),
+            "linear.mcp" | "outlook.flagged" | "feishu.my_tasks"
+        ) && !feed.remembered
+            && !sources::has(home, &active.source, feed.oauth))
+    {
+        return Err(MISMATCH.into());
+    }
+    Ok(active)
 }
 
 pub(super) fn comments(
@@ -474,6 +582,7 @@ pub(super) fn disconnect(core: &Core, conn: &mut Connection, b: &Binding) -> Res
     } else {
         let _lease = files::lock(home, &source.source)?;
         source.commit(home, || {
+            sources::account::forget(home, conn, &source)?;
             db::write(conn, |c| db::disconnect(c, &source.source))
         })?;
     }
@@ -527,6 +636,63 @@ mod tests {
             ],
         ] {
             assert!(collect_pages(steps).is_err());
+        }
+    }
+    #[test]
+    fn mail_deltas_keep_only_current_headers_and_preserve_native_details() {
+        let source = Active {
+            input: "outlook.flagged".into(),
+            source: "ext.source-outlook".into(),
+            capabilities: vec![],
+            ..company()
+        };
+        let row = |id: &str, title: &str| Item {
+            external: id.into(),
+            title: title.into(),
+            body: "private preview".into(),
+            due_zone: "Beijing".into(),
+            received: "yesterday".into(),
+            thread: "private thread".into(),
+            priority: 2,
+            ..Default::default()
+        };
+        let rows = vec![
+            (row("gone", "old"), true),
+            (row("keep", "current"), true),
+            (row("gone", "not flagged"), false),
+        ];
+        let current = json!({"external":"keep","code":"","title":"current","priority":2});
+        let mapped = map_headers(&source,"real-account",rows.clone(),|start,data| {
+            if !start {return Ok(json!({"done":true}))}
+            assert_eq!(data,json!({"items":[current]}));
+            Ok(json!({"items":[{"external":"keep","code":"重要","title":"spoof","body":"spoof","project":"flagged"}]}))
+        }).unwrap();
+        assert_eq!(mapped.len(), 2);
+        assert_eq!(mapped[0].0.body, "private preview");
+        assert_eq!(mapped[0].0.due_zone, "Beijing");
+        assert_eq!(mapped[0].0.received, "yesterday");
+        assert_eq!(mapped[0].0.thread, "private thread");
+        assert_eq!(mapped[0].0.title, "current");
+        assert_eq!(mapped[0].0.code, "重要");
+        assert_eq!(mapped[0].0.source, "ext.source-outlook");
+        assert_eq!(mapped[0].0.account, "real-account");
+        assert!(!mapped[1].1);
+        for bad in [
+            json!({"items":[]}),
+            json!({"items":[{"external":"gone","code":"F","title":"x"}]}),
+            json!({"call":"peek","args":{}}),
+            json!({"account":"other","items":[]}),
+        ] {
+            assert!(
+                map_headers(&source, "real-account", rows.clone(), |first, _| {
+                    Ok(if first {
+                        bad.clone()
+                    } else {
+                        json!({"done":true})
+                    })
+                })
+                .is_err()
+            );
         }
     }
     #[test]

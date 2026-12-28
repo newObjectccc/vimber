@@ -119,15 +119,17 @@ pub(crate) fn mcp_control(app: State<'_, App>, change: Control) -> Result<Value,
                     || projects.len() != 1
                     || scope.account.is_empty()
                     || scope.account.chars().count() > 512
-                    || scope.team.trim().is_empty()
+                    || ((scope.source.is_none() || !scope.team.is_empty()) && scope.team.trim().is_empty())
                     || scope.team.chars().count() > 100
                     || scope.team.chars().any(char::is_control)
                     || scope.account.chars().any(char::is_control)
                 {
-                    return Err("请选择单个项目和有效的 Linear 团队".into());
+                    return Err("请选择单个项目和有效的工作台来源".into());
                 }
                 let core = app.core()?;
-                core.drivers.require(&core.home, "work-station")?;
+                crate::station::adapters::access(
+                    core, scope.source.as_deref(), scope.revision.as_deref(), &scope.account,
+                )?;
             }
             let (mut profile, key) = Profile::issue(name, role, projects, session, history)?;
             profile.workstation = workstation;
