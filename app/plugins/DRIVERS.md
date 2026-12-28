@@ -61,6 +61,12 @@ codesign --verify --deep --strict "$app_path"
 5. [接口适配器](../src/plugins/official/context.js) 提供面板生命周期、对话框、提示和当前会话。`workflow` 调用文档、来源和双会话服务。`repository` 使用卡片 ID 和类型化操作，写入仍经本机仓库状态、预览和确认校验。原生服务仅接受已挂载的版本。替换或卸载会撤销访问，另一个窗口的过期请求同样被拒绝。适配器用于控制版本耦合。签名驱动有 DOM 访问权，必须按同等于宿主代码的标准审查。
 6. [画布](../src/plugins/paired-sessions.js) 继续维护已有双会话的卡片、身份和关联。API v2 面板继续在隔离的 QuickJS 中运行，无法通过请求服务或声明标识获得官方驱动权限。
 
+### 按需读取 Linear 评论
+
+Work Station 检测到 `workflowComments === 1` 后可调用 `workflow('linearComments', {id, version})`。两个参数均来自当前本地 Issue。宿主校验驱动、账号和任务版本，再使用该来源已有的只读授权分页读取正文与回复。返回的每条记录包含 `id`、`parentId`、`author`、`createdAt`、`body`、`quotedText`、`resolved` 和 `url`。正文是未受信任的 Markdown，显示时禁用原生 HTML，仅允许从 Linear 上传域加载图片。
+
+评论读取不会更新已读状态或将全文写入本地任务快照。缺少此能力时只能显示列表摘要。分页缺失、账号变化或讨论超出读取上限时返回错误，界面应提示重试或打开原文。
+
 ## 原生回归
 
 以 `cargo build --locked --features e2e,tauri/custom-protocol --bin vim-canvas` 构建测试程序前，先在 `app/` 运行 `npm run build`，然后进入 `src-tauri/`。测试程序只用于隔离环境。把同一个可执行文件分别复制到空目录、已按上文装入 `Plugins/` 的目录。

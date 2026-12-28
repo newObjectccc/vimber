@@ -120,30 +120,33 @@ fn discussions(rpc: &mut Session<'_>, tool: &str, batch: &mut Batch, account: &s
     Ok(())
 }
 
-pub(super) fn read(http: &Http, token: &str) -> Result<(String, Batch), String> {
-    let mut rpc = Session::connect(http, token)?;
-    let tools = rpc.tools()?;
-    let find = |s: &str| {
-        tools
-            .iter()
-            .find(|t| t.replace('_', "").eq_ignore_ascii_case(s))
-            .map(String::as_str)
-    };
-    let list = find("ListIssues").ok_or(UNSUPPORTED)?;
+pub(super) fn tool<'a>(tools: &'a [String], name: &str) -> Option<&'a str> {
+    tools.iter().find(|t| t.replace('_', "").eq_ignore_ascii_case(name)).map(String::as_str)
+}
+
+pub(super) fn identity(rpc: &mut Session<'_>, tools: &[String]) -> Result<(String, String, bool), String> {
     // Linear also serves the earlier snake_case tool set to some workspaces.
-    let (account, user, legacy) = if let Some(name) = find("GetCurrentUser") {
+    if let Some(name) = tool(tools, "GetCurrentUser") {
         let reply = rpc.call(
             name,
             json!({"select":{"id":true,"organization":{"select":{"id":true}}}}),
         )?;
         let viewer = reply.get("user").unwrap_or(&reply);
         let id = field(viewer, "id")?.to_owned();
-        (format!("{}/{}", field(&viewer["organization"], "id")?, id), id, false)
+        Ok((format!("{}/{}", field(&viewer["organization"], "id")?, id), id, false))
     } else {
-        let reply = rpc.call(find("GetUser").ok_or(UNSUPPORTED)?, json!({"query":"me"}))?;
+        let reply = rpc.call(tool(tools, "GetUser").ok_or(UNSUPPORTED)?, json!({"query":"me"}))?;
         let id = field(&reply, "id")?.to_owned();
-        (format!("mcp/{id}"), id, true)
-    };
+        Ok((format!("mcp/{id}"), id, true))
+    }
+}
+
+pub(super) fn read(http: &Http, token: &str) -> Result<(String, Batch), String> {
+    let mut rpc = Session::connect(http, token)?;
+    let tools = rpc.tools()?;
+    let find = |s: &str| tool(&tools, s);
+    let list = find("ListIssues").ok_or(UNSUPPORTED)?;
+    let (account, user, legacy) = identity(&mut rpc, &tools)?;
     let mut seen = HashSet::new();
     let mut cursor = Value::Null;
     let mut batch = vec![];

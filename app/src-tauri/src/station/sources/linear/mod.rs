@@ -1,5 +1,6 @@
 //! One authorization for the bundled station. The old GraphQL credential
 //! slot is separate, including when upgrading an existing installation.
+mod comments;
 mod issues;
 mod mcp;
 mod oauth;
@@ -50,7 +51,11 @@ fn save(home: &Path, grant: &Grant, remembered: bool) -> Result<(), String> {
     auth::save(home, KEY, &encoded, remembered, false)
 }
 
-fn read(home: &Path, state: &FeedState) -> Result<Batch, String> {
+fn authorized<T>(
+    home: &Path,
+    state: &FeedState,
+    request: impl Fn(&Http, &str) -> Result<T, String>,
+) -> Result<T, String> {
     let http = Http::new();
     let grant = auth::read(home, KEY, state.remembered)?;
     let mut grant: Grant = serde_json::from_str(&grant).map_err(|_| mcp::AUTH)?;
@@ -59,18 +64,40 @@ fn read(home: &Path, state: &FeedState) -> Result<Batch, String> {
         grant.refresh(&http)?;
         save(home, &grant, state.remembered)?;
     }
-    let (account, items) = match issues::read(&http, &grant.access_token) {
+    match request(&http, &grant.access_token) {
         Err(e) if !expired && e == mcp::AUTH && grant.refresh_token.is_some() => {
             grant.refresh(&http)?;
             save(home, &grant, state.remembered)?;
-            issues::read(&http, &grant.access_token)?
+            request(&http, &grant.access_token)
         }
-        other => other?,
-    };
+        other => other,
+    }
+}
+
+fn read(home: &Path, state: &FeedState) -> Result<Batch, String> {
+    let (account, items) = authorized(home, state, issues::read)?;
     if account != state.account {
         return Err("Linear 账号已变化，请先断开再重新授权".into());
     }
     Ok(items)
+}
+
+// Resolve the upstream Issue from a still-present local revision. Never accept
+// arbitrary account IDs, remote IDs or a query from a driver.
+pub fn comments(home: &Path, conn: &Connection, id: &str, version: &str) -> Result<Value, String> {
+    let _lock = files::lock(home, LINEAR)?;
+    let item = db::original(conn, id, Some(version))?;
+    let state = db::feed(conn, LINEAR)?.ok_or("请先连接 Linear")?;
+    if item.source != LINEAR || item.account != state.account {
+        return Err("Linear 账号或任务已变化，请刷新列表".into());
+    }
+    let rows = if state.oauth {
+        authorized(home, &state, |http, token| comments::read(http, token, &item))?
+    } else {
+        let token = auth::read(home, LINEAR, state.remembered)?;
+        comments::graphql(&http::Client::new(LINEAR, &token)?, &item)?
+    };
+    Ok(json!(rows))
 }
 
 fn commit(conn: &mut Connection, mut state: FeedState, items: Batch) -> Result<Value, String> {
