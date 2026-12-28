@@ -69,6 +69,7 @@ enum Operation {
         config: sources::Sync,
     },
     ConnectLinear { job: String },
+    LinearComments { id: String, version: String },
     LinearDocs { target: pipeline::Target },
     SaveLinearDoc { target: pipeline::Target, doc: pipeline::Doc, body: String, expected: String },
     LaunchLinear { plan: pipeline::Plan },
@@ -157,7 +158,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
     let mut conn = db::open(home)?;
     match &request.op {
         Repository { .. } => require_driver(core, &conn, "codediff")?,
-        ConnectLinear { .. } | LinearDocs { .. } | SaveLinearDoc { .. }
+        ConnectLinear { .. } | LinearComments { .. } | LinearDocs { .. } | SaveLinearDoc { .. }
         | LaunchLinear { .. } | StartListener { .. } | LinearReport { .. } | ControlLinear { .. } => require_driver(core, &conn, "work-station")?,
         _ => {}
     }
@@ -196,6 +197,11 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         CancelBrief { job } => briefing::cancel(&job)?,
         Sync { config } => return sources::sync(home, config),
         ConnectLinear { job } => return sources::linear::connect(home, &job),
+        LinearComments { id, version } => {
+            let comments = sources::linear::comments(home, &conn, &id, &version)?;
+            require_driver(core, &conn, "work-station")?;
+            return Ok(comments);
+        }
         CancelLinear { job } => sources::linear::cancel(&job)?,
         LinearDocs { target } => return Ok(json!(target.read(home)?)),
         SaveLinearDoc { target, doc, body, expected } => return target.save(home, doc, &body, &expected),

@@ -139,6 +139,7 @@ impl<'a> Session<'a> {
         if !matches!(
             op.as_str(),
             "getcurrentuser" | "getuser" | "listissues" | "getissue" | "queryissueactivity"
+                | "retrieveentities" | "listcomments"
         ) {
             return Err("只支持读取 Linear Issue".into());
         }

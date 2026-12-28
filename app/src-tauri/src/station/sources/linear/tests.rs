@@ -26,7 +26,7 @@ fn consent_is_read_only_pkce_and_sync_uses_only_the_selected_account() {
     };
     let app = thread::spawn(move || {
         let mut challenge = String::new();
-        for i in 0..10 {
+        for i in 0..15 {
             let (mut stream, _) = listener.accept().unwrap();
             let mut input = BufReader::new(&stream);
             let mut head = String::new();
@@ -54,7 +54,7 @@ fn consent_is_read_only_pkce_and_sync_uses_only_the_selected_account() {
                     assert!(v["redirect_uris"][0].as_str().unwrap().starts_with("http://127.0.0.1:"));
                     json!({"client_id":"desktop"})
                 }
-                1 | 9 => {
+                1 | 14 => {
                     let fields: HashMap<String, String> =
                         url::form_urlencoded::parse(body.as_bytes()).into_owned().collect();
                     assert!(head.starts_with("post /token "));
@@ -70,27 +70,36 @@ fn consent_is_read_only_pkce_and_sync_uses_only_the_selected_account() {
                 }
                 _ => {
                     assert!(head.starts_with("post /mcp ") && head.contains("authorization: bearer short"));
-                    if i > 2 {
+                    if i != 2 && i != 9 {
                         assert!(head.contains("mcp-session-id: station-test"));
                     }
                     let args = &v["params"]["arguments"];
                     let result = match i {
-                        2 => {
+                        2 | 9 => {
                             assert_eq!(v["method"], "initialize");
                             json!({"protocolVersion":"2025-06-18"})
                         }
-                        3 => {
+                        3 | 10 => {
                             assert_eq!(v["method"], "notifications/initialized");
                             assert!(v.get("id").is_none());
                             Value::Null
                         }
-                        4 => {
+                        4 | 11 => {
                             assert_eq!(v["method"], "tools/list");
-                            json!({"tools":[{"name":"GetCurrentUser"},{"name":"ListIssues"},{"name":"QueryIssueActivity"},{"name":"UpdateIssue"}]})
+                            json!({"tools":[{"name":"GetCurrentUser"},{"name":"ListIssues"},{"name":"QueryIssueActivity"},{"name":"RetrieveEntities"},{"name":"UpdateIssue"}]})
                         }
-                        5 => {
+                        5 | 12 => {
                             assert_eq!(v["params"]["name"], "GetCurrentUser");
                             json!({"structuredContent":{"user":{"id":"me","organization":{"id":"org"}}}})
+                        }
+                        13 => {
+                            assert_eq!(v["params"]["name"], "RetrieveEntities");
+                            assert_eq!(args["entities"], json!([{"type":"Issue","id":"id6"}]));
+                            assert_eq!(args["selectByType"]["Issue"]["comments"]["select"]["body"], true);
+                            json!({"structuredContent":{"entities":[{
+                                "id":"id6","identifier":"WEB-6","assignee":{"id":"me"},
+                                "comments":[{"id":"x","createdAt":"recent","body":"full","replies":[]}]
+                            }]}})
                         }
                         8 => {
                             assert_eq!(v["params"]["name"], "QueryIssueActivity");
@@ -148,9 +157,43 @@ fn consent_is_read_only_pkce_and_sync_uses_only_the_selected_account() {
     assert_eq!(batch[0].0.last_comment, "Alex · first");
     assert_eq!(batch[1].0.last_comment, "Sam · second");
     assert_eq!(batch[0].0.comments, Some(9));
+    let rows = comments::read(&http, &grant.access_token, &batch[0].0).unwrap();
+    assert_eq!(json!(rows)[0]["body"], "full");
     grant.refresh(&http).unwrap();
     assert_eq!(grant.access_token, "rotated");
     assert_eq!(app.join().unwrap(), expected);
+}
+
+#[test]
+fn discussion_requires_a_current_item_in_the_connected_account_before_auth() {
+    let home = crate::station::test_dir();
+    let mut conn = db::open(&home).unwrap();
+    let item = Item {
+        external: "test".into(),
+        title: "Issue".into(),
+        ..Default::default()
+    }
+    .finish(LINEAR, "org/old")
+    .unwrap();
+    let state = FeedState {
+        source: LINEAR.into(),
+        account: "org/current".into(),
+        oauth: true,
+        ..Default::default()
+    };
+    db::write(&mut conn, |c| db::sync(c, &state, true, &[(item.clone(), true)])).unwrap();
+    assert!(comments(&home, &conn, &item.id, "stale")
+        .unwrap_err()
+        .contains("任务已失效"));
+    assert!(comments(&home, &conn, &item.id, &item.version)
+        .unwrap_err()
+        .contains("账号或任务已变化"));
+    db::disconnect(&conn, LINEAR).unwrap();
+    assert!(comments(&home, &conn, &item.id, &item.version)
+        .unwrap_err()
+        .contains("任务已失效"));
+    drop(conn);
+    std::fs::remove_dir_all(home).unwrap();
 }
 
 #[test]
