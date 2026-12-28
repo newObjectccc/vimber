@@ -58,7 +58,7 @@ codesign --verify --deep --strict "$app_path"
 2. 应用数据目录里的 `drivers.sqlite3` 保存用户安装包或卸载标记。每次安装、卸载、恢复都在 SQLite 事务中比较并轮换修订号，过期的确认框不能覆盖新选择。用户安装版本优先于随附版本。损坏的覆盖包会提示修复，不会静默运行其他版本。
 3. [注册表](../src/plugins/official/catalog.js) 在消费端使用 [TweetNaCl](https://github.com/dchest/tweetnacl-js) 再验一次签名，合并本地 JSON 和隔离面板，解决名称、按键和个人配置。手工编辑 JSON 或设置 `builtin` 字段无法注册官方身份。没有有效签名时不会导入代码。
 4. [运行时](../src/plugins/official/runtime.js) 只为激活的驱动挂载界面与 CSS。卸载、更新、停用会释放旧监听器和样式。安装时验证启用版本的模块导出和实例工厂。已停用版本等到启用时加载。
-5. [接口适配器](../src/plugins/official/context.js) 提供面板生命周期、对话框、提示和当前会话。`workflow` 调用文档、来源和双会话服务。`repository` 使用卡片 ID 和类型化操作，写入仍经本机仓库状态、预览和确认校验。适配器用于控制版本耦合。签名驱动有 DOM 访问权，必须按同等于宿主代码的标准审查。
+5. [接口适配器](../src/plugins/official/context.js) 提供面板生命周期、对话框、提示和当前会话。`workflow` 调用文档、来源和双会话服务。`repository` 使用卡片 ID 和类型化操作，写入仍经本机仓库状态、预览和确认校验。原生服务仅接受已挂载的版本。替换或卸载会撤销访问，另一个窗口的过期请求同样被拒绝。适配器用于控制版本耦合。签名驱动有 DOM 访问权，必须按同等于宿主代码的标准审查。
 6. [画布](../src/plugins/paired-sessions.js) 继续维护已有双会话的卡片、身份和关联。API v2 面板继续在隔离的 QuickJS 中运行，无法通过请求服务或声明标识获得官方驱动权限。
 
 ## 原生回归

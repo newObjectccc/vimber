@@ -42,6 +42,7 @@ struct Core {
     hooks: agents::Hooks,
     // Serialize a lifecycle transition with the corresponding ownership check.
     monitor: Mutex<poll::Monitor>,
+    drivers: driver_store::Access,
 }
 
 impl Core {
@@ -77,7 +78,7 @@ fn open_core() -> Result<Core, String> {
     fs::create_dir_all(home.join("status")).map_err(|e| format!("无法创建 {}：{e}", home.display()))?;
     let tmux = tmux::Tmux::new(&home);
     let hooks = agents::write_hooks(&home).map_err(|e| e.to_string())?;
-    Ok(Core { home, tmux, hooks, monitor: Mutex::default() })
+    Ok(Core { home, tmux, hooks, monitor: Mutex::default(), drivers: Default::default() })
 }
 
 #[derive(Serialize)]
@@ -117,7 +118,8 @@ fn refresh_agents(app: State<'_, App>, reload: bool) -> Result<(Vec<agents::Agen
 
 #[tauri::command(async)]
 fn driver_packages(app: State<'_, App>, request: driver_store::Request) -> Result<Value, String> {
-    driver_store::handle(&app.core()?.home, request)
+    let core = app.core()?;
+    driver_store::handle(&core.home, &core.drivers, request)
 }
 
 #[tauri::command(async)]

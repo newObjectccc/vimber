@@ -142,6 +142,12 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         return Err("工作台接口不兼容，请更新应用".into());
     }
     use Operation::*;
+    match &request.op {
+        Repository { .. } => core.drivers.require(home, "codediff")?,
+        ConnectLinear { .. } | LinearDocs { .. } | SaveLinearDoc { .. }
+        | LaunchLinear { .. } | StartListener { .. } => core.drivers.require(home, "work-station")?,
+        _ => {}
+    }
     let mut conn = db::open(home)?;
     match request.op {
         Repository { card, action } => return repository::handle(home, &conn, &core.tmux, &card, action),

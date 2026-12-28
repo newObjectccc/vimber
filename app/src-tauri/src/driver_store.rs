@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use uuid::Uuid;
 
 pub(crate) const LIMIT: usize = 512 * 1024;
@@ -40,6 +40,9 @@ pub(crate) fn reserved(id: &str) -> bool {
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Request {
     Catalog,
+    Activate {
+        drivers: BTreeMap<String, Option<String>>,
+    },
     Install {
         id: String,
         expected: Option<String>,
@@ -195,9 +198,77 @@ fn catalog(conn: &Connection, dir: &Path, trust: &Publishers) -> Result<Value, S
     Ok(Value::Array(rows))
 }
 
-fn apply(home: &Path, dir: &Path, trust: &Publishers, req: Request) -> Result<Value, String> {
+// Service access is granted only after a verified driver factory has been
+// mounted. A catalog read alone (e.g. for the derivation wizard) grants nothing.
+#[derive(Default)]
+pub(crate) struct Access(Mutex<BTreeMap<String, Option<String>>>);
+
+impl Access {
+    pub(crate) fn require(&self, home: &Path, id: &str) -> Result<(), String> {
+        let active = self.0.lock().map_err(|_| CHANGED)?;
+        let expected = active
+            .get(id)
+            .ok_or("请先在插件管理中安装并启用对应的官方插件")?;
+        // A different instance may have removed or replaced the package.
+        // Check the short revision, without loading code on every service call.
+        let actual: Option<String> = open(home)?
+            .query_row("SELECT revision FROM drivers WHERE id=?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(sql)?;
+        if expected != &actual {
+            return Err(CHANGED.into());
+        }
+        Ok(())
+    }
+}
+
+fn activate(
+    conn: &Connection,
+    dir: &Path,
+    trust: &Publishers,
+    id: &str,
+    revision: &Option<String>,
+) -> Result<(), String> {
+    let publisher = trust.get(id).ok_or("未知官方插件")?;
+    let choice = choice(conn, id)?;
+    if choice.removed || choice.revision != *revision {
+        return Err(CHANGED.into());
+    }
+    if let Some(content) = choice.content {
+        verify(id, publisher, &content)?;
+    } else if bundled(dir, id, publisher)?.is_none() {
+        return Err(CHANGED.into());
+    }
+    Ok(())
+}
+
+fn apply(
+    home: &Path,
+    dir: &Path,
+    trust: &Publishers,
+    access: &Access,
+    req: Request,
+) -> Result<Value, String> {
+    let mut active = access.0.lock().map_err(|_| CHANGED)?;
+    if matches!(req, Request::Activate { .. }) {
+        active.clear();
+    }
     let mut conn = open(home)?;
     let (id, expected, removed, content) = match req {
+        Request::Activate { drivers } => {
+            let mut failures = json!({});
+            for (id, revision) in drivers {
+                match activate(&conn, dir, trust, &id, &revision) {
+                    Ok(()) => {
+                        active.insert(id, revision);
+                    }
+                    Err(error) => failures[id] = json!(error),
+                }
+            }
+            return Ok(failures);
+        }
         Request::Catalog => return catalog(&conn, dir, trust),
         Request::Install {
             id,
@@ -227,11 +298,12 @@ fn apply(home: &Path, dir: &Path, trust: &Publishers, req: Request) -> Result<Va
     )
     .map_err(sql)?;
     tx.commit().map_err(sql)?;
+    active.remove(&id);
     Ok(json!({"revision":revision}))
 }
 
-pub(crate) fn handle(home: &Path, req: Request) -> Result<Value, String> {
-    apply(home, &plugins_dir()?, publishers(), req)
+pub(crate) fn handle(home: &Path, access: &Access, req: Request) -> Result<Value, String> {
+    apply(home, &plugins_dir()?, publishers(), access, req)
 }
 
 #[cfg(test)]

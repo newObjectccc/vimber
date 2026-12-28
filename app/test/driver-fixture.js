@@ -7,6 +7,7 @@ export function driverFixture(storage, {op,id,expected,content}) {
   if (op === 'catalog') return Object.keys(publishers).map(id => ({
     id, revision:null, removed:false, ...rows[id], bundled:bundled['../official/'+id+'.vimber'] || null,
   }));
+  if (op === 'activate') return {};
   if (!Object.hasOwn(publishers,id) || (rows[id]?.revision ?? null) !== expected) throw Error('插件已更改');
   rows[id] = { revision:crypto.randomUUID(), removed:op === 'remove', content:op === 'install' ? content : null };
   sessionStorage.setItem(storage,JSON.stringify(rows));

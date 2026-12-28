@@ -8,6 +8,7 @@ struct Store {
     dir: PathBuf,
     trust: Publishers,
     key: SigningKey,
+    access: Access,
 }
 impl Drop for Store {
     fn drop(&mut self) {
@@ -33,6 +34,7 @@ impl Store {
             dir,
             key,
             trust,
+            access: Access::default(),
         }
     }
     fn package(&self, version: &str, service: &str) -> String {
@@ -46,6 +48,7 @@ impl Store {
             &self.home,
             &self.dir,
             &self.trust,
+            &self.access,
             serde_json::from_value(req).unwrap(),
         )
     }
@@ -116,4 +119,41 @@ fn rejects_wrong_identity_signature_service_version_and_unsafe_paths() {
         .unwrap();
     assert!(store.row()["error"].is_string());
     assert!(store.row()["content"].is_null());
+}
+
+#[test]
+fn only_mounted_revisions_can_call_services_and_other_instances_revoke_stale_access() {
+    let store = Store::new();
+    let version = store.package("1.0.0", "repository");
+    fs::write(store.dir.join("sample.vimber"), &version).unwrap();
+    let ready = json!({"op":"activate","drivers":{"sample":null}});
+    let required = || store.access.require(&store.home, "sample");
+    assert!(required().is_err());
+    assert_eq!(store.call(ready.clone()).unwrap(), json!({}));
+    assert!(required().is_ok());
+    store.call(json!({"op":"activate","drivers":{}})).unwrap();
+    assert!(required().is_err());
+    store.call(ready.clone()).unwrap();
+    let receipt = store
+        .call(json!({"op":"install","id":"sample","content":version}))
+        .unwrap();
+    assert!(required().is_err());
+    assert!(store.call(ready).unwrap()["sample"].is_string());
+    let active = json!({"op":"activate","drivers":{"sample":receipt["revision"],"unknown":null}});
+    assert!(store.call(active.clone()).unwrap()["unknown"].is_string());
+    assert!(required().is_ok());
+    let other = Access::default();
+    apply(
+        &store.home,
+        &store.dir,
+        &store.trust,
+        &other,
+        serde_json::from_value(json!({
+            "op":"remove","id":"sample","expected":receipt["revision"]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(required().is_err());
+    assert!(store.call(active).unwrap()["sample"].is_string());
 }

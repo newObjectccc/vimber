@@ -3,6 +3,7 @@ import { builtinAgents } from '../../agent-status.js';
 import { markdownField } from '../../composer.js';
 import { resolvePlugins } from '../registry.js';
 import { slotFor } from '../contributions.js';
+import { driverCall } from './catalog.js';
 import { driverContext } from './context.js';
 
 // Only called for verified payloads, after consent or on a normal reload.
@@ -69,6 +70,21 @@ export async function syncDrivers(h, catalog, files, switches) {
       const item = files.find(f => f.builtin && f.file === id+'.vimber');
       if (item) item.error = state.error;
     }
+  }
+  // Agree on the exact mounted revisions before publishing commands or
+  // allowing new native requests. A failed slot leaves its peers available.
+  const drivers = Object.fromEntries([...mounted.keys()].map(id => [id, catalog.states.get(id).revision]));
+  const failed = await driverCall(h,'activate',{drivers}).catch(error =>
+    Object.fromEntries(Object.keys(drivers).map(id => [id,String(error)])));
+  for (const [id,reason] of Object.entries(failed)) {
+    const instance = mounted.get(id);
+    if (!instance) continue;
+    try { instance.dispose(); } catch { /* the context has already been revoked */ }
+    mounted.delete(id);
+    h.drivers.delete(slotFor(id).kind);
+    catalog.states.get(id).error = reason;
+    const item = files.find(f => f.builtin && f.file === id+'.vimber');
+    if (item) item.error = reason;
   }
   return resolvePlugins(files,switches);
 }

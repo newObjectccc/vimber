@@ -81,6 +81,14 @@ async function drive(pass,bundled,[first,latest]) {
       await until(async () => (await invoke('e2e_plugin_menu',{select:null})).items
         .some(x => x.name.startsWith(title(id))) === active,'native menu '+id);
       if (id === di) ok(h.sessionActions.some(x => x.command === di) === active,'session action');
+      if (!active) {
+        const request = id === di ? {op:'repository',card:'s0',action:{kind:'repository'}} :
+          {op:'startListener',id:'uninstalled'};
+        let denial = '';
+        try { await invoke('plugin_host',{request:{api:1,...request}}); }
+        catch (e) { denial = String(e); }
+        ok(denial.includes('安装并启用'),'native service not revoked: '+id+' '+denial);
+      }
     };
     const review = async (source,id) => {
       selection = source;
