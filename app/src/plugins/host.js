@@ -8,6 +8,7 @@ import { dayKey } from './deadlines.js';
 import { MANAGE } from './menu.js';
 import './appearance.css';
 import { fullCatalog } from './official/catalog.js';
+import { checkUpdates, updateTick, updateCount, managerKey } from './official/updates.js';
 import { syncDrivers } from './official/runtime.js';
 import { sessionPairs } from './paired-sessions.js';
 import { createDrivers } from './drivers.js';
@@ -117,6 +118,7 @@ export class PluginHost {
   }
   get readerReturn() { return this.panel === 'today' || this.driver?.returnFromReader ? this.panel : null; }
   localKey(e) {
+    if (this.panel === 'manager' && !this.dialog.open) return managerKey(this,e);
     if (this.dialog.open) return this.driver?.dialogKey?.(e);
     return this.driver?.key?.(e);
   }
@@ -140,6 +142,7 @@ export class PluginHost {
     }
   }
   guide() {
+    if (this.panel === 'manager') return {name:'PLUGIN',color:'blue',keys:[['u','检查更新'],['j k','移动'],['Tab','切换操作'],['Enter','选择'],['Esc','返回']]};
     const own = this.driver?.guide?.();
     if (own) return own;
     const keys = this.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '原文'], ['/', '搜索'], ['g','AI 整理'], ...(this.demo ? [] : [['⌘V','粘贴']])] :
@@ -182,7 +185,7 @@ export class PluginHost {
   rpc(op, args = {}) { return this.host.invoke('plugin_host', { request: { api: 1, op, ...args } }); }
 
   async start() {
-    try { await this.reload(); }
+    try { await this.reload(); void checkUpdates(this); }
     catch (e) { this.error = String(e); this.host.notice('插件未能加载 · :plugins 可重试'); }
   }
 
@@ -198,6 +201,13 @@ export class PluginHost {
     this.unmount();
     this.files = files;
     this.switches = switches;
+    for (const row of official.states.values()) {
+      const old = this.official?.get(row.id);
+      if (old && old.revision === row.revision && !row.updates.queued &&
+          old.pack?.version === row.pack?.version) {
+        row.offer = old.offer; row.checked = old.checked; row.updateError = old.updateError;
+      }
+    }
     this.registry = await syncDrivers(this, official, files, switches);
     this.dayCache.clear();
     this.error = '';
@@ -234,6 +244,7 @@ export class PluginHost {
   }
 
   tick() {
+    updateTick(this);
     for (const d of this.activeDrivers) d.tick?.();
     if (this.panel === 'today' && !this.demo && !this.syncing && !this.dialog.open && !document.hidden &&
         Date.now() - this.lastDaySync > 5 * 60 * 1000) {
@@ -309,11 +320,12 @@ export class PluginHost {
     </button>`;
   }
   manageEntry() {
+    const updates = updateCount(this);
     const active = this.panel === 'manager';
     const key = esc(keyHint('menu.plugins','Space P'));
     return `<button type="button" tabindex="-1" class="vc-manage${active ? ' on' : ''}" data-manage
-      ${active ? 'aria-current="page"' : ''} aria-label="管理插件 · :plugins · ${key}" title="管理插件 · :plugins · ${key}">${icon('plugin', 14)}
-      插件${this.registry.issues.length || this.error ? ' · 检查配置' : ''}<span>${key.replace(/^Space /,'␣ ')}</span></button>`;
+      ${active ? 'aria-current="page"' : ''} aria-label="管理插件${updates ? " · 可更新 " + updates : ""} · :plugins · ${key}" title="管理插件${updates ? " · 可更新 " + updates : ""} · :plugins · ${key}">${icon('plugin', 14)}
+      插件${updates ? '<b class="vu-count">↑ '+updates+'</b>' : ''}${this.registry.issues.length || this.error ? ' · 检查配置' : ''}<span>${key.replace(/^Space /,'␣ ')}</span></button>`;
   }
   command(name) {
     if (name === 'plugins') { this.manage(); return true; }
@@ -496,9 +508,13 @@ export class PluginHost {
     }
     const { manager, sources, pipeline, header, list, detail, collection } = this.views;
     const positions = new Map([...this.page.querySelectorAll('[data-scroll]')].map(el => [el.dataset.scroll, el.scrollTop]));
-    const focused = this.panel === 'today' && this.page.contains(document.activeElement) && document.activeElement.dataset;
+    const focused = ['today','manager'].includes(this.panel) && this.page.contains(document.activeElement) && document.activeElement.dataset;
     if (positions.has('day') && this.panel !== 'today') this.dayScroll = positions.get('day');
-    if (this.panel === 'manager') this.page.innerHTML = manager(this);
+    if (this.panel === 'manager') {
+      this.page.innerHTML = manager(this);
+      if (focused?.op) [...this.page.querySelectorAll('[data-op]')].find(b =>
+        b.dataset.op === focused.op && b.dataset.id === focused.id && b.dataset.folder === focused.folder)?.focus({preventScroll:true});
+    }
     else if (this.panel === 'sources') this.page.innerHTML = sources(this);
     else if (this.panel === 'flow' && this.run) this.page.innerHTML = pipeline(this, this.run);
     else if (this.panel === 'today') {

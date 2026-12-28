@@ -290,3 +290,12 @@
   #station .vc-footer { padding-block:9px; }
   #station .vc-item { padding-block:10px; gap:6px; }
 }
+
+/* Official release controls use the same surface and focus tokens as the rest of the manager. */
+#win .vc-manage .vu-count { color:var(--blue); margin-inline-start:6px; font-weight:650; }
+#station .vu-source,#station .vu-top { gap:10px; margin-block:10px; overflow-wrap:anywhere; }
+#station .vu-source strong { color:var(--blue); font-size:var(--ui-body); }
+#station .vu-source .vc-sub { margin:0; min-width:0; }
+#station .vu-warning { color:var(--yellow); }
+#station .vu-repo { display:grid; gap:8px; }
+#station .vu-changes { white-space:pre-wrap; padding:12px; background:var(--vc-tint); border-radius:7px; }

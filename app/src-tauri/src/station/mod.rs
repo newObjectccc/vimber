@@ -168,7 +168,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         Install { example } => files::install(home, &example)?,
         Derive { draft, save } => return files::derive(home, draft, save),
         OpenFolder { folder } => {
-            if !matches!(folder.as_str(), "plugins" | "feeds") {
+            if !matches!(folder.as_str(), "plugins" | "feeds" | "plugin-updates") {
                 return Err("未知目录".into());
             }
             open(&files::dir(home, &folder)?.to_string_lossy())?;
