@@ -18,6 +18,7 @@ export function builtinFiles() {
 
 export function inspect(file, text = read(file,BUNDLE_BYTES)) {
   const bundle = unpack(text);
-  new Script('"use strict";\n' + bundle.code, { filename:'main.js', lineOffset:-1 });
+  try { new Script('"use strict";\n' + bundle.code, { filename:'main.js', lineOffset:-1 }); }
+  catch (e) { throw Error('main.js 语法错误 · ' + e.message); }
   return packageEntry(file, bundle);
 }

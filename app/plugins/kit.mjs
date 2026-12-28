@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// Ship the actual pure validators used by Vimber. Keep this export small,
+// readable, free of native code, and usable with just Node.js.
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { builtinFiles } from './author.mjs';
+
+const files = [
+  'plugins/PANELS.md', 'plugins/panel.schema.json', 'plugins/manifest.schema.json',
+  'plugins/pack.mjs', 'plugins/check.mjs', 'plugins/author.mjs',
+  'plugins/examples/session-timeline/plugin.json', 'plugins/examples/session-timeline/main.js',
+  ...builtinFiles().map(({file}) => 'plugins/' + file),
+  'src/plugins/contract.js', 'src/plugins/packages/manifest.js', 'src/plugins/registry.js',
+  'src/plugins/contributions.js', 'src/plugins/linear/contribution.js', 'src/plugins/codediff/contribution.js',
+];
+
+function createKit(out) {
+  const root = new URL('../',import.meta.url);
+  mkdirSync(out);
+  for (const path of files) {
+    const target = join(out,path);
+    mkdirSync(dirname(target),{recursive:true});
+    copyFileSync(new URL(path,root),target);
+  }
+  writeFileSync(join(out,'package.json'),JSON.stringify({private:true,type:'module'},null,2)+'\n');
+  writeFileSync(join(out,'README.md'), [
+    '# Vimber 插件开发包 · API v2', '',
+    '用 Node.js 在这里打开终端，按[开发指南](plugins/PANELS.md)开始。无需安装依赖。', '',
+    '```sh',
+    'node plugins/pack.mjs --init my-counter',
+    'node plugins/pack.mjs my-counter',
+    'node plugins/check.mjs my-counter.vimber',
+    '```', '',
+    '在 Vimber 输入 `:plugins`，点「安装插件…」选择 `my-counter.vimber`，再输入 `:my-counter`。', '',
+  ].join('\n'));
+  console.log('✓',out,'· 将整个目录交给作者，按 README.md 操作');
+}
+
+const [target, ...extra] = process.argv.slice(2);
+if (!target || target === '--help' || extra.length) {
+  console.log('node plugins/kit.mjs <新目录>');
+  if (target !== '--help') process.exitCode = 1;
+} else {
+  try { createKit(resolve(target)); }
+  catch (e) {
+    console.error('✗', e.code === 'EEXIST' ? '目标已存在，请使用新目录' : e.message);
+    process.exitCode = 1;
+  }
+}

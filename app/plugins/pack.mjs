@@ -15,7 +15,7 @@ function check(file, bundle) {
 function init(id) {
   const manifest = {
     api:2,id,version:'1.0.0',description:'一个独立面板。修改 main.js 即可自定义界面。',
-    view:{ slot:'sidebar.top',kind:'panel',title:id,icon:'plugin' },
+    view:{ slot:'sidebar.top',kind:'panel',title:id.slice(0,36),icon:'plugin' },
     command:id,keys:{},permissions:[],events:[],
   };
   const code = `let count = 0;

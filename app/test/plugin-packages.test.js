@@ -248,3 +248,21 @@ test('offline authoring creates a project and a portable package without executi
   assert.notEqual(run('pack','counter','invalid.vimber').status,0);
   assert.equal(existsSync(join(dir,'invalid.vimber')),false);
 });
+
+test('the exported author kit scaffolds, packs and validates outside the app without installed dependencies', t => {
+  const dir = mkdtempSync(join(tmpdir(),'vimber-author-'));
+  t.after(() => rmSync(dir,{force:true,recursive:true}));
+  const kit = join(dir,'Vimber Plugin Kit');
+  const exportKit = () => spawnSync(process.execPath,[fileURLToPath(new URL('../plugins/kit.mjs',import.meta.url)),kit],{cwd:dir,encoding:'utf8'});
+  const result = exportKit();
+  assert.equal(result.status,0,result.stderr);
+  assert.notEqual(exportKit().status,0);
+  assert.ok(!existsSync(join(kit,'node_modules')) && !existsSync(join(kit,'src-tauri')));
+  for (const args of [['pack','--init','my-counter'],['pack','my-counter'],['pack','plugins/examples/session-timeline'],
+       ['check','my-counter.vimber','session-timeline.vimber']]) {
+    const [tool,...params] = args;
+    const run = spawnSync(process.execPath,['plugins/'+tool+'.mjs',...params],{cwd:kit,encoding:'utf8',env:{}});
+    assert.equal(run.status,0,run.stderr);
+  }
+  assert.deepEqual(unpack(readFileSync(join(kit,'session-timeline.vimber'),'utf8')),example);
+});
