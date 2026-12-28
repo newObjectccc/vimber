@@ -1,3 +1,4 @@
+import { packageCard, sampleCards } from './packages/manager.js';
 import { canDerive } from './contributions.js';
 import { esc } from '../ansi.js';
 import { keymap, shortcut as binding, keyHint } from '../bindings/runtime.js';
@@ -33,11 +34,12 @@ const pageTop = (title, glyph, sub, buttons) => `<header class="vc-head">
 export function manager(h) {
   const { plugins, issues } = h.registry;
   const pending = h.real.runs.filter(r => !closed(r) && !h.registry.active.some(p => p.id === r.plugin));
-  const top = pageTop('插件管理', 'plugin', 'API v1',
+  const top = pageTop('插件管理', 'plugin', h.registry.active.length + ' 个已启用',
     button('folder', '插件目录', 'folder', 'quiet', 'data-folder="plugins"') + button('reload', '重新加载', 'sync', 'outline') +
-    (plugins.some(canDerive) ? button('derive', '创建派生插件', 'plus', 'primary') : ''));
+    (plugins.some(canDerive) ? button('derive', '创建派生插件', 'plus', 'outline') : '') +
+    button('package-install', '安装插件…', 'pull', 'primary'));
   return top + `<main class="vc-page-body" data-scroll="manager"><div class="vc-content">
-    <p class="vc-text">插件共用窗口外观。${key(binding('menu.opacity'))} 调透明度，${key(binding('menu.config'))} 编辑配置。停用后仍保留已派任务和会话。</p>
+    <p class="vc-text">选择 .vimber 文件安装独立插件，授权后可随时调整。停用会保留偏好、已派任务和会话。</p>
     ${h.error ? errorBox(h.error) : ''}
     ${h.menuError ? errorBox('系统插件菜单暂不可用，仍可使用侧栏或命令。' + h.menuError) : ''}
     ${issues.map(i => errorBox(i.file + ' · ' + i.message)).join('')}
@@ -45,7 +47,9 @@ export function manager(h) {
       ${pending.map(r => `<div class="vc-row vc-managed-run"><span class="vc-status ${badge(r)}">${phaseName[r.phase]}</span>
         <span class="vc-trunc">${esc(r.inputs[0].title)}</span><span class="vc-spacer"></span>
         ${button('manage-run', '查看流程', 'flow', 'outline tight', `data-id="${esc(r.id)}"`)}</div>`).join('')}</section>` : ''}
+    ${sampleCards(plugins, h.views?.samples)}
     ${plugins.map(p => {
+      if (p.package) return packageCard(p);
       const attr = `data-id="${esc(p.id)}"`;
       const runs = h.real.runs.filter(r => r.plugin === p.id && !closed(r));
       return `<section class="vc-panel">
@@ -66,14 +70,14 @@ export function manager(h) {
         ${block('有效配置', `<pre class="vc-code">${esc(JSON.stringify({ ...p.spec, view: p.view, opts: localRouting(p, h.host.state).opts, enabled: p.enabled }, null, 2))}</pre>`)}
       </section>`;
     }).join('')}
-    <section class="vc-panel"><h2>写自己的插件</h2>
+    <section class="vc-panel"><h2>本地 JSON 插件 · API v1</h2>
       <p class="vc-text">从 ${esc(h.host.tilde(h.host.home))}/plugins/ 加载 JSON 文件。生成个人配置可调整原有入口。Team Triage 附带两条本地示例。</p>
       <div class="vc-actions">
         ${button('install', '生成个人配置', 'doc', 'outline', 'data-example="personal"')}
         ${button('install', '安装示例插件', 'layers', 'outline', 'data-example="triage"')}
         ${button('folder', '任务文件目录', 'folder', 'quiet', 'data-folder="feeds"')}
       </div>
-      <p class="vc-sub">生成文件时会保留已有配置。个人配置只需写出覆盖项，锁定版本不匹配时会单独提示。</p>
+      <p class="vc-sub">插件共用窗口外观。${key(binding('menu.opacity'))} 调透明度，${key(binding('menu.config'))} 编辑配置。生成文件时会保留已有配置。个人配置只需写出覆盖项，锁定版本不匹配时会单独提示。</p>
     </section>
   </div></main>`;
 }

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vimber panel plugin v2",
+  "description": "Source manifest for plugin.json. Package with main.js using node plugins/pack.mjs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["api","id","version","description","view","command","keys","permissions"],
+  "properties": {
+    "api": { "const": 2 },
+    "id": { "$ref": "manifest.schema.json#/$defs/id" },
+    "version": { "$ref": "manifest.schema.json#/properties/version" },
+    "description": { "$ref": "manifest.schema.json#/$defs/text", "type": "string", "maxLength": 200 },
+    "command": { "$ref": "manifest.schema.json#/properties/command" },
+    "keys": { "$ref": "manifest.schema.json#/properties/keys" },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot","kind","title","icon"],
+      "properties": {
+        "slot": { "const": "sidebar.top" },
+        "kind": { "const": "panel" },
+        "title": { "$ref": "manifest.schema.json#/properties/view/properties/title" },
+        "icon": { "enum": ["inbox","layers","bookmark","sunrise","diff","clock","spark","chart","plugin"] }
+      }
+    },
+    "permissions": {
+      "type": "array", "uniqueItems": true,
+      "items": { "enum": ["projects.read","agents.read","sessions.read","canvas.read","sessions.open","terminal.open","files.pick","network.read","storage"] }
+    },
+    "events": {
+      "type": "array", "uniqueItems": true,
+      "items": { "enum": ["project.changed","sessions.changed","session.finished","agents.changed","canvas.changed"] }
+    },
+    "endpoints": {
+      "type": "array", "uniqueItems": true, "maxItems": 4,
+      "items": { "type": "string", "maxLength": 1024, "pattern": "^https://[^\\s\\\\#]+$" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "permissions": { "contains": { "enum": ["sessions.open","terminal.open","canvas.read"] } } } },
+      "then": { "properties": { "permissions": { "contains": { "const": "sessions.read" } } } }
+    },
+    {
+      "if": { "properties": { "permissions": { "contains": { "const": "network.read" } } } },
+      "then": { "required": ["endpoints"], "properties": { "endpoints": { "minItems": 1 } } },
+      "else": { "properties": { "endpoints": { "maxItems": 0 } } }
+    },
+    {
+      "if": { "required": ["events"], "properties": { "events": { "contains": { "enum": ["sessions.changed","session.finished"] } } } },
+      "then": { "properties": { "permissions": { "contains": { "const": "sessions.read" } } } }
+    },
+    {
+      "if": { "required": ["events"], "properties": { "events": { "contains": { "const": "project.changed" } } } },
+      "then": { "properties": { "permissions": { "contains": { "const": "projects.read" } } } }
+    },
+    {
+      "if": { "required": ["events"], "properties": { "events": { "contains": { "const": "agents.changed" } } } },
+      "then": { "properties": { "permissions": { "contains": { "const": "agents.read" } } } }
+    },
+    {
+      "if": { "required": ["events"], "properties": { "events": { "contains": { "const": "canvas.changed" } } } },
+      "then": { "properties": { "permissions": { "contains": { "const": "canvas.read" } } } }
+    }
+  ]
+}

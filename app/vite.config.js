@@ -3,7 +3,11 @@ export default {
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   // Avoid scanning generated Pocket previews and Tauri's embedded HTML as source.
-  optimizeDeps: { entries: ['index.html', 'test/keyboard.html'] },
+  optimizeDeps: {
+    entries: ['index.html', 'test/keyboard.html'],
+    // Avoid reloading an open plugin as the first dev worker is created.
+    include: ['quickjs-emscripten-core', '@jitl/quickjs-singlefile-mjs-release-sync/ffi', '@jitl/quickjs-singlefile-mjs-release-sync/emscripten-module'],
+  },
   build: {
     target: 'safari16',
     outDir: 'dist',

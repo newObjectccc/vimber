@@ -1,3 +1,4 @@
+import { managePackage } from './packages/manager.js';
 import { esc } from '../ansi.js';
 import { keymap, keyHint } from '../bindings/runtime.js';
 import { menuTitle } from '../bindings/map.js';
@@ -277,6 +278,7 @@ async function flow(h, op) {
 }
 
 export async function operate(h, op, { id, version, tab, source, folder, example }) {
+  if (h.panel === 'manager' && op.startsWith('package-')) return managePackage(h, op, id);
   const row = ['inbox','handoff'].includes(h.panel) && h.selectedRow(), f = h.form;
   switch (op) {
     case 'close': case 'back': h.back(); return;

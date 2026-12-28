@@ -8,6 +8,8 @@
     "build": "vite build",
     "tauri": "tauri",
     "test": "node --test test/*.test.js",
+    "plugin:pack": "node plugins/pack.mjs",
+    "plugin:check": "node plugins/check.mjs",
     "test:agents": "python3 -B test/agents/run.py"
   },
   "dependencies": {
@@ -16,6 +18,7 @@
     "@codemirror/language": "6.13.1",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.5",
+    "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
     "@lezer/highlight": "1.2.5",
     "@replit/codemirror-vim": "6.4.0",
     "@tauri-apps/api": "2.13.0",
@@ -31,6 +34,7 @@
     "markdown-it": "15.2.1",
     "preact": "11.3.0",
     "qrcode": "1.5.4",
+    "quickjs-emscripten-core": "0.32.0",
     "tweetnacl": "1.0.3"
   },
   "devDependencies": {

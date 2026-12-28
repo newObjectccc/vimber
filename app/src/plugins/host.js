@@ -7,6 +7,7 @@ import { briefing } from './brief.js';
 import { dayKey } from './deadlines.js';
 import { MANAGE } from './menu.js';
 import './appearance.css';
+import { catalog } from './packages/catalog.js';
 import { createDrivers } from './drivers.js';
 import { sessionActions } from './contributions.js';
 import { projectRuns, policy, effectiveStatus, pairs, sessionPairs } from './canvas.js';
@@ -105,7 +106,7 @@ export class PluginHost {
   inputScope(input) {
     if (this.dialog.open) return this.driver?.dialogScope || 'stationDialog';
     if (this.driver?.editing?.()) return this.driver.editorScope;
-    if (input) return this.driver ? 'pluginSearch' : 'stationInput';
+    if (input) return this.driver?.inputScope || (this.driver ? 'pluginSearch' : 'stationInput');
     return ['today','inbox','handoff'].includes(this.panel) ? this.panel : 'plugin';
   }
   ownsScope(scope) {
@@ -165,8 +166,8 @@ export class PluginHost {
   get organizing() { return !!this.arranging; }
   get briefError() { return this.briefErrors.get(this.spec?.id); }
   get run() { return this.data.runs.find(r => r.id === this.runId); }
-  get canDemo() { return this.spec?.opts.sources.some(s => Object.hasOwn(SERVICES, s)); }
-  get feeds() { return this.real.feeds.filter(f => this.spec?.opts.sources.includes(f.source)); }
+  get canDemo() { return this.spec?.opts?.sources.some(s => Object.hasOwn(SERVICES, s)); }
+  get feeds() { return this.real.feeds.filter(f => this.spec?.opts?.sources.includes(f.source)); }
   get syncing() { return this.syncingSources.size > 0; }
   get data() { return this.demo ? this.sample.data : this.real; }
   get state() { return this.demo ? this.sample.state : this.host.state; }
@@ -184,7 +185,7 @@ export class PluginHost {
   }
 
   async reload() {
-    const { files, switches } = await this.rpc('catalog');
+    const { files, switches, offline } = await catalog(this);
     const prior = this.home;
     this.unmount();
     this.files = files;
@@ -200,7 +201,12 @@ export class PluginHost {
       if (this.panel === 'manager') this.returnPanel = '';
       else this.panel = this.home;
     }
-    await this.refresh();
+    // A station sync error must not leave a newly installed panel unmounted.
+    if (!offline) {
+      try { await this.refresh(); }
+      catch (e) { this.error = '工作台同步失败 · ' + String(e); }
+    }
+    if (this.visible && (offline || this.error || this.driver && !this.mounted)) this.paint();
     this.host.render();
   }
 
@@ -458,9 +464,9 @@ export class PluginHost {
     }
     if (!this.views) {
       this.page.innerHTML = '<div class="vc-blank" role="status">正在打开…</div>';
-      this.loading ||= Promise.all([import('./views.js'), import('./panels.js'), import('./actions.js'), import('./day-actions.js')])
-        .then(([views, panels, actions, daily]) => {
-          this.views = { ...views, ...panels, ...actions, ...daily };
+      this.loading ||= Promise.all([import('./views.js'), import('./panels.js'), import('./actions.js'), import('./day-actions.js'), import('./packages/gallery.js')])
+        .then(([views, panels, actions, daily, gallery]) => {
+          this.views = { ...views, ...panels, ...actions, ...daily, ...gallery };
           this.paint();
         }).catch(() => {
           this.loading = null;
@@ -684,8 +690,8 @@ export class PluginHost {
   }
 
   help() {
-    if (this.driver) return this.driver.where();
-    if (this.panel === 'manager') return '修改 JSON 后重新加载';
+    if (this.driver) return this.driver.where?.() || this.spec.id;
+    if (this.panel === 'manager') return '安装、授权与更新';
     if (this.panel === 'today') return this.demo ? '今日示例 · 不调用 Agent' : '今天';
     if (this.panel === 'handoff') return '确认派发';
     if (this.panel === 'sources') return '数据源 · 只读同步';
