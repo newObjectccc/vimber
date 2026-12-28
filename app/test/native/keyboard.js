@@ -92,6 +92,12 @@
     await log('START ' + stage + ' WKWebView ' + innerWidth + '×' + innerHeight);
     if (stage === 2) {
       await check(
+        state.sideSessionsOnly && $('#side [data-side-filter="sessions"]').getAttribute('aria-pressed') === 'true' &&
+          $('#side [data-side-filter="pending"]').getAttribute('aria-pressed') === 'false',
+        '重启保留只看会话，清除临时状态筛选'
+      );
+      $('#side [data-side-filter="sessions"]').click();
+      await check(
         card('c2').draft === '梳理表单状态。' && card('c5').draft === '汇报慢查询。',
         '重启后两份被拦截草稿保留'
       );
@@ -399,6 +405,12 @@
       }
       await invoke('kill_card', { id: target.id });
     }
+    $('#side [data-side-filter="sessions"]').click();
+    $('#side [data-side-filter="pending"]').click();
+    await check(
+      state.sideSessionsOnly && $('#side [data-side-filter="pending"]').getAttribute('aria-pressed') === 'true',
+      '退出前同时启用只看会话与待处理'
+    );
     await check(errors.length === 0, '无未捕获的前端异常');
     await persist();
     await log('DONE 1');

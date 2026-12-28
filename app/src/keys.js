@@ -4,7 +4,7 @@ import { supportsImagePaste } from './agent-paste.js';
 // Terminal applications keep '?' and all their own single-key bindings.
 const EXIT = ['Esc', '取消'];
 const SCROLL = [['j k', '滚动'], ['⌃u ⌃d', '半页'], ['gg G', '首尾']];
-const SIDE_MOVE = [['j k', '选择'], ['⌃d ⌃u', '半页'], ['gg G', '首尾'], ['⌘K', '查找']];
+const SIDE_MOVE = [['j k', '选择'], ['⌃d ⌃u', '半页'], ['gg G', '首尾'], ['⌘K', '查找'], ['t', '只看会话'], ['f', '状态筛选']];
 const MATCH = ['n N', '下个 / 上个匹配'];
 const TOOLS = { agent: ['⌘i', 'Agent'], nvim: ['⌘e', 'nvim'], yazi: ['⌘y', 'yazi'] };
 const BACK = ['⌘;', '画布'];
@@ -183,6 +183,7 @@ export function guide(rt, { agent, inputMode, pasteMapped, handoff, row, hasCard
     return tips(name, brief ? [...brief, EXIT] : [['hjkl','移动'],['Space','勾选'],['a','全选'],['HJKL','移卡'],['=','排列'],['g','分组'],['c','指令'],['S','分发'],['d','收起'],['Esc','退出']], 'magenta');
   }
   if (brief) return tips('NORMAL', [...brief, EXIT]);
+  if (side && row === 'empty') return tips('SIDEBAR', [...SIDE_MOVE, ['q ⌃l', '画布']]);
   if (side && row === 'plugin') return tips('SIDEBAR', [
     ...SIDE_MOVE, ['Enter l', '打开插件'], ['Space P', '插件管理'], ['q ⌃l', '画布'],
   ]);

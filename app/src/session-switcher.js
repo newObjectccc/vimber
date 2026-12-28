@@ -3,14 +3,10 @@ import { keymap, shortcut, keyHint } from './bindings/runtime.js';
 import { ariaKeys } from './bindings/notation.js';
 import { cardTitles } from './canvas.js';
 import { agentName, html, text } from './canvas-dom.js';
-import { needsAttention } from './agent-status.js';
+import { isRunning, needsAttention, sessionLabels, unstarted } from './agent-status.js';
 import { icon } from './plugins/ui.js';
 
 const filters = { all: '全部', pending: '待处理', running: '进行中', archived: '已收起' };
-const labels = {
-  waiting: '等待回应', error: '请求失败', blocked: '无法启动', working: '执行中', starting: '启动中',
-  planned: '待启动', saved: '休眠', done: '本轮结束', idle: '空闲', interrupted: '已中断', exited: '已退出',
-};
 const fold = s => s.normalize('NFKC').toLowerCase();
 
 // Only build searchable metadata when the finder is visible. The title bar
@@ -30,7 +26,7 @@ export function sessionIndex(state, host, expanded) {
       if (c.kind || !projects.has(c.ws)) continue;
       const status = host.statusOf(c), snap = host.snaps.get(c.id);
       const pending = needsAttention(status, snap?.exitCode);
-      const running = status === 'starting' || status === 'working';
+      const running = isRunning(status);
       counts.all++;
       if (pending) counts.pending++;
       if (running) counts.running++;
@@ -40,7 +36,7 @@ export function sessionIndex(state, host, expanded) {
       const project = duplicate.has(name) ? path : name;
       const title = titleOf(c) || '未命名会话';
       const detail = ((pending || status === 'working') && host.details.get(c.id)) ||
-        (status === 'saved' && c.stationRun && !c.sid && !c.startedAt ? '未启动' : labels[status] || status);
+        (status === 'saved' && unstarted(c) ? '未启动' : sessionLabels[status] || status);
       const current = currentId === c.id;
       const rank = pending ? 0 : running ? 1 : archived ? 4 : current ? 2 : 3;
       const activity = snap?.activity || c.archivedAt || c.startedAt || 0;

@@ -87,8 +87,8 @@ export function createSidebarMenu(dialog, onToggle) {
   window.addEventListener('resize', close);
   window.addEventListener('blur', close);
 
-  function show(button, title, detail, actions, onSelect) {
-    if (!button || !actions.length || dialog.open) return;
+  function open(button, title, detail, content, onSelect) {
+    if (!button || !content || dialog.open) return;
     const rect = button.getBoundingClientRect();
     trigger = button;
     choose = onSelect;
@@ -96,15 +96,20 @@ export function createSidebarMenu(dialog, onToggle) {
     dialog.setAttribute('aria-label', detail + ' · ' + title);
     dialog.innerHTML = `<div role="menu" aria-label="${esc(title)}">
       <div class="side-menu-title"><strong title="${esc(title)}">${esc(title)}</strong><small>${esc(detail)}</small></div>
-      ${actions.map(({ key, command, label, icon: glyph }) =>
-        `<button type="button" role="menuitem" tabindex="-1" data-action="${key}" aria-keyshortcuts="${esc(ariaKeys(keymap.byId.get('actions.' + command).keys[0]) || '')}" class="${command}">
-          ${icon(glyph)}<span>${label}</span><kbd>${esc(shortcut('actions.' + command))}</kbd></button>`).join('')}
+      ${content}
     </div>`;
     dialog.showModal();
     dialog.style.left = Math.max(6, Math.min(rect.right + 5, innerWidth - dialog.offsetWidth - 6)) + 'px';
     dialog.style.top = Math.max(6, Math.min(rect.top - 6, innerHeight - dialog.offsetHeight - 6)) + 'px';
-    dialog.querySelector('[data-action]').focus({ preventScroll: true });
+    const item = dialog.querySelector('[aria-checked=true]') ?? dialog.querySelector('[data-action]');
+    item.focus();
     onToggle();
   }
-  return Object.assign(show, { keydown });
+  function show(button, title, detail, actions, onSelect) {
+    const content = actions.map(({ key, command, label, icon: glyph }) =>
+      `<button type="button" role="menuitem" tabindex="-1" data-action="${key}" aria-keyshortcuts="${esc(ariaKeys(keymap.byId.get('actions.' + command).keys[0]) || '')}" class="${command}">
+        ${icon(glyph)}<span>${label}</span><kbd>${esc(shortcut('actions.' + command))}</kbd></button>`).join('');
+    open(button, title, detail, content, onSelect);
+  }
+  return Object.assign(show, { keydown, open });
 }

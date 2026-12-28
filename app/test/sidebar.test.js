@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sidebarModel, halfPageIndex } from '../src/sidebar.js';
+import { sidebarModel, halfPageIndex, sidebarCursor } from '../src/sidebar.js';
+import { emptyFilter, filterBar, sidebarFilters, statusOptions } from '../src/sidebar-filters.js';
+import { sessionIndex } from '../src/session-switcher.js';
+import { sessionLabels } from '../src/agent-status.js';
+import { fromLayout, toLayout } from '../src/consensus.js';
 import { revealRow, rowWindow, followingRow, rowPosition } from '../src/list-window.js';
 import { guide } from '../src/keys.js';
 
@@ -18,7 +22,8 @@ test('keyboard order and counts include folded, archived, hidden and mixed proje
     archive: [{ id: 'first', ws: '/a', waiting: true }, { id: 'second', ws: '/a' }, { id: 'old', ws: '/b' }],
   };
   const plugins = [{ type: 'plugin', key: 'plugin:work-station' }];
-  const { groups, rows, indices } = sidebarModel(state, plugins, c => c.waiting);
+  const host = { statusOf: c => c.waiting ? 'waiting' : 'idle', snaps: new Map() };
+  const { groups, rows, indices } = sidebarModel(state, plugins, host);
   assert.deepEqual(rows.map(r => r.key), ['plugin:work-station', 'ws:/a', 'left', 'right', 'later', 'first', 'second', 'ws:/b', 'ws:/c']);
   assert.deepEqual(groups.map(({ head, start, size }) => [head.count, head.waiting, start, size]),
     [[3, 1, 2, 5], [1, 1, 8, 0], [0, 0, 9, 0]]);
@@ -28,7 +33,143 @@ test('keyboard order and counts include folded, archived, hidden and mixed proje
   }
   assert.equal(plugins.length, 1);
   state.folded['/b'] = false;
-  assert.equal(sidebarModel(state, [], () => false).rows.at(-2).key, 'old');
+  assert.equal(sidebarModel(state, [], host).rows.at(-2).key, 'old');
+});
+
+function mixedSidebar() {
+  const card = (id, status, ws = '/a', extra = {}) => ({ id, status, ws, x: 0, y: 0, ...extra });
+  const state = {
+    workspaces: ['/a','/b','/c'].map(path => ({ path, name: path.slice(1) })),
+    folded: {}, shownWorkspaces: ['/a'], ws: '/a', cur: 'ok',
+    cards: [
+      card('md', null, '/a', { kind: 'markdown' }), card('ok', 'done'), card('ask', 'waiting'),
+      card('bad', 'error', '/b', { x: 380 }), card('live', 'working', '/b'), card('boot', 'starting'),
+      card('note', null, '/c', { kind: 'note' }), card('removed', 'working', '/gone'),
+      card('failed', 'exited'), card('normal', 'exited'), card('sleep', 'saved'),
+      card('station', 'saved', '/b', { stationRun: 'run' }), card('todo', 'planned'),
+    ],
+    archive: [
+      card('shelf', 'working'), card('shelfAsk', 'blocked', '/b'),
+      card('old-note', null, '/a', { kind: 'note' }), card('old-md', null, '/c', { kind: 'markdown' }),
+    ],
+  };
+  const host = { statusOf: c => { assert.ok(!c.kind); return c.status; },
+    snaps: new Map([['failed', { exitCode: 1 }], ['normal', { exitCode: 0 }]]) };
+  const entries = [{ type: 'plugin', key: 'plugin:tools' }], filter = sidebarFilters(state);
+  const model = () => sidebarModel(state, entries, host, filter);
+  const keys = () => model().rows.map(r => r.key);
+  return { state, host, filter, model, keys };
+}
+
+test('sessions-only removes notes and consensus from both shelves without changing the canvas or plugin list', () => {
+  const { state, filter, model, keys } = mixedSidebar();
+  const before = structuredClone(state), original = keys();
+  filter.apply('sessions');
+  assert.deepEqual(keys(), original.filter(key => !['md','old-md','note','old-note','ws:/c'].includes(key)));
+  assert.deepEqual(model().groups.map(g => [g.head.count, g.head.waiting, g.size]), [[8,2,8],[4,2,4]]);
+  assert.equal(keys()[0], 'plugin:tools');
+  assert.deepEqual(state, { ...before, sideSessionsOnly: true });
+  assert.ok(fromLayout(toLayout(state)).sideSessionsOnly);
+  filter.apply('sessions');
+  assert.deepEqual(keys(), original);
+});
+
+test('an offset note cannot reorder the sessions left behind by a filter', () => {
+  const { state, filter, keys } = mixedSidebar();
+  state.cards = [
+    { id:'note', ws:'/a', kind:'note', x:0, y:0 },
+    { id:'right', ws:'/a', status:'done', x:760, y:80 },
+    { id:'left', ws:'/a', status:'done', x:380, y:160 },
+  ];
+  state.archive = [];
+  assert.deepEqual(keys().slice(2,5), ['note','right','left']);
+  filter.apply('done');
+  assert.deepEqual(keys().slice(2), ['right','left']);
+});
+
+test('status results and counts agree with the title bar across hidden projects and archived sessions', () => {
+  const { state, host, filter, model, keys } = mixedSidebar();
+  const all = sessionIndex(state, host, false).counts;
+  const counts = model().counts;
+  for (const [key, count] of Object.entries(all)) assert.equal(counts[key], count);
+  assert.deepEqual(all, { all: 12, pending: 4, running: 3, archived: 2 });
+  for (const [scope, expected] of Object.entries({
+    pending: ['ask','failed','bad','shelfAsk'], running: ['boot','shelf','live'],
+    archived: ['shelf','shelfAsk'], planned: ['todo','station'], saved: ['sleep'],
+    done: ['ok'], starting: ['boot'], working: ['shelf','live'], exited: ['failed','normal'],
+    error: ['bad'], blocked: ['shelfAsk'], waiting: ['ask'], idle: [], interrupted: [],
+  })) {
+    filter.apply(scope);
+    const result = model();
+    assert.deepEqual(result.rows.filter(r => r.c).map(r => r.key), expected, scope);
+    assert.deepEqual(result.counts, counts);
+    assert.equal(counts[scope] || 0, expected.length);
+    assert.ok(result.groups.every(g => g.size && g.size === g.head.count));
+    assert.ok(!keys().includes('ws:/c'));
+    result.rows.forEach((r, i) => assert.equal(result.indices.get(r.key), i));
+    assert.match(statusOptions(result), new RegExp('data-action="' + scope + '" aria-checked="true"'));
+  }
+  for (const key of Object.keys(sessionLabels)) assert.match(statusOptions(model()), new RegExp('data-action="' + key + '"'));
+});
+
+test('a status temporarily exposes folded matches and restores both fold and sessions-only preferences', () => {
+  const { state, filter, keys, model } = mixedSidebar();
+  state.folded['/b'] = true;
+  const original = keys();
+  filter.apply('running');
+  assert.deepEqual(keys(), ['plugin:tools','ws:/a','boot','shelf','ws:/b','live']);
+  filter.folded['/a'] = true;
+  assert.deepEqual(keys(), ['plugin:tools','ws:/a','ws:/b','live']);
+  assert.deepEqual(state.folded, { '/b': true });
+  assert.equal(model().groups[0].head.count, 2);
+  filter.apply('all');
+  assert.deepEqual(keys(), original);
+  filter.apply('sessions');
+  const onlySessions = keys();
+  filter.apply('pending');
+  assert.ok(keys().includes('bad'));
+  assert.equal(sidebarFilters(fromLayout(toLayout(state))).status, 'all');
+  filter.apply('all');
+  assert.deepEqual(keys(), onlySessions);
+  filter.apply('pending');
+  filter.apply('sessions');
+  assert.deepEqual(keys(), original);
+});
+
+test('live status changes leave the cursor on a heading or empty state, never on an unrelated session', () => {
+  const { state, filter, model } = mixedSidebar();
+  filter.apply('pending');
+  assert.equal(sidebarCursor(model(), 'ask', '/a'), 'ask');
+  state.cards.find(c => c.id === 'ask').status = 'done';
+  assert.equal(sidebarCursor(model(), 'ask', '/a'), 'ws:/a');
+  state.cards.find(c => c.id === 'failed').status = 'done';
+  assert.equal(sidebarCursor(model(), 'ws:/a', '/a'), 'ws:/b');
+  filter.apply('idle');
+  assert.equal(sidebarCursor(model(), 'ok', '/a'), null);
+  assert.match(emptyFilter(model()), /暂无「空闲」会话/);
+  assert.match(emptyFilter(model()), /清除状态筛选/);
+  assert.match(filterBar(model()), /data-side-filter="all"/);
+  state.cards.find(c => c.id === 'ok').status = 'idle';
+  assert.equal(emptyFilter(model()), '');
+  assert.equal(sidebarCursor(model(), null, '/a'), 'ws:/a');
+  assert.equal(sidebarCursor(model(), 'plugin:tools', '/a'), 'plugin:tools');
+  assert.equal(state.cur, 'ok');
+});
+
+test('a project of only notes has a way out of sessions-only mode', () => {
+  const { state, filter, model, keys } = mixedSidebar();
+  state.cards = state.cards.filter(c => c.kind);
+  state.archive = [];
+  filter.apply('sessions');
+  assert.match(emptyFilter(model()), /显示全部卡片/);
+  assert.deepEqual(keys(), ['plugin:tools']);
+  filter.apply('sessions');
+  assert.ok(keys().includes('note'));
+  assert.equal(emptyFilter(model()), '');
+  filter.apply('sessions');
+  state.workspaces = [];
+  assert.equal(sidebarCursor(model(), null, null), 'plugin:tools');
+  assert.equal(emptyFilter(model()), '');
 });
 
 test('viewport includes partial rows with a bounded margin even at large scroll offsets', () => {
@@ -101,6 +242,6 @@ test('a half page follows actual positions through plugins, toolbar, projects an
 test('sidebar hints keep navigation visible on every row type', () => {
   for (const row of ['plugin', 'ws', 'open', 'old']) {
     const tips = guide({ pane: 'side', mode: 'normal', toks: [] }, { row, hasWorkspace: true });
-    for (const key of ['j k', '⌃d ⌃u', 'gg G', '⌘K']) assert.ok(tips.keys.some(([label]) => label === key), row + ' ' + key);
+    for (const key of ['j k', '⌃d ⌃u', 'gg G', '⌘K', 't', 'f']) assert.ok(tips.keys.some(([label]) => label === key), row + ' ' + key);
   }
 });

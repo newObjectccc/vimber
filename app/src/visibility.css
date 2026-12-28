@@ -36,7 +36,7 @@
 }
 #side .row.ws {
   position: sticky;
-  top: 0;
+  top: var(--side-inset, 0px);
   z-index: 1;
   height: var(--side-heading);
   margin-top: 0;

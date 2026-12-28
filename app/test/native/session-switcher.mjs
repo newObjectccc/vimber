@@ -61,6 +61,23 @@ async function drive() {
 
     await until(()=>count('pending')===2 && count('running')===1 && statusOf(byId('one'))==='idle','two questions one worker');
     ok(count('all')===5,'only sessions and shelf');
+    const left = key => $('#side [data-side-filter="'+key+'"]');
+    const rows = () => [...document.querySelectorAll('#side [data-side-card]')].map(el => el.dataset.sideCard).join(',');
+    key('h',{ctrlKey:true});
+    key('t');
+    ok(state.sideSessionsOnly && rows().includes('past'),'shelved session missing in sessions-only mode');
+    key('f');
+    ok($('#side-menu').open && document.activeElement.dataset.action==='all','filter shortcut');
+    key('j'); key('Enter');
+    ok(rows()==='ask,other' && state.cur==='one' && rt.sideKey==='ws:'+state.ws,'filter moved canvas or targeted another session');
+    await snap('side-pending');
+    key('f'); key('Escape');
+    ok(rows()==='ask,other' && !$('#side-menu').open,'cancel changed filter');
+    left('pending').click();
+    ok(state.sideSessionsOnly && rows().split(',').length===5,'clearing status lost content preference');
+    key('t'); key('q');
+    ok(!state.sideSessionsOnly && rt.pane==='canvas','sidebar reset');
+    await log('PASS sidebar t / f, status selection, safe cursor and toggle reset');
     for (const panel of ['mobile','mcp']) {
       const settings=$('#'+panel+'-panel');
       $('#'+panel+'-button').click();
@@ -104,6 +121,13 @@ async function drive() {
     key('Escape');
     ok(!$('#side-menu').open && term.client===client && rt.mode==='session' && state.cur==='one','closing menu lost the terminal');
     await log('PASS sidebar menu cancels without switching the active terminal or triggering search');
+    left('running').click();
+    ok(rows()==='run' && term.client===client && state.cur==='one','filter stole active terminal');
+    left('menu').click();
+    $('#side-menu [data-action=pending]').click();
+    ok(rows()==='ask,other' && term.client===client && rt.mode==='session' &&
+      document.activeElement.classList.contains('xterm-helper-textarea'),'filter lost terminal focus');
+    await log('PASS sidebar filtering leaves terminal connected and focused');
     $('#ss-side').click();
     await until(()=>term.size().cols>size.cols,'sidebar refit');
     await geometry();
@@ -137,6 +161,7 @@ async function drive() {
     await snap('questions');
     await log('RELEASE one approval');
     await until(()=>count('pending')===1 && count('running')===2,'live status change');
+    ok(rows()==='other' && left('pending').querySelector('b').textContent==='1','sidebar missed status update during search');
     ok(!selected() && $('#session-finder [data-action=read]').disabled,'replacement silently selected');
     key('Enter');
     ok(dialog.open && term.client===client,'stale Enter');
@@ -147,6 +172,8 @@ async function drive() {
     await until(()=>rt.mode==='read' && reader.card?.id==='other' && !reader.loading,'read different project');
     ok(!term.target && reader.text.includes('灰度范围') && state.ws.endsWith('/storefront'),'lost requested read pane');
     ok(state.shownWorkspaces.length===2,'cross-project read hid another project');
+    left('pending').click();
+    ok(rt.mode==='read' && reader.card.id==='other' && rows().split(',').length===5,'filter interrupted the reader');
     await snap('read');
     await log('PASS live pending → running, stale Enter ignored, explicit selection opened read-only across projects');
     key('q');

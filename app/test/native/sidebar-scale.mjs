@@ -44,7 +44,8 @@ async function drive(screenshots) {
       if (!row) return false;
       const box = row.getBoundingClientRect(), view = list.getBoundingClientRect();
       const head = row.closest('.side-cards')?.previousElementSibling;
-      const start = Math.max(view.top, head?.getBoundingClientRect().bottom || 0);
+      const filters = row.closest('.side-group') && $('.side-filters').getBoundingClientRect();
+      const start = Math.max(view.top, head?.getBoundingClientRect().bottom || 0, filters?.bottom || 0);
       return box.top >= start - .5 && box.bottom <= view.bottom + .5;
     };
     const checkFocus = () => {
@@ -67,7 +68,7 @@ async function drive(screenshots) {
       key('j');
       selected()?.getBoundingClientRect();
       if (i >= 4) ms.push(performance.now() - start);
-      check(previous !== rt.sideKey, 'missed key');
+      check(previous !== rt.sideKey, 'missed key at '+i+' · '+previous+' · '+rt.pane+' · '+rt.mode);
       checkFocus();
     }
     ms.sort((a,b) => a-b);
@@ -147,6 +148,25 @@ async function drive(screenshots) {
     neighbor.click();
     check(state.cur === neighborId && !term.target, 'click on recycled row');
     check(within($('#disk-usage'), $('#sidebar')), 'disk clipped');
+    key('Ctrl+h', 'G');
+    checkFocus();
+    check(within($('.side-filters'), side), 'filters scrolled away');
+    key('f');
+    const status = name => $('#side-menu [data-action="'+name+'"]');
+    check(status('planned').querySelector('b').textContent === '1000', 'offscreen results missing');
+    status('planned').click();
+    checkFocus();
+    check(rt.sideKey === 'c999' && side.querySelectorAll('.row').length < 220, 'filtered list lost window or identity');
+    key('f');
+    status('running').click();
+    check(!side.querySelector('.side-group') && within($('.side-filter-empty button'), side), 'empty result has no visible reset');
+    key('d');
+    check(!rt.confirm && !rt.sideKey && state.cur === 'c999', 'empty result targeted hidden card');
+    $('.side-filter-empty button').click();
+    key('Ctrl+h');
+    checkFocus();
+    check(rt.sideKey === 'c999' && state.cards.length === 1000, 'reset lost original session');
+    result.filters = { planned: 1000, empty: true, restored: rt.sideKey };
     await log(JSON.stringify(result));
   } catch (e) {
     await log('FAIL ' + String(e) + ' ' + e.stack);

@@ -111,6 +111,7 @@ export function catalog(agents = [], plugins = []) {
     ['down','j','下一行'], ['up','k','上一行'], ['first','gg','首行'], ['last','G','末行'],
     ['left','h','折叠 / 到项目'], ['right','l','展开 / 放回 / 进入画布'], ['fold','za','切换项目折叠'],
     ['toggle','x','显示 / 隐藏项目'], ['only','X','只看此项目'], ['open','<CR>','打开 / 只读查看'],
+    ['sessions','t','切换只看会话'], ['filter','f','按会话状态筛选项目栏'],
     ['interact','i','进入交互'], ['new','o','在项目中新建'], ['exit','q <Esc>','回画布'],
     ['menu','m','更多操作'], ...sideActions,
   ]);

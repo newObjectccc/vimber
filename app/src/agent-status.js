@@ -138,6 +138,13 @@ export function agentState(card, snap, now, screenText, typed = {}) {
 
 export const deriveStatus = (...args) => agentState(...args).status;
 export const needsAttention = (s, exitCode) => ['waiting', 'error', 'blocked'].includes(s) || (s === 'exited' && !!exitCode);
+export const isRunning = s => s === 'starting' || s === 'working';
+export const unstarted = c => !!c.stationRun && !c.sid && !c.startedAt;
+export const sessionLabels = {
+  done: '本轮结束',
+  waiting: '等待回应', error: '请求失败', blocked: '无法启动', working: '执行中', starting: '启动中',
+  planned: '待启动', saved: '休眠', idle: '空闲', interrupted: '已中断', exited: '已退出',
+};
 export const resumeCandidate = s => ['saved', 'exited', 'blocked'].includes(s);
 
 export function asItem(c) {
