@@ -39,6 +39,16 @@ test('strip counts all projects, keeps live archived agents and ignores non-sess
   assert.equal(rows.at(-1).id,'old');
 });
 
+test('a retry remains a running session and can be found by its live detail', () => {
+  const { state, host } = setup();
+  host.details.set('d', '正在重连 · 第 3 次');
+  const { rows } = sessionIndex(state, host, true);
+  const [retry] = matches(rows, 'running', '重连');
+  assert.equal(retry.id, 'd');
+  assert.equal(retry.detail, '正在重连 · 第 3 次');
+  assert.equal(retry.pending, false);
+});
+
 test('search combines metadata and status, never searching drafts, preview or terminal text', () => {
   const {state,host} = setup();
   const {rows} = sessionIndex(state,host,true);

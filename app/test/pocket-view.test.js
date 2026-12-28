@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { demoClient } from '../pocket/src/demo.js';
-import { draftIssue, filterCards, insertText, relative } from '../pocket/src/view.js';
+import { draftIssue, filterCards, insertText, relative, statusText } from '../pocket/src/view.js';
 import { renderReply, renderUser, webURL } from '../pocket/src/markdown.js';
+
+test('connection details are optional, subordinate to live status and approvals', () => {
+  const retry = { status: 'working', networkRetry: 2 };
+  assert.equal(statusText(retry), '重连中');
+  assert.equal(statusText({ ...retry, approval: true }), '待审批');
+  assert.equal(statusText({ ...retry, status: 'done' }), '已完成');
+  assert.equal(statusText({ status: 'error', connectionFailed: true }), '连接失败');
+  assert.equal(statusText({ status: 'error' }), '请求失败');
+  assert.equal(statusText({ status: 'working' }), '进行中');
+});
 
 const state = {
   cards: [

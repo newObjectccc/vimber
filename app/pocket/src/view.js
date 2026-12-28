@@ -5,7 +5,12 @@ export const labels = {
   waiting: '待处理', working: '进行中', done: '已完成', error: '请求失败', idle: '空闲',
   blocked: '无法启动', saved: '已休眠', exited: '已退出', interrupted: '已中断', starting: '启动中',
 };
-export const statusText = card => card.approval ? '待审批' : labels[card.status] || '同步中';
+export function statusText(card) {
+  if (card.approval) return '待审批';
+  if (card.status === 'working' && card.networkRetry) return '重连中';
+  if (card.status === 'error' && card.connectionFailed) return '连接失败';
+  return labels[card.status] || '同步中';
+}
 export const filters = { all: '全部会话', waiting: '待处理', working: '进行中', drafts: '有草稿', archived: '已收起' };
 export const hasDraft = (s, id) => !!(s.drafts[id]?.trim() || s.attachments?.[id]?.length);
 export const downloadHint = s => s.download?.stage === 'ready' ? '请先保存或丢弃已下载的安装包。' :

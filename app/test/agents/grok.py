@@ -29,6 +29,10 @@ def installed(home, binary, artifacts, program):
     cwd.mkdir()
     server, env = setup(home, cwd)
     base = "http://127.0.0.1:" + str(server.server_port)
+    # Only the loopback proxy serves completions. A stale tmux environment
+    # cannot reach the model directly, even with the right session UUID.
+    del env["HTTP_PROXY"]
+    env["http_proxy"] = base
     # Do not accidentally use another Grok installation next to node or tmux.
     tools = home / "bin"
     tools.mkdir()
@@ -56,7 +60,7 @@ default = "fixture-model"
 [model.fixture-model]
 model = "fixture-model"
 name = "Local fixture"
-base_url = "{base}/v1"
+base_url = "http://grok.invalid/v1"
 env_key = "XAI_API_KEY"
 api_backend = "chat_completions"
 context_window = 128000
@@ -89,6 +93,12 @@ default_skills_installs_purged = true
             server.next_tool = tool_response(tool, args)
         if line.startswith("HTTP "):
             server.status = json.loads(line[5:])
+            # Close the transport without a response until the desktop has
+            # seen a real retry_state from the installed CLI.
+            if server.status == "disconnect":
+                server.status = "hold"
+                server.release.set()
+                return
             if server.status == "hold":
                 server.release.clear()
             else:
@@ -96,7 +106,12 @@ default_skills_installs_purged = true
 
     try:
         print(subprocess.check_output([program, "--version"], env=app.env, text=True).strip(), flush=True)
+        old = dict(app.env, SHELL="/bin/sh")
+        del old["http_proxy"]
+        subprocess.run([*app.tmux, "new-session", "-d", "-s", "previous", "--", "/bin/sleep", "240"],
+                       env=old, check=True, timeout=10)
         cards = app.run(1, source, 155, event)
+        subprocess.run([*app.tmux, "kill-session", "-t", "=previous"], env=old, check=True, timeout=10)
         ids = [c["sid"] for c in cards]
         pids = app.panes()
         assert len(set(ids)) == len(pids) == 2 and all(ids)

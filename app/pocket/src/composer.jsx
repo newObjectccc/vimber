@@ -102,7 +102,9 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
     {transfer && <Transfer transfer={transfer} cancel={client.cancelUpload}/>}
     {stalled && <div class="issue" role="status"><Clock3 size={18}/><p>Mac 已收到提交，尚未看到新记录。请先核对原会话。</p><button class="textButton" onClick={client.acknowledge}>我已核对</button></div>}
     {!transfer && !stalled && !issue?.uncertain && (error || (reason && !working)) &&
-      <p class={'reason' + (error ? ' warn' : '')} role="status">{error || reason}</p>}
+      (card.connectionFailed && !error && reason === card.reason
+        ? <div class="issue" role="status"><CircleAlert size={17}/><p>{reason}</p></div>
+        : <p class={'reason' + (error ? ' warn' : '')} role="status">{error || reason}</p>)}
     {s.permissions.reply && <div class="inputBar">
       <input type="file" hidden multiple accept="image/*" ref={pictures} aria-label="选择图片" onChange={picked}/>
       <input type="file" hidden multiple ref={documents} aria-label="选择文件" onChange={picked}/>

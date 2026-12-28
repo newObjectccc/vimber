@@ -66,6 +66,46 @@ test('Grok creation requires management access and previews use bound messages o
   assert(!messages.some(m => m.type === 'stream'));
 });
 
+test('Grok shares a bound retry count and recovery hint, never the raw error or a different session', async () => {
+  const { context, card, controller, messages, send, select, calls } = setup();
+  card.agent = 'grok';
+  const snap = context.snaps.get(card.id);
+  const latest = async () => {
+    await controller.tick();
+    return messages.filter(m => m.type === 'list').at(-1).cards[0];
+  };
+  context.statusOf = () => 'working';
+  snap.event = 'task_started';
+  snap.hook = { networkRetry: 4, reason: 'private URL' };
+  assert.equal((await latest()).networkRetry, 4);
+  snap.hook.networkRetry = 5;
+  assert.equal((await latest()).networkRetry, 5);
+  for (const invalid of ['private', -1, 0, 1.5, 10000]) {
+    snap.hook.networkRetry = invalid;
+    assert.equal((await latest()).networkRetry, undefined);
+  }
+  snap.hook.networkRetry = 6;
+  snap.sid = 'other';
+  assert.equal((await latest()).networkRetry, undefined);
+  snap.event = 'StopFailure';
+  snap.hook = { error: 'network_error', message: 'private URL' };
+  context.statusOf = () => 'error';
+  assert.equal((await latest()).connectionFailed, undefined);
+  snap.sid = card.sid;
+  const entry = await latest();
+  assert.equal(entry.connectionFailed, true);
+  assert.match(entry.reason, /检查 Mac 网络或代理/);
+  await select();
+  await send({ type: 'reply', text: 'retry', revision: 'rev' });
+  assert.ok(!calls.some(c => c.name === 'pocket_reply'));
+  assert.doesNotMatch(JSON.stringify(messages), /private/);
+  snap.warning = 'unverified';
+  assert.equal((await latest()).connectionFailed, undefined);
+  snap.warning = null;
+  card.agent = 'codex';
+  assert.equal((await latest()).connectionFailed, undefined);
+});
+
 test('Grok interrupted and failed turns need a local check before mobile reply', async () => {
   for (const status of ['error', 'interrupted', 'done']) {
     const { context, card, controller, messages } = setup();

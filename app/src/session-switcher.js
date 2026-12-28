@@ -39,7 +39,7 @@ export function sessionIndex(state, host, expanded) {
       const name = projects.get(c.ws), path = host.tilde(c.ws);
       const project = duplicate.has(name) ? path : name;
       const title = titleOf(c) || '未命名会话';
-      const detail = (pending && host.details.get(c.id)) ||
+      const detail = ((pending || status === 'working') && host.details.get(c.id)) ||
         (status === 'saved' && c.stationRun && !c.sid && !c.startedAt ? '未启动' : labels[status] || status);
       const current = currentId === c.id;
       const rank = pending ? 0 : running ? 1 : archived ? 4 : current ? 2 : 3;

@@ -64,6 +64,7 @@ pub struct State {
     pub event_at: u64,
     pub prompt: Option<String>,
     pub error: Option<&'static str>,
+    pub network_retry: Option<u32>,
     pub(crate) turn: Option<String>,
 }
 

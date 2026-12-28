@@ -139,7 +139,8 @@ export function Thread({ client, s, card, review, back, wide, collapsed, toggle,
           {s.problem && <div class="issue"><p>{s.problem}</p><button class="textButton" onClick={client.refresh}>重试</button></div>}
           {s.stream && !s.request && <Message live msg={{ text: s.stream }}/>}
           {s.network === 'online' && card.status === 'working' && !s.request &&
-            <div class="progress" role="status"><LoaderCircle class="spin" size={15}/>{agent} {s.stream ? '正在回复' : '正在处理…'}</div>}
+            <div class="progress" role="status"><LoaderCircle class="spin" size={15}/>{agent} {
+              card.networkRetry ? `正在重连 · 第 ${card.networkRetry} 次` : s.stream ? '正在回复' : '正在处理…'}</div>}
           {s.network === 'online' && s.request && <Approval client={client} s={s} review={review}/>}
         </div>
       </div>

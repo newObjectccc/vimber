@@ -277,7 +277,11 @@ impl Watch {
         };
         snap.event_at = state.event_at;
         snap.prompt = state.prompt.clone();
-        snap.hook = state.error.map(|error| serde_json::json!({"error":error}));
+        snap.hook = match (state.error, state.network_retry) {
+            (Some(error), _) => Some(serde_json::json!({"error":error})),
+            (_, Some(attempt)) if !stale => Some(serde_json::json!({"networkRetry":attempt})),
+            _ => None,
+        };
         Some(sid.clone())
     }
 }
@@ -505,6 +509,67 @@ mod tests {
             candidate: Some(candidate.into()),
             snap,
         }
+    }
+
+    #[test]
+    fn grok_retries_are_private_and_do_not_restart_a_stale_turn() {
+        use std::io::Write;
+        let path = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        let mut file = fs::File::create(&path).unwrap();
+        let mut watch = Watch {
+            file: Some(("sid".into(), path.clone())),
+            ..Default::default()
+        };
+        let mut observe = |at, started, update| {
+            let row = json!({"method": "_x.ai/session/update", "timestamp_us": at * 1000,
+                "params": {"sessionId": "sid", "update": update}});
+            writeln!(file, "{row}").unwrap();
+            let mut snap = Snapshot::default();
+            assert_eq!(watch.observe("grok", started, &mut snap).as_deref(), Some("sid"));
+            snap
+        };
+        let reason = "request error: error sending request for url (https://private.invalid/?key=secret)";
+        let retry = json!({"sessionUpdate": "retry_state", "type": "retrying", "attempt": 12,
+            "reason": reason, "error_type": "http"});
+        let prompt = json!({"sessionUpdate": "user_message_chunk"});
+        assert!(observe(1, 0, retry.clone()).hook.is_none());
+        observe(2, 0, prompt.clone());
+        let snap = observe(3, 0, retry.clone());
+        assert_eq!(snap.event.as_deref(), Some("task_started"));
+        assert_eq!(snap.event_at, 2);
+        assert_eq!(snap.hook, Some(json!({"networkRetry": 12})));
+        let stale = observe(4, 3, retry.clone());
+        assert_eq!(stale.event.as_deref(), Some("turn_aborted"));
+        assert!(stale.hook.is_none());
+        observe(5, 3, prompt.clone());
+        observe(6, 3, retry.clone());
+        assert!(observe(7, 3, json!({"sessionUpdate": "agent_message_chunk"}))
+            .hook
+            .is_none());
+        observe(8, 3, retry);
+        let failed = observe(
+            9,
+            3,
+            json!({"sessionUpdate": "retry_state", "type": "failed",
+            "message": reason, "error_type": "http"}),
+        );
+        assert_eq!(failed.event.as_deref(), Some("StopFailure"));
+        assert_eq!(failed.hook, Some(json!({"error": "network_error"})));
+        let end = observe(
+            10,
+            3,
+            json!({"sessionUpdate": "turn_completed", "stop_reason": "error"}),
+        );
+        assert_eq!(end.hook, failed.hook);
+        assert!(observe(11, 3, prompt).hook.is_none());
+        let other = observe(
+            12,
+            3,
+            json!({"sessionUpdate": "retry_state", "type": "failed",
+            "message": "HTTP status 503", "error_type": "http"}),
+        );
+        assert_eq!(other.hook, Some(json!({"error": "request_failed"})));
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

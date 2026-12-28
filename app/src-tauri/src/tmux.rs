@@ -17,6 +17,17 @@ set -g default-terminal "tmux-256color"
 # sync: without it the cursor flickers whenever a program redraws, e.g. an LSP spinner.
 # The fixed index keeps reloading this file from appending duplicates.
 set -s "terminal-features[10]" "xterm-256color:RGB:extkeys:sync:sixel"
+# A previous Vimber's private server can outlive its login environment.
+# Use the current client's proxy settings for each new session, including
+# removal of an old proxy. Only variable names belong in this file and argv.
+set -g "update-environment[100]" http_proxy
+set -g "update-environment[101]" https_proxy
+set -g "update-environment[102]" all_proxy
+set -g "update-environment[103]" no_proxy
+set -g "update-environment[104]" HTTP_PROXY
+set -g "update-environment[105]" HTTPS_PROXY
+set -g "update-environment[106]" ALL_PROXY
+set -g "update-environment[107]" NO_PROXY
 set -g extended-keys on
 set -g extended-keys-format csi-u
 set -g escape-time 10
@@ -256,6 +267,83 @@ fn reap(started: Vec<Process>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reused_server_passes_the_current_proxy_and_unsets_stale_values() {
+        let id = uuid::Uuid::new_v4();
+        let home = std::env::temp_dir().join(format!("vc-proxy-{id}"));
+        fs::create_dir_all(&home).unwrap();
+        let tmux = Tmux {
+            socket: format!("vc-proxy-{id}"),
+            conf: home.join("tmux.conf"),
+        };
+        let keys = [
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
+            "no_proxy",
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "NO_PROXY",
+        ];
+        // Start a server from the previous app with a stale uppercase proxy.
+        fs::write(&tmux.conf, "").unwrap();
+        let launch = |name: &str, settings: &[(&str, &str)]| {
+            let mut client = tmux.command().unwrap();
+            for key in keys {
+                client.env_remove(key);
+            }
+            for (key, value) in settings {
+                client.env(key, value);
+            }
+            client
+                .args(["new-session", "-d", "-s", name, "--", "/bin/sleep", "30"])
+                .status()
+                .unwrap()
+                .success()
+        };
+        assert!(launch("old", &[("HTTPS_PROXY", "old")]));
+        fs::write(&tmux.conf, CONFIG).unwrap();
+        for _ in 0..2 {
+            tmux.run(&["source-file", tmux.conf.to_str().unwrap()]).unwrap();
+        }
+        // Even a failed assertion should let the test server exit after sleep.
+        tmux.run(&["set-option", "-g", "remain-on-exit", "off"]).unwrap();
+        let options = tmux.run(&["show-options", "-g", "update-environment"]).unwrap();
+        assert!(options.contains("SSH_AUTH_SOCK"));
+        for key in keys {
+            assert_eq!(options.split_whitespace().filter(|v| *v == key).count(), 1);
+        }
+        let settings = keys.map(|key| {
+            (
+                key,
+                if key.starts_with("no_") || key.starts_with("NO_") {
+                    "localhost,127.0.0.1"
+                } else {
+                    "http://127.0.0.1:4567"
+                },
+            )
+        });
+        assert!(launch("current", &settings));
+        assert!(launch("off", &[]));
+        let session = |name: &str, key: &str| {
+            tmux.run(&["show-environment", "-t", name, key])
+                .unwrap()
+                .trim()
+                .to_owned()
+        };
+        for (key, value) in settings {
+            assert_eq!(session("current", key), format!("{key}={value}"));
+            assert_eq!(session("off", key), format!("-{key}"));
+        }
+        assert_eq!(
+            tmux.run(&["show-environment", "-g", "HTTPS_PROXY"]).unwrap().trim(),
+            "HTTPS_PROXY=old"
+        );
+        tmux.kill_server().unwrap();
+        fs::remove_dir_all(home).unwrap();
+    }
 
     #[test]
     fn closing_nvim_sessions_takes_the_workers_that_ignore_the_hangup() {

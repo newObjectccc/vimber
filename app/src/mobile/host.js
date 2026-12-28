@@ -1,4 +1,4 @@
-import { asItem } from '../agent-status.js';
+import { asItem, grokRetry } from '../agent-status.js';
 import { link } from './link.js';
 import { conversationTag, newId, validHostKey } from './wire.js';
 import { streamingText, streamChange } from './live.js';
@@ -13,6 +13,9 @@ export { sharedCards } from './cards.js';
 const ready = new Set(['idle', 'done', 'interrupted', 'error']);
 const management = new Set(['archive', 'restore', 'prepareDelete', 'delete']);
 const same = (a, b) => a && b && a.sid === b.sid && a.startedAt === b.startedAt && a.agent === b.agent && a.cwd === (b.cwd || b.ws);
+const grokBound = (card, snap) => card.agent === 'grok' && card.sid && snap?.sid === card.sid &&
+  snap.exists && !snap.dead && !snap.warning;
+const connectionFailed = (card, snap) => grokBound(card, snap) && snap.event === 'StopFailure' && snap.hook?.error === 'network_error';
 
 // The device names only an opaque card ID. Resolve scope, path, launch identity,
 // agent, approval and conversation revision again on every request on the Mac.
@@ -48,6 +51,8 @@ export function host(context, config, changed, dial = link) {
     if (snap.warning || (snap.sid && snap.sid !== card.sid)) return '请先在 Mac 上核对会话';
     const status = statusOf(card);
     if (status === 'waiting') return '此请求需要在 Mac 上处理';
+    if (status === 'error' && connectionFailed(card, snap))
+      return 'Grok 连接失败。请检查 Mac 网络或代理，在原终端核对输入并重试。收到回复后可在手机继续。';
     if (card.agent === 'grok' && (status === 'error' || status === 'interrupted'))
       return '请先在 Mac 上核对 Grok 输入，完成一轮对话后可继续回复';
     if (!ready.has(status)) return '等待本轮回复完成';
@@ -84,8 +89,12 @@ export function host(context, config, changed, dial = link) {
     const describe = (card, archived) => {
       const snap = snaps.get(card.id);
       const request = permission(session, card);
+      const status = request ? 'waiting' : statusOf(card);
+      const retry = !archived && status === 'working' && grokBound(card, snap) && grokRetry(snap);
       return { id: card.id, tag: tag(card), title: String(card.title || card.agent).slice(0, 120), agent: card.agent,
-        status: request ? 'waiting' : statusOf(card), branch: String(card.branch || '').slice(0, 80),
+        status, branch: String(card.branch || '').slice(0, 80),
+        ...(retry ? { networkRetry: retry } : {}),
+        ...(!archived && status === 'error' && connectionFailed(card, snap) ? { connectionFailed: true } : {}),
         at: Math.max(snap?.activity || 0, snap?.eventAt || 0, card.startedAt),
         ...(permissions.manage ? { archived, version: version(card, archived),
           binding: !card.sid, launch: card.startedAt, links: card.consensus?.length || 0, locked: blocked(context, card),

@@ -169,6 +169,24 @@ fn empty_tasks(u: &Value) -> bool {
     u["sessionUpdate"] == "background_tasks" && u["tasks"].as_array().is_some_and(Vec::is_empty)
 }
 
+// Only project a category. The original failure may include private URLs,
+// credentials or provider responses, and HTTP failures also include 4xx/5xx.
+fn failure(u: &Value) -> &'static str {
+    let connection_failed = || {
+        ["reason", "message", "agent_result"].iter().any(|key| {
+            u[*key]
+                .as_str()
+                .is_some_and(|s| s.contains("error sending request for url") || s.contains("client error (Connect)"))
+        })
+    };
+    match u["error_type"].as_str() {
+        Some("auth" | "authentication") => "authentication_failed",
+        Some("rate_limit" | "rate_limited") => "rate_limit",
+        Some("http") | None if connection_failed() => "network_error",
+        _ => "request_failed",
+    }
+}
+
 fn record(state: &mut State, row: &Value, u: &Value, modified: u64) {
     let event = match u["sessionUpdate"].as_str() {
         _ if state.event.is_none() && empty_tasks(u) => "SessionStart",
@@ -180,12 +198,28 @@ fn record(state: &mut State, row: &Value, u: &Value, modified: u64) {
             "task_started"
         }
         Some("retry_state") if u["type"] == "failed" => {
-            state.error = Some(match u["error_type"].as_str() {
-                Some("auth" | "authentication") => "authentication_failed",
-                Some("rate_limit" | "rate_limited") => "rate_limit",
-                _ => "request_failed",
-            });
+            state.error = Some(failure(u));
             "StopFailure"
+        }
+        Some("retry_state") => {
+            // Retries belong to the original turn. Advancing event_at here
+            // could make a dead turn look active when the card is resumed.
+            state.network_retry = if state.event.as_deref() == Some("task_started")
+                && u["type"] == "retrying"
+                && failure(u) == "network_error"
+            {
+                u["attempt"]
+                    .as_u64()
+                    .filter(|n| (1..=9999).contains(n))
+                    .map(|n| n as u32)
+            } else {
+                None
+            };
+            return;
+        }
+        Some("agent_message_chunk" | "agent_thought_chunk" | "tool_call" | "tool_call_update") => {
+            state.network_retry = None;
+            return;
         }
         Some("turn_completed") => match u["stop_reason"].as_str() {
             Some("end_turn" | "stop") => {
@@ -197,12 +231,13 @@ fn record(state: &mut State, row: &Value, u: &Value, modified: u64) {
                 "turn_aborted"
             }
             _ => {
-                state.error.get_or_insert("request_failed");
+                state.error.get_or_insert_with(|| failure(u));
                 "StopFailure"
             }
         },
         _ => return,
     };
+    state.network_retry = None;
     state.event = Some(event.into());
     state.event_at = timestamp_ms(row).unwrap_or(modified);
 }

@@ -109,7 +109,7 @@ const badge = (c, status) => {
   if (status === 'saved' && unstarted(c)) return '◌ 未启动';
   const text = details.get(c.id);
   if (text && status === 'exited') return '✕ 已退出 · ' + esc(text);
-  return (text && ['waiting', 'error'].includes(status)) ? '● ' + esc(text) : LABEL[status];
+  return (text && ['working', 'waiting', 'error'].includes(status)) ? '● ' + esc(text) : LABEL[status];
 };
 const kb = createKeyboard({ state, rt, cur, openWorkspace, statusOf, follow, fitAll, move, render,
   confirm, persist, graph, openSession, stopCard, pick, refresh, statuses, snaps, openExternal, renderGuide, canArchive,

@@ -24,6 +24,19 @@ test('first-run prompts in installed CLIs need attention before any hook has fir
   assert.equal(read('pi', 'SessionStart', 'This project is not trusted. Use /trust to save a trust decision.').status, 'idle');
 });
 
+test('Grok shows transport retries without obscuring approvals, cancellation or other failures', () => {
+  const retry = { networkRetry: 12 };
+  assert.deepEqual(read('grok', 'task_started', 'Ctrl+c:cancel', retry),
+    { status: 'working', detail: '正在重连 · 第 12 次' });
+  assert.equal(read('grok', 'task_started', 'Enter:approve', retry).status, 'waiting');
+  assert.equal(read('grok', 'task_started', 'Enter:send', retry, { interruptedAt: now }).status, 'interrupted');
+  assert.equal(read('grok', 'task_complete', '', retry).status, 'done');
+  assert.equal(read('grok', 'StopFailure', '', { error: 'network_error' }).detail, '连接失败，请检查 Mac 网络或代理');
+  assert.equal(read('grok', 'StopFailure', '', { error: 'authentication_failed' }).detail, '请检查登录或密钥');
+  assert.equal(read('grok', 'StopFailure', '', { error: 'rate_limit' }).detail, '已限流');
+  assert.equal(read('codex', 'task_started', '', retry).detail, '');
+});
+
 test('Grok recognizes both shortcut bars, a live turn, login and cancellation', () => {
   assert.deepEqual(read('grok', null, '  Sign in with Grok              l\n' + '\n'.repeat(36) + 'Grok Build'),
     { status:'waiting', detail:'等待登录', inputMode:'login' });

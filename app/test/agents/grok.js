@@ -37,6 +37,42 @@ async function run() {
     assert(msg, 'should refuse ' + request);
     await log('refused', msg);
   };
+  const mobileFirstTurn = async withImage => {
+    const id = 'c' + crypto.randomUUID().replaceAll('-', '');
+    const target = { id, agent: 'grok', cwd: config.cwd, sid: null, startedAt: 0 };
+    const text = withImage ? 'hi' : '从手机开始对话';
+    let upload;
+    if (withImage) {
+      const data = document.createElement('canvas').toDataURL('image/jpeg').split(',')[1];
+      upload = await invoke('pocket_begin', { files: [{ name: 'photo.jpg', size: atob(data).length }] });
+      await invoke('pocket_chunk', { handle: upload, index: 0, offset: 0, data });
+      await log('HTTP', 'disconnect');
+      await wait(300);
+    }
+    const receipt = await invoke('pocket_create', { item: target, text, upload });
+    assert(receipt.launched && receipt.sid, 'Pocket starts a bound Grok session');
+    target.sid = receipt.sid;
+    target.startedAt = receipt.startedAt;
+    let retried = false;
+    for (let i = 0; i < 100; i++) {
+      await wait(200);
+      const [s] = (await invoke('poll_sessions', { items: [target] })).items;
+      if (!retried && s?.hook?.networkRetry) {
+        assert(s.event === 'task_started' && s.sid === target.sid, 'retry on original Grok session');
+        retried = true;
+        await log('HTTP', 200);
+      }
+      if (s?.event !== 'task_complete') continue;
+      const { messages } = await invoke('pocket_history', { item: target });
+      assert(messages.length === 2 && messages[0].user && messages[0].text === text, 'exactly one Pocket prompt');
+      assert(messages[1].text === 'LOCAL_REPLY_OK' && !messages[1].user, 'reply returned to Pocket');
+      if (withImage) assert(retried && messages[0].attachments?.[0].name === 'photo.jpg', 'retry retained photo');
+      await invoke('pocket_stop', { item: target });
+      await log('pocket create', withImage ? 'image survived disconnect and retry' : 'text');
+      return;
+    }
+    throw Error('Grok did not complete Pocket first turn');
+  };
   if (config.phase === 6) {
     await cmd('add ' + config.cwd);
     await until(() => state.ws === config.cwd, 'login workspace');
@@ -48,6 +84,8 @@ async function run() {
   } else if (config.phase === 1) {
     await cmd('add ' + config.cwd);
     await until(() => state.ws === config.cwd, 'empty workspace');
+    await mobileFirstTurn(false);
+    await mobileFirstTurn(true);
     await press('o');
     const picker = document.querySelector('#pop').innerText;
     assert(rt.mode === 'picker' && /g\s+grok/i.test(picker), 'Grok keyboard entry ' + picker);

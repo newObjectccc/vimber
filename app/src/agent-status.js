@@ -30,10 +30,16 @@ function terminalStart(agent, screen) {
 }
 
 function failure(reason) {
+  if (reason === 'network_error') return result('error', '连接失败，请检查 Mac 网络或代理');
   if (/authenticat|unauthorized|invalid api key|401|403|登录/i.test(reason)) return result('error', '请检查登录或密钥');
   if (/rate_limit|quota|429|limit reached/i.test(reason)) return result('error', '已限流');
   if (/billing|credit|account_on_hold/i.test(reason)) return result('error', '账户或额度异常');
   return result('error', '本轮请求失败');
+}
+
+export function grokRetry(snap) {
+  const n = snap?.hook?.networkRetry;
+  return snap?.event === 'task_started' && Number.isInteger(n) && n > 0 && n <= 9999 ? n : undefined;
 }
 
 function fromEvent(event, hook) {
@@ -80,9 +86,12 @@ export function agentState(card, snap, now, screenText, typed = {}) {
     // The permission dialog itself advertises Ctrl+C and shows [stop].
     if (/Tab:next option|Enter:(?:confirm|allow|approve)/i.test(footer))
       return { status:'waiting', detail:'等你批准', inputMode:'permission' };
-    if (/Ctrl\+c:cancel/i.test(footer) || (/Esc:cancel/i.test(footer) && /\[stop\]/i.test(tail))) return result('working');
-    if (current.status === 'working' && typed.interruptedAt > eventAt && /Enter:send|Ctrl\+[x.]:shortcuts/i.test(footer))
+    const retry = grokRetry(snap);
+    const active = /Ctrl\+c:cancel/i.test(footer) || (/Esc:cancel/i.test(footer) && /\[stop\]/i.test(tail));
+    if (!active && current.status === 'working' && typed.interruptedAt > eventAt && /Enter:send|Ctrl\+[x.]:shortcuts/i.test(footer))
       return result('interrupted');
+    if (retry) return result('working', `正在重连 · 第 ${retry} 次`);
+    if (active) return result('working');
     if (!event && /Ctrl\+[x.]:shortcuts/i.test(footer)) return result('idle');
   }
   if (codex && /Hooks need review/i.test(tail)) return result('waiting', '请核对 Hook');
