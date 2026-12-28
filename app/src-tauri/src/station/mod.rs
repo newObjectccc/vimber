@@ -219,7 +219,9 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         LinearDocs { target } => return Ok(json!(target.read(home)?)),
         SaveLinearDoc { target, doc, body, expected } => return target.save(home, doc, &body, &expected),
         DelegateLinear { plan } => return pipeline::direct::delegate(core, &mut conn, plan),
-        DelegationPrompt { id } => return pipeline::direct::prompt(home, &conn, &id).map(Value::String),
+        DelegationPrompt { id } => {
+            return pipeline::direct::prompt(home, &conn, &id).map(Value::String)
+        }
         LaunchLinear { plan } => {
             let result = pipeline::launch(core, &mut conn, plan)?;
             let _ = core.relay.try_send(());

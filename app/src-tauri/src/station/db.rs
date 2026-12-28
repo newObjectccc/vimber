@@ -62,10 +62,13 @@ pub fn open(home: &Path) -> Result<Connection, String> {
         .map_err(sql)?;
     }
     // Additive storage, so older installations still read existing workflows.
-    c.execute_batch("CREATE TABLE IF NOT EXISTS linear_delegations (
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS linear_delegations (
         id TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS linear_launches (
-        id TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);").map_err(sql)?;
+        id TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);",
+    )
+    .map_err(sql)?;
     Ok(c)
 }
 
@@ -278,10 +281,18 @@ pub fn snapshot(conn: &mut Connection, since: Option<u64>) -> Result<Value, Stri
         feed.cursor.clear();
     }
     let runs = runs(&tx)?;
-    let delegations: Vec<Value> = list(&tx, "SELECT data FROM linear_delegations ORDER BY at DESC, rowid DESC")?;
-    let launches: Vec<Value> = list(&tx, "SELECT data FROM linear_launches ORDER BY at DESC, rowid DESC")?;
+    let delegations: Vec<Value> = list(
+        &tx,
+        "SELECT data FROM linear_delegations ORDER BY at DESC, rowid DESC",
+    )?;
+    let launches: Vec<Value> = list(
+        &tx,
+        "SELECT data FROM linear_launches ORDER BY at DESC, rowid DESC",
+    )?;
     tx.commit().map_err(sql)?;
-    Ok(json!({ "revision": revision, "items":items, "hidden":hidden, "feeds":feeds, "runs":runs, "launches":launches, "delegations":delegations }))
+    Ok(
+        json!({ "revision": revision, "items":items, "hidden":hidden, "feeds":feeds, "runs":runs, "launches":launches, "delegations":delegations }),
+    )
 }
 
 pub fn find(conn: &Connection, id: &str) -> Result<Option<Run>, String> {

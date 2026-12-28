@@ -192,6 +192,8 @@ struct Launch {
     version: String,
     code: String,
     title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    linear_project: Option<super::model::LinearProject>,
     workspace: String,
     at: u64,
     work: Leg,
@@ -237,7 +239,10 @@ fn snapshot_issue(dir: &Path, issue: &Item) -> Result<(), String> {
 
 // Shared ID namespace for canvas links, including requests from another window.
 fn reserve_id(home: &Path, id: &str) -> Result<files::Lease, String> {
-    if !id.parse::<uuid::Uuid>().is_ok_and(|uuid| uuid.to_string() == id) {
+    if !id
+        .parse::<uuid::Uuid>()
+        .is_ok_and(|uuid| uuid.to_string() == id)
+    {
         return Err("流程编号无效".into());
     }
     files::lock(home, &format!("linear-run-{id}"))
@@ -319,8 +324,12 @@ fn listener_prompt(dir: &Path, home: &Path, socket: &str, work: &Leg) -> String 
 }
 
 fn ensure_agent(home: &Path, agent: &str, allow_detected: bool) -> Result<(), String> {
-    if !agents::list(home).0.iter().any(|a| a.id == agent && a.available &&
-        (a.command.is_empty() || (allow_detected && a.detected.is_some() && a.station_prompt.is_some()))) {
+    if !agents::list(home).0.iter().any(|a| {
+        a.id == agent
+            && a.available
+            && (a.command.is_empty()
+                || (allow_detected && a.detected.is_some() && a.station_prompt.is_some()))
+    }) {
         return Err(format!("找不到可接收首条提示的 {}，请切换 Agent", agent));
     }
     Ok(())
@@ -373,6 +382,7 @@ pub(super) fn launch(core: &Core, conn: &mut Connection, p: Plan) -> Result<Valu
         version: issue.version.clone(),
         code: issue.code.clone(),
         title: issue.title.clone(),
+        linear_project: issue.linear_project.clone(),
         at: poll::now_ms(),
         workspace: p.workspace,
         work: Leg::new(p.executor),
@@ -518,6 +528,7 @@ mod tests {
                 version: digest("v1"),
                 code: "T-3".into(),
                 title: "test".into(),
+                linear_project: None,
                 workspace: "/project".into(),
                 at: 1,
                 work: Leg::new("codex".into()),
@@ -568,6 +579,7 @@ mod tests {
             version: digest("v"),
             code: "T-1".into(),
             title: "issue".into(),
+            linear_project: None,
             at: 1,
             workspace: "/work".into(),
             work: Leg::new("codex".into()),

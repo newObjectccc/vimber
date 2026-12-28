@@ -20,6 +20,7 @@ struct Delegation {
     version: String,
     code: String,
     title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     linear_project: Option<LinearProject>,
     workspace: String,
     at: u64,
@@ -29,9 +30,11 @@ struct Delegation {
 }
 
 fn find(conn: &Connection, id: &str) -> Result<Option<Delegation>, String> {
-    conn.query_row("SELECT data FROM linear_delegations WHERE id=?1", [id], |r| {
-        r.get::<_, String>(0)
-    })
+    conn.query_row(
+        "SELECT data FROM linear_delegations WHERE id=?1",
+        [id],
+        |r| r.get::<_, String>(0),
+    )
     .optional()
     .map_err(|_| ERROR)?
     .map(|s| serde_json::from_str(&s).map_err(|_| ERROR.into()))
@@ -80,11 +83,19 @@ impl Delegation {
     }
 }
 
-pub(in crate::station) fn prompt(home: &Path, conn: &Connection, id: &str) -> Result<String, String> {
+pub(in crate::station) fn prompt(
+    home: &Path,
+    conn: &Connection,
+    id: &str,
+) -> Result<String, String> {
     find(conn, id)?.ok_or("找不到这次委派")?.instruction(home)
 }
 
-pub(in crate::station) fn delegate(core: &Core, conn: &mut Connection, p: Plan) -> Result<Value, String> {
+pub(in crate::station) fn delegate(
+    core: &Core,
+    conn: &mut Connection,
+    p: Plan,
+) -> Result<Value, String> {
     let home = &core.home;
     let _lease = files::lock(home, &p.item.id)?;
     let _request = reserve_id(home, &p.id)?;
@@ -135,7 +146,9 @@ pub(super) fn recover(home: &Path, conn: &mut Connection) -> Result<(), String> 
         let Ok(_lease) = files::lock(home, &record.issue) else {
             continue;
         };
-        let Some(mut l) = find(conn, &record.id)? else { continue };
+        let Some(mut l) = find(conn, &record.id)? else {
+            continue;
+        };
         if l.work.started_at != 0 || !l.error.is_empty() {
             continue;
         }
@@ -213,7 +226,8 @@ mod tests {
         ] {
             assert!(!text.contains(word));
         }
-        let snapshot: Value = serde_json::from_str(&files::read(&dir.join("issue.json"), 8192).unwrap()).unwrap();
+        let snapshot: Value =
+            serde_json::from_str(&files::read(&dir.join("issue.json"), 8192).unwrap()).unwrap();
         assert_eq!(snapshot["project"]["id"], "A");
         assert_eq!(snapshot["latestComment"], item.last_comment);
         assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
@@ -283,7 +297,9 @@ mod tests {
         assert!(state["delegations"][1].get("check").is_none());
         assert!(state["delegations"][1].get("flow").is_none());
         super::super::recover(&home, &mut conn).unwrap();
-        assert!(db::snapshot(&mut conn, state["revision"].as_u64()).unwrap().is_null());
+        assert!(db::snapshot(&mut conn, state["revision"].as_u64())
+            .unwrap()
+            .is_null());
         drop(conn);
         fs::remove_dir_all(home).unwrap();
     }

@@ -244,7 +244,10 @@ mod tests {
         assert_eq!(item.comments, Some(6));
         assert_eq!(item.project, "WEB");
         assert!(item.linear_project.unwrap().id.is_empty());
-        assert_eq!(list_args("me", 0)["select"]["project"],json!({"select":{"id":true,"name":true}}));
+        assert_eq!(
+            list_args("me", 0)["select"]["project"],
+            json!({"select":{"id":true,"name":true}})
+        );
         v["project"] = json!({"id":"web-a","name":"前台"});
         let a = parse(&v, "org/u").unwrap();
         assert_eq!(a.project, "WEB");

@@ -30,7 +30,9 @@ impl LinearProject {
     pub fn from_issue(issue: &serde_json::Value) -> Self {
         let project = &issue["project"];
         // Legacy MCP tools return "project" as a string and "projectId" separately.
-        let id = project["id"].as_str().or_else(|| issue["projectId"].as_str());
+        let id = project["id"]
+            .as_str()
+            .or_else(|| issue["projectId"].as_str());
         let name = project["name"].as_str().or_else(|| project.as_str());
         Self {
             id: clean(id.unwrap_or_default(), 128),
