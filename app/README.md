@@ -31,7 +31,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 ## 跨项目找会话
 
-窗口顶部的「会话」汇总所有项目的会话，含已收起的记录，便签和共识文档不计入。点「待处理」集中查看等待回答、确认、登录或遇到异常的会话。点「进行中」看正在启动和执行的会话。这两个数字统计的是 Agent 会话，Work Station 侧栏的数字统计有新动态或流程需要处理的 Issue。
+窗口顶部的「会话」汇总所有项目的会话，含已收起的记录，便签和共识文档不计入。点「待处理」集中查看等待回答、确认、登录或遇到异常的会话。点「进行中」看正在启动和执行的会话。这两个数字统计的是 Agent 会话，Work Station 侧栏显示有新动态或流程需要处理的 Issue 数加上待决定的值班建议数，悬停可以看两项分别有多少。
 
 按 `⌘K` 或点标题栏中间的搜索框。试试输入 `checkout pi 退款`，可组合匹配标题、项目名、路径、分支、Agent 和状态。搜索在本地完成，不查终端正文和草稿，搜索词不写入布局。
 
@@ -54,7 +54,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 | `⌘K` | 跨项目搜索会话，`Enter` 只读查看，`⌘Enter` 在画布定位 |
 | `h j k l` / `Enter` / `i` | 切换卡片 / 只读浏览 / 进入交互 |
 | `Space g` / `:diff` | 打开 Codediff 审阅选中会话的代码。阅读或交互中按 `⇧⌘G` 直达 |
-| `Space w` / `:work` | 打开 Work Station，将 Linear Issue 委派给一个 Agent，或启动执行和验收会话 |
+| `Space w` / `:work` | 打开 Work Station，再按 `w` 进入 AI 值班。也可以直接委派任务或启动执行与验收会话 |
 | `:mcp` / 底栏 MCP | 授权本机 AI 客户端、审阅提案、检查访问记录 |
 | `Space P` / `:plugins` | 安装独立插件、管理权限和更新、创建派生视图、重新加载 |
 | `Space d` / `:md [标题]` | 新建会话共识 Markdown，自动用 nvim 打开 |
@@ -261,6 +261,12 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 - 打开和刷新使用本地 Git，上游计数来自本地记录。拉取要求工作树干净且已配置上游，只允许快进。推送一次只更新一个明确的分支，保留原有 Git 钩子和签名设置，不强推。首次推送会关联目标分支。冲突、认证问题或分支分叉需要先在终端处理。
 - 会话、分支、暂存区或要暂存的内容在预览后变动时，按 `r` 刷新核对再试。敏感路径、子模块和超大差异等会提示改用本地工具。
 
+## 官方插件更新
+
+按 `Space P` 进入插件管理，按 `u` 检查，`j` / `k`、方向键或 `Tab` 移动，`Enter` 查看版本，`⌘Enter` 确认。Vimber 只在确认后安装经过签名验证的发行包。忙碌时可以选择空闲后更新。可锁定版本、回退到上一次通过管理页安装前的版本，或恢复应用随附版。
+
+默认检查随附版和 `~/.vim-canvas/plugin-updates/` 的签名包。可按插件指定一个公开 GitHub Release 仓库，或关闭自动检查。详见[官方插件更新说明](plugins/DRIVERS.md#检查锁定与回退)。
+
 ## 第一次用 Work Station
 
 需要安装并启用 Work Station。若入口缺失，请先到 `:plugins` 安装或恢复随附版本。
@@ -282,6 +288,18 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 **添加项目**　输入 `~/Workspace` 就能浏览子目录，继续输入可筛选。用 `↑` / `↓` 或 `⌃N` / `⌃P` 选文件夹，`Tab` 进入，`⌃W` 返回上级。按 `Enter` 或 `⌘Enter` 添加高亮的文件夹，没有高亮时添加输入的路径。`Esc` 取消。弹窗在前台时每两秒检查目录变化，切回窗口时立即刷新。
 
 **阅读详情**　按 `l` 展开或收起 Markdown 正文和近期评论，`⌃D` / `⌃U` 翻页。任务框只读，正文中的网页链接可点击复制。展开后可预览 Linear 托管的图片，外部图片或已失效的附件按 `o` 到原文查看。仅图片地址的临时签名变化不会产生未读提醒。
+
+### 选择 AI 值班会话
+
+安装 Work Station 1.3.0 及以上版本，连接 Linear 后在任务列表按 `w`。`t` 本地试跑规则，`Enter` 设置团队、可见项目、会话和处理方式。用 `Tab` / `⇧Tab` 切换控件，`⌘Enter` 开始。可选择原来的内置 CLI 普通会话，或选「新建」在首条分析任务到来时启动。勾选「同时检查」会立即检查当前任务，否则只收新变化。
+
+- 默认先问你。`j` / `k` 选择建议，`Enter` 打开下一步。选新会话或修改发给已有会话的消息，确认后才派发。已有流程可直接回原会话，按 `v` 定位画布。`o` 查看原任务，`m` 已处理，`l` 稍后看，`1` / `2` 在待决定与处理记录之间切换。
+- `i` 进入值班会话，`a` 检查当前任务，`p` 暂停或恢复，`e` 更换会话或规则。忙碌、聚焦输入、有草稿或等待授权的会话会先排队。投递不确定时不会自动重发，请核对终端后用 `:checked` 确认。换班会重新建立基线，结束值班保留已有会话和建议。
+- 仅提醒不会给 CLI 发消息。选择分析模式会把分配给你的 Linear 任务摘要交给指定会话。该会话沿用原账号和工具权限，提示只要求分析，不能替代 CLI 自身的权限控制。只绑定你信任的会话。
+- 按规则自动派发需要额外勾选许可。目前只允许隔离的只读 Codex 起草低风险新文档。每天最多 3 次，每个任务最多一次，其他仍需确认。不会改项目文件或回写 Linear。
+- 保持 Vimber 运行即可，值班无需给 CLI 发 MCP 密钥。外部客户端可以从 [MCP](MCP.md#work-station) 单独授权。
+
+### Linear 数据
 
 同步使用 [Linear MCP](https://linear.app/docs/mcp)。浏览器授权凭据优先保存在 macOS 钥匙串，钥匙串不可用时会提示仅当前启动有效。断开会删除本机授权和同步缓存，保留草稿、启动快照与会话。Work Station 不回写 Linear。
 
@@ -510,6 +528,10 @@ node test/reader.e2e.mjs src-tauri/target/debug/vim-canvas ../.e2e/runs/reader
 # 下列 linear.py、relay.py 需要已签名的 Work Station。新测试目录首次放入 1.1 版。
 npm run plugin:seed -- src-tauri/target/debug/Plugins /path/to/work-station-1.1.0.vimber
 python3 -B test/agents/linear.py --artifacts ../.e2e/runs/linear
+# 以下在 --binary 旁的 Plugins/ 中使用 1.3.0 或相应测试签名包
+python3 -B test/agents/linear_watch.py --binary "$E2E_BIN" --artifacts ../.e2e/runs/watch
+python3 -B test/mcp/run.py --binary "$E2E_BIN" --station --output ../.e2e/runs/station-mcp
+python3 -B test/agents/driver_updates.py --binary "$E2E_BIN" --previous "$PREVIOUS" --upgrade "$UPGRADE" --artifacts ../.e2e/runs/updates
 python3 -B test/agents/relay.py --restart --artifacts ../.e2e/runs/relay
 python3 -B test/agents/relay.py --work codex --check pi --outcome limit --artifacts ../.e2e/runs/relay-limit
 python3 -B test/agents/relay.py --work opencode --check mimo --installed --artifacts ../.e2e/runs/relay-discovered

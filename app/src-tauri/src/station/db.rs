@@ -65,6 +65,8 @@ pub fn open(home: &Path) -> Result<Connection, String> {
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS source_threads (
         item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, version TEXT NOT NULL, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS duty_drafts (
+        issue TEXT PRIMARY KEY, day TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS linear_delegations (
         id TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS linear_launches (

@@ -1,4 +1,4 @@
-import { driverActions, availableDrivers } from './official/manager.js';
+import { driverActions, updateStrip, availableDrivers } from './official/manager.js';
 import { packageCard, sampleCards } from './packages/manager.js';
 import { sourceCards } from './sources/manager.js';
 import { canDerive, slotFor } from './contributions.js';
@@ -41,7 +41,10 @@ export function manager(h) {
     (plugins.some(canDerive) ? button('derive', '创建派生插件', 'plus', 'outline') : '') +
     button('package-install', '安装插件…', 'pull', 'primary'));
   return top + `<main class="vc-page-body" data-scroll="manager"><div class="vc-content">
-    <p class="vc-text">选择 .vimber 文件安装插件。官方插件会核验发布者签名，独立面板可逐项授权。停用会保留偏好和会话。</p>
+    ${h.official?.size ? `<div class="vc-row vc-wrap vu-top">
+      ${button('driver-check',h.checking ? '检查中…' : '检查更新','sync','outline tight',h.checking ? 'disabled' : '')} ${key('u')}
+      <span class="vc-sub">官方插件 · 只检查，确认后安装</span><span class="vc-spacer"></span>
+      ${button('folder','本机更新目录','folder','quiet tight','data-folder="plugin-updates"')}</div>` : ''}
     ${h.error ? errorBox(h.error) : ''}
     ${h.menuError ? errorBox('系统插件菜单暂不可用，仍可使用侧栏或命令。' + h.menuError) : ''}
     ${issues.map(i => errorBox(i.file + ' · ' + i.message)).join('')}
@@ -67,6 +70,7 @@ export function manager(h) {
           ${button('toggle', p.enabled ? '停用' : '启用', '', 'outline', attr)}
         </div>
         <p class="vc-text">${esc(slot && p.view.kind === slot.kind ? slot.description : p.file)}</p>
+        ${state ? updateStrip(state,attr) : ''}
         ${p.parent ? `<p class="vc-sub">继承自 ${esc(p.parent)}</p>` : ''}
         <div class="vc-row vc-wrap">${key(':' + p.command)} ${shortcut ? key(shortcut) : ''}
           ${!slot || slot.kind !== p.view.kind ? p.opts.sources.map(s => provider(s)).join('') : ''}

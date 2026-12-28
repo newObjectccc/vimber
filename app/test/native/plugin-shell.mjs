@@ -39,12 +39,15 @@ async function drive() {
     const menu = (select=null)=>invoke('e2e_plugin_menu',{select});
     const entries = async ()=> (await menu()).items.filter(x=>x.name);
     const active = async title=>{
+      // AppKit toggles the check mark before the selection reaches the
+      // webview. Wait for the two surfaces to agree on the same selection.
+      let rows;
       await until(async ()=>{
         const checked = (await entries()).filter(x=>x.checked);
-        return title ? checked.length===1 && checked[0].name.startsWith(title) : !checked.length;
-      },'checked '+title);
-      const rows = [...document.querySelectorAll('#side [aria-current="page"]')];
-      ok(!title ? !rows.length : rows.length===1 && rows[0].title.startsWith(title),'unmatched sidebar '+title);
+        rows = [...document.querySelectorAll('#side [aria-current="page"]')];
+        return title ? checked.length===1 && checked[0].name.startsWith(title) &&
+          rows.length===1 && rows[0].title.startsWith(title) : !checked.length && !rows.length;
+      },'native menu and sidebar selection '+title);
       if (title) {
         ok(document.querySelectorAll('#side .on').length===1 && rows[0].classList.contains('on'),'duplicate selection '+title);
         const row = rows[0].getBoundingClientRect(), side = $('#side').getBoundingClientRect();

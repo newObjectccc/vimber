@@ -4,7 +4,7 @@ import { deliveryState, isConsensus } from '../consensus.js';
 import { dialogue } from '../fork-model.js';
 import { W, H, order } from '../model.js';
 import { shownPaths } from '../visibility.js';
-import { allowedTools } from './catalog.js';
+import { toolsFor } from './extensions.js';
 import {
   documents,
   fail,
@@ -186,7 +186,7 @@ export async function query(ctx, grant, name, args, receipts) {
           .agents()
           .filter((a) => builtinAgents.includes(a.id) && !a.command?.length)
           .map((a) => ({ agent: a.id, available: !!a.available })),
-        tools: allowedTools(grant).map((t) => t.name),
+        tools: toolsFor(ctx,grant).map((t) => t.name),
         limits,
         ...(own && { workspaceId: grant.projects[0], sessionId: grant.session }),
       },

@@ -313,6 +313,7 @@ export async function operate(h, op, { id, version, tab, source, folder, example
     case 'folder': await h.rpc('openFolder', { folder }); return;
     case 'toggle': case 'reset-switch': {
       const p = h.registry.plugins.find(p => p.id === id);
+      if (p.enabled) await h.officialDrivers?.get(id)?.driver.pauseBackground?.();
       await h.rpc('toggle', { plugin: id, enabled: op === 'toggle' ? !p.enabled : null });
       await h.reload(); return;
     }

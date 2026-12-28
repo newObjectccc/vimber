@@ -80,3 +80,27 @@ Work Station 检测到 `workflowComments === 1` 后可调用 `workflow('linearCo
 以 `cargo build --locked --features e2e,tauri/custom-protocol --bin vim-canvas` 构建测试程序前，先在 `app/` 运行 `npm run build`，然后进入 `src-tauri/`。测试程序只用于隔离环境。把同一个可执行文件分别复制到空目录、已按上文装入 `Plugins/` 的目录。
 
 从 `app/` 运行 `node test/native/official-plugins.mjs /tmp/vimber-driver-tests`，设置 `VC_TEST_BINARY`、`VIMBER_RELEASES` 和 `VIMBER_UPDATES`。后两者为签名包目录，都使用 `work-station.vimber` 与 `codediff.vimber` 两个文件名。测试用升级包在临时源码中把版本改为 `1.0.1`，在两个页头的 `h1` 结束前加入 ` · 1.0.1`，并在 `.ls-top` 与 `.cd-top` 分别设置 CSS 属性 `--release-marker:101`，用于排除只更新版本文本的假阳性。测试会隔离数据目录和 tmux，替代文件选择结果，实际验证 WKWebView、AppKit 菜单、签名校验、重启与卸载。纯主程序的常规构建及单元测试无需上述密钥和文件。
+
+## 检查、锁定与回退
+
+在插件管理中按 `u` 检查更新，按 `j` / `k`、方向键或 Tab 选择操作，Enter 打开，⌘Enter 确认弹窗。启动及每六小时仅检查已安装且允许自动检查的官方插件。侧栏显示可用更新数。每个插件都可以单独锁定版本。锁定随附版会保存一份已验证的副本，升级 Vimber 不会改变已锁定版本。回退到上一个已安装版本时也会锁定，可以随时解除。
+
+- 默认检查随附版和应用数据目录里的 `plugin-updates/`。点「本机更新目录」即可打开。把签名文件保存为 `work-station.vimber` 或 `work-station-1.2.0.vimber` 等匹配插件标识和真实版本的文件名。
+- 在「更新源」填写公开 GitHub 仓库的 `owner/repo`，可自动检查该仓库的最新正式 GitHub Release。标签格式为 `v1.2.0`，在 Release 中上传上述同名签名附件。Vimber 不使用个人 Git 凭据，不下载源码或执行仓库脚本。尚未发布时可留空。
+- 版本说明来自签名负载的可选 `changes` 字段。仅检查不会导入新代码。确认后，宿主核对签名、服务、版本、入口和快捷键，再试加载并替换。离线或验证失败时保留现状。
+- 有正在运行的工作流时，可确认「空闲后更新」。本机只保存这次确认的包，重启后仍可取消。流程结束并离开正在使用的插件页后再次校验、安装。改变来源或卸载会清除待更新包。API v2 独立面板仍从文件安装并逐项授权。
+
+### MCP 能力
+
+已签名 Work Station 驱动可声明 `mcp: "workstation/1"`，返回 `mcp: {api:1, enabled, scopes, accepts, call}`。宿主维护工具名、参数校验、客户端授权和审计，驱动维护账号、团队、Issue 版本与流程的绑定。跨异步边界需重新校验 scope。客户端如何授权及增量读取见 [MCP](../MCP.md)。
+
+### AI 值班与插件生命周期
+
+Vimber 0.2.0 的官方 workflow 驱动可检测 `h.workflowDuty === 1`。Work Station 1.3.0 在此条件下提供值班页。驱动 API 与入口版本保持不变，旧宿主没有值班入口。宿主拥有会话、终端和权限，插件只保存绑定、增量游标、建议与处理进度。
+
+- `h.duty.agents()` 和 `sessions(path)` 返回可选的内置 CLI 及普通会话。`bind(path,id,agent,title)` 使用现有卡片或新建待启动卡片，不切换当前工作区。绑定需要和本地布局一起保存。
+- `card(binding)` 重新校验项目和会话身份。`wait(binding)` 返回当前阻塞原因。`send(binding,text,check,ref)` 要求先保存投递编号，再经 `review_delivery` 和 `deliver_watch` 二次核对会话和 Linear 项目资料。该操作不代答终端授权。无法确认是否送达时保留投递标记，禁止静默重试。
+- `h.workflow('dutyDraft',{item:{id,version},account,team})` 只做文档起草。驱动检查显式授权、新分配与建议动作。宿主检查来源、版本、团队、关联流程、优先级、标题、截止日及敏感词，在 SQLite 中为尝试占用配额，再在隔离目录调用只读 Codex。提交模型的是任务资料，不接受建议文本作为命令。只返回 Markdown 草稿，不发布。
+- 轮询跳过 `h.dutySuspended()` 时段。驱动的 `updateBusy()` 阻止更新打断提交和编辑，`pauseBackground()` 用于停用、卸载或回退到不支持值班的版本。外部 MCP 客户端仅能按显式允许的工具读取或提建议，无法使用上述宿主适配器。
+
+回归入口见 [README](../README.md)。运行原生测试时使用独立的测试目录、回环模型和签名包，禁止将生产配置、密钥或真实 Issue 带进测试。
