@@ -53,7 +53,7 @@
   height: 25px;
   padding: 0;
 }
-#side .row.ws.on {
+#side .row.ws.on:not(.sel) {
   background: color-mix(in srgb, var(--blue) 12%, rgb(var(--bar)));
 }
 #side .row.ws:not(.sel,.on):hover {
@@ -71,6 +71,7 @@
 .vc-eye[aria-pressed='true'] {
   color: var(--blue);
 }
+.project-toolbar button[aria-pressed='true'],
 .project-toolbar button:enabled:hover,
 .project-fold:hover,
 .vc-eye:hover,

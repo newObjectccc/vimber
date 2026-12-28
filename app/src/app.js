@@ -549,12 +549,23 @@ function openWorkspace(ws, paths = null) {
 }
 
 function showProjects(ws, mode) {
-  const paths = selection(state, ws, mode);
+  // With a manual filter the sidebar cursor can be on a hidden project.
+  const row = mode === 'only' ? selectedSideRow() : null;
+  const paths = selection(state, row?.ws ?? ws, mode);
   const focus = paths.includes(state.ws) ? state.ws : paths[0] ?? null;
+  if (mode === 'only' && !focus) { rt.msg = workspaceHint(state); return render(); }
   openWorkspace(focus, paths);
   rt.toks = []; rt.pop = '';
-  rt.msg = paths.length ? `已显示 ${paths.length} / ${state.workspaces.length} 个项目 · 当前编辑 ${wsOf(focus).name}`
-    : '项目已隐藏，后台会话继续运行 · :showall 恢复';
+  if (mode === 'only') {
+    // No fixed list means shownPaths follows state.ws. An explicit list
+    // stays fixed even when just one project is left by the eye buttons.
+    delete state.shownWorkspaces;
+    if (row?.type === 'open') goto(row.c);
+    rt.msg = `只看 ${wsOf(focus).name} · 画布跟随侧栏选择 · :showall 全显`;
+  } else {
+    rt.msg = paths.length ? `已显示 ${paths.length} / ${state.workspaces.length} 个项目 · 当前编辑 ${wsOf(focus).name}`
+      : '项目已隐藏，后台会话继续运行 · :showall 恢复';
+  }
   render();
 }
 
@@ -1331,6 +1342,7 @@ const sideHost = { statusOf, snaps };
 let revealSelection = false;
 let sideModel = sidebarModel(state, [], sideHost);
 const sideIndex = () => sideModel.indices.get(rt.sideKey) ?? -1;
+const selectedSideRow = () => rt.pane === 'side' ? sideModel.rows[sideIndex()] : null;
 
 function openStatusFilter() {
   const button = sidebar.filters.querySelector('[data-side-filter="menu"]');
@@ -1549,7 +1561,7 @@ function runCommand(v) {
   }
   if (v === 'mcp') { mcp?.then(panel => panel.open()); return; }
   if (v === 'showall' || v === 'hideall') return showProjects(null, v === 'showall' ? 'all' : 'none');
-  if (v === 'only' && state.ws) return showProjects(state.ws, 'only');
+  if (v === 'only') return showProjects(state.ws, 'only');
   if (v === 'md' || v.startsWith('md ')) return newNote(v.slice(2).trim());
   if (v === 'link' || v === 'unlink') return showLinks(cur(), v === 'unlink');
   if (v === 'mdpath') return showPath(cur());
@@ -2258,7 +2270,7 @@ const CANVAS_HELP = [
   ['侧栏 t / f', '只看会话 / 按状态筛选 · 仅影响左栏，含已收起的会话'],
   ['侧栏 ⌃d ⌃u   gg G', '下 / 上半页 · 跳到首行 / 末行'],
   ['侧栏 x / X', '切换项目显隐 / 只看该项目 · 点击眼睛或按住 ⌥ 点击'],
-  [':showall  :only  :hideall', '同时显示全部项目 / 只看当前 / 隐藏全部。隐藏保留后台会话和连线'],
+  [':showall  :only  :hideall', '全显 / 只看当前并跟随侧栏选择 / 全部隐藏。手动显隐退出跟随，后台会话和连线保留'],
   ['侧栏 Enter   i   l', '只读 · 进入交互 · 回画布或放回历史卡片'],
   ['侧栏 m   r   c   d', '更多操作 · 重命名 · 复制对话并选择分叉位置 · 删除本地卡片（需确认）'],
   ['侧栏 a   s', '收起卡片并保留进程 · 停止进程（需确认）'],
@@ -2375,7 +2387,8 @@ function renderSide(navigating) {
   if (rt.pane === 'side') rt.sideKey = sidebarCursor(sideModel, rt.sideKey, previous?.ws ?? state.ws);
   const heading = state.workspaces.length ? `<div class="project-toolbar"><b title="画布显示的项目 / 全部项目">项目 <small>${paths.length} / ${state.workspaces.length}</small></b>
     <button data-projects="all" title="显示全部项目 · :showall">全显</button>
-    <button data-projects="only" title="只看当前项目 · :only" ${state.ws ? '' : 'disabled'}>只看当前</button></div>` : '';
+    <button data-projects="only" title="只看当前项目 · :only · 画布跟随侧栏选择"
+      aria-pressed="${!!state.ws && !state.shownWorkspaces}" ${state.ws || selectedSideRow()?.ws ? '' : 'disabled'}>只看当前</button></div>` : '';
   const hint = state.workspaces.length ? '' : '<div class="row hint">:add ~/项目目录</div>';
   sidebar.update(sideModel, plugins.manageEntry() + entries.map(r => plugins.sidebar(r, false)).join('') + heading + hint,
     heading ? filterBar(sideModel) : '', heading ? emptyFilter(sideModel) : '');
@@ -2591,7 +2604,7 @@ function tabsHtml() {
 }
 
 function guideContext() {
-  const row = rt.pane === 'side' ? sideModel.rows[sideIndex()] : null;
+  const row = selectedSideRow();
   const card = reader.card || (row ? row.c : cur());
   return {
     agent: rt.view?.tool === 'agent' ? byId(rt.view.id)?.agent : card?.agent,

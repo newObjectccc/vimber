@@ -163,6 +163,28 @@ async function run() {
       assert(state.ws !== config.cwd, 'sidebar cursor does not unhide project');
       await press('X', { shiftKey: true });
       assert(state.ws === config.cwd && count('#world .card') === full - 1, 'X only shows selected project');
+      await press('G', { shiftKey: true });
+      assert(rt.pane === 'side' && rt.sideKey === 'other' && state.cur === 'other' && count('#world .card') === 1,
+        'X follows a sidebar jump without adding a layer');
+      await press('k');
+      await press('k');
+      assert(state.ws === config.cwd && count('#world .card') === full - 1, 'k returns to the previous project');
+      await cmd('showall');
+      await press('x');
+      assert(state.ws !== config.cwd, 'manual visibility overrides following');
+      await cmd('only');
+      assert(state.ws === config.cwd && state.cur === rt.sideKey, ':only starts on the highlighted hidden session');
+      await press('j');
+      assert(rt.sideKey === 'ws:' + byId('other').ws && state.ws === byId('other').ws &&
+        count('#world .card') === 1 && !el('#edges .wire'), ':only follows j at the project heading');
+      const headingHighlight = getComputedStyle(el('#side .row.ws.sel')).backgroundColor;
+      await press('j');
+      assert(rt.pane === 'side' && rt.sideKey === 'other' && state.cur === 'other', 'sidebar keeps keyboard focus');
+      assert(getComputedStyle(el('#side .row.sel')).backgroundColor === headingHighlight,
+        'the current project heading keeps the sidebar selection highlight');
+      await press('k');
+      await press('k');
+      assert(state.ws === config.cwd && count('#edges .wire') === wires, ':only restores the previous layer and links');
       await press('q');
       await cmd('showall');
       assert(initial === geometry() && count('#edges .wire') === wires, 'geometry and links restored');
@@ -173,6 +195,13 @@ async function run() {
     } else if (action === 'hide-all') {
       await cmd('hideall');
       assert(!state.ws && !el('.card') && !el('#mini rect') && !el('#edges .wire'), 'all hidden');
+      await press('h', { ctrlKey: true });
+      await press('j');
+      assert(!state.ws && !el('.card'), 'browsing keeps all layers hidden');
+      await cmd('only');
+      assert(state.ws === config.cwd && el('.card'), ':only can start from an all-hidden sidebar selection');
+      await press('q');
+      await cmd('hideall');
       await press('o');
       assert(rt.mode === 'normal' && rt.msg.includes(':showall'), 'restore action when all hidden');
       await snapshot('05-hidden');
