@@ -304,7 +304,7 @@ export class PluginHost {
     const label = esc(`${p.view.title} · :${p.command}${shortcut ? ' · ' + shortcut : ''}${caption}`);
     return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}"
       ${active ? 'aria-current="page"' : ''} aria-label="${label}" title="${label}">
-      ${icon(p.view.icon, 17)}<span class="t">${esc(p.view.title)}</span>
+      ${icon(p.view.icon)}<span class="t">${esc(p.view.title)}</span>
       ${count ? `<span class="vc-count">${count}</span>` : `<span class="a">${esc(shortcut.replace(/^Space /,'␣ ') || ':' + p.command)}</span>`}
     </button>`;
   }
@@ -312,8 +312,8 @@ export class PluginHost {
     const active = this.panel === 'manager';
     const key = esc(keyHint('menu.plugins','Space P'));
     return `<button type="button" tabindex="-1" class="vc-manage${active ? ' on' : ''}" data-manage
-      ${active ? 'aria-current="page"' : ''} aria-label="管理插件 · :plugins · ${key}" title="管理插件 · :plugins · ${key}">${icon('plugin', 14)}
-      插件${this.registry.issues.length || this.error ? ' · 检查配置' : ''}<span>${key.replace(/^Space /,'␣ ')}</span></button>`;
+      ${active ? 'aria-current="page"' : ''} aria-label="管理插件 · :plugins · ${key}" title="管理插件 · :plugins · ${key}">${icon('plugin')}
+      <span class="t">插件${this.registry.issues.length || this.error ? ' · 检查配置' : ''}</span><span class="a">${key.replace(/^Space /,'␣ ')}</span></button>`;
   }
   command(name) {
     if (name === 'plugins') { this.manage(); return true; }
