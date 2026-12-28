@@ -14,6 +14,7 @@ import {
 } from 'lucide-preact';
 import { clientConfig, roleNames } from './config.js';
 import { allowedTools } from './catalog.js';
+import { stationScopes } from './extensions.js';
 import { shownPaths } from '../visibility.js';
 import { cardTitles } from '../canvas.js';
 
@@ -72,6 +73,7 @@ function Issue({ api, issued, done }) {
       </h3>
       <p>
         {roleNames[profile?.role]} · {profile && scopeName(api, profile)}
+        {profile?.workstation && <span> · Work Station / {profile.workstation.team} · {profile.role === 'planner' ? '读取与建议' : '只读'}</span>}
       </p>
       <div class="mc-caution">
         完整配置只在此页可复制，包含客户端密钥。请只粘贴到可信客户端的私人配置中，避免放入项目、聊天或日志。关闭后需重新授权才能再次取得密钥。
@@ -109,6 +111,8 @@ function NewClient({ api, back, onCreate }) {
   const [role, setRole] = useState('reader');
   const [name, setName] = useState('');
   const [history, setHistory] = useState(false);
+  const [scoped, setScoped] = useState(null);
+  const scopes = stationScopes(api.ctx);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [paths, setPaths] = useState([state.ws || state.workspaces[0]?.path].filter(Boolean));
@@ -117,8 +121,12 @@ function NewClient({ api, back, onCreate }) {
   const sessionTitle = cardTitles(sessions);
   const session = (sessions.find((c) => c.id === sid) || sessions[0])?.id;
   const single = role === 'session',
-    grant = { role, history: !single && history };
+    oneVisible = paths.length === 1 && shownPaths(state).includes(paths[0]),
+    workstation = !single && oneVisible && scoped?.path === paths[0]
+      ? scopes.find(s => s.team === scoped.team && s.account === scoped.account) : null,
+    grant = { role, history: !single && history, workstation:workstation ? {account:workstation.account,team:workstation.team} : null };
   function toggle(path) {
+    setScoped(null);
     if (single) setPaths([path]);
     else setPaths(paths.includes(path) ? paths.filter((p) => p !== path) : [...paths, path]);
   }
@@ -137,6 +145,10 @@ function NewClient({ api, back, onCreate }) {
         return w.mcpId;
       });
       if (!(await api.ctx.persist())) throw Error('项目标识未保存，未建立授权。请检查磁盘后重试。');
+      if (workstation && (!shownPaths(state).includes(paths[0]) ||
+          !state.workspaces.some(w => w.path === paths[0] && w.mcpId === projects[0]) ||
+          !stationScopes(api.ctx).some(s => s.team === workstation.team && s.account === workstation.account)))
+        throw Error('可见项目或 Linear 账号、团队已变化，请重新选择。');
       const result = await api.service.change({
         type: 'create',
         name: name.trim(),
@@ -181,6 +193,7 @@ function NewClient({ api, back, onCreate }) {
               data-role={r}
               aria-pressed={role === r}
               onClick={() => {
+                if (r !== role) setScoped(null);
                 setRole(r);
                 if (r === 'session') {
                   setPaths(paths.slice(0, 1));
@@ -235,8 +248,25 @@ function NewClient({ api, back, onCreate }) {
           额外允许读取已完成回合的用户与助手正文，可能包含敏感信息
         </label>
       )}
+      {!single && scopes.length > 0 && (
+        <fieldset class="mc-station">
+          <legend>Work Station · 可选</legend>
+          {!oneVisible ? <small>请选择一个可见项目，再授权一个 Linear 团队。</small> :
+            <label>指派给我的 Linear 任务
+              <select name="stationTeam" aria-label="授权 Work Station 团队"
+                value={workstation?.team || ''} onChange={e => {
+                  const scope = scopes.find(s=>s.team===e.currentTarget.value);
+                  setScoped(scope ? {...scope,path:paths[0]} : null);
+                }}>
+                <option value="">不授权</option>
+                {scopes.map(s=><option key={s.team} value={s.team}>{s.team} · {role === 'planner' ? '读取任务并建议' : '只读'}</option>)}
+              </select>
+              <small>包含需求正文、评论及关联的执行与验收进度。停用插件或切换账号会暂停访问。</small>
+            </label>}
+        </fieldset>
+      )}
       <p>
-        仅开放 {allowedTools(grant).length} 个工具。隐藏项目会暂停 MCP
+        仅开放 {allowedTools({...grant,projects:paths},!!workstation).length} 个工具。隐藏项目会暂停 MCP
         对其内容的访问。个人便签、草稿正文和原始终端始终不开放。
       </p>
       {error && <p role="alert">{error}</p>}
@@ -347,13 +377,14 @@ export function Clients({ api, showTools, setSetup, setup }) {
             <p>
               {scopeName(api, p)}
               {p.history ? ' · 可读对话正文' : ''}
+              {p.workstation ? ' · Work Station / '+p.workstation.team+(api.service.tools(p).some(t=>t.name==='workstation_get_issue')?'':'（已暂停）') : ''}
             </p>
             <div class="mc-title">
               <small>
                 {last ? '最近活动 ' + when(last.at) : '本次打开后暂无调用'}
                 {count ? ' · ' + count + ' 个待审阅' : ''}
               </small>
-              <button onClick={() => showTools(p)}>{allowedTools(p).length} 个工具</button>
+              <button onClick={() => showTools(p)}>{api.service.tools(p).length} 个工具</button>
               <button disabled={busy} onClick={() => setConfirm(p.id)}>
                 撤销
               </button>

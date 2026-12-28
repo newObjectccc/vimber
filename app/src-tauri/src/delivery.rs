@@ -497,7 +497,7 @@ pub(crate) fn relay(
     };
     let (token, _) = prepare(core, &r)?;
     before_send()?;
-    submit(core, &r, &token, false, &[]).map(|_| ())
+    submit(core, &r, &token, run::PromptSource::Station, &[]).map(|_| ())
 }
 
 fn stage(core: &Core, r: &Recipient, original: &Pane) -> Result<(), DeliveryError> {
@@ -529,7 +529,7 @@ fn stage(core: &Core, r: &Recipient, original: &Pane) -> Result<(), DeliveryErro
         .map_err(|_| DeliveryError::uncertain("粘贴结果未知，请在原终端核对"))
 }
 
-fn submit(core: &Core, r: &Recipient, expected: &str, mobile: bool, images: &[std::path::PathBuf]) -> Result<Receipt, DeliveryError> {
+pub(crate) fn submit(core: &Core, r: &Recipient, expected: &str, source: run::PromptSource, images: &[std::path::PathBuf]) -> Result<Receipt, DeliveryError> {
     let (token, pane) = prepare(core, r)?;
     if token != expected {
         return Err("预览后状态有变化，未发送".into());
@@ -543,7 +543,9 @@ fn submit(core: &Core, r: &Recipient, expected: &str, mobile: bool, images: &[st
             sid: None,
             started_at: 0,
         };
-        let source = if mobile { run::PromptSource::Mobile } else { run::PromptSource::Draft };
+        if source == run::PromptSource::Station && r.id.starts_with("fork-") {
+            return Err("不能向分叉卡片派发值班任务".into());
+        }
         let launched = run::spawn(core, &item, false, false, Some(run::Prompt { text: &r.text, source, images }))
             .map_err(|e| DeliveryError::uncertain(&format!("{}，请核对启动结果", e)))?;
         thread::sleep(Duration::from_millis(180));
@@ -600,7 +602,7 @@ pub fn deliver_draft(app: State<'_, App>, target: Recipient, token: String) -> R
         crate::fork::prepare(core, &target.id, &target.agent, &target.cwd)?;
     }
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
-    submit(core, &target, &token, false, &[])
+    submit(core, &target, &token, run::PromptSource::Draft, &[])
 }
 
 /// A reply must still be tied to the displayed revision. Only the separate
@@ -639,7 +641,7 @@ fn mobile_send(app: &App, item: poll::Item, revision: Option<String>, text: Stri
     if !target.text.is_empty() { valid(&target)?; }
     let images = files.as_ref().map(|v| v.add_to(&mut target.text)).unwrap_or_default();
     let (token, _) = prepare(core, &target)?;
-    let result = submit(core, &target, &token, true, &images);
+    let result = submit(core, &target, &token, run::PromptSource::Mobile, &images);
     if !result.as_ref().is_err_and(|e| !e.uncertain) {
         if let Some(v) = &mut files { v.keep(); }
     }

@@ -58,7 +58,13 @@ export function driverCatalog(rows) {
     const row = rows.find(item => item.id === id);
     if (!row) continue;
     const { removed, content, bundled, revision } = row;
-    const state = { id, revision, removed, content, bundled, error:row.error, bundleError:row.bundleError };
+    const state = { id, revision, removed, content, bundled, error:row.error, bundleError:row.bundleError,
+      updates:{ repo:'', automatic:true, pinned:false, ...row.updates } };
+    for (const name of ['previous','queued']) {
+      if (!state.updates[name]) continue;
+      try { state[name] = verifyDriver(state.updates[name],id).version; }
+      catch (error) { state.queueError = '缓存的插件包无法验证 · ' + error.message; }
+    }
     states.set(id,state);
     if (bundled) {
       try { state.defaultPack = verifyDriver(bundled,id); }

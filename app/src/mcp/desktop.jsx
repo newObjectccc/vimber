@@ -4,16 +4,17 @@ import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Cable, X, KeyRound, ListChecks, Wrench, History as HistoryIcon } from 'lucide-preact';
 import { createService } from './service.js';
+import { tabWithin } from '../focus.js';
 import { Clients } from './clients.jsx';
 import { Review, Activity } from './review.jsx';
 import { roleNames } from './config.js';
-import { allowedTools, actionNames } from './catalog.js';
+import { actionNames } from './catalog.js';
 import './desktop.css';
 
 function Inventory({ api, profile }) {
   const [filter, setFilter] = useState(profile?.id || 'reader');
   const selected = api.service.settings.profiles.find((p) => p.id === filter) || { role: filter, history: false };
-  const tools = allowedTools(selected);
+  const tools = api.service.tools(selected);
   return (
     <div class="mc-inventory">
       <div class="mc-title">
@@ -40,7 +41,7 @@ function Inventory({ api, profile }) {
         <details key={tool.name}>
           <summary>
             <span>
-              {actionNames.includes(tool.name) ? '需确认' : tool.annotations.readOnlyHint ? '只读' : '可撤回提案'}
+              {tool.name === 'workstation_propose' ? '仅提交建议' : actionNames.includes(tool.name) ? '需确认' : tool.annotations.readOnlyHint ? '只读' : '可撤回提案'}
             </span>{' '}
             {tool.title} <code>{tool.name}</code>
           </summary>
@@ -181,6 +182,7 @@ export async function attachMcp(ctx) {
       dialog.querySelector('header button')?.focus();
     }
   }
+  dialog.addEventListener('keydown', e => tabWithin(dialog, e));
   dialog.addEventListener('cancel', (e) => {
     if (ctx.rt.mcpBusy || api.service?.queue.writing) e.preventDefault();
   });

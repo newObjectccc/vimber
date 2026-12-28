@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use uuid::Uuid;
 
+mod updates;
+
 pub(crate) const LIMIT: usize = 512 * 1024;
 const DOMAIN: &str = "Vimber driver v1\n";
 const CHANGED: &str = "官方插件已变化，请重新加载后重试";
@@ -40,8 +42,36 @@ pub(crate) fn reserved(id: &str) -> bool {
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Request {
     Catalog,
+    Require {
+        id: String,
+    },
     Activate {
         drivers: BTreeMap<String, Option<String>>,
+    },
+    Check {
+        id: String,
+        expected: Option<String>,
+    },
+    Configure {
+        id: String,
+        expected: Option<String>,
+        repo: String,
+        automatic: bool,
+        pinned: bool,
+    },
+    ApplyQueued {
+        id: String,
+        expected: Option<String>,
+        content: String,
+    },
+    Queue {
+        id: String,
+        expected: Option<String>,
+        content: Option<String>,
+    },
+    Rollback {
+        id: String,
+        expected: Option<String>,
     },
     Install {
         id: String,
@@ -147,6 +177,10 @@ fn open(home: &Path) -> Result<Connection, String> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS drivers (
         id TEXT PRIMARY KEY, revision TEXT NOT NULL, removed INTEGER NOT NULL, content TEXT
+    );
+    CREATE TABLE IF NOT EXISTS driver_updates (
+        id TEXT PRIMARY KEY, repo TEXT NOT NULL DEFAULT '', automatic INTEGER NOT NULL DEFAULT 1,
+        pinned INTEGER NOT NULL DEFAULT 0, previous TEXT, queued TEXT
     );",
     )
     .map_err(sql)?;
@@ -191,6 +225,7 @@ fn catalog(conn: &Connection, dir: &Path, trust: &Publishers) -> Result<Value, S
             .transpose();
         rows.push(json!({
             "id":id, "revision":row.revision, "removed":row.removed,
+            "updates":updates::settings(conn, id)?,
             "error":installed.as_ref().err(), "content":installed.ok().flatten(),
             "bundleError":default.as_ref().err(), "bundled":default.ok().flatten(),
         }));
@@ -256,12 +291,50 @@ fn apply(
     access: &Access,
     req: Request,
 ) -> Result<Value, String> {
+    if let Request::Require { id } = &req {
+        access.require(home, id)?;
+        return Ok(Value::Null);
+    }
+    // Network I/O must never hold the mount mutex, nor a SQLite transaction.
+    if let Request::Check { id, expected } = req {
+        return updates::check(home, dir, trust, &id, expected);
+    }
     let mut active = access.0.lock().map_err(|_| CHANGED)?;
     if matches!(req, Request::Activate { .. }) {
         active.clear();
     }
     let mut conn = open(home)?;
+    let queued = matches!(&req, Request::ApplyQueued { .. });
+    let rollback = matches!(&req, Request::Rollback { .. });
     let (id, expected, removed, content) = match req {
+        Request::Require { .. } | Request::Check { .. } => unreachable!(),
+        Request::Configure {
+            id,
+            expected,
+            repo,
+            automatic,
+            pinned,
+        } => {
+            let result = updates::configure(
+                &mut conn, dir, trust, &id, expected, &repo, automatic, pinned,
+            )?;
+            active.remove(&id);
+            return Ok(result);
+        }
+        Request::Queue {
+            id,
+            expected,
+            content,
+        } => {
+            return updates::queue(&mut conn, dir, trust, &id, expected, content);
+        }
+        Request::Rollback { id, expected } => {
+            let content = updates::settings(&conn, &id)?["previous"]
+                .as_str()
+                .ok_or("暂无可回退版本")?
+                .to_owned();
+            (id, expected, false, Some(content))
+        }
         Request::Activate { drivers } => {
             let mut failures = json!({});
             for (id, revision) in drivers {
@@ -275,7 +348,12 @@ fn apply(
             return Ok(failures);
         }
         Request::Catalog => return catalog(&conn, dir, trust),
-        Request::Install {
+        Request::ApplyQueued {
+            id,
+            expected,
+            content,
+        }
+        | Request::Install {
             id,
             expected,
             content,
@@ -292,8 +370,36 @@ fn apply(
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(sql)?;
-    if choice(&tx, &id)?.revision != expected {
+    let old = choice(&tx, &id)?;
+    if old.revision != expected {
         return Err(CHANGED.into());
+    }
+    if removed {
+        tx.execute("DELETE FROM driver_updates WHERE id=?1", [&id])
+            .map_err(sql)?;
+    } else {
+        let options = updates::settings(&tx, &id)?;
+        if options["pinned"] == true && !rollback {
+            return Err("版本已锁定，请先解除锁定".into());
+        }
+        let prior = updates::current(&old, dir, &id, publisher);
+        if queued
+            && (options["queued"].as_str() != content.as_deref()
+                || updates::package_version(content.as_deref().ok_or(CHANGED)?)?
+                    <= updates::package_version(prior.as_deref().ok_or(CHANGED)?)?)
+        {
+            return Err(CHANGED.into());
+        }
+        let next = content
+            .clone()
+            .or_else(|| bundled(dir, &id, publisher).ok().flatten());
+        // Preserve the exact bytes, including a previously bundled version.
+        let previous = prior
+            .filter(|v| Some(v) != next.as_ref())
+            .or_else(|| options["previous"].as_str().map(str::to_owned));
+        tx.execute("INSERT INTO driver_updates(id,previous,pinned) VALUES(?1,?2,?3)
+                    ON CONFLICT(id) DO UPDATE SET previous=excluded.previous,pinned=excluded.pinned,queued=NULL",
+                   params![id,previous,rollback]).map_err(sql)?;
     }
     // Rotate on every change, including restore, to reject stale dialogs.
     let revision = Uuid::new_v4().to_string();

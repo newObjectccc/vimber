@@ -5,7 +5,7 @@
 export const station = {
   id: 'work-station', kind: 'linearPipeline', panel: 'linear', title: 'Work Station',
   editorScope: 'linearEditor', icon:'sunrise',
-  description:'整理 Linear 任务，安排两个 Agent 分别执行和验收。',
+  description:'跟进 Linear 任务，安排会话值班、执行和验收。',
   transform(entry, override) {
     if (override?.view?.kind || ['sources', 'workflow', 'sessions', 'briefPrompt']
       .some(k => Object.hasOwn(override?.opts || {}, k))) return;

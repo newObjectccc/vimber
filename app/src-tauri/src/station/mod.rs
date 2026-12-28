@@ -3,6 +3,7 @@
 mod briefing;
 pub(crate) mod repository;
 mod db;
+pub(crate) mod duty;
 mod files;
 pub(crate) mod git;
 mod model;
@@ -78,6 +79,7 @@ enum Operation {
     LaunchLinear { plan: pipeline::Plan },
     DelegateLinear { plan: pipeline::direct::Plan },
     DelegationPrompt { id: String },
+    DutyDraft { item: Ref, account: String, team: String },
     StartListener { id: String },
     LinearReport { id: String, ticket: String },
     ControlLinear { id: String, ticket: String, action: pipeline::Control },
@@ -168,6 +170,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         | LinearDocs { .. }
         | SaveLinearDoc { .. }
         | DelegateLinear { .. }
+        | DutyDraft { .. }
         | DelegationPrompt { .. }
         | LaunchLinear { .. }
         | StartListener { .. }
@@ -181,7 +184,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         Install { example } => files::install(home, &example)?,
         Derive { draft, save } => return files::derive(home, draft, save),
         OpenFolder { folder } => {
-            if !matches!(folder.as_str(), "plugins" | "feeds") {
+            if !matches!(folder.as_str(), "plugins" | "feeds" | "plugin-updates") {
                 return Err("未知目录".into());
             }
             open(&files::dir(home, &folder)?.to_string_lossy())?;
@@ -219,6 +222,9 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         LinearDocs { target } => return Ok(json!(target.read(home)?)),
         SaveLinearDoc { target, doc, body, expected } => return target.save(home, doc, &body, &expected),
         DelegateLinear { plan } => return pipeline::direct::delegate(core, &mut conn, plan),
+        DutyDraft { item, account, team } => {
+            return duty::draft(core, &mut conn, &item, &account, &team)
+        }
         DelegationPrompt { id } => {
             return pipeline::direct::prompt(home, &conn, &id).map(Value::String)
         }

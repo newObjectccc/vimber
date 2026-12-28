@@ -1,4 +1,5 @@
-import { actionNames, allowedTools } from './catalog.js';
+import { actionNames, pluginTool } from './catalog.js';
+import { toolsFor, pluginCall } from './extensions.js';
 import { definition, fail, invalid, plainObject, safeError, toolResult, validate } from './guards.js';
 import { query } from './queries.js';
 import { discover } from './discovery.js';
@@ -21,9 +22,10 @@ export function createService(ctx, settings, records = [], onChange = () => {}) 
     onChange();
   }
   async function call(grant, name, args) {
-    const tool = allowedTools(grant).find((t) => t.name === name);
+    const tool = toolsFor(ctx,grant).find((t) => t.name === name);
     if (!tool) fail('ACCESS_DENIED');
     validate(tool, args);
+    if (pluginTool(name)) return pluginCall(ctx,grant,name,args,() => authorize(grant.id));
     if (actionNames.includes(name)) return queue.submit(grant, name, args, () => authorize(grant.id));
     if (name === 'cancel_proposal') return queue.decline(grant, args.proposalId);
     if (name === 'get_proposal' || name === 'list_proposals') return queue.read(grant, name, args);
@@ -44,7 +46,7 @@ export function createService(ctx, settings, records = [], onChange = () => {}) 
       let result;
       if (method === 'tools/list') {
         if (params.cursor !== undefined) invalid('cursor', 'All available tools fit on one page. Omit cursor.');
-        result = { tools: allowedTools(grant) };
+        result = { tools: toolsFor(ctx,grant) };
       } else if (invoking) {
         result = toolResult(await call(grant, params.name, params.arguments === undefined ? {} : params.arguments));
       } else {
@@ -95,5 +97,5 @@ export function createService(ctx, settings, records = [], onChange = () => {}) 
     log(grant.id, record.tool, result.data.status);
     return result.data;
   }
-  return { settings, dispatch, queue, calls, change, decide };
+  return { settings, dispatch, queue, calls, change, decide, tools: grant => toolsFor(ctx,grant) };
 }

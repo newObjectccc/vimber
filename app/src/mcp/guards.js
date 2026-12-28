@@ -1,12 +1,15 @@
 import Ajv from 'ajv';
 import nacl from 'tweetnacl';
 import { builtinAgents } from '../agent-status.js';
-import { catalog, batchNames } from './catalog.js';
+import { catalog, batchNames, pluginTool } from './catalog.js';
 import { shownPaths } from '../visibility.js';
 import { isConsensus, supported } from '../consensus.js';
 
 export const limits = Object.freeze({ operations: 24, pending: 12, expiresSeconds: 900, retainedReceipts: 200 });
 const problems = {
+  WORKSTATION_CHANGED: ['The issue, run or change cursor is stale.', 'Read workstation_list_changes again without a cursor. Do not replay a prior suggestion.'],
+  WORKSTATION_UNAVAILABLE: ['Work Station could not read or save the requested data.', 'Check the connected account and Work Station state in Vimber.'],
+
   ACCESS_DENIED: [
     'This grant cannot use that tool or project.',
     'Use get_capabilities. Ask the user to check the desktop grant.',
@@ -208,7 +211,7 @@ export function validate(def, args) {
   });
 }
 
-export const definition = (name) => catalog.find((d) => d.name === name);
+export const definition = (name) => catalog.find((d) => d.name === name) || pluginTool(name);
 export function hash(value) {
   const json = JSON.stringify(value, (_, v) =>
     plainObject(v)

@@ -39,10 +39,39 @@ async function run() {
       await snapshot('01-grant');
     }
     if (role === 'session') assert(el('.mc-setup select').value === 'c1', 'grant pinned to c1');
+    if (config.phase === 'station') {
+      await until(() => el('select[name=stationTeam]'), 'signed tools opt-in');
+      const scope = el('select[name=stationTeam]');
+      assert(scope.value === '', 'station access defaults off');
+      input.focus();
+      for (let i=0; i<24 && document.activeElement!==scope; i++) await press('Tab');
+      assert(document.activeElement===scope,'keyboard can select a station team');
+      await press('Tab',{shiftKey:true});
+      assert(document.activeElement!==scope,'keyboard can return to the grant options');
+      await press('Tab');
+      assert(document.activeElement===scope,'station team focus restored');
+      scope.value = 'AT';
+      scope.dispatchEvent(new Event('change', { bubbles:true }));
+      await wait(180);
+      if (role === 'planner') {
+        await click('[data-role=reader]');
+        await click('[data-role=planner]');
+        const again = el('select[name=stationTeam]');
+        assert(again.value === '', 'changing roles requires fresh station consent');
+        again.value = 'AT';
+        again.dispatchEvent(new Event('change', { bubbles:true }));
+        again.focus();
+        await snapshot('station-opt-in');
+      }
+    }
     await click('.mc-setup button[type=submit]');
     await until(() => el('[data-mcp-copy]'), 'config was issued');
     assert(!el('#mcp-panel').innerText.includes('vc_'), 'config masked');
     await close();
+  }
+  if (config.phase === 'station') {
+    await issue('reader', '只读检查');
+    await issue('planner', '本地值班建议');
   }
   if (config.phase === 1) {
     await issue('planner', 'Codex · 发布计划');
@@ -227,6 +256,16 @@ async function run() {
         'access changed'
       );
       await close();
+    } else if (action === 'station-inbox') {
+      await press(' '); await press('w'); await press('w');
+      await until(() => el('.wd-detail')?.innerText.includes('检查验收条件'), 'MCP suggestion');
+      assert(!state.cards.length && !state.linearDuty && state.stationSuggestions.length === 1, 'no implicit action');
+      await snapshot('station-mcp');
+      await press('Escape'); await press('Escape');
+    } else if (action === 'disable-station') {
+      await window.__vc.plugins.rpc('toggle', { plugin:'work-station', enabled:false });
+      await window.__vc.plugins.reload();
+      assert(!window.__vc.plugins.officialDrivers.has('work-station'), 'unmounted');
     } else if (action === 'history') {
       await settings();
       await click('[data-mcp-tab=activity]');

@@ -67,6 +67,8 @@ pub(crate) enum Control {
         projects: Vec<String>,
         session: Option<String>,
         history: bool,
+        #[serde(default)]
+        workstation: Option<broker::StationScope>,
     },
     Revoke {
         id: String,
@@ -107,11 +109,28 @@ pub(crate) fn mcp_control(app: State<'_, App>, change: Control) -> Result<Value,
             projects,
             session,
             history,
+            workstation,
         } => {
             if grants.profiles.len() >= 32 {
                 return Err("最多 32 个客户端，先撤销不用的授权".into());
             }
-            let (profile, key) = Profile::issue(name, role, projects, session, history)?;
+            if let Some(scope) = &workstation {
+                if role == "session"
+                    || projects.len() != 1
+                    || scope.account.is_empty()
+                    || scope.account.chars().count() > 512
+                    || scope.team.trim().is_empty()
+                    || scope.team.chars().count() > 100
+                    || scope.team.chars().any(char::is_control)
+                    || scope.account.chars().any(char::is_control)
+                {
+                    return Err("请选择单个项目和有效的 Linear 团队".into());
+                }
+                let core = app.core()?;
+                core.drivers.require(&core.home, "work-station")?;
+            }
+            let (mut profile, key) = Profile::issue(name, role, projects, session, history)?;
+            profile.workstation = workstation;
             secret = Some(json!({"id":profile.id,"key":key}));
             grants.profiles.push(profile);
         }
@@ -138,12 +157,16 @@ fn read_receipts(path: &std::path::Path) -> io::Result<Value> {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let mut bytes = Vec::new();
-    file.take((MAX_JOURNAL + 1) as u64).read_to_end(&mut bytes)?;
+    file.take((MAX_JOURNAL + 1) as u64)
+        .read_to_end(&mut bytes)?;
     if bytes.len() > MAX_JOURNAL {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let data: Value = serde_json::from_slice(&bytes)?;
-    if !data.as_array().is_some_and(|list| list.len() <= MAX_RECEIPTS) {
+    if !data
+        .as_array()
+        .is_some_and(|list| list.len() <= MAX_RECEIPTS)
+    {
         return Err(io::ErrorKind::InvalidData.into());
     }
     Ok(data)

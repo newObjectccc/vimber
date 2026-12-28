@@ -157,3 +157,50 @@ fn only_mounted_revisions_can_call_services_and_other_instances_revoke_stale_acc
     assert!(required().is_err());
     assert!(store.call(active).unwrap()["sample"].is_string());
 }
+
+#[test]
+fn updates_verified_before_offer_and_on_install_then_rollback_and_freeze() {
+    let s = Store::new();
+    let v1 = s.package("1.2.9", "repository");
+    let v2 = s.package("1.10.0", "repository");
+    fs::write(s.dir.join("sample.vimber"), &v1).unwrap();
+    let updates = s.home.join("plugin-updates");
+    fs::create_dir(&updates).unwrap();
+    let release = updates.join("sample-1.10.0.vimber");
+    let check = json!({"op":"check","id":"sample"});
+    fs::write(&release, v2.replace("export", "invalid")).unwrap();
+    let bad = s.call(check.clone()).unwrap();
+    assert!(bad["offer"].is_null());
+    assert!(bad["warnings"][0].is_string());
+    fs::write(&release, &v2).unwrap();
+    assert_eq!(s.call(check.clone()).unwrap()["offer"]["content"], v2);
+    let queue = json!({"op":"queue","id":"sample","content":v2});
+    s.call(queue.clone()).unwrap();
+    assert_eq!(s.row()["updates"]["queued"], v2);
+    let deferred = json!({"op":"applyQueued","id":"sample","content":v2});
+    s.call(json!({"op":"queue","id":"sample","content":null}))
+        .unwrap();
+    assert!(s.call(deferred.clone()).is_err());
+    s.call(queue).unwrap();
+    let applied = s.call(deferred.clone()).unwrap();
+    assert!(s.call(deferred).is_err());
+    assert!(s.row()["updates"]["queued"].is_null());
+    assert_eq!(s.row()["updates"]["previous"], v1);
+    let rollback = s
+        .call(json!({"op":"rollback","id":"sample","expected":applied["revision"]}))
+        .unwrap();
+    assert_eq!(s.row()["content"], v1);
+    assert_eq!(s.row()["updates"]["pinned"], true);
+    assert!(s
+        .call(json!({"op":"install","id":"sample","expected":rollback["revision"],"content":v2}))
+        .is_err());
+    assert!(s.call(check).is_err());
+    let options = json!({"op":"configure","id":"sample","repo":"","expected":rollback["revision"],"automatic":false,"pinned":false});
+    let new = s.call(options).unwrap();
+    assert_eq!(s.row()["updates"]["automatic"], false);
+    assert_eq!(
+        s.call(json!({"op":"check","id":"sample","expected":new["revision"]}))
+            .unwrap()["offer"]["content"],
+        v2
+    );
+}
