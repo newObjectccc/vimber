@@ -57,7 +57,7 @@ pub fn lock(home: &Path, key: &str) -> Result<Lease, String> {
 }
 
 pub fn scan(home: &Path) -> Vec<Value> {
-    let mut out = crate::plugin_catalog::bundled();
+    let mut out = Vec::new();
     let entries = dir(home, "plugins").and_then(|p| fs::read_dir(p).map_err(|_| "插件目录不可读".into()));
     match entries {
         Ok(list) => {
@@ -151,7 +151,7 @@ pub(super) fn derive(home: &Path, draft: View, save: bool) -> Result<Value, Stri
     {
         return Err("基础版本无效".into());
     }
-    if !name(&id) || !view_title(title) {
+    if !name(&id) || crate::plugin_catalog::reserved(&id) || !view_title(title) {
         return Err("请检查插件标识和显示名称".into());
     }
     let shortcut = match key.as_bytes() {
@@ -214,17 +214,17 @@ mod tests {
         let preview = derive(&home, manual, false).unwrap();
         let child: Value = serde_json::from_str(preview["content"].as_str().unwrap()).unwrap();
         assert_eq!(child["opts"]["sources"], json!([]));
-        assert_eq!(scan(&home).len(), 3);
+        assert_eq!(scan(&home).len(), 1);
         fs::remove_dir_all(home).unwrap();
     }
     #[test]
     fn examples_do_not_overwrite_or_follow_links() {
         let home = super::super::test_dir();
-        assert_eq!(scan(&home).len(), 2);
+        assert_eq!(scan(&home).len(), 0);
         install(&home, "triage").unwrap();
         install(&home, "personal").unwrap();
         assert!(install(&home, "triage").is_err());
-        assert_eq!(scan(&home).len(), 4);
+        assert_eq!(scan(&home).len(), 2);
         assert!(feed(&home, "file.../plugins/personal").is_err());
         assert_eq!(feed(&home, "file.triage").unwrap(), FEED);
         std::os::unix::fs::symlink(home.join("plugins/personal.json"), home.join("feeds/link.json")).unwrap();

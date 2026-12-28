@@ -5,3 +5,6 @@ gen/
 .report/
 .e2e/
 .DS_Store
+/app/official/
+*.pem
+*.key

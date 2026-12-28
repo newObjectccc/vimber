@@ -9,6 +9,7 @@ mod fork;
 mod grok;
 mod history;
 mod session_log;
+mod driver_store;
 mod plugin_catalog;
 mod plugin_menu;
 mod plugin_store;
@@ -41,6 +42,7 @@ struct Core {
     hooks: agents::Hooks,
     // Serialize a lifecycle transition with the corresponding ownership check.
     monitor: Mutex<poll::Monitor>,
+    drivers: driver_store::Access,
 }
 
 impl Core {
@@ -76,7 +78,7 @@ fn open_core() -> Result<Core, String> {
     fs::create_dir_all(home.join("status")).map_err(|e| format!("无法创建 {}：{e}", home.display()))?;
     let tmux = tmux::Tmux::new(&home);
     let hooks = agents::write_hooks(&home).map_err(|e| e.to_string())?;
-    Ok(Core { home, tmux, hooks, monitor: Mutex::default() })
+    Ok(Core { home, tmux, hooks, monitor: Mutex::default(), drivers: Default::default() })
 }
 
 #[derive(Serialize)]
@@ -112,6 +114,12 @@ fn refresh_agents(app: State<'_, App>, reload: bool) -> Result<(Vec<agents::Agen
     let problem = if reload { env::refresh_path().err() } else { None };
     let (agents, warning) = agents::list(&core.home);
     Ok((agents, problem.or(warning)))
+}
+
+#[tauri::command(async)]
+fn driver_packages(app: State<'_, App>, request: driver_store::Request) -> Result<Value, String> {
+    let core = app.core()?;
+    driver_store::handle(&core.home, &core.drivers, request)
 }
 
 #[tauri::command(async)]
@@ -569,7 +577,7 @@ pub fn run() {
     let builder = builder
         .invoke_handler(tauri::generate_handler![
             mcp::mcp_open, mcp::mcp_control, mcp::mcp_receipts, mcp::mcp_reply, mcp::documents::mcp_document, mcp::documents::mcp_replace, mcp::documents::mcp_commit,
-            init, refresh_agents, plugin_host, plugin_package, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+            init, refresh_agents, plugin_host, plugin_package, driver_packages, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
             editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
             editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
             fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
@@ -595,7 +603,7 @@ pub fn run() {
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         mcp::mcp_open, mcp::mcp_control, mcp::mcp_receipts, mcp::mcp_reply, mcp::documents::mcp_document, mcp::documents::mcp_replace, mcp::documents::mcp_commit,
-        init, refresh_agents, plugin_host, plugin_package, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
+        init, refresh_agents, plugin_host, plugin_package, driver_packages, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
         editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
         editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
         fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,

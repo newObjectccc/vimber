@@ -7,11 +7,12 @@ import { builtinFiles } from './author.mjs';
 
 const files = [
   'plugins/PANELS.md', 'plugins/panel.schema.json', 'plugins/manifest.schema.json',
+  'plugins/official-keys.json', 'plugins/driver-sdk/protocol.js', 'plugins/driver-sdk/verify.mjs',
   'plugins/pack.mjs', 'plugins/check.mjs', 'plugins/author.mjs',
   'plugins/examples/session-timeline/plugin.json', 'plugins/examples/session-timeline/main.js',
   ...builtinFiles().map(({file}) => 'plugins/' + file),
   'src/plugins/contract.js', 'src/plugins/packages/manifest.js', 'src/plugins/registry.js',
-  'src/plugins/contributions.js', 'src/plugins/linear/contribution.js', 'src/plugins/codediff/contribution.js',
+  'src/plugins/contributions.js', 'plugins/driver-sdk/session.js',
 ];
 
 function createKit(out) {

@@ -1,4 +1,4 @@
-//! Codediff is an official host view. A persisted card anchors every request.
+//! Typed repository operations for the driver service. A persisted card anchors every request.
 //! Existing local refs and checkouts are selected only by host-issued keys.
 mod actions;
 mod branches;

@@ -8,8 +8,7 @@
       import { packageFixture } from './package-fixture.js';
       import shell from '../index.html?raw';
       import { mockIPC } from '@tauri-apps/api/mocks';
-      import station from '../plugins/work-station.json?raw';
-      import codediff from '../plugins/codediff.json?raw';
+      import { driverFixture } from './driver-fixture.js';
       import { emptyData } from '../src/plugins/inbox.js';
 
       const base = '/Projects/atlas',
@@ -118,17 +117,21 @@
             return { agents, userHome: '/Users/test', dataDir: '/tmp/fixture', state: initial, e2e: true };
           case 'plugin_package': return packageFixture(storage+'-packages',args.request);
           case 'choose_plugin_file': return test.pluginFile || null;
-          case 'plugin_host':
-            if (args.request.op === 'catalog') {
-              return { files: [
-                { file: 'work-station.json', content: station, builtin: true },
-                { file: 'codediff.json', content: codediff, builtin: true },
-              ], switches: {} };
+          case 'driver_packages': return driverFixture(storage+'-drivers',args.request);
+          case 'plugin_host': {
+            const switches = JSON.parse(sessionStorage.getItem(storage+'-switches') || '{}');
+            if (args.request.op === 'catalog') return {files:[], switches};
+            if (args.request.op === 'toggle') {
+              const {plugin,enabled} = args.request;
+              if (enabled == null) delete switches[plugin]; else switches[plugin] = enabled;
+              sessionStorage.setItem(storage+'-switches',JSON.stringify(switches));
+              return;
             }
             if (args.request.op === 'snapshot') return emptyData();
-            if (args.request.op === 'codediff' && args.request.action.kind === 'list')
+            if (args.request.op === 'repository' && args.request.action.kind === 'list')
               return { root: base, branch: 'main', head: '127f4eea0', files: {} };
             throw new Error('Unsupported plugin fixture operation ' + args.request.op);
+          }
           case 'read_consensus':
             return { text: ['# ' + note.title, '', ...lines].join('\n'), partial: false };
           case 'save_state':

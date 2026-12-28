@@ -7,7 +7,9 @@ import { briefing } from './brief.js';
 import { dayKey } from './deadlines.js';
 import { MANAGE } from './menu.js';
 import './appearance.css';
-import { catalog } from './packages/catalog.js';
+import { fullCatalog } from './official/catalog.js';
+import { syncDrivers } from './official/runtime.js';
+import { sessionPairs } from './paired-sessions.js';
 import { createDrivers } from './drivers.js';
 import { sessionActions } from './contributions.js';
 import { CanvasLinks } from './canvas.js';
@@ -184,12 +186,19 @@ export class PluginHost {
     catch (e) { this.error = String(e); this.host.notice('插件未能加载 · :plugins 可重试'); }
   }
 
-  async reload() {
-    const { files, switches, offline } = await catalog(this);
+  reload() {
+    // Serialize native menu refreshes with an install or settings change.
+    const prior = this.reloading || Promise.resolve();
+    return this.reloading = prior.catch(() => {}).then(() => this.loadCatalog());
+  }
+
+  async loadCatalog() {
+    const { files, switches, offline, official } = await fullCatalog(this);
     const prior = this.home;
     this.unmount();
     this.files = files;
-    this.switches = switches; this.registry = resolvePlugins(files, switches);
+    this.switches = switches;
+    this.registry = await syncDrivers(this, official, files, switches);
     this.dayCache.clear();
     this.error = '';
     if (this.spec) this.spec = this.registry.active.find(p => p.id === this.spec.id);
@@ -217,7 +226,7 @@ export class PluginHost {
     this.pendingCount = pendingCounter(data);
     // Projection survives disabling a view. A previously managed session
     // keeps its resume and ownership checks even when its UI is unavailable.
-    const projected = [...this.drivers.values()].flatMap(d => d.project?.(data) || []);
+    const projected = sessionPairs(data.launches);
     this.canvas.replace(this.host.state, [...projected, ...data.runs]);
     for (const d of this.activeDrivers) d.update?.(data);
     if (this.visible && (!this.demo || this.panel === 'manager')) this.paint();
@@ -377,6 +386,8 @@ export class PluginHost {
       if (!spec) return this.host.notice('请先启用对应的流程插件');
       return this.open(spec, false, launch);
     }
+    if (this.real.launches?.some(launch => launch.id === id))
+      return this.host.notice('请在 :plugins 中安装并启用对应的流程插件');
     const run = (fromCanvas || fromManager ? this.real : this.data).runs.find(r => r.id === id);
     if (!run) return this.notice('找不到这次派发记录', true);
     this.unmount();

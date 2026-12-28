@@ -1,7 +1,7 @@
-//! Host-owned API v1 for taskList, dailyBrief and Codediff. No raw file, URL, SQL,
+//! Host-owned API v1 for taskList, dailyBrief and repository operations. No raw file, URL, SQL,
 //! terminal input or process execution command is exposed to plugin manifests.
 mod briefing;
-pub(crate) mod codediff;
+pub(crate) mod repository;
 mod db;
 mod files;
 pub(crate) mod git;
@@ -31,9 +31,9 @@ pub(crate) struct Request {
 )]
 enum Operation {
     Catalog,
-    Codediff {
+    Repository {
         card: String,
-        action: codediff::Action,
+        action: repository::Action,
     },
     Install {
         example: String,
@@ -136,6 +136,15 @@ fn open(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+// Another window can turn off an entry before this one reloads its UI.
+fn require_driver(core: &crate::Core, conn: &rusqlite::Connection, id: &str) -> Result<(), String> {
+    core.drivers.require(&core.home, id)?;
+    if db::switches(conn)?[id] == false {
+        return Err("请先在插件管理中安装并启用对应的官方插件".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, String> {
     let home = &core.home;
     if request.api != 1 {
@@ -143,8 +152,14 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
     }
     use Operation::*;
     let mut conn = db::open(home)?;
+    match &request.op {
+        Repository { .. } => require_driver(core, &conn, "codediff")?,
+        ConnectLinear { .. } | LinearDocs { .. } | SaveLinearDoc { .. }
+        | LaunchLinear { .. } | StartListener { .. } => require_driver(core, &conn, "work-station")?,
+        _ => {}
+    }
     match request.op {
-        Codediff { card, action } => return codediff::handle(home, &conn, &core.tmux, &card, action),
+        Repository { card, action } => return repository::handle(home, &conn, &core.tmux, &card, action),
         Catalog => return Ok(json!({"files": files::scan(home), "switches":db::switches(&conn)?})),
         Install { example } => files::install(home, &example)?,
         Derive { draft, save } => return files::derive(home, draft, save),

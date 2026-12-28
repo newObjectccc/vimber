@@ -1,25 +1,26 @@
 # 给 Vimber 写插件
 
 - 需要自己的交互逻辑、面板和偏好时，先看 [API v2 独立插件开发指南](PANELS.md)。可从「插件管理」安装会话时间线，或在仓库外编写、打包并更新 `.vimber` 插件。
-- 需要调整内置插件、复用工作台模板、接入任务文件时，继续阅读本页。已有 API v1 配置可原样使用。
+- 安装、更新、构建或随附官方插件时，先看[官方插件与发行包](DRIVERS.md)。
+- 需要调整官方插件、复用工作台模板、接入任务文件时，继续阅读本页。已有 API v1 配置可原样使用。
 
 ## 现有工作台与模板
 
-**插件 API v1** 支持在侧栏顶部注册每日简报或资料列表、命令和快捷键，声明数据来源、整理偏好、项目映射、默认 Agent 和复审方式。宿主管理视图、授权、任务与会话。插件文件使用 JSON，不能执行脚本、直接读令牌、发送按键、启动进程或任意访问网络。内置 Work Station、Codediff 和自定义视图经过同一个注册表。
+**插件 API v1** 支持在侧栏顶部注册每日简报或资料列表、命令和快捷键，声明数据来源、整理偏好、项目映射、默认 Agent 和复审方式。宿主管理视图、授权、任务与会话。插件文件使用 JSON，不能执行脚本、直接读令牌、发送按键、启动进程或任意访问网络。已安装的 Work Station、Codediff 和自定义视图经过同一个注册表。
 
 ## Codediff
 
-[内置清单](codediff.json) 注册 `Space g` 和 `:diff`。使用方法见 [用 Codediff 审阅一个会话](../README.md#用-codediff-审阅一个会话)。插件管理可停用这个入口。个人覆盖可通过 `"extends": "codediff@0.1"` 重命名或改键。`codeDiff` 仅供随应用发布的清单使用，不支持派生或交由本地清单注册。
+安装并启用后，[兼容配置](codediff.json) 默认注册 `Space g` 和 `:diff`。使用方法见 [用 Codediff 审阅一个会话](../README.md#用-codediff-审阅一个会话)。插件管理可停用这个入口。个人覆盖可通过 `"extends": "codediff@0.1"` 重命名或改键。`codeDiff` 仅供官方签名驱动使用，不支持派生或交由本地清单注册。
 
 审阅页中，`b` 切换会话，`w` 浏览工作树，`B` 管理本地分支，`4` 查看与本地 `main` 的已提交差异。宿主从保存的会话卡定位仓库，返回该仓库内的分支和工作树标识。跨目录审阅和分支对比使用只读预览。暂存、提交和远端操作始终绑定原会话目录。
 
 创建分支、创建独立工作树或在指定目录切换分支需先预览，再以同一组选择和确认值请求执行。宿主重新核对分支、提交和目录。前端不能传任意路径或 Git 参数。已有分支按本地引用选择，创建时只接受新分支名、起点标识和是否创建独立目录。
 
-## 默认的 Work Station
+## Work Station
 
-`Space w` 打开宿主内置的 Linear 双会话页面。浏览器授权只申请 `read` 权限。选择 Issue，写共识和验收两份 Markdown，明确启动后由两个 Agent 分别执行和监听验收。界面保留会话回复，合并与验收判断都由 Agent 负责。参见[键盘操作和数据边界](../README.md#第一次用-work-station)。
+`Space w` 打开已安装的 Linear 双会话页面。浏览器授权只申请 `read` 权限。选择 Issue，写共识和验收两份 Markdown，明确启动后由两个 Agent 分别执行和监听验收。界面保留会话回复，合并与验收判断都由 Agent 负责。参见[键盘操作和数据边界](../README.md#第一次用-work-station)。
 
-`work-station@0.1` 仍是 API v1 的继承模板。宿主将无自定义来源或简报设置的默认入口解析为 `linearPipeline`，该类型仅供内置视图使用。已有的独立派生插件继续继承 `dailyBrief`，也可声明 `taskList`。只改按键、标题、项目映射或 Agent 仍使用新的默认入口。显式覆盖 `view.kind`、`opts.sources`、`opts.sessions`、`opts.briefPrompt` 或 `opts.workflow` 时沿用 v1 视图。
+`work-station@0.1` 仍是 API v1 的继承模板。宿主将无自定义来源或简报设置的默认入口解析为 `linearPipeline`，该类型仅供官方签名视图使用。已有的独立派生插件继续继承 `dailyBrief`，也可声明 `taskList`。只改按键、标题、项目映射或 Agent 仍使用新的默认入口。显式覆盖 `view.kind`、`opts.sources`、`opts.sessions`、`opts.briefPrompt` 或 `opts.workflow` 时沿用 v1 视图。
 
 ## 每日简报视图
 
@@ -45,7 +46,7 @@
 
 1. 在应用内按 `Space P` 或输入 `:plugins`，选「创建派生插件」。初次保留默认值会生成独立的 `My Focus`，按 `Space i` 或输入 `:focus` 打开。已有同名插件或按键时，向导会建议空闲项。原入口 `Space w` 仍然可用。
 2. 如果想看无账号的数据接入，点「安装示例插件」。按 `Space r` 打开 Team Triage。它从 `feeds/triage.json` 加载两条示例任务。修改文件中的标题后在页面点同步，可以看到原任务更新。此处为真实本地任务，确认前不会运行 CLI。
-3. 只想调整内置入口时用「生成个人配置」。打开插件目录并编辑 `personal.json`，例如把 `PAY` 改为自己的团队代号，把 `checkout` 改成画布中唯一的工作区名或绝对路径。点「重新加载」生效。在每个插件的「有效配置」里核对合并结果。
+3. 只想调整已安装的 Work Station 入口时用「生成个人配置」。打开插件目录并编辑 `personal.json`，例如把 `PAY` 改为自己的团队代号，把 `checkout` 改成画布中唯一的工作区名或绝对路径。点「重新加载」生效。在每个插件的「有效配置」里核对合并结果。
 4. 点击「停用」会隐藏入口、命令和快捷键。停用或删除清单不会取消已确认的工作，插件管理会保留未结束流程的入口。点「跟随配置」可清除界面的开关覆盖。
 5. 核对派发时检查目标、关联原文和执行模式。需要改动可点「调整安排」。新会话可以先存草稿，符合条件的 Codex 项目可明确授权后在独立目录执行。已有会话通过身份和输入状态检查后才会提供「确认并发送」。
 
@@ -96,7 +97,7 @@
   worktrees/        可选的独立 Git 工作树
 ```
 
-宿主先加载内置清单，再按文件名加载 `plugins/` 下最多 64 个非隐藏的 `.json` 普通文件。单个清单最大 64 KiB，UTF-8，拒绝符号链接。**只复制需要的清单**。内置 [work-station.json](work-station.json) 是参考，重复安装会冲突。任务文件和 JSON Schema 请留在各自目录。配置文件里不要写令牌。
+宿主先加载已验证的官方插件和独立面板，再按文件名加载 `plugins/` 下最多 64 个非隐藏的 `.json` 普通文件。单个清单最大 64 KiB，UTF-8，拒绝符号链接。**只复制需要的清单**。[work-station.json](work-station.json) 是参考，重复安装会冲突。任务文件和 JSON Schema 请留在各自目录。配置文件里不要写令牌。
 
 ## 三种写法
 
@@ -214,7 +215,7 @@
 
 ## 先验证，再加载
 
-在项目的 `app/` 或开发包根目录运行以下命令。使用 Node 22+，无需安装插件依赖。检查会自动装入内置清单，并且只读取命令行指定的其他文件。
+在项目的 `app/` 或开发包根目录运行以下命令。使用 Node 22+，无需安装插件依赖。离线检查默认模拟已安装两个官方插件的组合，并且只读取命令行指定的其他文件。
 
 ```sh
 node plugins/check.mjs plugins/examples/triage.json plugins/examples/focus.json plugins/examples/personal.json --feed plugins/examples/triage.feed.json
@@ -239,7 +240,7 @@ node plugins/check.mjs plugins/examples/triage.json plugins/examples/focus.json 
 | `manual` · `hide` · `original` | 标题、正文、项目、URL、可选先前版本，或 `{id,version,hidden}`，或 `{id,version?}` | 编辑、归档与恢复要匹配原版本。只有指定仍存在的精确版本才能打开已归档的原文链接。 |
 | `archiveBrief` | `{items:[{id,version}]}` | 本地整组归档，事务内核对每条资料的存在、版本及占用情况。任意一条失效则全部保留。 |
 | `preview` · `preflight` | `plan` 或 `{workspace,id,isolated}` | 预览返回原文组成的 `prompt` 和需要手动操作的提示 `manual`。自动模式另查 Git HEAD、分支及可选工作树路径。预览不会创建会话、分支或工作树。 |
-| `codediff` | 持久化的会话卡 ID 和固定类型的 `action` | `repository`、`stats` 读取本地分支、工作树和可见行状态。`list`、`patch` 支持只读目标和 `compare` 范围。`branchPlan`、`branchApply` 预览并确认创建或切换。`stage`、`commit` 核对预览后写入，`preview`、`sync` 核对远端并确认操作。 |
+| `repository` | 持久化的会话卡 ID 和固定类型的 `action` | `repository`、`stats` 读取本地分支、工作树和可见行状态。`list`、`patch` 支持只读目标和 `compare` 范围。`branchPlan`、`branchApply` 预览并确认创建或切换。`stage`、`commit` 核对预览后写入，`preview`、`sync` 核对远端并确认操作。 |
 | `dispatch` | `plan` 包含 UUID、插件、任务引用、工作区、Agent、目标卡片和会话、补充条件、复审及执行选项 | 一条主任务和最多五条关联资料。相同 ID 与相同计划重试返回原记录。目标或版本变化会拒绝。自动模式还需预览得到的基线与分支。 |
 | `action` | `action {id,seq,kind,summary?,verification?,reviewStatus?}` | 旧序号、非法步骤或重复提交被拒绝。操作包括 sent、deliver、reviewed、accept、sendBack、recheck、useNew、takeOver、cancel。 |
 | `prompt` · `copyPrompt` · `patch` · `revealWorktree` | 按流程 ID 查看或复制开发 / 复审材料、冻结差异、定位目录 | 复制只在显式操作下发生，未自动粘贴或发送。 |

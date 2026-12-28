@@ -11,7 +11,8 @@
     "plugin:kit": "node plugins/kit.mjs",
     "plugin:pack": "node plugins/pack.mjs",
     "plugin:check": "node plugins/check.mjs",
-    "test:agents": "python3 -B test/agents/run.py"
+    "test:agents": "python3 -B test/agents/run.py",
+    "plugin:seed": "node plugins/seed.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",

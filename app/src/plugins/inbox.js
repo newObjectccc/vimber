@@ -5,11 +5,7 @@ export const phaseName = {
   reviewDraft: '复审待发送', reviewing: '独立复审中', reviewLive: '复审中', verdict: '等你验收',
   accepted: '已验收', returned: '已退回', cancelling: '正在停止', cancelled: '已停止', uncertain: '需核对',
 };
-export const statusLabel = {
-  starting: '启动中', working: '忙碌', waiting: '等你回应', done: '本轮结束', idle: '空闲',
-  interrupted: '中断', exited: '已退出', saved: '休眠',
-  error: '请求失败', blocked: '无法启动', verify: '核对上次发送', planned: '待启动',
-};
+export { statusLabel } from '../../plugins/driver-sdk/session.js';
 // Session pairs remain ordinary, archivable cards after launch.
 export const closed = r => ['linked', 'accepted', 'cancelled', 'returned'].includes(r.phase);
 export const worker = r => ['working', 'checking', 'reviewing', 'cancelling'].includes(r.phase);
