@@ -1,11 +1,17 @@
-//! Work Station only arranges two ordinary canvas sessions. The execution
-//! agent owns delivery. Its peer gets the exact tmux target immediately and
-//! owns the wait, merge observation and acceptance. No Git or review worker.
+//! Two ordinary canvas sessions own execution and acceptance. Work Station
+//! forwards explicit reports between them without inspecting Git or test results.
+mod flow;
+mod prompts;
+mod relay;
+mod replies;
+use flow::{Flow, Role};
+pub(super) use relay::{control, Control};
+pub(crate) use relay::watch;
 use super::{
     db, files,
     model::{digest, uid, Item, Ref},
 };
-use crate::{agents, env, poll, run, store, tmux, Core};
+use crate::{agents, poll, run, store, tmux, Core};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -106,9 +112,14 @@ pub(super) struct Plan {
     reviewer: String,
     consensus: String,
     acceptance: String,
+    // Drivers predating relay support never requested an automatic follow-up.
+    #[serde(default)]
+    relay: bool,
+    #[serde(default = "flow::default_limit")]
+    max_rounds: u8,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct Leg {
     card: String,
@@ -126,17 +137,23 @@ impl Leg {
         }
     }
 
+    // An unbound terminal must be the original process. A bound native
+    // conversation may have resumed, but only with its original SID.
+    fn matches(&self, run: &run::Run, workspace: &str) -> bool {
+        run.agent == self.agent && run.cwd == workspace && run.started_at != 0
+            && match &self.sid {
+                Some(id) => run.sid.as_ref() == Some(id),
+                None => self.started_at == 0 || self.started_at == run.started_at,
+            }
+    }
+
     // A .run is published only after tmux accepted the new process.
     // Repair an interrupted SQLite write without starting the CLI again.
     fn restore(&mut self, home: &Path, workspace: &str) -> Result<bool, String> {
         let Some(run) = run::Run::load(&home.join("status"), &self.card)? else {
             return Ok(false);
         };
-        if run.agent != self.agent
-            || run.cwd != workspace
-            || run.started_at == 0
-            || self.sid.as_ref().zip(run.sid.as_ref()).is_some_and(|(a, b)| a != b)
-        {
+        if !self.matches(&run, workspace) {
             return Err("会话记录与这次启动不匹配，请核对画布".into());
         }
         if self.started_at == 0 {
@@ -156,7 +173,7 @@ impl Leg {
         };
         let prompt = run::Prompt {
             text,
-            standalone: true,
+            source: run::PromptSource::Station,
             images: &[],
         };
         let spawned = run::spawn(core, &item, false, false, Some(prompt))?;
@@ -166,7 +183,7 @@ impl Leg {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct Launch {
     id: String,
@@ -179,6 +196,9 @@ struct Launch {
     work: Leg,
     check: Leg,
     error: String,
+    // Absence is a legacy pair. Never silently enrol an existing session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    flow: Option<Flow>,
 }
 
 fn find(conn: &Connection, id: &str) -> Result<Option<Launch>, String> {
@@ -189,6 +209,16 @@ fn find(conn: &Connection, id: &str) -> Result<Option<Launch>, String> {
     .map_err(|_| ERROR)?
     .map(|s| serde_json::from_str(&s).map_err(|_| ERROR.into()))
     .transpose()
+}
+
+// The UI can read a recorded result, never a path or an outstanding assignment.
+pub(super) fn report(home: &Path, conn: &Connection, id: &str, ticket: &str) -> Result<String, String> {
+    let launch = find(conn, id)?.ok_or("找不到流程")?;
+    if !flow::valid_ticket(ticket) || !launch.flow.as_ref()
+        .is_some_and(|f| f.reports.iter().any(|r| r.ticket == ticket)) {
+        return Err("找不到这次交接的报告".into());
+    }
+    files::read(&launch.path(home)?.join(format!("report-{ticket}.md")), LIMIT as u64)
 }
 
 impl Launch {
@@ -232,8 +262,18 @@ impl Launch {
         for name in ["issue.json", "consensus.md", "acceptance.md"] {
             files::read(&dir.join(name), LIMIT as u64)?;
         }
-        let prompt = listener_prompt(&dir, &core.home, &core.tmux.socket, &self.work);
-        self.check.start(core, &self.workspace, &prompt)
+        let mut prompt = listener_prompt(&dir, &core.home, &core.tmux.socket, &self.work);
+        if let Some(flow) = &self.flow {
+            prompts::setup(&dir, flow, &self.check, Role::Check)?;
+            prompt.push_str(&prompts::listener(&dir, &self.check, flow.max_rounds));
+        } else {
+            prompt.push_str(LEGACY_LISTENER);
+        }
+        self.check.start(core, &self.workspace, &prompt)?;
+        if let Some(flow) = &mut self.flow {
+            prompts::suggest_pickup(&dir, flow, &self.work, &self.check);
+        }
+        Ok(())
     }
 }
 
@@ -249,15 +289,18 @@ fn work_prompt(dir: &Path) -> String {
     format!("你是本次流程的执行 Agent。{}\n请按共识和流程指引自主完成工作和测试，按项目规则及授权处理交付与主分支合并。不要自行扩大权限或绕过审批。另一个会话会监听本会话。交付或受阻时，请在最终答复写明工作是否完成、改动、测试、提交号、主分支合入情况和阻塞原因，便于验收 Agent 接手。",context(dir))
 }
 
+const LEGACY_LISTENER: &str = "请自行等待并跟进，使用带间隔的等待，勿把首次启动、暂时空闲或进程退出当成交付。由你确认执行工作完成且本次变更已合入主分支后，再按 acceptance.md 实际验收。未合入时继续监听，不能提前通过。如果执行明确失败、需要用户介入或无法观察，说明阻塞依据。最后给出结论、逐项实测结果、证据和未覆盖项。";
+
 fn listener_prompt(dir: &Path, home: &Path, socket: &str, work: &Leg) -> String {
     let target = format!("vc-{}", work.card);
     let info = home.join("status").join(format!("{}.run", work.card));
-    format!("你是本次流程的独立验收 Agent。{}\n请持续监听执行 Agent {} 的确切会话 {}。会话绑定文件为 {}，其中 sid 可能稍后出现。可只读观察该终端，命令为 tmux -L {} capture-pane -p -S -160 -t {} 。不得向执行会话输入或替它执行工作。\n请自行等待并跟进，使用带间隔的等待，勿把首次启动、暂时空闲或进程退出当成交付。由你确认执行工作完成且本次变更已合入主分支后，再按 acceptance.md 实际验收。未合入时继续监听，不能提前通过。如果执行明确失败、需要用户介入或无法观察，说明阻塞依据。最后给出结论、逐项实测结果、证据和未覆盖项。",
+    format!("你是本次流程的独立验收 Agent。{}\n请持续监听执行 Agent {} 的确切会话 {}。会话绑定文件为 {}，其中 sid 可能稍后出现。可只读观察该终端，命令为 tmux -L {} capture-pane -p -S -160 -t {} 。不得向执行会话输入或替它执行工作。\n勿把首次启动、暂时空闲或进程退出当成交付。只有你确认本次变更合入主分支后才可以验收。\n",
         context(dir),work.agent,target,quote(&info.to_string_lossy()),quote(socket),quote(&format!("={target}:")))
 }
 
-fn ensure_agent(agent: &str) -> Result<(), String> {
-    if !agents::BUILTIN.iter().any(|(name, _)| *name == agent) || env::which(agent).is_none() {
+fn ensure_agent(home: &Path, agent: &str, relay: bool) -> Result<(), String> {
+    if !agents::list(home).0.iter().any(|a| a.id == agent && a.available &&
+        (a.command.is_empty() || (relay && a.detected.is_some() && a.station_prompt.is_some()))) {
         return Err(format!("找不到可接收首条提示的 {}，请切换 Agent", agent));
     }
     Ok(())
@@ -288,8 +331,8 @@ pub(super) fn launch(core: &Core, conn: &mut Connection, p: Plan) -> Result<Valu
         return Ok(json!(existing));
     }
     workspace(home, &p.workspace)?;
-    ensure_agent(&p.executor)?;
-    ensure_agent(&p.reviewer)?;
+    ensure_agent(home, &p.executor, p.relay)?;
+    ensure_agent(home, &p.reviewer, p.relay)?;
     tmux::Tmux::bin()?;
     let issue = db::original(conn, &p.item.id, Some(&p.item.version))?;
     if issue.source != "linear.mine" {
@@ -317,9 +360,21 @@ pub(super) fn launch(core: &Core, conn: &mut Connection, p: Plan) -> Result<Valu
         work: Leg::new(p.executor),
         check: Leg::new(p.reviewer),
         error: String::new(),
+        flow: p.relay.then(|| Flow::new(p.max_rounds)).transpose()?,
     };
     launch.snapshot(home, &issue, &docs)?;
-    let text = work_prompt(&launch.path(home)?);
+    let dir = launch.path(home)?;
+    let mut text = work_prompt(&dir);
+    if let Some(flow) = &launch.flow {
+        prompts::setup(&dir, flow, &launch.work, Role::Work)?;
+        text.push('\n');
+        text.push_str(&prompts::instructions(&dir, flow, &launch.work));
+        if launch.work.inbox() {
+            // Both first and subsequent jobs use the same, resumable pickup.
+            store::save_bytes(&dir, &format!("{}.md", flow.ticket), text.as_bytes())?;
+            text = prompts::pickup(&dir, Role::Work, &launch.work);
+        }
+    }
     // Reserve both identities before spawning either process. Existing
     // sessions are never reused or sent the first prompt a second time.
     let _monitor = core.monitor.lock().map_err(|_| ERROR)?;
@@ -378,7 +433,7 @@ pub(super) fn listener(core: &Core, conn: &mut Connection, id: &str) -> Result<V
         return Err("未发现执行会话，请核对画布后重新启动流程".into());
     }
     if !launch.check.restore(&core.home, &launch.workspace)? {
-        ensure_agent(&launch.check.agent)?;
+        ensure_agent(&core.home, &launch.check.agent, launch.flow.is_some())?;
         launch.start_check(core)?;
     }
     launch.error.clear();
@@ -448,6 +503,7 @@ mod tests {
                 at: 1,
                 work: Leg::new("codex".into()),
                 check: Leg::new("grok".into()),
+                flow: None,
                 error: String::new(),
             };
             l.save(&mut db).unwrap();
@@ -497,6 +553,7 @@ mod tests {
             workspace: "/work".into(),
             work: Leg::new("codex".into()),
             check: Leg::new("claude".into()),
+            flow: None,
             error: String::new(),
         };
         let target = Target {

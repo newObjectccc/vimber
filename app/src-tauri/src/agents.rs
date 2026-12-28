@@ -13,6 +13,7 @@ use crate::{codex, env, history};
 
 mod discovery;
 pub use discovery::unavailable;
+pub(crate) use discovery::{manual_pickup, MANUAL_PICKUP};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Agent {
@@ -28,6 +29,10 @@ pub struct Agent {
     pub available: bool,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub detected: Option<&'static str>,
+    // Only audited discovery presets can opt into a prompt flag or manual pickup.
+    // agents.json cannot grant itself background orchestration privileges.
+    #[serde(rename = "stationPrompt", skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub station_prompt: Option<&'static str>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub issue: Option<&'static str>,
 }
@@ -52,6 +57,7 @@ fn configured(home: &Path) -> (Vec<Agent>, Option<String>) {
             resume: vec![],
             available: env::which(id).is_some(),
             detected: None,
+            station_prompt: None,
             issue: None,
         })
         .collect();
@@ -351,6 +357,7 @@ mod tests {
             resume: vec![],
             available: true,
             detected: None,
+            station_prompt: None,
             issue: None,
         }
     }

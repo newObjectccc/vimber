@@ -18,7 +18,7 @@
 
 ## Work Station
 
-`Space w` 打开已安装的 Linear 双会话页面。浏览器授权只申请 `read` 权限。选择 Issue，写共识和验收两份 Markdown，明确启动后由两个 Agent 分别执行和监听验收。界面保留会话回复，合并与验收判断都由 Agent 负责。参见[键盘操作和数据边界](../README.md#第一次用-work-station)。
+`Space w` 打开已安装的 Linear 双会话页面（自动返工需要 Work Station 1.1 和支持交接的宿主）。浏览器授权只申请 `read` 权限。选择 Issue，写共识和验收两份 Markdown，明确启动后由两个 Agent 分别执行和验收。验收退回时，原执行会话收到问题与证据，交付后仍由原验收会话复验。默认共三轮（含首次）。宿主只转发明确的交接标记和报告，合并与验收判断都由 Agent 负责。自动发现的兼容 CLI 可使用本机交接脚本，普通插件清单不能声明此能力。参见[键盘操作和数据边界](../README.md#第一次用-work-station)。
 
 `work-station@0.1` 仍是 API v1 的继承模板。宿主将无自定义来源或简报设置的默认入口解析为 `linearPipeline`，该类型仅供官方签名视图使用。已有的独立派生插件继续继承 `dailyBrief`，也可声明 `taskList`。只改按键、标题、项目映射或 Agent 仍使用新的默认入口。显式覆盖 `view.kind`、`opts.sources`、`opts.sessions`、`opts.briefPrompt` 或 `opts.workflow` 时沿用 v1 视图。
 

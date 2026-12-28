@@ -190,7 +190,7 @@ fn read_hook(path: &Path) -> Option<Hook> {
     })
 }
 
-fn hook_state(dir: &Path, key: &str, snap: &mut Snapshot) -> Option<String> {
+pub(crate) fn hook_state(dir: &Path, key: &str, snap: &mut Snapshot) -> Option<String> {
     let last = read_hook(&dir.join(key));
     let notice = read_hook(&dir.join(format!("{key}.notice"))).filter(|n| {
         let kind = n.body["notification_type"].as_str();

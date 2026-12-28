@@ -24,6 +24,13 @@ const PRESETS: &[(&str, &str, &str, &str)] = &[
     ("aider", "a", "Aider", ""),
 ];
 
+// A terminal that can run tools but has no trusted non-exiting prompt option
+// is opened normally. The user supplies its initial instruction exactly once.
+pub(crate) const MANUAL_PICKUP: &str = "manual";
+pub(crate) fn manual_pickup(id: &str) -> bool {
+    matches!(id, "kimi" | "zcode" | "dsh" | "crush")
+}
+
 const DEVIN: &str = "Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin";
 const NEEDS_TUI: &str = "已找到 dsh。请先安装终端配置，确认 dsh tui 可运行。";
 
@@ -114,6 +121,15 @@ fn scan(agents: &mut Vec<Agent>, path: &str, home: &Path, dsh_home: &Path, apps:
             id: id.into(),
             key: key.into(),
             detected: Some(label),
+            station_prompt: match id {
+                "opencode" | "mimo" => Some("--prompt"),
+                "copilot" => Some("--interactive"),
+                "gemini" | "qwen" => Some("--prompt-interactive"),
+                "devin" | "cursor-agent" => Some("--"),
+                id if manual_pickup(id) => Some(MANUAL_PICKUP),
+                // Aider has no verified autonomous wait/report loop.
+                _ => None,
+            },
             available: issue.is_none(),
             issue,
             command,
@@ -163,6 +179,29 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn interactive_presets_are_explicit_and_cannot_be_spoofed_by_custom_argv() {
+        let t = Temp::new();
+        for &(id, _, _, _) in PRESETS {
+            t.exe(&format!("bin/{id}"), if id == "dsh" { "@deepseek-ai/dsh" } else { "" });
+        }
+        fs::create_dir_all(t.0.join("custom-dsh/profiles/tui")).unwrap();
+        let supported: Vec<_> = t.scan().into_iter()
+            .filter_map(|a| a.station_prompt.map(|flag| (a.id, flag))).collect();
+        assert_eq!(supported, [
+            ("kimi".to_owned(), "manual"), ("zcode".into(), "manual"), ("dsh".into(), "manual"),
+            ("mimo".into(), "--prompt"), ("devin".into(), "--"),
+            ("opencode".into(), "--prompt"), ("copilot".into(), "--interactive"),
+            ("cursor-agent".into(), "--"), ("crush".into(), "manual"), ("gemini".into(), "--prompt-interactive"),
+            ("qwen".into(), "--prompt-interactive"),
+        ]);
+        let custom: Agent = serde_json::from_value(serde_json::json!({
+            "id":"opencode","command":["my-binary"],"detected":"OpenCode","stationPrompt":"--prompt"
+        })).unwrap();
+        assert!(custom.station_prompt.is_none() && custom.detected.is_none());
+        assert!(!t.0.join("bin/probed").exists());
     }
 
     #[test]

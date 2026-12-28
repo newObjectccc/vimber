@@ -144,8 +144,8 @@ export function drawEdges(world, links) {
   let svg = '', content = '';
   for (const { from, to, run, ghost } of links) {
     const concern = reviewConcern(run);
-    const tone = halted(run) || concern ? 'alert' : ghost ? 'dim' : run.verdict ? 'good' : 'live';
-    svg += `<path class="${tone}" d="${curve(from, to)}" ${ghost ? 'stroke-dasharray="6 6"' : ''} marker-end="url(#vc-arrow)"/>`;
+    const tone = run.edgeTone || (halted(run) || concern ? 'alert' : ghost ? 'dim' : run.verdict ? 'good' : 'live');
+    svg += `<path class="${tone}" d="${run.reverse ? curve(to, from) : curve(from, to)}" ${ghost ? 'stroke-dasharray="6 6"' : ''} marker-end="url(#vc-arrow)"/>`;
     const gap = Math.abs(from.x - to.x) - W;
     if (gap >= 70) {
       const label = run.relation ? esc(run.relation) : halted(run) ? '暂停' : ghost ? '等交付' : concern ? reviewLabel(run) : '复审';

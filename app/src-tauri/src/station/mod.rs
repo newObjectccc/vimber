@@ -7,6 +7,7 @@ mod files;
 pub(crate) mod git;
 mod model;
 mod pipeline;
+pub(crate) use pipeline::watch;
 mod runner;
 mod sources;
 mod workflow;
@@ -72,6 +73,8 @@ enum Operation {
     SaveLinearDoc { target: pipeline::Target, doc: pipeline::Doc, body: String, expected: String },
     LaunchLinear { plan: pipeline::Plan },
     StartListener { id: String },
+    LinearReport { id: String, ticket: String },
+    ControlLinear { id: String, ticket: String, action: pipeline::Control },
     CancelLinear { job: String },
     Disconnect {
         source: String,
@@ -155,7 +158,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
     match &request.op {
         Repository { .. } => require_driver(core, &conn, "codediff")?,
         ConnectLinear { .. } | LinearDocs { .. } | SaveLinearDoc { .. }
-        | LaunchLinear { .. } | StartListener { .. } => require_driver(core, &conn, "work-station")?,
+        | LaunchLinear { .. } | StartListener { .. } | LinearReport { .. } | ControlLinear { .. } => require_driver(core, &conn, "work-station")?,
         _ => {}
     }
     match request.op {
@@ -169,11 +172,15 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
             }
             open(&files::dir(home, &folder)?.to_string_lossy())?;
         }
-        Toggle { plugin, enabled } => db::write(&mut conn, |c| db::toggle(c, &plugin, enabled))?,
+        Toggle { plugin, enabled } => {
+            db::write(&mut conn, |c| db::toggle(c, &plugin, enabled))?;
+            if plugin == "work-station" { let _ = core.relay.try_send(()); }
+        }
         Snapshot { since } => {
             if since.is_none() {
                 workflow::recover(home, &mut conn)?;
                 pipeline::recover(home, &mut conn)?;
+                let _ = core.relay.try_send(());
             }
             let mut result = db::snapshot(&mut conn, since)?;
             if let Some(feeds) = result.get_mut("feeds").and_then(|v| v.as_array_mut()) {
@@ -192,8 +199,22 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         CancelLinear { job } => sources::linear::cancel(&job)?,
         LinearDocs { target } => return Ok(json!(target.read(home)?)),
         SaveLinearDoc { target, doc, body, expected } => return target.save(home, doc, &body, &expected),
-        LaunchLinear { plan } => return pipeline::launch(core, &mut conn, plan),
-        StartListener { id } => return pipeline::listener(core, &mut conn, &id),
+        LaunchLinear { plan } => {
+            let result = pipeline::launch(core, &mut conn, plan)?;
+            let _ = core.relay.try_send(());
+            return Ok(result);
+        }
+        StartListener { id } => {
+            let result = pipeline::listener(core, &mut conn, &id)?;
+            let _ = core.relay.try_send(());
+            return Ok(result);
+        }
+        LinearReport { id, ticket } => return pipeline::report(home, &conn, &id, &ticket).map(Value::String),
+        ControlLinear { id, ticket, action } => {
+            let result = pipeline::control(core, &mut conn, &id, &ticket, action)?;
+            let _ = core.relay.try_send(());
+            return Ok(result);
+        }
         Disconnect { source } => sources::disconnect(home, &source)?,
         Manual {
             title,

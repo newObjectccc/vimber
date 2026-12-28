@@ -29,7 +29,7 @@ mod tmux;
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -43,6 +43,7 @@ struct Core {
     // Serialize a lifecycle transition with the corresponding ownership check.
     monitor: Mutex<poll::Monitor>,
     drivers: driver_store::Access,
+    relay: mpsc::SyncSender<()>,
 }
 
 impl Core {
@@ -53,7 +54,7 @@ impl Core {
 
 #[derive(Default)]
 struct App {
-    core: OnceLock<Result<Core, String>>,
+    core: OnceLock<Result<Arc<Core>, String>>,
     mcp: mcp::Handle,
     clients: pty::Clients,
     approvals: Mutex<Option<pocket::permission::Broker>>,
@@ -63,7 +64,7 @@ struct App {
 
 impl App {
     fn core(&self) -> Result<&Core, String> {
-        self.core.get_or_init(open_core).as_ref().map_err(Clone::clone)
+        self.core.get_or_init(open_core).as_deref().map_err(Clone::clone)
     }
 }
 
@@ -73,12 +74,15 @@ fn data_dir() -> PathBuf {
         .unwrap_or_else(|_| env::home_dir().join(".vim-canvas"))
 }
 
-fn open_core() -> Result<Core, String> {
+fn open_core() -> Result<Arc<Core>, String> {
     let home = std::path::absolute(data_dir()).map_err(|e| e.to_string())?;
     fs::create_dir_all(home.join("status")).map_err(|e| format!("无法创建 {}：{e}", home.display()))?;
     let tmux = tmux::Tmux::new(&home);
     let hooks = agents::write_hooks(&home).map_err(|e| e.to_string())?;
-    Ok(Core { home, tmux, hooks, monitor: Mutex::default(), drivers: Default::default() })
+    let (relay, events) = mpsc::sync_channel(1);
+    let core = Arc::new(Core { home, tmux, hooks, monitor: Mutex::default(), drivers: Default::default(), relay });
+    station::watch(Arc::downgrade(&core), events)?;
+    Ok(core)
 }
 
 #[derive(Serialize)]
@@ -119,7 +123,10 @@ fn refresh_agents(app: State<'_, App>, reload: bool) -> Result<(Vec<agents::Agen
 #[tauri::command(async)]
 fn driver_packages(app: State<'_, App>, request: driver_store::Request) -> Result<Value, String> {
     let core = app.core()?;
-    driver_store::handle(&core.home, &core.drivers, request)
+    let activate = matches!(&request, driver_store::Request::Activate { .. });
+    let result = driver_store::handle(&core.home, &core.drivers, request)?;
+    if activate { let _ = core.relay.try_send(()); }
+    Ok(result)
 }
 
 #[tauri::command(async)]
