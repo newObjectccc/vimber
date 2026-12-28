@@ -17,6 +17,9 @@
   margin:0 8px 4px; padding:9px 11px; width:calc(100% - 16px); border:1px solid transparent;
   border-radius:7px; font-weight:700;
 }
+/* WebKit draws the bold mono glyphs about 1px above the SVG center.
+   Redistribute the leading without moving the button or clipping descenders. */
+#win .vc-entry .t { line-height:calc(1lh - 2px); padding-top:2px; }
 #win :is(.vc-entry,.vc-manage) .a { font-weight:400; max-width:43%; overflow:hidden; text-overflow:ellipsis; }
 #win .vc-entry.on { background:var(--vc-soft); border-color:color-mix(in srgb,var(--blue) 30%,transparent); color:var(--blue); }
 #win .vc-entry:not(.on,.sel):hover { background:var(--vc-tint); }
