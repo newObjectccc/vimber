@@ -81,14 +81,15 @@ async function drive(pass,bundled,[first,latest]) {
       await until(async () => (await invoke('e2e_plugin_menu',{select:null})).items
         .some(x => x.name.startsWith(title(id))) === active,'native menu '+id);
       if (id === di) ok(h.sessionActions.some(x => x.command === di) === active,'session action');
-      if (!active) {
-        const request = id === di ? {op:'repository',card:'s0',action:{kind:'repository'}} :
-          {op:'startListener',id:'uninstalled'};
-        let denial = '';
-        try { await invoke('plugin_host',{request:{api:1,...request}}); }
-        catch (e) { denial = String(e); }
-        ok(denial.includes('安装并启用'),'native service not revoked: '+id+' '+denial);
-      }
+      if (!active) await checkRevoked(id);
+    };
+    const checkRevoked = async id => {
+      const request = id === di ? {op:'repository',card:'s0',action:{kind:'repository'}} :
+        {op:'startListener',id:'uninstalled'};
+      let denial = '';
+      try { await invoke('plugin_host',{request:{api:1,...request}}); }
+      catch (e) { denial = String(e); }
+      ok(denial.includes('安装并启用'),'native service not revoked: '+id+' '+denial);
     };
     const review = async (source,id) => {
       selection = source;
@@ -155,6 +156,13 @@ async function drive(pass,bundled,[first,latest]) {
       catch { invalid=true; }
       ok(invalid,'native store accepted corrupted signature');
       await log('PASS wrong target and tampered package rejected by UI and native store, old release retained');
+      // Toggle in the shared native store, leaving the first renderer stale.
+      for (const id of [ws,di]) {
+        await h.rpc('toggle',{plugin:id,enabled:false});
+        await checkRevoked(id);
+        await h.rpc('toggle',{plugin:id,enabled:null});
+      }
+      await log('PASS a stale view cannot use a service disabled by another window');
       await toggle(ws,false);
       await review(latest[ws],ws); await snap('updating'); await submit();
       await check(ws,false);
