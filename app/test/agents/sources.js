@@ -22,10 +22,17 @@ async function run() {
   let payload=config.package;
   const original=ui.host.invoke;
   ui.host.invoke=async (op,args)=>op==='choose_plugin_file'?{content:payload}:original(op,args);
+  const importFile=async()=>{
+    await press('a');
+    if (!menu.adding) return; // Work Station 1.4.0 opens the file directly.
+    for (let n=0;n<menu.options.length && menu.current.id!=='file';n++) await press('j');
+    assert(menu.current.id==='file','file import is an explicit choice');
+    await press('Enter');
+  };
   await open();
   if (config.phase==='starter') {
     assert(!s.rows.length && !s.feed && $('.ls-welcome [data-op=source-menu]'),'new user can skip Linear');
-    await press('s'); await press('a'); await submit('安装来源');
+    await press('s'); await importFile(); await submit('安装来源');
     const pick=async()=>{
       for (let n=0;n<menu.options.length && menu.current.id!=='source-my-company';n++) await press('j');
       assert(menu.current.id==='source-my-company','choose scaffold');
@@ -57,7 +64,7 @@ async function run() {
     return;
   }
   if (config.phase==='paired') {
-    await press('s'); await press('a'); await submit('安装来源');
+    await press('s'); await importFile(); await submit('安装来源');
     for (let n=0;n<3 && menu.current.source!==company;n++) await press('j');
     await press('Enter');
     await until(()=>!s.busy && !menu.open,'import new export');
@@ -147,7 +154,7 @@ async function run() {
     await press('X',{shiftKey:true}); await submit('卸载来源');
     assert(!current() && !active().length && !trigger(),'uninstall');
     payload=config.package;
-    await press('a'); await submit('安装来源');
+    await importFile(); await submit('安装来源');
     assert(!active().length && !menu.feeds.has(company),'reinstalled ID has no previous access');
     await choose(); await press('Enter'); await until(()=>!s.busy,'explicit reconnect');
     assert(!menu.open && active().length===1,'current snapshot after reconnect');
@@ -162,7 +169,7 @@ async function run() {
   assert(s.rows.length===4 && !s.count,'Linear baseline');
   await press('s');
   assert(menu.open,'source manager keyboard shortcut');
-  await press('a');
+  await importFile();
   await until(()=>ui.dialog.open,'install dialog');
   assert(ui.dialog.innerText.includes('未核验发布者') && ui.dialog.innerText.includes('source-company.json'),'source access disclosure');
   await snapshot('source-install');

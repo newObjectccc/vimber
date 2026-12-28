@@ -88,6 +88,13 @@ export function sourceAPI(h, enabled) {
     api:1,
     list:()=>enabled() ? h.sourcePackages || [] : [],
     error:()=>h.sourceError || '',
+    // Optional capability. Older hosts only support importing a source file.
+    async installOfficial(id,stillSelected) {
+      if (!enabled()) throw Error(changed);
+      const { offerSource } = await import('./manager.js');
+      if (!enabled()) throw Error(changed);
+      return offerSource(h,id,enabled,stillSelected);
+    },
     async sync(ref,job,connect) {
       const p=current(ref);
       if (!connect || p.authorization!=='token') return run(p,job,connect);

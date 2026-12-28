@@ -55,7 +55,8 @@ def scenario(home, args, server):
     source = (HERE/'source_accounts.js').read_text()
     app = Desktop(home, args.binary.resolve(), str(args.artifacts.resolve()) if args.artifacts else None,
                   dict(VIMBER_TEST_ACCOUNT_PORT=str(server.server_port)))
-    app.config.update(outlook=args.outlook.read_text(),feishu=args.feishu.read_text())
+    if args.outlook and args.feishu:
+        app.config.update(outlook=args.outlook.read_text(),feishu=args.feishu.read_text())
     try:
         app.run('authorize',source)
         assert server.requests == ['/me','/me/mailFolders/inbox/messages/delta',
@@ -83,9 +84,11 @@ if __name__ == '__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--binary', type=Path, default=APP/'src-tauri/target/debug/vim-canvas')
     parser.add_argument('--artifacts', type=Path)
-    parser.add_argument('--outlook', type=Path, required=True)
-    parser.add_argument('--feishu', type=Path, required=True)
+    parser.add_argument('--outlook', type=Path, help='Test explicit file import with --feishu instead of the offline catalog')
+    parser.add_argument('--feishu', type=Path)
     args=parser.parse_args()
+    if bool(args.outlook) != bool(args.feishu):
+        parser.error('use both --outlook and --feishu for file import')
     if args.artifacts:
         args.artifacts.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='vc-accounts-') as temp, ThreadingHTTPServer(('127.0.0.1',0),Provider) as server:
