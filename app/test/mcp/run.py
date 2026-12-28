@@ -454,17 +454,67 @@ def exercise(app, sdk):
             c.close()
 
 
+def station(app):
+    from linear import seed
+    keys = {}
+    clients = []
+    (app.home / "signal").mkdir()
+    app.config["signals"] = str(app.home / "signal")
+    app.run("empty", "async function run() {}")
+    seed(app, "baseline")
+    try:
+        with desktop(app, "station", keys) as step:
+            for role in ["reader", "planner"]:
+                clients.append(Client(app.binary, app.home, keys[role]))
+            reader, planner = clients
+            def tools(client):
+                return {t["name"] for t in client.rpc("tools/list")["tools"] if t["name"].startswith("workstation_")}
+            read = {"workstation_list_changes", "workstation_get_issue", "workstation_get_run"}
+            assert tools(reader) == read and tools(planner) == read | {"workstation_propose"}
+            wid = reader.tool("list_workspaces")["workspaces"][0]["workspaceId"]
+            root = dict(workspaceId=wid)
+            first = reader.tool("workstation_list_changes", dict(**root, limit=2))
+            assert first["hasMore"] and len(first["changes"]) == 2
+            second = reader.tool("workstation_list_changes", dict(**root, cursor=first["nextCursor"]))
+            assert not second["hasMore"] and len(second["changes"]) == 2
+            assert not planner.tool("workstation_list_changes", dict(**root, cursor=second["nextCursor"]))["changes"]
+            ref = dict(**root, issueId="a"*64)
+            issue = reader.tool("workstation_get_issue", dict(**ref, commentOffset=0))
+            assert issue["code"] == "AT-421" and issue["comments"] == []
+            assert "run" not in planner.tool("workstation_get_run", ref)
+            rec = dict(**ref, version=issue["version"], reason="请先检查验收条件，确认后再分配。", intent="dispatch", requestId="first")
+            reader.tool("workstation_propose", rec, error="ACCESS_DENIED")
+            saved = planner.tool("workstation_propose", rec)
+            assert saved["status"] == "suggested" and planner.tool("workstation_propose", rec) == saved
+            planner.tool("workstation_propose", dict(rec, reason="different"), error="REQUEST_ID_CONFLICT")
+            step("station-inbox")
+            assert not app.panes()
+            step("revoke")
+            reader.tool("workstation_get_issue", ref, error="ACCESS_DENIED")
+            step("disable-station")
+            assert not tools(planner)
+            planner.tool("workstation_get_issue", ref, error="ACCESS_DENIED")
+            print("PASS Work Station over actual stdio, explicit scopes, cursor, details, runs, advisory replay, revoke and disable")
+    finally:
+        for client in clients:
+            client.close()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, default=APP / "src-tauri/target/release/vim-canvas")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--sdk", action="store_true")
+    parser.add_argument("--station", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="vc-mcp-native-", dir="/tmp") as tmp:
         app = Desktop(Path(tmp).resolve(), args.binary.resolve(), str(args.output.resolve()))
         try:
-            populate(app)
-            exercise(app, args.sdk)
+            if args.station:
+                station(app)
+            else:
+                populate(app)
+                exercise(app, args.sdk)
         finally:
             app.cleanup()
