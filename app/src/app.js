@@ -2072,8 +2072,11 @@ addEventListener('keydown', e => {
     if (e.target.closest?.('button:not([data-style])') && !e.ctrlKey && !e.altKey && !e.metaKey && ['Enter',' '].includes(e.key)) return;
   }
   if (configRegistry !== plugins.registry) updateBindings();
-  // The project picker moves focus between buttons; keep its selection
-  // and Enter handling together, including the repeat guard.
+  // A plugin listbox keeps focus on its container during navigation. Give
+  // it the same Space activation as a focused button before starting a chord.
+  if (scope === 'plugin' && !bindings.pending && e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey &&
+      e.target.matches?.('[role="listbox"][aria-activedescendant]') && plugins.localKey(e)) return;
+  // Drivers may also own Enter on a focused button, including key repeat.
   if (plugins.visible && e.target.tagName === 'BUTTON' && !bindings.pending && !e.metaKey && !e.ctrlKey &&
       ['Enter',' '].includes(e.key) && !plugins.driver?.ownsButton?.(e)) return;
   let result = bindings.accept(scope,e,!!rt.recording);
