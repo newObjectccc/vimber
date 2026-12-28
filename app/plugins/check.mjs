@@ -1,14 +1,8 @@
 #!/usr/bin/env node
 // Offline authoring check. No application launch, file writes, imports from
 // plugin files, service credentials or connection to the user's inbox.
-import { lstatSync, readFileSync } from 'node:fs';
+import { read, builtinFiles, inspect } from './author.mjs';
 import { resolvePlugins } from '../src/plugins/registry.js';
-
-function read(path, bytes) {
-  const info = lstatSync(path);
-  if (!info.isFile() || info.size > bytes) throw new Error('需要大小限制内的普通文件');
-  return new TextDecoder('utf-8', {fatal:true}).decode(readFileSync(path));
-}
 
 function requireValue(condition, name) {
   if (!condition) throw new Error('请检查 ' + name);
@@ -51,11 +45,10 @@ function feed(path) {
 
 const paths = process.argv.slice(2);
 if (!paths.length || paths.includes('--help')) {
-  console.log('node plugins/check.mjs [插件.json …] [--feed 任务文件.json] …');
+  console.log('node plugins/check.mjs [插件.json …] [插件.vimber …] [--feed 任务文件.json] …');
   console.log('自动载入内置 work-station.json 和 codediff.json，只读取指定文件。');
 } else {
-  const shipped = ['work-station.json','codediff.json'];
-  const files = shipped.map(file => ({ file, builtin:true, content:read(new URL(file,import.meta.url),65536) }));
+  const files = builtinFiles(), shipped = files.length;
   const fail = (file,msg) => { console.error('✗',file,msg); process.exitCode=1; };
   while (paths.length) {
     const isFeed = paths[0] === '--feed';
@@ -64,10 +57,12 @@ if (!paths.length || paths.includes('--help')) {
     try {
       requireValue(path,'文件路径');
       if (isFeed) feed(path);
+      else if (path.endsWith('.vimber')) files.push(inspect(path));
       else files.push({file:path,content:read(path,65536)});
     } catch (e) { fail(path || '--feed',e instanceof SyntaxError ? 'JSON 格式错误' : e.message); }
   }
-  if (files.length > shipped.length + 64) fail('plugins','最多同时加载 64 个本地文件');
+  if (files.filter(f => !f.package).length > shipped + 64) fail('plugins','最多同时加载 64 个本地文件');
+  if (files.filter(f => f.package).length > 32) fail('plugins','最多同时安装 32 个独立插件');
   const result = resolvePlugins(files);
   for (const p of result.plugins) {
     console.log(p.enabled ? '✓' : '·', p.id+'@'+p.version, ':'+p.command, p.keys.open || '', p.parent ? '← '+p.parent : '');

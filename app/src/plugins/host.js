@@ -7,10 +7,10 @@ import { briefing } from './brief.js';
 import { dayKey } from './deadlines.js';
 import { MANAGE } from './menu.js';
 import './appearance.css';
-import { LinearStation } from './linear/station.js';
-import { isStation } from './linear/activity.js';
-import './linear/station.css';
-import { projectRuns, policy, effectiveStatus, pairs, sessionPairs } from './canvas.js';
+import { catalog } from './packages/catalog.js';
+import { createDrivers } from './drivers.js';
+import { sessionActions } from './contributions.js';
+import { CanvasLinks } from './canvas.js';
 import { icon, button, small, errorBox } from './ui.js';
 import './station.css';
 import './today.css';
@@ -25,7 +25,7 @@ export class PluginHost {
     this.switches = {};
     this.real = emptyData();
     this.pendingCount = pendingCounter(this.real);
-    this.bindings = new Map();
+    this.canvas = new CanvasLinks();
     this.samples = new Map();
     this.dayCache = new Map();
     this.insights = new Map();
@@ -38,7 +38,7 @@ export class PluginHost {
     this.page = root.querySelector('.vc-page');
     this.dialog = root.querySelector('dialog');
     this.toast = root.querySelector('.vc-toast');
-    this.linear = new LinearStation(this);
+    this.drivers = createDrivers(this);
     this.page.addEventListener('click', e => {
       this.cancelLeader();
       const el = e.target.closest('[data-op]');
@@ -46,7 +46,7 @@ export class PluginHost {
       // between buttons retains the platform's Space activation.
       if (e.detail && el && document.activeElement === el) el.blur();
       if (el && !el.disabled) {
-        if (this.linear.visible) this.linear.action(el.dataset.op, el.dataset);
+        if (this.driver?.action) this.driver.action(el.dataset.op, el.dataset);
         else this.act(el.dataset.op, el.dataset);
       }
     });
@@ -73,25 +73,101 @@ export class PluginHost {
     this.dialog.addEventListener('submit', e => this.submit(e));
     this.dialog.addEventListener('close', () => {
       if (this.dialog.open) return;
-      this.dialog.innerHTML = ''; this.onSubmit = null;
-      if (this.panel === 'codediff') {
-        this.diff?.focus();
-        this.host.guide();
-      }
-      if (this.linear.visible) this.host.render();
+      this.dialog.innerHTML = ''; this.onSubmit = null; this.canSubmit = null;
+      this.driver?.dialogClosed?.();
     });
   }
 
   get visible() { return !!this.panel; }
   get daily() { return this.spec?.view.kind === 'dailyBrief'; }
-  get home() { return this.spec?.view.kind === 'codeDiff' ? 'codediff' : isStation(this.spec) ? 'linear' : this.daily ? 'today' : 'inbox'; }
-  get codediff() { return this.registry.active.find(p => p.view.kind === 'codeDiff'); }
+  get home() { return this.forSpec(this.spec)?.panel || (this.daily ? 'today' : 'inbox'); }
+  forSpec(p) { return this.drivers.get(p?.view.kind); }
+  get driver() {
+    const d = this.forSpec(this.spec);
+    return d?.panel === this.panel ? d : null;
+  }
+  // Drivers own page-local listeners and work. Always close the previous
+  // instance before a switch, reload, settings round trip or uninstall.
+  mount(args = { resume: true }) {
+    const driver = this.driver;
+    if (!driver || this.mounted === driver) return;
+    this.unmount();
+    this.mounted = driver;
+    driver.open(args);
+  }
+  unmount() {
+    const mounted = this.mounted;
+    this.mounted = null;
+    mounted?.close();
+  }
+  get activeDrivers() {
+    return new Set(this.registry.active.map(p => this.forSpec(p)).filter(Boolean));
+  }
+  inputScope(input) {
+    if (this.dialog.open) return this.driver?.dialogScope || 'stationDialog';
+    if (this.driver?.editing?.()) return this.driver.editorScope;
+    if (input) return this.driver?.inputScope || (this.driver ? 'pluginSearch' : 'stationInput');
+    return ['today','inbox','handoff'].includes(this.panel) ? this.panel : 'plugin';
+  }
+  ownsScope(scope) {
+    return scope === 'plugin' || scope === 'pluginSearch' || !!this.driver &&
+      (scope === this.driver.dialogScope || scope === this.driver.editorScope);
+  }
+  get readerReturn() { return this.panel === 'today' || this.driver?.returnFromReader ? this.panel : null; }
+  localKey(e) {
+    if (this.dialog.open) return this.driver?.dialogKey?.(e);
+    return this.driver?.key?.(e);
+  }
+  leave() { if (!this.driver?.leave?.()) this.exit(); }
+  get sessionActions() { return sessionActions(this.registry.active); }
+  rowActions(actions) {
+    actions.splice(2, 0, ...this.sessionActions.map(({ key, command, label, icon }) => ({ key, command, label, icon })));
+    return actions;
+  }
+  runRowAction(command) {
+    const action = this.sessionActions.find(a => a.command === command);
+    if (!action) return false;
+    this.open(action.plugin);
+    return true;
+  }
+  decorateGuide(hints, view) {
+    for (const a of this.sessionActions) {
+      const key = ['NORMAL','SIDEBAR'].includes(hints.name) ? keyHint('plugin.'+a.plugin.id, a.plugin.keys.open?.replace('<Space>', 'Space ') || '') :
+        ['READ','AGENT','NVIM','YAZI'].includes(hints.name) && view?.tool !== 'markdown' ? keyHint('app.'+a.command,a.display) : '';
+      if (key) hints.keys.splice(3, 0, [key,a.hint]);
+    }
+  }
+  guide() {
+    const own = this.driver?.guide?.();
+    if (own) return own;
+    const keys = this.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '原文'], ['/', '搜索'], ['g','AI 整理'], ...(this.demo ? [] : [['⌘V','粘贴']])] :
+      this.panel === 'handoff' ? [['⌘↵','预览']] :
+      this.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
+    return { name: this.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Space','菜单'], ['Esc', '返回'], ['?', '帮助']] };
+  }
+  helpGroups() {
+    const rows = [...this.registry.active.map(p => [':' + p.command + '  ' + (p.keys.open || ''), p.view.title]),
+      [':plugins  Space P', '插件管理 · 安装、启停与重新加载'],
+      ['Space C  :colorscheme', '预览和选择主题 · 跟随系统'],
+      ['Space t  Space e', '切换窗口透明度 · 显示或隐藏侧栏'],
+      ['Space ,  :set', '编辑外观配置 · 查看或试用设置'],
+      ['⌘;  Esc', '回到画布 · 返回上一层']];
+    for (const a of this.sessionActions) rows.splice(1, 0, [a.display, a.label + ' · 画布、阅读或终端']);
+    for (const d of this.activeDrivers) if (d.helpWhenHidden) rows.push(...d.help());
+    if (this.registry.active.some(p => ['dailyBrief', 'taskList'].includes(p.view.kind))) rows.push(
+      ['今天  j k  Enter  l', '选择 · 进入下一步 · 看原文或查看会话'],
+      ['今天  ⌘V', '从剪贴板粘贴文字，先预览再加入今天'],
+      ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
+      ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']);
+    const active = this.driver?.helpTitle && this.driver.help?.();
+    return { rows, extra: active?.length ? [[this.driver.helpTitle, active]] : [] };
+  }
   get arranging() { return this.jobs.get(this.spec?.id); }
   get organizing() { return !!this.arranging; }
   get briefError() { return this.briefErrors.get(this.spec?.id); }
   get run() { return this.data.runs.find(r => r.id === this.runId); }
-  get canDemo() { return this.spec?.opts.sources.some(s => Object.hasOwn(SERVICES, s)); }
-  get feeds() { return this.real.feeds.filter(f => this.spec?.opts.sources.includes(f.source)); }
+  get canDemo() { return this.spec?.opts?.sources.some(s => Object.hasOwn(SERVICES, s)); }
+  get feeds() { return this.real.feeds.filter(f => this.spec?.opts?.sources.includes(f.source)); }
   get syncing() { return this.syncingSources.size > 0; }
   get data() { return this.demo ? this.sample.data : this.real; }
   get state() { return this.demo ? this.sample.state : this.host.state; }
@@ -109,13 +185,28 @@ export class PluginHost {
   }
 
   async reload() {
-    const { files, switches } = await this.rpc('catalog');
+    const { files, switches, offline } = await catalog(this);
+    const prior = this.home;
+    this.unmount();
+    this.files = files;
     this.switches = switches; this.registry = resolvePlugins(files, switches);
     this.dayCache.clear();
     this.error = '';
     if (this.spec) this.spec = this.registry.active.find(p => p.id === this.spec.id);
-    if (!this.spec) this.demo = false;
-    await this.refresh();
+    if (!this.spec) {
+      this.demo = false;
+      this.returnPanel = '';
+      if (this.visible && this.panel !== 'manager') this.panel = 'manager';
+    } else if (this.home !== prior) {
+      if (this.panel === 'manager') this.returnPanel = '';
+      else this.panel = this.home;
+    }
+    // A station sync error must not leave a newly installed panel unmounted.
+    if (!offline) {
+      try { await this.refresh(); }
+      catch (e) { this.error = '工作台同步失败 · ' + String(e); }
+    }
+    if (this.visible && (offline || this.error || this.driver && !this.mounted)) this.paint();
     this.host.render();
   }
 
@@ -124,15 +215,17 @@ export class PluginHost {
     if (!data || data.revision < this.real.revision) return;
     this.real = data;
     this.pendingCount = pendingCounter(data);
-    this.canvasRuns = [...sessionPairs(data.launches), ...data.runs];
-    this.bindings = projectRuns(this.host.state, this.canvasRuns);
-    if (this.registry.active.some(isStation)) this.linear.update(data);
+    // Projection survives disabling a view. A previously managed session
+    // keeps its resume and ownership checks even when its UI is unavailable.
+    const projected = [...this.drivers.values()].flatMap(d => d.project?.(data) || []);
+    this.canvas.replace(this.host.state, [...projected, ...data.runs]);
+    for (const d of this.activeDrivers) d.update?.(data);
     if (this.visible && (!this.demo || this.panel === 'manager')) this.paint();
     this.host.render();
   }
 
   tick() {
-    this.linear.tick();
+    for (const d of this.activeDrivers) d.tick?.();
     if (this.panel === 'today' && !this.demo && !this.syncing && !this.dialog.open && !document.hidden &&
         Date.now() - this.lastDaySync > 5 * 60 * 1000) {
       void this.syncAll(true);
@@ -169,14 +262,20 @@ export class PluginHost {
     return value;
   }
 
-  updateDay() {
+  sessionsChanged() {
+    this.mounted?.sessionsChanged?.();
     if (this.panel !== 'today' || this.demo || !this.views || this.dialog.open || this.acting) return;
     if (this.day !== this.dayFor(this.spec)) this.paint();
   }
 
-  session(card) { return policy(this.bindings.get(card.id), card); }
-  statusFor(card, fallback) { return effectiveStatus(this.bindings.get(card.id), fallback); }
-  links(cards) { return pairs(cards, this.canvasRuns || this.real.runs); }
+  get bindings() { return this.canvas.bindings; }
+  session(card) { return this.canvas.rule(card); }
+  revealOwner(card) {
+    const owner = this.canvas.owner(card);
+    if (owner) this.openLink(owner);
+    else this.manage();
+  }
+  openLink(id) { this.showRun(id, true); }
   rows() {
     return this.registry.active.map(p => ({ type: 'plugin', key: 'plugin:' + p.id, plugin: p }));
   }
@@ -187,10 +286,11 @@ export class PluginHost {
     const p = row.plugin;
     const active = this.visible && this.panel !== 'manager' && this.spec?.id === p.id;
     const daily = p.view.kind === 'dailyBrief';
-    const count = p.view.kind === 'codeDiff' ? 0 : isStation(p) ? this.linear.count :
+    const driver = this.forSpec(p);
+    const count = driver ? driver.count?.() || 0 :
       daily ? this.dayFor(p, active && this.demo).count :
       active && this.demo ? inbox(this.data, p).pending.length : this.pendingCount(p);
-    const caption = isStation(p) && count ? ` · ${count} 条 Issue 有变化` : count ? ` · ${count} 件待办${daily ? '和待回应会话' : ''}` : '';
+    const caption = driver?.caption && count ? ` · ${driver.caption(count)}` : count ? ` · ${count} 件待办${daily ? '和待回应会话' : ''}` : '';
     const shortcut = keyHint('plugin.' + p.id,p.keys.open ? 'Space ' + p.keys.open.at(-1) : '');
     const label = esc(`${p.view.title} · :${p.command}${shortcut ? ' · ' + shortcut : ''}${caption}`);
     return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}"
@@ -239,22 +339,16 @@ export class PluginHost {
 
   open(spec, live = false, launch) {
     if (!spec) return;
-    if (this.linear.visible) this.linear.close();
+    this.unmount();
     const changed = spec.id !== this.spec?.id;
     this.spec = spec;
     this.returnPanel = '';
-    if (this.home === 'codediff') {
-      this.diffCard = this.host.currentSession?.();
-      this.diff?.destroy(); this.diff = null;
-      this.demo = false; this.panel = 'codediff'; this.pendingKey = false;
-      this.enter(); return;
-    }
-    if (isStation(spec)) {
+    if (this.forSpec(spec)) {
       this.demo = false;
-      this.panel = 'linear';
+      this.panel = this.home;
       this.runId = '';
       this.pendingKey = false;
-      this.linear.open(launch);
+      this.mount({ launch, resume: false });
       this.enter();
       return;
     }
@@ -271,19 +365,21 @@ export class PluginHost {
   }
   manage() {
     if (this.panel === 'manager') return this.back();
-    if (this.linear.visible) this.linear.close();
+    this.unmount();
     this.returnPanel = this.panel;
     this.panel = 'manager'; this.enter();
   }
   showRun(id, fromCanvas = false, fromManager = false) {
-    const launch = this.real.launches?.find(l => l.id === id);
-    if (launch) {
-      const spec = this.registry.active.find(isStation);
-      if (!spec) return this.host.notice('请先启用 Work Station');
+    for (const driver of this.drivers.values()) {
+      const launch = driver.launch?.(id,this.real);
+      if (!launch) continue;
+      const spec = this.registry.active.find(p => this.forSpec(p) === driver);
+      if (!spec) return this.host.notice('请先启用对应的流程插件');
       return this.open(spec, false, launch);
     }
     const run = (fromCanvas || fromManager ? this.real : this.data).runs.find(r => r.id === id);
     if (!run) return this.notice('找不到这次派发记录', true);
+    this.unmount();
     if (fromCanvas || fromManager) {
       this.spec = this.registry.plugins.find(p => p.id === run.plugin) ||
         { id: run.plugin, enabled: false, view: { title: '流程记录' }, opts: { sources: [] } };
@@ -298,20 +394,18 @@ export class PluginHost {
     this.host.enter(); this.paint();
   }
   exit() {
-    if (this.linear.visible) this.linear.close();
+    this.unmount();
     this.cancelLeader();
-    this.diff?.destroy(); this.diff = null;
     this.panel = ''; this.pendingKey = false;
     this.toast.hidden = true; this.page.innerHTML = '';
     this.host.exit();
   }
   back() {
-    if (this.panel === 'codediff') return this.exit();
-    if (this.linear.visible) return this.linear.back();
+    if (this.driver) return this.driver.back();
     if (this.panel === 'manager') {
       if (this.returnPanel && this.spec?.enabled) {
         this.panel = this.returnPanel; this.returnPanel = '';
-        if (this.linear.visible) this.linear.open();
+        this.mount();
         this.paint(); this.host.render();
       } else this.exit();
       return;
@@ -372,25 +466,16 @@ export class PluginHost {
 
   paint({ search = false, scroll = false, top = false } = {}) {
     if (!this.visible) return;
-    if (this.panel === 'codediff') {
-      if (this.diff || this.diffLoading) return;
-      this.page.innerHTML = '<div class="vc-blank" role="status">正在读取会话改动…</div>';
-      this.diffLoading = import('./codediff/view.js').then(({ Codediff }) => {
-        if (this.panel !== 'codediff') return;
-        this.diff = new Codediff(this);
-        this.diff.start(this.diffCard);
-      }).catch(() => {
-        if (this.panel === 'codediff') this.page.innerHTML = errorBox('加载 Codediff 失败，按 Esc 返回后重试。');
-      }).finally(() => { this.diffLoading = null; });
+    if (this.driver) {
+      this.mount();
+      this.driver?.paint?.(scroll);
       return;
     }
-    if (this.diff) { this.diff.destroy(); this.diff = null; }
-    if (this.linear.visible) return this.linear.paint(scroll);
     if (!this.views) {
       this.page.innerHTML = '<div class="vc-blank" role="status">正在打开…</div>';
-      this.loading ||= Promise.all([import('./views.js'), import('./panels.js'), import('./actions.js'), import('./day-actions.js')])
-        .then(([views, panels, actions, daily]) => {
-          this.views = { ...views, ...panels, ...actions, ...daily };
+      this.loading ||= Promise.all([import('./views.js'), import('./panels.js'), import('./actions.js'), import('./day-actions.js'), import('./packages/gallery.js')])
+        .then(([views, panels, actions, daily, gallery]) => {
+          this.views = { ...views, ...panels, ...actions, ...daily, ...gallery };
           this.paint();
         }).catch(() => {
           this.loading = null;
@@ -472,9 +557,10 @@ export class PluginHost {
     this.toastTimer = setTimeout(() => { this.toast.hidden = true; }, error ? 6900 : 3000);
   }
 
-  ask(title, body, ok, onSubmit, destructive = false) {
+  ask(title, body, ok, onSubmit, destructive = false, canSubmit = null) {
     if (this.dialog.open) return;
     this.onSubmit = onSubmit;
+    this.canSubmit = canSubmit;
     this.dialog.setAttribute('aria-label', title);
     this.dialog.innerHTML = `<form><div class="vc-row vc-dialog-top"><h2>${esc(title)}</h2><span class="vc-spacer"></span>${small('dismiss', '关闭', 'x')}</div>
       <div class="vc-dialog-body">${body}<div class="vc-dialog-error"></div></div><div class="vc-actions vc-dialog-foot">
@@ -486,7 +572,7 @@ export class PluginHost {
 
   async submit(e) {
     e.preventDefault();
-    if (this.submitting || !this.onSubmit) return;
+    if (this.submitting || !this.onSubmit || this.canSubmit?.() === false) return;
     this.submitting = true;
     const form = e.target, values = new FormData(form), submit = form.querySelector('[type="submit"]'), label = submit.textContent;
     form.querySelector('.vc-dialog-error').replaceChildren();
@@ -498,8 +584,8 @@ export class PluginHost {
       form.querySelector('.vc-dialog-error').innerHTML = errorBox(error);
       form.querySelector('.vc-dialog-error').scrollIntoView({ block: 'nearest' });
     } finally {
-      this.submitting = false; submit.disabled = false; submit.textContent = label;
-      if (this.panel === 'codediff') this.host.guide();
+      this.submitting = false; submit.disabled = this.canSubmit?.() === false; submit.textContent = label;
+      this.driver?.submitted?.();
     }
   }
 
@@ -552,12 +638,11 @@ export class PluginHost {
   keydown(e) {
     if (e.isComposing || e.keyCode === 229) return;
     if (this.dialog.open) {
-      if (this.panel === 'codediff') { this.diff?.dialogKey(e); return; }
+      if (this.driver?.dialogKey) return this.driver.dialogKey(e);
       if (e.metaKey && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) this.dialog.querySelector('form')?.requestSubmit(); }
       return;
     }
-    if (this.panel === 'codediff' && !this.pendingKey && this.diff?.key(e)) return;
-    if (this.linear.visible && !this.pendingKey && this.linear.key(e)) return;
+    if (!this.pendingKey && this.driver?.key?.(e)) return;
     const input = e.target.closest?.('input,textarea,select');
     if (this.panel === 'today' && !this.demo && !input && !e.target.isContentEditable &&
         e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && (e.code === 'KeyV' || e.key === 'v')) {
@@ -615,9 +700,8 @@ export class PluginHost {
   }
 
   help() {
-    if (this.panel === 'codediff') return this.diff?.where() || '会话改动';
-    if (this.linear.visible) return this.linear.where;
-    if (this.panel === 'manager') return '修改 JSON 后重新加载';
+    if (this.driver) return this.driver.where?.() || this.spec.id;
+    if (this.panel === 'manager') return '安装、授权与更新';
     if (this.panel === 'today') return this.demo ? '今日示例 · 不调用 Agent' : '今天';
     if (this.panel === 'handoff') return '确认派发';
     if (this.panel === 'sources') return '数据源 · 只读同步';

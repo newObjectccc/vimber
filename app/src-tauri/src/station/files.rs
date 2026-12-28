@@ -2,31 +2,15 @@
 //! are text, never executables. No arbitrary paths come from the WebView.
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-const CODEDIFF: &str = include_str!("../../../plugins/codediff.json");
-const BUILTIN: &str = include_str!("../../../plugins/work-station.json");
 const EXAMPLE: &str = include_str!("../../../plugins/examples/triage.json");
 const FEED: &str = include_str!("../../../plugins/examples/triage.feed.json");
 const PERSONAL: &str = include_str!("../../../plugins/examples/personal.json");
 
-pub fn name(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 40
-        && s.as_bytes()[0].is_ascii_lowercase()
-        && s.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
-pub(crate) fn view_title(title: &str) -> bool {
-    !title.trim().is_empty()
-        && title.encode_utf16().count() <= 36
-        && !title
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-}
+pub(crate) use crate::plugin_catalog::{name, view_title};
 
 pub fn dir(home: &Path, sub: &str) -> Result<PathBuf, String> {
     let path = home.join(sub);
@@ -41,24 +25,7 @@ pub fn dir(home: &Path, sub: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-pub(super) fn read(path: &Path, max: u64) -> Result<String, String> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .map_err(|_| "无法读取文件，请检查路径和文件权限")?;
-    if !file.metadata().is_ok_and(|m| m.is_file() && m.len() <= max) {
-        return Err("仅支持大小限制内的普通文件".into());
-    }
-    let mut buf = String::new();
-    file.take(max + 1)
-        .read_to_string(&mut buf)
-        .map_err(|_| "需要 UTF-8 文本")?;
-    if buf.len() as u64 > max {
-        return Err("文件过大".into());
-    }
-    Ok(buf)
-}
+pub(super) use crate::private_store::read;
 
 pub fn feed(home: &Path, source: &str) -> Result<String, String> {
     let id = source.strip_prefix("file.").filter(|s| name(s)).ok_or("未知的数据源")?;
@@ -90,10 +57,7 @@ pub fn lock(home: &Path, key: &str) -> Result<Lease, String> {
 }
 
 pub fn scan(home: &Path) -> Vec<Value> {
-    let mut out = vec![
-        json!({"file":"work-station.json", "builtin":true, "content":BUILTIN}),
-        json!({"file":"codediff.json", "builtin":true, "content":CODEDIFF}),
-    ];
+    let mut out = crate::plugin_catalog::bundled();
     let entries = dir(home, "plugins").and_then(|p| fs::read_dir(p).map_err(|_| "插件目录不可读".into()));
     match entries {
         Ok(list) => {

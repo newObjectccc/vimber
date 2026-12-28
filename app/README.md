@@ -54,7 +54,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 | `Space g` / `:diff` | 打开 Codediff 审阅选中会话的代码。阅读或交互中按 `⇧⌘G` 直达 |
 | `Space w` / `:work` | 打开 Work Station，从 Linear Issue 启动执行和验收会话 |
 | `:mcp` / 底栏 MCP | 授权本机 AI 客户端、审阅提案、检查访问记录 |
-| `Space P` / `:plugins` | 管理插件、创建派生视图、生成个人配置、重新加载 |
+| `Space P` / `:plugins` | 安装独立插件、管理权限和更新、创建派生视图、重新加载 |
 | `Space d` / `:md [标题]` | 新建会话共识 Markdown，自动用 nvim 打开 |
 | `Space l` / `gl` / `:link` | 从共识或会话两端管理连线，`:unlink` 只列出已连接项 |
 | `Z`（Shift+Z）/ `:zoom` | 在画布里放大选中的卡片并直接操作，`⌘;` 收起 |
@@ -287,6 +287,14 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 键盘操作可用 `j` / `k` 选择，`l` 看原文，`Enter` 进入下一步，`s` 稍后看，`/` 搜索，`a` 手动输入，`⌘Enter` 在确认安排页预览全文。看普通会话时按 `q` 从只读页返回。按 `g` 可以挑选摘要并告诉 Codex 你最在意什么。确认后才使用默认登录整理，跳过 CLI 用户配置，可能消耗模型额度。随时可以停止或恢复本地排序。
 
+### 安装独立插件
+
+在 `:plugins` 点「查看并安装」体验会话时间线，或点「安装插件…」选择自己的 `.vimber` 包。权限默认关闭。允许读取当前项目的会话后，输入 `:timeline` 可按最近活动筛选、收藏会话。需要下次保留收藏时再勾选「保存偏好」。权限、停用、更新、卸载都在同一张插件卡片上。
+
+[独立插件开发指南](plugins/PANELS.md)包含从零开始的示例、清单、组件和事件。在 `app/` 运行 `node plugins/kit.mjs /tmp/vimber-plugin-kit` 可导出一个只依赖 Node.js 的开发包。使用现有 API 开发和分发新插件无需重新编译 Vimber。
+
+### 配置已有工作台
+
 按 `Space P` 或从 macOS「插件」菜单打开管理页，点击「创建派生插件」。先看预览里的图标、命令、按键、来源和复审方式。默认沿用基础插件的来源，想只看一部分可选「单独选择来源」。创建后，原生菜单、侧栏、`?` 和命令行会一起更新。详见 [插件与数据源开发指南](plugins/README.md)。
 
 在插件里，`Space t` 切换窗口透明度，`Space e` 开关侧栏，`Space ,` 编辑外观和快捷键，`:set` 在原页试用设置。输入框内可以正常输入空格。按 `Esc` 返回上一层，`⌘;` 回到画布。从插件打开配置后，在编辑器里按 `⌘;` 会回到原插件。
@@ -460,6 +468,7 @@ node plugins/check.mjs plugins/examples/triage.json plugins/examples/focus.json 
 # 使用本机 nvim 和离线会话替身，不调用线上模型。测试构建只用于本机验证。
 (cd src-tauri && cargo build --release --features e2e,tauri/custom-protocol)
 python3 test/consensus_e2e.py
+VC_TEST_BINARY="$PWD/src-tauri/target/release/vim-canvas" node test/native/plugin-packages.mjs ../.e2e/runs
 node test/native/themes.mjs ../.e2e/runs
 # 若本机 lazy 目录包含上述四个主题，可用实际插件离线验收
 VC_THEME_RUNTIME="$HOME/.local/share/nvim/lazy" node test/native/themes.mjs ../.e2e/runs

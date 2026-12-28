@@ -5,6 +5,7 @@
   <body>
     <script type="module">
       // Vite-only keyboard fixture. No native requests or real agents.
+      import { packageFixture } from './package-fixture.js';
       import shell from '../index.html?raw';
       import { mockIPC } from '@tauri-apps/api/mocks';
       import station from '../plugins/work-station.json?raw';
@@ -115,6 +116,8 @@
             window.dispatchEvent(new Event('resize'));
             test.earlySave = Boolean(test.saved);
             return { agents, userHome: '/Users/test', dataDir: '/tmp/fixture', state: initial, e2e: true };
+          case 'plugin_package': return packageFixture(storage+'-packages',args.request);
+          case 'choose_plugin_file': return test.pluginFile || null;
           case 'plugin_host':
             if (args.request.op === 'catalog') {
               return { files: [

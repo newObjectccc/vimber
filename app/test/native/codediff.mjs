@@ -104,7 +104,7 @@ async function drive() {
   const until=async (test,name)=>{
     const stop=Date.now()+14000;
     while(Date.now()<stop) { if(await test()) return; await wait(45); }
-    const v=window.__vc?.plugins.diff;
+    const v=window.__vc?.plugins.driver?.inspect?.();
     throw Error('timeout '+name+' '+JSON.stringify({
       card:v?.card?.id,scope:v?.scope,loading:v?.loading,busy:v?.busy,reading:v?.reading,
       rows:v?.rows.length,session:v?.sets?.session?.length,active:document.activeElement?.tagName,hidden:document.hidden,
@@ -121,7 +121,7 @@ async function drive() {
     const {plugins:h,rt,invoke}=window.__vc;
     ok(h.host.home.includes('/vc-codediff-'),'private app home');
     const snap=async name=>{await wait(145);await invoke('e2e_snapshot',{path:h.host.home+'/'+name+'.png'});};
-    const v=()=>h.diff;
+    const v=()=>h.driver?.inspect?.();
     const css=(selector,pseudo)=>getComputedStyle($(selector),pseudo);
     const alpha=selector=>{
       const fill=css(selector).backgroundColor;
@@ -267,7 +267,7 @@ async function drive() {
     ok(css('.cd-top').paddingLeft==='22px' && css('.cd-tools').paddingLeft==='22px' &&
       css('.cd-button').transitionDuration==='0s','live spacing and reduced motion');
     await log('PASS shared review surfaces, stripe-free focus, light theme, spacing and reduced motion');
-    await until(()=>window.__vc.plugins.diff.status.head===head,'before pull');
+    await until(()=>v().status.head===head,'before pull');
     key('p');await until(()=>h.dialog.open,'pull preview');accept();
     await until(()=>settled() && v().status.head!==head,'fast forward');
     key('2');await ready('committed files');

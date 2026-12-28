@@ -1,6 +1,6 @@
 //! Native entries are navigation only. The webview owns manifest resolution
 //! and verifies a clicked id is still active before opening any view.
-use crate::station::{plugin_name, view_title};
+use crate::plugin_catalog::{name as plugin_name, view_title};
 use serde::Deserialize;
 use tauri::menu::{CheckMenuItem, MenuItemKind, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
 use tauri::{AppHandle, Emitter};
@@ -69,7 +69,7 @@ fn sync(app: &AppHandle, entries: Option<Vec<Entry>>, active: &str, enabled: boo
             )?)
         };
         let mut count = 0;
-        for item in entries.iter().take(65) {
+        for item in entries.iter().take(128) {
             if let Some(title) = label(item) {
                 append(&item.id, &title)?;
                 count += 1;

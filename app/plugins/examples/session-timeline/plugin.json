@@ -1,0 +1,11 @@
+{
+  "api": 2,
+  "id": "session-timeline",
+  "version": "1.0.0",
+  "description": "按最近活动查看当前项目的会话，筛选待处理项，收藏需要跟进的工作。",
+  "view": { "slot": "sidebar.top", "kind": "panel", "title": "会话时间线", "icon": "clock" },
+  "command": "timeline",
+  "keys": { "open": "<Space>v" },
+  "permissions": ["sessions.read", "sessions.open", "projects.read", "storage"],
+  "events": ["project.changed", "sessions.changed", "session.finished"]
+}

@@ -2,6 +2,7 @@ import { esc } from '../ansi.js';
 import { sourceName } from './inbox.js';
 
 const paths = {
+  chart: 'M4 3v17h17M9 15V9m5 6V4m5 11v-4',
   pull: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   push: 'M12 15V3M7 8l5-5 5 5M4 16v4h16v-4',
   commit: 'M2 12h5m10 0h5M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0',

@@ -85,7 +85,7 @@ async function drive() {
     const {plugins:h,invoke}=window.__vc;
     ok(h.host.home.includes('/vc-branches-'),'private app home');
     const snap=async name=>{await wait(155);await invoke('e2e_snapshot',{path:h.host.home+'/'+name+'.png'})};
-    const v=()=>h.diff;
+    const v=()=>h.driver?.inspect?.();
     const settled=()=>v()?.status && !v().loading && !v().reading && !v().busy && !h.dialog.open;
     const ready=(branch,scope='work')=>until(()=>settled() && v().scope===scope && v().status.branch===branch, branch+' '+scope);
     const accept=()=>key('Enter',{metaKey:true});
@@ -274,7 +274,7 @@ async function drive() {
     ok(!errors.length,errors.join(', '));
     await log('PASS Codediff create-only and confirmed switch in real WKWebView');
   } catch(error) {
-    const v=window.__vc?.plugins.diff;
+    const v=window.__vc?.plugins.driver?.inspect?.();
     await log('FAIL '+String(error)+' '+error.stack+' '+JSON.stringify({
       errors,branch:v?.status?.branch,scope:v?.scope,loading:v?.loading,busy:v?.busy,active:document.activeElement?.tagName,
       modal:$('dialog[open]')?.innerText.slice(-420),detail:$('.cd-code')?.innerText.slice(0,185),toast:$('.vc-toast')?.textContent,
