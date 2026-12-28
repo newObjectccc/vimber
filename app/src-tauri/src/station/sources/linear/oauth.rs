@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Read, Write},
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, LazyLock, Mutex,
@@ -162,6 +162,21 @@ fn callback(request: &str, state: &str) -> Option<Result<String, String>> {
     Some(Ok(code.to_string()))
 }
 
+fn request_line(stream: &TcpStream) -> std::io::Result<String> {
+    // On Darwin accept() inherits the listener's nonblocking flag. Only the
+    // listener should poll. Give fragmented browser requests a bounded read.
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(Duration::from_millis(600)))?;
+    stream.set_write_timeout(Some(Duration::from_millis(600)))?;
+    let mut first = String::new();
+    let mut reader = BufReader::new(stream.take(24 * 1024));
+    reader.read_line(&mut first)?;
+    if !first.ends_with('\n') {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
+    Ok(first)
+}
+
 fn receive(listener: TcpListener, state: &str, job: &Attempt) -> Result<String, String> {
     let start = Instant::now();
     listener.set_nonblocking(true).map_err(|_| FAILED)?;
@@ -175,13 +190,7 @@ fn receive(listener: TcpListener, state: &str, job: &Attempt) -> Result<String, 
             }
             Err(_) => return Err(FAILED.into()),
         };
-        let _ = stream.set_read_timeout(Some(Duration::from_millis(600)));
-        let _ = stream.set_write_timeout(Some(Duration::from_millis(600)));
-        let mut first = String::new();
-        let mut reader = BufReader::new((&stream).take(24 * 1024));
-        if reader.read_line(&mut first).is_err() {
-            continue;
-        }
+        let Ok(first) = request_line(&stream) else { continue };
         let result = callback(&first, state);
         let (status, message) = match result {
             Some(Ok(_)) => ("200 OK", "已收到 Linear 的授权回复。请回到 Vimber 查看同步结果。"),
@@ -242,6 +251,23 @@ pub(super) fn authorize(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_loopback_request_survives_a_nonblocking_listener() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        client.write_all(b"GET /callback?code=ok").unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        // Explicitly model Darwin's inherited flag on every test platform.
+        stream.set_nonblocking(true).unwrap();
+        let rest = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(35));
+            client.write_all(b"&state=one HTTP/1.1\r\n\r\n").unwrap();
+        });
+        let first = request_line(&stream);
+        rest.join().unwrap();
+        assert_eq!(callback(&first.unwrap(), "one").unwrap().unwrap(), "ok");
+    }
 
     #[test]
     fn only_the_expected_loopback_callback_can_finish_this_attempt() {
