@@ -10,6 +10,8 @@ import { builtinFiles, inspect } from '../plugins/author.mjs';
 import { resolvePlugins } from '../src/plugins/registry.js';
 import { catalog, previewInstall } from '../src/plugins/packages/catalog.js';
 import { capabilities, subscriptions, panelManifest, packageEntry, unpack, validateGrants, BUNDLE_BYTES } from '../src/plugins/packages/manifest.js';
+import { checkedShortcut } from '../src/plugins/packages/manager.js';
+import { parseMaps } from '../src/bindings/map.js';
 import { projectData, changes, readEndpoint } from '../src/plugins/packages/context.js';
 import { compilePanel } from '../src/plugins/packages/ui.js';
 import { startGuest } from '../src/plugins/packages/engine.js';
@@ -57,6 +59,20 @@ test('packages require validated installation records, do not inherit overrides 
   assert.throws(() => validateGrants(manifest.permissions,['storage','storage']));
   assert.throws(() => unpack(JSON.stringify({ ...example, code:'我'.repeat(BUNDLE_BYTES/2) })));
   assert.throws(() => unpack(JSON.stringify({ ...example, init:'evil' })));
+});
+
+test('install, update and re-enable preview real leader keys, dormant personal overrides and prefix collisions', () => {
+  const bindings = (...lines) => parseMaps(lines.map((text,i) => ({ file:'keymaps.conf', line:i+1, text })));
+  const { panel } = previewInstall(builtin,{},source);
+  const { active } = resolvePlugins(builtin);
+  const check = (...lines) => checkedShortcut(panel, active, [], bindings(...lines));
+  assert.equal(check(), 'Space v');
+  assert.throws(() => check('map menu.theme <Leader>v'), /keymaps.conf 第 1 行.*menu.theme.*session-timeline/);
+  assert.throws(() => check('map menu.theme <Leader>vx'), /前缀冲突/);
+  assert.throws(() => check('map plugin.session-timeline <Leader>P'), /插件管理|管理插件/);
+  assert.equal(check('mapleader ,', 'map plugin.session-timeline <Leader>i'), ',i');
+  assert.equal(check('map plugin.session-timeline none'), '');
+  assert.equal(checkedShortcut(panel,[...active,panel],[],bindings('map menu.theme <Leader>v','map plugin.session-timeline <Leader>i')), 'Space i');
 });
 
 test('install preview rejects shadowing and key conflicts, even for disabled entries and personal rebinding', () => {
@@ -136,9 +152,12 @@ test('UI nodes are bounded, inert, and cannot dispatch internal commands, HTML o
 
 test('network endpoint lists are explicit and static, streamed requests omit credentials and refuse oversized responses',async t => {
   const base = {...manifest,permissions:['network.read'],events:[]};
-  for (const route of ['http://example.org','https://a:b@example.org','https://example.org#fragment','file:///etc/passwd','https://']) {
+  for (const route of ['http://example.org','https://a:b@example.org','https://example.org#fragment','file:///etc/passwd','https://',
+    'https:///example.org','https://@example.org','https://example.org/\u202ehello']) {
     assert.throws(() => panelManifest({...base,endpoints:[route]}));
   }
+  assert.equal(panelManifest({...base,endpoints:['https://EXAMPLE.org:443/path/../info.json']}).endpoints[0],
+    'https://example.org/info.json');
   const url = 'https://example.org/info.json';
   assert.equal(panelManifest({...base,endpoints:[url]}).endpoints[0],url);
   t.mock.method(globalThis,'fetch',async (target,options) => {

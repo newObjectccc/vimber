@@ -37,7 +37,8 @@ export function validateGrants(permissions, grants) {
 }
 
 export function publicEndpoint(value) {
-  if (!text(value, 1024) || !/^https:\/\/[^\s\\#]+$/.test(value)) return false;
+  if (!text(value, 1024) || !/^https:\/\/[^/?@\s\\#]+(?:[/?][^\s\\#]*)?$/.test(value) ||
+      /[\u202a-\u202e\u2066-\u2069]/.test(value)) return false;
   try {
     const url = new URL(value);
     return !url.username && !url.password && !!url.hostname;
@@ -58,7 +59,8 @@ export function panelManifest(m) {
   unique(events, e => Object.hasOwn(subscriptions, e) && permissions.includes(subscriptions[e]), '订阅事件或对应权限');
   unique(endpoints, publicEndpoint, '固定 HTTPS 地址');
   required(endpoints.length <= 4 && !!endpoints.length === permissions.includes('network.read'), '网络权限需声明 1 至 4 个固定 HTTPS 地址');
-  return { events, endpoints, ...m };
+  // Review, confirmation and transport all use the browser's actual URL.
+  return { events, ...m, endpoints:endpoints.map(value => new URL(value).href) };
 }
 
 export function unpack(source) {

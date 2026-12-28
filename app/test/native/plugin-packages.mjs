@@ -1,6 +1,6 @@
 // macOS WKWebView, AppKit menu, isolated SQLite home, no network or Agent.
-// Only the file chooser's user selection is substituted. The corresponding
-// bounded native file read is exercised in plugin_store's Rust tests.
+// Substitute file selection and the fixed remote endpoint's response.
+// Native bounded reads are exercised in plugin_store's Rust tests.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
@@ -132,6 +132,14 @@ async function drive(pass, file) {
       ok(h.spec.id === timeline && $('.vp-root').innerText.includes('取消收藏'),'shortcut or restart storage');
       await log('PASS live events, current project scope, local shortcut, persistent star and reader return');
       await manager();
+      const collision = JSON.parse(file);
+      collision.manifest.keys.open = '<Space>z';
+      selection = JSON.stringify(collision);
+      click(op('package-install'));
+      await until(() => h.toast.innerText.includes('keymaps.conf 第 1 行') && !h.acting,'personal shortcut collision');
+      ok(!h.dialog.open && !h.registry.byKey('z'),'conflicting entry was installed');
+      selection = file;
+      await log('PASS personal keymaps.conf collision stopped before installation');
       click(op('package-install')); await dialog();
       grant('storage'); grant('files.pick'); await submit();
       chord('u'); await ready();
@@ -158,6 +166,9 @@ async function drive(pass, file) {
       await manager();
       click(op('package-toggle', timeline));
       await until(() => spec().enabled && !h.acting,'re-enable');
+      chord('i'); await ready();
+      ok(h.spec.id === timeline,'dormant personal shortcut was lost');
+      key('Escape');
       key(':'); const command = $('#cmdi'); command.value='timeline'; key('Enter',command);
       await ready();
       ok($('.vp-root').innerText.includes('取消收藏'),'lost state after restart');
@@ -184,15 +195,53 @@ async function drive(pass, file) {
       click('dialog [data-op="dismiss"]');
       await until(() => !h.dialog.open && !h.acting,'cancel update');
       changed.manifest.version = '2.0.0';
-      changed.code = 'function render(ctx) { return [{type:"text",text:ctx.storage?.note || "v2 独立升级"}]; }';
+      const endpoint = 'https://example.invalid/releases.json';
+      changed.manifest.permissions = ['storage','sessions.read','network.read','terminal.open'];
+      changed.manifest.endpoints = [endpoint];
+      changed.code = 'function render(ctx) { return [{type:"text",text:ctx.event.content || ctx.storage?.note || "v2 独立升级"},' +
+        '{type:"network",index:0},{type:"terminal",id:ctx.sessions?.[0]?.id}]; }';
       selection = JSON.stringify(changed);
       click(op('package-update','review-notes')); await dialog();
       ok(!h.dialog.querySelector('input:checked'),'update silently inherited access');
       ok(h.dialog.innerText.includes('2.0.0'),'wrong update '+h.dialog.innerText);
       await snap('update'); await submit(); chord('u'); await ready();
       ok($('.vp-text').textContent === 'v2 独立升级','stale script or storage leak');
-      click(op('permissions')); await dialog(); grant('storage'); await submit(); await ready();
+      ok(!$('.vp-target') && !$('.vp-root').innerText.includes('example.invalid'),'ungranted controls visible');
+      click(op('permissions')); await dialog();
+      for (const name of changed.manifest.permissions) grant(name);
+      await submit(); await ready();
       ok($('.vp-text').textContent === 'todo.txt 复盘摘要','storage after update');
+      const originalFetch = window.fetch;
+      let sent = 0;
+      window.fetch = async (target,opts) => {
+        if (target !== endpoint) return originalFetch(target,opts);
+        sent++;
+        ok(opts.method === 'GET' && opts.credentials === 'omit' && opts.redirect === 'error' && !opts.body,'unexpected request');
+        return new Response('示例数据');
+      };
+      const network = () => all('.vp-root button').find(b => b.innerText.includes('example.invalid')).click();
+      network(); await dialog();
+      ok(!sent && h.dialog.innerText.includes(endpoint),'network did not wait for explicit confirmation');
+      await snap('network');
+      click('dialog [data-op="dismiss"]'); await until(() => !h.dialog.open,'cancel network');
+      network(); await dialog();
+      ok(!sent,'request sent after cancel');
+      await submit(); await ready();
+      ok(sent === 1 && $('.vp-text').textContent === '示例数据','network result');
+      window.fetch = originalFetch;
+      click('.vp-target'); await dialog();
+      ok(h.dialog.innerText.includes(state.cards[0].title),'wrong session in confirmation');
+      await snap('terminal');
+      click('dialog [data-op="dismiss"]'); await until(() => !h.dialog.open,'cancel terminal');
+      ok(rt.mode === 'plugin' && h.spec.id === 'review-notes','cancel entered session');
+      click('.vp-target'); await dialog();
+      const previous = state.cards[0].planned;
+      state.cards[0].planned = true;
+      click('dialog button[type=submit]');
+      await until(() => h.dialog.querySelector('.vc-dialog-error')?.innerText.includes('当前会话不可交互'),'stale target');
+      state.cards[0].planned = previous;
+      click('dialog [data-op="dismiss"]'); await until(() => !h.dialog.open,'close terminal error');
+      await log('PASS confirmed one fixture GET, cancelled network and terminal, rechecked target on submit');
       await manager();
       changed.manifest.version='2.1.0';
       changed.code='function render() { while (true) {} }';
@@ -237,6 +286,7 @@ const env = { PATH:process.env.PATH, HOME:home, USER:process.env.USER, LANG:'en_
   VIM_CANVAS_HOME:home, VIM_CANVAS_SOCKET:'packages-'+randomUUID(),VIM_CANVAS_E2E:home+'/test.js' };
 try {
   for (const pass of ['first','restart']) {
+    write('keymaps.conf',pass === 'first' ? 'map menu.theme <Leader>z\n' : 'map menu.theme <Leader>v\nmap plugin.session-timeline <Leader>i\n');
     write('test.js','('+drive.toString()+')('+JSON.stringify(pass)+','+JSON.stringify(candidate)+')');
     const child = spawn(binary,[],{env,cwd:home,stdio:'ignore'});
     const done = new Promise(resolve => child.once('exit',resolve));

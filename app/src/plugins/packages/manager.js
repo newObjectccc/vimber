@@ -1,9 +1,19 @@
 import { esc } from '../../ansi.js';
 import { keyHint, keymap } from '../../bindings/runtime.js';
-import { menuTitle } from '../../bindings/map.js';
+import { compile, menuTitle } from '../../bindings/map.js';
+import { catalog as keyCatalog } from '../../bindings/catalog.js';
 import { button, block, check, icon, key } from '../ui.js';
 import { packageCall, reference, previewInstall } from './catalog.js';
 import { capabilities, needsSessions, validateGrants } from './manifest.js';
+
+// Compile the same user mappings as the live dispatcher, including mappings
+// for plugins that have never been installed or are currently disabled.
+export function checkedShortcut(p, active, agents, bindings = keymap) {
+  const plugins = [...active.filter(item => item.id !== p.id), p];
+  const preview = compile(keyCatalog(agents, plugins), bindings);
+  if (preview.errors.length) throw Error('插件快捷键不可用 · ' + preview.errors[0]);
+  return preview.label('plugin.' + p.id, true, '');
+}
 
 export function packageCard(p) {
   const attr = `data-id="${esc(p.id)}"`;
@@ -60,13 +70,14 @@ function connectDependencies(dialog) {
   refresh();
 }
 
-async function apply(h, op, args, message) {
+async function apply(h, op, args, message, enabling) {
   if (op === 'install') {
     const { sandbox } = await import('./sandbox.js');
     const probe = sandbox();
     try { await probe.start(args.bundle.code, true); }
     finally { probe.stop(); }
   }
+  if (enabling) checkedShortcut(enabling,h.registry.active,h.agents);
   await packageCall(h,op,args);
   await h.reload();
   if (op === 'install' && h.panel === 'manager') {
@@ -90,6 +101,7 @@ export function editPermissions(h, p) {
 export function reviewPackage(h, source, updateId) {
   const { bundle, panel:p, prior } = previewInstall(h.files, h.switches, source);
   if (updateId && updateId !== p.id) throw Error('请选择与当前插件标识 ' + updateId + ' 一致的安装包');
+  const shortcut = checkedShortcut(p,h.registry.active,h.agents);
   const version = prior ? `v${prior.version} → v${p.version}` : 'v' + p.version;
   const title = prior ? '确认更新插件' : '安装独立插件';
   const explain = prior ? '将替换现有代码，保留启用状态与本地偏好。更新需要重新授权。' :
@@ -97,14 +109,14 @@ export function reviewPackage(h, source, updateId) {
   h.ask(title,
     `<section class="vp-intro">
       <div class="vc-row vc-wrap">${icon(p.view.icon,20)} <strong>${esc(p.view.title)}</strong><span class="vc-hash">${esc(version)}</span></div>
-      <p class="vc-sub">${esc(p.id)}　${key(':' + p.command)} ${p.keys.open ? key(p.keys.open.replace('<Space>', 'Space ')) : ''}</p>
+      <p class="vc-sub">${esc(p.id)}　${key(':' + p.command)} ${shortcut ? key(shortcut) : ''}</p>
       <p>${esc(p.description)}</p></section>
       <p class="vp-notice">${explain}</p>` +
       grantFields(p,[]) +
       `<p class="vc-sub">打开时才运行脚本。你可以随时在插件管理中更改权限或卸载。</p>`,
     prior ? '更新插件' : '安装插件', form => apply(h,'install',{
       bundle, grants:validateGrants(p.permissions, form.getAll('grant')), expected:prior?.package.revision || null,
-    }, (prior ? '已更新 ' : '已安装 ') + p.view.title + (prior?.enabled === false ? ' · 仍为停用状态' : ' · :' + p.command + ' 打开')));
+    }, (prior ? '已更新 ' : '已安装 ') + p.view.title + (prior?.enabled === false ? ' · 仍为停用状态' : ' · :' + p.command + ' 打开'), p));
   connectDependencies(h.dialog);
 }
 
@@ -120,7 +132,7 @@ export async function managePackage(h, op, id) {
   } else if (op === 'package-permissions') {
     editPermissions(h,p);
   } else if (op === 'package-toggle') {
-    await apply(h,'settings',{ ...reference(p),enabled:!p.enabled,grants:p.package.grants }, p.enabled ? '已停用，偏好已保留' : '已启用 ' + p.view.title);
+    await apply(h,'settings',{ ...reference(p),enabled:!p.enabled,grants:p.package.grants }, p.enabled ? '已停用，偏好已保留' : '已启用 ' + p.view.title, !p.enabled && p);
   } else if (op === 'package-remove') {
     h.ask('卸载「' + p.view.title + '」？',
       `<p>将删除插件 ${esc(p.id)}、已授权限和该插件保存的偏好。你的项目与会话会保留。</p>`,

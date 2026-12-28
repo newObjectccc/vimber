@@ -33,7 +33,7 @@
     },
     "endpoints": {
       "type": "array", "uniqueItems": true, "maxItems": 4,
-      "items": { "type": "string", "maxLength": 1024, "pattern": "^https://[^\\s\\\\#]+$" }
+      "items": { "type": "string", "maxLength": 1024, "pattern": "^https://[^/?@\\s\\\\#]+(?:[/?][^\\s\\\\#]*)?$", "not": { "pattern": "[\\u202a-\\u202e\\u2066-\\u2069]" } }
     }
   },
   "allOf": [
