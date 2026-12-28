@@ -77,8 +77,15 @@ export class TerminalView {
     this.fitter = fit;
     this.target = target;
 
-    // Host keymaps run once during window capture. All remaining non-Command
-    // input, including IME and application-specific shortcuts, belongs to xterm.
+    // A macOS IME may commit a symbol via insertText without a printable
+    // keydown. xterm marks *any* keydown as pending before its custom handler
+    // and then ignores that first input. Keep the Shift press off the textarea
+    // without cancelling it or changing shiftKey on the actual keystroke.
+    term.element.addEventListener('keydown', e => {
+      if (e.target === term.textarea && e.key === 'Shift' && !e.isComposing && e.keyCode !== 229) e.stopPropagation();
+    }, true);
+
+    // Host keymaps run once during window capture. Command belongs to the host.
     term.attachCustomKeyEventHandler(e => !e.metaKey);
 
     // Registered before attaching so replies to tmux's startup queries are not lost.

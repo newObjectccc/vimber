@@ -282,6 +282,23 @@
     await hit('i');
     await wait(() => term.client != null && term.text().includes('24 个用例'), 'attach terminal');
     await check(await reject('deliver_draft', { target, token: ticket }), '预览后已有人接入，禁止写入');
+    // Some macOS IMEs commit punctuation without a printable keydown.
+    // Hold Shift across that commit and an ordinary Shift+/ keystroke.
+    const terminal = term.term, received = [];
+    const listener = terminal.onData(data => received.push(data));
+    const shifted = (type, key, code, keyCode, shiftKey = true) => terminal.textarea.dispatchEvent(
+      new KeyboardEvent(type, { key, code, keyCode, shiftKey, bubbles: true, cancelable: true })
+    );
+    for (const [side, symbol, code, keyCode] of [['ShiftLeft', '？', 'Slash', 191], ['ShiftRight', '！', 'Digit1', 49]]) {
+      shifted('keydown', 'Shift', side, 16);
+      await insert(symbol);
+      shifted('keyup', symbol, code, keyCode);
+      shifted('keydown', '?', 'Slash', 191);
+      shifted('keyup', '?', 'Slash', 191);
+      shifted('keyup', 'Shift', side, 16, false);
+    }
+    listener.dispose();
+    await check(received.join('') === '？?！?' && !rt.help, '左右 Shift 的首次输入法标点和后续英文问号各输入一次');
     await hit('M+;');
     await check(rt.mode === 'normal', 'i 接入原终端，⌘; 返回画布');
     await hit('c', 'c');
