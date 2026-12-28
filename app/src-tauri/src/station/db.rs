@@ -1,9 +1,6 @@
 //! Layout stays in state.json. A transactional journal owns task identity,
 //! immutable dispatch inputs, links, worker receipts and completion.
-use std::fs::OpenOptions;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-use std::time::Duration;
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::de::DeserializeOwned;
@@ -29,20 +26,7 @@ fn decode<T: DeserializeOwned>(value: String) -> Result<T, String> {
 
 pub fn open(home: &Path) -> Result<Connection, String> {
     let path = home.join("station.sqlite3");
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .mode(0o600)
-        .open(&path)
-        .map_err(|_| "无法打开工作台数据库")?;
-    if !file.metadata().is_ok_and(|m| m.is_file()) {
-        return Err("工作台数据库路径无效".into());
-    }
-    let c = Connection::open(path).map_err(sql)?;
-    c.busy_timeout(Duration::from_secs(4)).map_err(sql)?;
+    let c = crate::private_store::sqlite(&path)?;
     let version: i32 = c
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(sql)?;

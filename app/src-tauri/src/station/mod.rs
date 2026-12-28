@@ -11,7 +11,6 @@ mod runner;
 mod sources;
 mod workflow;
 
-pub(crate) use files::{name as plugin_name, view_title};
 use model::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
