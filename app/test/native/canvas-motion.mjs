@@ -76,6 +76,49 @@ async function drive(restart) {
       return;
     }
 
+    // Exercise a local draft, never launch the agent behind the test card.
+    const zoom = () => key('Z', {code:'KeyZ'});
+    const shrink = () => key(';', {code:'Semicolon',metaKey:true});
+    const checkZoom = async enabled => {
+      const card = $('.card.cur'), originalCamera = JSON.stringify(rt.cam);
+      state.cards[0].planned = true;
+      zoom();
+      const paper = $('.card-editor .kb-paper'), layer = $('.zoom-flight');
+      ok(paper?.contains(document.activeElement) && getComputedStyle(paper).transform === 'none','editor focus and final size');
+      ok(!!layer === enabled, 'zoom respects motion setting');
+      if (enabled) {
+        ok(layer.getAttribute('aria-hidden') === 'true' && getComputedStyle(layer).pointerEvents === 'none','inert transition');
+        const move = layer.getAnimations()[0];
+        move.pause();
+        move.currentTime = 0;
+        ok(fits(layer,card),'zoom starts exactly on the card');
+        move.currentTime = move.effect.getTiming().duration * .3;
+        const mid = layer.getBoundingClientRect();
+        ok(mid.width > card.getBoundingClientRect().width && mid.width < paper.getBoundingClientRect().width,'moving bounds');
+        shrink();
+        const back = $('.zoom-flight')?.getBoundingClientRect();
+        ok(back && ['x','y','width','height'].every(k=>Math.abs(back[k]-mid[k]) < 1),'reverse without jumping');
+        ok(rt.mode === 'normal' && !paper.isConnected,'immediate close');
+        zoom();
+        ok(document.querySelectorAll('.zoom-flight').length === 1,'one layer after reopening');
+        await until(()=>!$('.zoom-flight'),'zoom completion');
+        const editor = $('.card-editor .kb-paper');
+        editor.querySelector('[data-k="template"]').click();
+        $('.kb-chooser [data-cancel]').click();
+        ok(editor.contains(document.activeElement),'template chooser returns focus');
+        // A poll should update the restored editor, not zoom it a second time.
+        window.dispatchEvent(new Event('resize'));
+        ok(!$('.zoom-flight'),'no entrance replay after dismissing a chooser');
+      }
+      shrink();
+      ok(!!$('.zoom-flight') === enabled,'return motion');
+      await until(()=>!$('.zoom-flight'),'return completion');
+      ok(rt.mode === 'normal' && card === $('.card.cur') && JSON.stringify(rt.cam) === originalCamera,'unchanged board');
+      delete state.cards[0].planned;
+    };
+    await checkZoom(automatic);
+    await log('PASS card zoom, immediate input, reversal and cleanup');
+
     // Keep fixture states stable across background polls of the empty tmux server.
     const states = ['working','waiting','done','error','idle','starting'];
     statuses.get = id => states[Number(id.slice(1))];
@@ -132,6 +175,8 @@ async function drive(restart) {
     key('h');
     ok(!ring.getAnimations({subtree:true}).length && fits(ring,$('.card.cur')),'off cancels effects');
     ok(getComputedStyle($('.working.card'),'::after').animationName === 'none','no breathing when off');
+    await checkZoom(false);
+    await log('PASS card zoom respects motion=off');
     await cmd('motion');
     ok(panel.open && !$('#motion-picker [role=status]').hidden && $('#motion-picker [data-replay]').disabled,'motion off explained');
     key('2'); key('Escape');

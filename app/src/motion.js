@@ -1,6 +1,7 @@
 import { W, H } from './model.js';
 import { drawRegion } from './canvas-dom.js';
 import { createHighlight, motionStyle } from './motion-style.js';
+import { createZoomMotion } from './card-zoom.js';
 
 const EASE = motionStyle().ease;
 const translate = (x, y) => 'translate(' + x + 'px,' + y + 'px)';
@@ -39,6 +40,7 @@ export function createMotion(doc, availability) {
   const world = $('world'), cursor = $('cursor'), win = $('win');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const highlight = createHighlight(cursor);
+  const cardZoom = createZoomMotion($('canvas'));
   let style = motionStyle();
   const effects = new Map();
   win.style.setProperty('--motion-ease', EASE);
@@ -48,6 +50,7 @@ export function createMotion(doc, availability) {
     win.classList.toggle('motion', enabled);
     availability(enabled, !configured ? 'off' : reduce.matches ? 'reduce' : '');
     if (!enabled) {
+      cardZoom.stop();
       highlight.stop();
       for (const effect of effects.values()) effect.cancel();
       effects.clear();
@@ -94,6 +97,8 @@ export function createMotion(doc, availability) {
       if (now >= panUntil) priorRegion = null;
       return;
     }
+    // Once the camera or selection moves, a returning layer has no valid anchor.
+    if (previous) cardZoom.stop();
     const timing = travel(previous, next, now - lastMove, style);
     if (enabled && timing.cursor && previous.scale === next.scale) {
       cancel(cursor.firstElementChild);
@@ -205,5 +210,11 @@ export function createMotion(doc, availability) {
     configured = value !== 'off';
     update();
   }
-  return { canvas, position, nearby, panel, changePage, scroll, stopScroll, snap, configure };
+  function zoom(card, surface, frame, requested) {
+    // An editor restored after a template or file picker is already open.
+    // Register its bounds for the return without replaying its entrance.
+    const animate = enabled && (!surface || requested);
+    cardZoom.sync(card, surface, frame, animate ? style : null);
+  }
+  return { canvas, position, nearby, panel, zoom, changePage, scroll, stopScroll, snap, configure };
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardFrame, positionZoom, zoomHeader } from '../src/card-zoom.js';
+import { cardFrame, positionZoom, zoomHeader, zoomTransform } from '../src/card-zoom.js';
 import { W, H } from '../src/model.js';
 import { guide } from '../src/keys.js';
 
@@ -15,9 +15,9 @@ test('on-canvas terminal is centered on its card and keeps a readable size at ov
   assert.ok(Math.abs(frame.y + frame.h / 2 - bounds.height / 2) < 1);
   assert.ok(frame.w > W && frame.h > H);
   assert.deepEqual([frame.x, frame.y, frame.w, frame.h], [overview.x, overview.y, overview.w, overview.h]);
-  const [top, right, bottom, left] = frame.clip;
-  assert.ok(Math.abs(frame.w - right - left - W) <= 1);
-  assert.ok(Math.abs(frame.h - top - bottom - H) <= 1);
+  assert.deepEqual(frame.source, { x:(bounds.width - W) / 2, y:(bounds.height - H) / 2, w:W, h:H });
+  assert.equal(overview.source.w, W / 4);
+  assert.equal(overview.source.h, H / 4);
 });
 
 test('frame and close controls stay inside the canvas for edge, offscreen and very small cards', () => {
@@ -26,9 +26,21 @@ test('frame and close controls stay inside the canvas for edge, offscreen and ve
       const frame = cardFrame({ x, y }, { ...camera, s }, { width, height });
       assert.ok(frame.x >= 0 && frame.y > 28 && frame.w > 0 && frame.h > 0);
       assert.ok(frame.x + frame.w <= width && frame.y + frame.h <= height);
-      assert.ok(frame.clip.every(n => n >= 0 && Number.isFinite(n)));
+      if (frame.source) assert.ok(Object.values(frame.source).every(Number.isFinite));
     }
   }
+});
+
+test('zoom uses the exact projected edge, including a partially visible card at fractional scale', () => {
+  const bounds = { width: 1033, height: 671 };
+  const cam = { x: 0, y: 0, s: .625 };
+  const frame = cardFrame({ x:-900, y:-512 }, cam, bounds);
+  assert.deepEqual(frame.source, { x:-46, y:15.5, w:212.5, h:127.5 });
+  assert.equal(zoomTransform(frame, 0), `translate(-60px,-52.5px) scale(${212.5 / frame.w},${127.5 / frame.h})`);
+  assert.equal(zoomTransform(frame, 1), 'translate(0px,0px) scale(1,1)');
+  assert.match(zoomTransform(frame, .5), /^translate\(-30px,-26\.25px\)/);
+  assert.equal(cardFrame({ x:5000, y:0 }, cam, bounds).source, null);
+  assert.equal(cardFrame(center, cam, { width:0, height:0 }).source, null);
 });
 
 test('the note editor accounts for the sidebar; the terminal is relative to the canvas', () => {

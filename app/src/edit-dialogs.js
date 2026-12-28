@@ -37,21 +37,21 @@ export function createEditors({
   const modal = createDialog(renderGuide);
   let active,
     epoch = 0;
-  function close(msg = '') {
+  function close(msg = '', reason) {
     epoch++;
     modal.hide();
     active = null;
     rt.mode = 'normal';
     rt.msg = msg;
-    render();
+    render(reason);
   }
-  function enter() {
+  function enter(renderNow = true) {
     epoch++;
     rt.mode = 'dialog';
     rt.toks = [];
     rt.pop = '';
     rt.msg = '';
-    render();
+    if (renderNow) render();
   }
 
   function prompt(
@@ -216,16 +216,20 @@ export function createEditors({
       state.cur = cards[0].id;
       follow();
     }
-    enter();
+    // zoomCard renders once the editor is mounted and can be positioned.
+    enter(!inCard);
     const one = cards[0],
       note = isNote(one);
     const key = multi ? compositionId(cards) : note ? 'body' : 'draft';
     const storage = multi ? state.batches : one;
-    const before = edits.begin(state);
+    // Opening and closing a single card to inspect it is common. Capture
+    // undo state only before the first write, not on every zoom.
+    let before = inCard && !multi ? null : edits.begin(state);
     const initial = storage[key] || '';
     const value = initial + (append && initial && !initial.endsWith('\n') ? '\n' : '');
     const change = (text) => {
       if (text === storage[key] || (!text && !storage[key])) return;
+      before ??= edits.begin(state);
       if (!text && multi) delete storage[key];
       else storage[key] = text;
       active?.setSaved('正在保存…');
@@ -234,11 +238,17 @@ export function createEditors({
         if (epoch === token && (storage[key] || '') === text) active?.setSaved(ok ? '草稿已保存' : '保存失败 · 请重试');
       });
     };
-    const checkpoint = () =>
+    const checkpoint = () => before &&
       edits.commit(state, note ? '编辑便签' : multi ? '编辑共同草稿' : '编辑草稿', before, { draftOnly: true });
     const finish = (text, escOnly = false) => {
       change(text);
-      if (note && !one.named) one.title = titleFrom(text.replace(/^\s*#+\s*/, '')) || '新便签';
+      if (note && !one.named) {
+        const title = titleFrom(text.replace(/^\s*#+\s*/, '')) || '新便签';
+        if (one.title !== title) {
+          before ??= edits.begin(state);
+          one.title = title;
+        }
+      }
       if (multi && !escOnly && text.trim()) {
         distribute(cards, text);
         delete storage[key];
@@ -252,25 +262,26 @@ export function createEditors({
             ? '共同草稿已保留 · 再选相同卡片按 c 继续'
             : note
               ? '已返回画布'
-              : '草稿保留在本卡片 · 未发送'
+              : '草稿保留在本卡片 · 未发送',
+        before ? undefined : 'zoom'
       );
       if (distributed) {
         rt.mode = 'visual';
         rt.visual = { style: 'pick', ids: new Set(cards.map((c) => c.id)), anchor: cards[0].id };
         render();
       }
-      persist();
+      if (before) persist();
     };
     const pauseEditor = () => {
       const view = active,
         restore = modal.pause();
       active = null;
       const resume = () => {
-        enter();
+        enter(false);
         restore();
         active = view;
         active.focus();
-        updateStatus();
+        render();
         const token = epoch,
           text = storage[key];
         persist().then((ok) => {

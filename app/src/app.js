@@ -721,7 +721,7 @@ function startAgent(c, restart = false) {
   if (shuttingDown) return Promise.reject('正在停止进程，完成后再试');
   if (stopping.has(c.id)) return stopping.get(c.id).then(() => startAgent(c, restart));
   return singleFlight(rt.starting, c.id, async () => {
-    render();
+    renderSessionStatus(c.id);
     try {
       const rule = plugins.session(c);
       if (rule.blocked) throw new Error(rule.blocked);
@@ -906,8 +906,10 @@ function zoomCard(c) {
   // A planned card has no live process. Keep the normal explicit launch /
   // send confirmation, even when the user only intended to enlarge it.
   if (isNote(c) || c.planned || statusOf(c) === 'planned') {
+    // CodeMirror may measure synchronously when it receives focus.
+    positionZoom($('kb-layer'), c, rt.cam, view(), true);
     kb.edit([c], false, undefined, { inCard: true });
-    return render();
+    return render('zoom');
   }
   return openSession(c.id, 'agent', null, true);
 }
@@ -924,7 +926,7 @@ async function openSession(id, tool = 'agent', from = null, inCard = false) {
   state.lastView = { id, tool, inCard };
   const opened = rt.view;
   term.close();
-  render();
+  render(inCard ? 'zoom' : undefined);
   try {
     let target = `vc-${id}`;
     if (isConsensus(c)) target = await invoke('edit_consensus', { note: { id, ws: c.ws }, theme: themes.editor() });
@@ -934,14 +936,23 @@ async function openSession(id, tool = 'agent', from = null, inCard = false) {
       c.toolOpened = true;
     }
     if (rt.view !== opened) return;
-    render();
+    renderSessionStatus(id);
     await term.open(target, tool);
+    if (rt.view !== opened) return;
   } catch (err) {
     if (rt.view !== opened) return;
     closeSession();
     rt.msg = String(err);
   }
   render();
+}
+
+// While the PTY attaches, only the in-card toolbar and key hints change.
+// The completed attach (or an error) still refreshes the whole board.
+function renderSessionStatus(id) {
+  if (!rt.view?.inCard || rt.view.id !== id) return render();
+  setHtml($('tabs'), tabsHtml());
+  renderGuide(true);
 }
 
 async function openExternal(target) {
@@ -969,7 +980,7 @@ function closeSession() {
     plugins.panel = panel; plugins.enter(); return;
   }
   if (!inCard) follow();
-  render();
+  render(inCard ? 'zoom' : undefined);
   if (note) refresh().then(render);
 }
 
@@ -1762,7 +1773,7 @@ function parse(toks) {
   if (rt.pane === 'side') return sideKeys(a, b, n);
   if (a === 'o' || a === 'O') return pick((a === 'o' ? 1 : -1) * (H + STEP));
   if (!cur()) return 'bad';
-  if (a === 'Z') return zoomCard(cur());
+  if (a === 'Z') return 'zoom';
 
   if (a === '/') return openCmd('/');
   if (a === 'z') {
@@ -1925,6 +1936,7 @@ function handle(k) {
     if (result === 'bad') rt.msg = `未绑定的按键：${rt.toks.join('').replace(' ', '<leader>')}（? 查看帮助）`;
     rt.toks = [];
   } else suggestKeys();
+  if (result === 'zoom') return zoomCard(cur());
   render(result);
 }
 
@@ -2646,7 +2658,10 @@ function render(reason) {
   const inCard = session && rt.view.inCard, full = session && !inCard;
   const board = full || reading || plugins.visible ? { cards: [] } : scene();
   const list = board.cards;
-  const navigating = reason === 'navigate' && list.length === nodes.size && list.length > 0 &&
+  // Opening a card changes the foreground surface. Reuse the current board
+  // like cursor navigation, unless a click also switched cards or projects.
+  const sameCard = reason === 'zoom' && $('world').current?.dataset.id === state.cur;
+  const navigating = (reason === 'navigate' || sameCard) && list.length === nodes.size && list.length > 0 &&
     list.every(c => nodes.has(c.id));
   $('win').classList.toggle('noside', state.sideHidden);
   $('win').classList.toggle('session', full);
@@ -2664,6 +2679,7 @@ function render(reason) {
   renderSide(navigating);
   if (!navigating && !state.sideHidden) resources.update(state, titleOf, statusOf, snaps);
   if (session) setHtml($('tabs'), tabsHtml());
+  let zoomPanel, zoomFrame;
   if (reading) renderReader();
   else if (!full && !plugins.visible) {
     const size = view();
@@ -2673,11 +2689,16 @@ function render(reason) {
     if (!navigating) renderWinbar();
     renderCards(board, size, navigating);
     renderMini(list, size, navigating);
-    if (inCard) positionZoom($('session'), byId(rt.view.id), rt.cam, size);
-    if (rt.mode === 'dialog' && $('kb-layer').classList.contains('card-editor')) {
-      positionZoom($('kb-layer'), cur(), rt.cam, size, true);
+    if (inCard) {
+      zoomPanel = $('session');
+      zoomFrame = positionZoom(zoomPanel, byId(rt.view.id), rt.cam, size);
+    } else if (rt.mode === 'dialog' && $('kb-layer').classList.contains('card-editor')) {
+      zoomPanel = $('kb-layer').querySelector('.kb-paper');
+      zoomFrame = positionZoom($('kb-layer'), cur(), rt.cam, size, true);
     }
   }
+  const zoomCardNode = (zoomPanel || rt.mode === 'normal') ? nodes.get(inCard ? rt.view.id : state.cur) : null;
+  motion.zoom(zoomCardNode, zoomPanel, zoomFrame, reason === 'zoom');
   if (rt.mode === 'dialog') kb.dialogs.updateStatus();
 
   const empty = $('empty');

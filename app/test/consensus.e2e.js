@@ -79,15 +79,21 @@
       const camera = JSON.stringify(rt.cam), layout = state.cards.map(c => [c.x, c.y]).join();
       const target = 'vc-' + state.cur;
       key('Z', { shiftKey: true, code: 'KeyZ' });
+      const surface = $('#session'), bounds = surface.getBoundingClientRect();
+      check(!!$('.zoom-flight') === $('#win').classList.contains('motion')
+        && getComputedStyle(surface).transform === 'none', 'only the preview moves, never xterm');
       await until(() => ready() && term.text().includes(pid), 'same process in card');
       const canvas = $('#canvas').getBoundingClientRect(), frame = $('#session').getBoundingClientRect();
       check(pid && rt.view.inCard && term.target === target && getComputedStyle($('#world')).display !== 'none'
         && frame.width > 340 && frame.width < canvas.width && frame.height > 204 && frame.height < canvas.height
         && frame.left >= canvas.left && frame.right <= canvas.right && frame.bottom <= canvas.bottom,
         'interactive card on the canvas, inside viewport');
-      const attached = term.client, columns = term.size().cols;
+      const attached = term.client, { cols:columns, rows } = term.size();
       term.send('inline-terminal-ok\r');
       await until(() => term.text().includes('inline-terminal-ok'), 'write through the real PTY');
+      await until(() => !$('.zoom-flight'), 'terminal zoom settles');
+      check(frame.width === bounds.width && frame.height === bounds.height && term.client === attached
+        && term.size().cols === columns && term.size().rows === rows, 'stable PTY grid and client during zoom');
       await snap('card-terminal');
       $('#tabs [data-zoom="full"]').click();
       check(!rt.view.inCard && term.client === attached && term.size().cols > columns, 'maximize resizes the same client');
