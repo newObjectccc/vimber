@@ -226,7 +226,7 @@ export class PluginHost {
     this.pendingCount = pendingCounter(data);
     // Projection survives disabling a view. A previously managed session
     // keeps its resume and ownership checks even when its UI is unavailable.
-    const projected = sessionPairs(data.launches);
+    const projected = sessionPairs(data.launches, data.delegations);
     this.canvas.replace(this.host.state, [...projected, ...data.runs]);
     for (const d of this.activeDrivers) d.update?.(data);
     if (this.visible && (!this.demo || this.panel === 'manager')) this.paint();
@@ -386,7 +386,7 @@ export class PluginHost {
       if (!spec) return this.host.notice('请先启用对应的流程插件');
       return this.open(spec, false, launch);
     }
-    if (this.real.launches?.some(launch => launch.id === id))
+    if (this.real.launches?.some(launch => launch.id === id) || this.real.delegations?.some(d => d.id === id))
       return this.host.notice('请在 :plugins 中安装并启用对应的流程插件');
     const run = (fromCanvas || fromManager ? this.real : this.data).runs.find(r => r.id === id);
     if (!run) return this.notice('找不到这次派发记录', true);

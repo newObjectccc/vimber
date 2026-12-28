@@ -1,6 +1,6 @@
 use super::{mcp::Session, Http};
 use crate::station::{
-    model::{clean, Item},
+    model::{clean, Item, LinearProject},
     sources::{providers::Batch, LINEAR},
 };
 use serde_json::{json, Value};
@@ -62,6 +62,7 @@ fn parse(v: &Value, account: &str) -> Result<Item, String> {
         due: text(&v["dueDate"]).into(),
         updated: field(v, "updatedAt")?.into(),
         stage: stage.into(),
+        linear_project: Some(LinearProject::from_issue(v)),
         project: code.rsplit_once('-').map(|(k, _)| k).unwrap_or_default().into(),
         comments: count,
         comment_id: newest.map(|c| text(&c["id"]).to_owned()).unwrap_or_default(),
@@ -79,6 +80,7 @@ fn list_args(user: &str, offset: usize) -> Value {
         "select":{"id":true,"identifier":true,"title":true,"url":true,
             "description":{"limit":500},"status":true,"statusType":true,
             "priority":true,"dueDate":true,"updatedAt":true,
+            "project":{"select":{"id":true,"name":true}},
             "comments":{"limit":3,"select":{"id":true,"body":{"limit":5},"createdAt":true}}}
     })
 }
@@ -197,6 +199,9 @@ pub(super) fn read(http: &Http, token: &str) -> Result<(String, Batch), String> 
                         return Err(BAD.into());
                     }
                     item.body = text(&full["description"]).into();
+                    if full.get("project").is_some() || full.get("projectId").is_some() {
+                        item.linear_project = Some(LinearProject::from_issue(&full));
+                    }
                     item = item.finish(LINEAR, &account)?;
                 }
             }
@@ -238,6 +243,23 @@ mod tests {
         assert_eq!(parse(&v, "org/u").unwrap().last_comment, "recent");
         assert_eq!(item.comments, Some(6));
         assert_eq!(item.project, "WEB");
+        assert!(item.linear_project.unwrap().id.is_empty());
+        assert_eq!(
+            list_args("me", 0)["select"]["project"],
+            json!({"select":{"id":true,"name":true}})
+        );
+        v["project"] = json!({"id":"web-a","name":"前台"});
+        let a = parse(&v, "org/u").unwrap();
+        assert_eq!(a.project, "WEB");
+        assert_eq!(a.linear_project.as_ref().unwrap().name, "前台");
+        v["project"] = json!("前台");
+        v["projectId"] = json!("web-a");
+        let b = parse(&v, "org/u").unwrap();
+        assert_eq!(a.linear_project, b.linear_project);
+        v["projectId"] = json!("web-b");
+        let moved = parse(&v, "org/u").unwrap();
+        assert_eq!(moved.id, b.id);
+        assert_ne!(moved.version, b.version);
         assert_eq!(item.priority, 2);
         v["priority"] = json!({"value":1,"name":"Urgent"});
         assert_eq!(parse(&v, "org/u").unwrap().priority, 1);

@@ -1,5 +1,6 @@
 //! Two ordinary canvas sessions own execution and acceptance. Work Station
 //! forwards explicit reports between them without inspecting Git or test results.
+pub(super) mod direct;
 mod flow;
 mod prompts;
 mod relay;
@@ -191,6 +192,8 @@ struct Launch {
     version: String,
     code: String,
     title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    linear_project: Option<super::model::LinearProject>,
     workspace: String,
     at: u64,
     work: Leg,
@@ -221,6 +224,38 @@ pub(super) fn report(home: &Path, conn: &Connection, id: &str, ticket: &str) -> 
     files::read(&launch.path(home)?.join(format!("report-{ticket}.md")), LIMIT as u64)
 }
 
+fn snapshot_issue(dir: &Path, issue: &Item) -> Result<(), String> {
+    // Remote issue text is data only. Never interpolate it into the CLI prompt.
+    store::save_json(
+        dir,
+        "issue.json",
+        &json!({
+            "identifier":issue.code,"title":issue.title,"description":issue.body,"url":issue.url,
+            "priority":issue.priority, "dueDate":issue.due, "status":issue.stage,
+            "project":issue.linear_project, "latestComment":issue.last_comment,"updatedAt":issue.updated
+        }),
+    )
+}
+
+// Shared ID namespace for canvas links, including requests from another window.
+fn reserve_id(home: &Path, id: &str) -> Result<files::Lease, String> {
+    if !id
+        .parse::<uuid::Uuid>()
+        .is_ok_and(|uuid| uuid.to_string() == id)
+    {
+        return Err("流程编号无效".into());
+    }
+    files::lock(home, &format!("linear-run-{id}"))
+}
+
+fn current_issue(conn: &Connection, item: &Ref) -> Result<Item, String> {
+    let issue = db::original(conn, &item.id, Some(&item.version))?;
+    if issue.source != "linear.mine" {
+        return Err("请选择 Linear Issue".into());
+    }
+    Ok(issue)
+}
+
 impl Launch {
     fn save(&self, conn: &mut Connection) -> Result<Value, String> {
         let data = json!(self);
@@ -242,17 +277,7 @@ impl Launch {
     }
     fn snapshot(&self, home: &Path, issue: &Item, docs: &Docs) -> Result<(), String> {
         let dir = self.path(home)?;
-        // Only these files are supplied to the agents. Do not pass remote
-        // titles or issue contents as CLI arguments, tools or instructions.
-        store::save_json(
-            &dir,
-            "issue.json",
-            &json!({
-                "identifier":issue.code,"title":issue.title,"description":issue.body,"url":issue.url,
-                "priority":issue.priority, "dueDate":issue.due, "status":issue.stage,
-                "latestComment":issue.last_comment,"updatedAt":issue.updated
-            }),
-        )?;
+        snapshot_issue(&dir, issue)?;
         store::save_bytes(&dir, Doc::Consensus.name(), docs.consensus.body.as_bytes())?;
         store::save_bytes(&dir, Doc::Acceptance.name(), docs.acceptance.body.as_bytes())?;
         Ok(())
@@ -298,9 +323,13 @@ fn listener_prompt(dir: &Path, home: &Path, socket: &str, work: &Leg) -> String 
         context(dir),work.agent,target,quote(&info.to_string_lossy()),quote(socket),quote(&format!("={target}:")))
 }
 
-fn ensure_agent(home: &Path, agent: &str, relay: bool) -> Result<(), String> {
-    if !agents::list(home).0.iter().any(|a| a.id == agent && a.available &&
-        (a.command.is_empty() || (relay && a.detected.is_some() && a.station_prompt.is_some()))) {
+fn ensure_agent(home: &Path, agent: &str, allow_detected: bool) -> Result<(), String> {
+    if !agents::list(home).0.iter().any(|a| {
+        a.id == agent
+            && a.available
+            && (a.command.is_empty()
+                || (allow_detected && a.detected.is_some() && a.station_prompt.is_some()))
+    }) {
         return Err(format!("找不到可接收首条提示的 {}，请切换 Agent", agent));
     }
     Ok(())
@@ -321,8 +350,9 @@ fn workspace(home: &Path, path: &str) -> Result<(), String> {
 pub(super) fn launch(core: &Core, conn: &mut Connection, p: Plan) -> Result<Value, String> {
     let home = &core.home;
     let _lease = files::lock(home, &p.item.id)?;
-    if p.id.parse::<uuid::Uuid>().is_err() {
-        return Err("流程编号无效".into());
+    let _request = reserve_id(home, &p.id)?;
+    if direct::exists(conn, &p.id)? {
+        return Err("流程编号已占用".into());
     }
     if let Some(existing) = find(conn, &p.id)? {
         if existing.issue != p.item.id || existing.workspace != p.workspace {
@@ -334,10 +364,7 @@ pub(super) fn launch(core: &Core, conn: &mut Connection, p: Plan) -> Result<Valu
     ensure_agent(home, &p.executor, p.relay)?;
     ensure_agent(home, &p.reviewer, p.relay)?;
     tmux::Tmux::bin()?;
-    let issue = db::original(conn, &p.item.id, Some(&p.item.version))?;
-    if issue.source != "linear.mine" {
-        return Err("请选择 Linear Issue".into());
-    }
+    let issue = current_issue(conn, &p.item)?;
     let docs = Target {
         issue: p.item.id,
         workspace: p.workspace.clone(),
@@ -355,6 +382,7 @@ pub(super) fn launch(core: &Core, conn: &mut Connection, p: Plan) -> Result<Valu
         version: issue.version.clone(),
         code: issue.code.clone(),
         title: issue.title.clone(),
+        linear_project: issue.linear_project.clone(),
         at: poll::now_ms(),
         workspace: p.workspace,
         work: Leg::new(p.executor),
@@ -393,6 +421,7 @@ pub(super) fn launch(core: &Core, conn: &mut Connection, p: Plan) -> Result<Valu
 // Only incomplete requests need repair, never finished or active sessions.
 // The lease also excludes a launch in another app instance.
 pub(super) fn recover(home: &Path, conn: &mut Connection) -> Result<(), String> {
+    direct::recover(home, conn)?;
     let pending: Vec<Launch> = db::list(
         conn,
         "SELECT data FROM linear_launches WHERE json_extract(data,'$.check.startedAt') = 0
@@ -499,6 +528,7 @@ mod tests {
                 version: digest("v1"),
                 code: "T-3".into(),
                 title: "test".into(),
+                linear_project: None,
                 workspace: "/project".into(),
                 at: 1,
                 work: Leg::new("codex".into()),
@@ -549,6 +579,7 @@ mod tests {
             version: digest("v"),
             code: "T-1".into(),
             title: "issue".into(),
+            linear_project: None,
             at: 1,
             workspace: "/work".into(),
             work: Leg::new("codex".into()),

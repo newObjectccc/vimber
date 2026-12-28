@@ -1,7 +1,7 @@
 // The adapter is a versioned SDK, not a security sandbox. Only releases
 // signed by the publisher pinned for this slot can run in the host WebView.
 const workflow = new Set(['connectLinear','sync','linearDocs','saveLinearDoc','startListener',
-  'launchLinear','cancelLinear','disconnect','original','linearReport','controlLinear','linearComments']);
+  'launchLinear','delegateLinear','delegationPrompt','cancelLinear','disconnect','original','linearReport','controlLinear','linearComments']);
 
 export function driverContext(h, slot, service, editors) {
   const controller = new AbortController();
@@ -42,6 +42,8 @@ export function driverContext(h, slot, service, editors) {
     Object.assign(host, editors);
     context.workflowRelay = 1;
     context.workflowComments = 1;
+    context.workflowDelegate = 1;
+    host.copy = text => invoke('clipboard_write',{text});
     host.latestReply = args => invoke('latest_reply',args);
     host.directory = (cmd, {input}) => {
       if (!['complete_dir','resolve_dir'].includes(cmd)) throw Error('不支持的目录操作');

@@ -47,7 +47,7 @@ pub(super) fn identity(http: &Client, source: &str) -> Result<String, String> {
 }
 
 const ISSUE_FIELDS: &str =
-    "id identifier title description url priority dueDate updatedAt team { key } state { type name } assignee { id }";
+    "id identifier title description url priority dueDate updatedAt team { key } project { id name } state { type name } assignee { id }";
 fn issue(v: &Value, account: &str) -> Result<Item, String> {
     let state = required(&v["state"]["type"])?;
     if matches!(state, "completed" | "canceled") || account.rsplit('/').next() != v["assignee"]["id"].as_str() {
@@ -64,6 +64,7 @@ fn issue(v: &Value, account: &str) -> Result<Item, String> {
         due: s(&v["dueDate"]),
         stage: s(&v["state"]["name"]),
         project: s(&v["team"]["key"]),
+        linear_project: Some(crate::station::model::LinearProject::from_issue(v)),
         ..Item::default()
     }
     .finish(LINEAR, account)

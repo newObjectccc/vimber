@@ -61,6 +61,14 @@ codesign --verify --deep --strict "$app_path"
 5. [接口适配器](../src/plugins/official/context.js) 提供面板生命周期、对话框、提示和当前会话。`workflow` 调用文档、来源和双会话服务。`repository` 使用卡片 ID 和类型化操作，写入仍经本机仓库状态、预览和确认校验。原生服务仅接受已挂载的版本。替换或卸载会撤销访问，另一个窗口的过期请求同样被拒绝。适配器用于控制版本耦合。签名驱动有 DOM 访问权，必须按同等于宿主代码的标准审查。
 6. [画布](../src/plugins/paired-sessions.js) 继续维护已有双会话的卡片、身份和关联。API v2 面板继续在隔离的 QuickJS 中运行，无法通过请求服务或声明标识获得官方驱动权限。
 
+### Linear 项目与直接委派
+
+`item.linearProject` 保存 Linear 项目的 `id` 和 `name`。空的两个字段表示未归属，缺少整个对象表示旧缓存尚未同步。`item.project` 仍为团队代号，供已有的本地目录映射使用。分组、筛选与搜索在本机完成。
+
+检测到 `workflowDelegate === 1` 后，Work Station 可调用 `workflow('delegateLinear', {plan: {id, item: {id, version}, workspace, executor}})`。每次新的委派生成一个 UUID，响应丢失时复用同一编号。宿主校验来源、版本、目录和 CLI，预留记录后仅启动一个跟进会话。首条提示引用 `~/.vim-canvas/linear-delegations/<UUID>/issue.json`。快照里的正文和评论均按外部资料处理。无需提交两份文档，也不会创建验收会话或挂接交接循环。
+
+返回的记录包含 `work`、`manual` 和 `error`。历史从 `snapshot.delegations` 获取，与双会话的 `snapshot.launches` 独立。对需要手动提交提示的 CLI 或送达不明的会话，用 `workflow('delegationPrompt', {id})` 取回本次提示供用户复制。原生回归入口为 `test/agents/linear_delegate.py`，在独立目录和模拟服务里验证工作台到终端的交付。
+
 ### 按需读取 Linear 评论
 
 Work Station 检测到 `workflowComments === 1` 后可调用 `workflow('linearComments', {id, version})`。两个参数均来自当前本地 Issue。宿主校验驱动、账号和任务版本，再使用该来源已有的只读授权分页读取正文与回复。返回的每条记录包含 `id`、`parentId`、`author`、`createdAt`、`body`、`quotedText`、`resolved` 和 `url`。正文是未受信任的 Markdown，显示时禁用原生 HTML，仅允许从 Linear 上传域加载图片。

@@ -76,6 +76,8 @@ enum Operation {
     LinearDocs { target: pipeline::Target },
     SaveLinearDoc { target: pipeline::Target, doc: pipeline::Doc, body: String, expected: String },
     LaunchLinear { plan: pipeline::Plan },
+    DelegateLinear { plan: pipeline::direct::Plan },
+    DelegationPrompt { id: String },
     StartListener { id: String },
     LinearReport { id: String, ticket: String },
     ControlLinear { id: String, ticket: String, action: pipeline::Control },
@@ -165,6 +167,8 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         | LinearComments { .. }
         | LinearDocs { .. }
         | SaveLinearDoc { .. }
+        | DelegateLinear { .. }
+        | DelegationPrompt { .. }
         | LaunchLinear { .. }
         | StartListener { .. }
         | LinearReport { .. }
@@ -214,6 +218,10 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         CancelLinear { job } => sources::linear::cancel(&job)?,
         LinearDocs { target } => return Ok(json!(target.read(home)?)),
         SaveLinearDoc { target, doc, body, expected } => return target.save(home, doc, &body, &expected),
+        DelegateLinear { plan } => return pipeline::direct::delegate(core, &mut conn, plan),
+        DelegationPrompt { id } => {
+            return pipeline::direct::prompt(home, &conn, &id).map(Value::String)
+        }
         LaunchLinear { plan } => {
             let result = pipeline::launch(core, &mut conn, plan)?;
             let _ = core.relay.try_send(());
