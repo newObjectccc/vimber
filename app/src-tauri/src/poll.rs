@@ -356,6 +356,12 @@ pub struct Monitor {
 }
 
 impl Monitor {
+    /// Only the log already identified from this pane's open descriptors.
+    pub fn bound_log(&self, target: &str, sid: &str) -> Option<PathBuf> {
+        let (observed, path) = self.watches.get(target)?.file.as_ref()?;
+        (observed == sid).then(|| path.clone())
+    }
+
     pub fn poll(
         &mut self,
         tmux: &Tmux,

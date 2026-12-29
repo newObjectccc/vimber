@@ -6,7 +6,9 @@ import { ImageAddon } from '@xterm/addon-image';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { PALETTE } from './ansi.js';
+import { mountCodexPreview } from './codex-preview.js';
 import '@xterm/xterm/css/xterm.css';
+import './codex-preview.css';
 
 const NAMES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
 /* The window behind paints the background, so the terminal's stays clear. */
@@ -51,7 +53,7 @@ export class TerminalView {
     return { theme: theme(this.values), fontFamily: getComputedStyle(this.host).getPropertyValue('--mono'), fontSize: this.values.font_size || 13 };
   }
 
-  async open(target, tool) {
+  async open(target, tool, agent) {
     const generation = ++this.generation;
     this.dispose();
     let editor;
@@ -108,6 +110,9 @@ export class TerminalView {
       return;
     }
     this.client = client;
+    if (tool === 'agent' && agent === 'codex') {
+      this.preview = mountCodexPreview(term, tab => invoke('codex_image_preview', { client, tab }));
+    }
     this.fit();
     invoke('pty_resize', { client, ...this.size() });
     this.pending.splice(0).forEach(data => this.send(data));
@@ -136,6 +141,8 @@ export class TerminalView {
   }
 
   dispose() {
+    this.preview?.dispose();
+    this.preview = null;
     if (this.client !== null) invoke('detach', { client: this.client });
     this.client = null;
     this.term?.dispose();
@@ -148,6 +155,6 @@ export class TerminalView {
   text() {
     if (!this.term) return '';
     const buffer = this.term.buffer.active;
-    return Array.from({ length: this.term.rows }, (_, i) => buffer.getLine(buffer.viewportY + i)?.translateToString(true) ?? '').join('\n');
+    return Array.from({ length: this.term.rows }, (_, i) => buffer.getLine(buffer.viewportY + i)?.translateToString(true, 0, this.term.cols) ?? '').join('\n');
   }
 }

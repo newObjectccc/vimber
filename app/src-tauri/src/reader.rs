@@ -62,7 +62,7 @@ fn log_path(root: &Path, agent: &str, sid: &str) -> Option<PathBuf> {
 }
 
 pub(crate) fn hidden(v: &Value) -> bool {
-    v["isMeta"] == true || v["isSidechain"] == true || v["isVisible"] == false
+    v["isMeta"] == true || v["isSidechain"] == true || v["isVisible"] == false || v["hidden"] == true
         || matches!(v["visibility"].as_str(), Some("llm_only" | "hidden" | "internal"))
 }
 

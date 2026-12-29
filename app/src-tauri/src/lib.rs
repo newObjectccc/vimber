@@ -1,5 +1,6 @@
 mod agents;
 mod codex;
+mod codex_preview;
 mod config;
 mod consensus;
 mod delivery;
@@ -609,6 +610,7 @@ pub fn run() {
             init, refresh_agents, plugin_host, plugin_package, plugin_source, plugin_source_reply, driver_packages, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
             editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
             editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
+            codex_preview::codex_image_preview,
             fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
             delivery::review_delivery, delivery::deliver_draft, station::duty::deliver_watch,
             pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, pocket::pocket_frame, delivery::pocket_reply,
@@ -635,6 +637,7 @@ pub fn run() {
         init, refresh_agents, plugin_host, plugin_package, plugin_source, plugin_source_reply, driver_packages, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
         editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
         editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
+        codex_preview::codex_image_preview,
         fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
         delivery::review_delivery, delivery::deliver_draft, station::duty::deliver_watch,
         pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, pocket::pocket_frame, delivery::pocket_reply,

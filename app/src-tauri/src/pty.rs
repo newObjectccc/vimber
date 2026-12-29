@@ -14,6 +14,7 @@ use crate::env;
 use crate::tmux::Tmux;
 
 struct Client {
+    target: String,
     master: Box<dyn MasterPty + Send>,
     input: mpsc::Sender<Vec<u8>>,
     child: Box<dyn Child + Send + Sync>,
@@ -114,8 +115,12 @@ impl Clients {
         });
 
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
-        self.map.lock().unwrap().insert(id, Client { master: pair.master, input, child });
+        self.map.lock().unwrap().insert(id, Client { target: target.into(), master: pair.master, input, child });
         Ok(id)
+    }
+
+    pub fn target(&self, id: u32) -> Option<String> {
+        self.map.lock().ok()?.get(&id).map(|client| client.target.clone())
     }
 
     pub fn write(&self, id: u32, data: Vec<u8>) {

@@ -937,7 +937,7 @@ async function openSession(id, tool = 'agent', from = null, inCard = false) {
     }
     if (rt.view !== opened) return;
     renderSessionStatus(id);
-    await term.open(target, tool);
+    await term.open(target, tool, c.agent);
     if (rt.view !== opened) return;
   } catch (err) {
     if (rt.view !== opened) return;
