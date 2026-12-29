@@ -37,6 +37,8 @@ function nextAction(ctx, c) {
   if (ctx.sessionRule(c)?.blocked) return 'The desktop workflow owns this card. Check Work Station.';
   if (ctx.state.external?.ids?.includes(c.id)) return 'Finish the external editor in Vimber before continuing.';
   if (!builtinAgents.includes(c.agent)) return 'Custom CLI. Use its original terminal.';
+  if (ctx.snaps.get(c.id)?.pendingQuestions)
+    return 'Ask the user to answer the pending questions in the original Codex terminal.';
   if (c.agent === 'grok' && ctx.statusOf(c) === 'interrupted')
     return 'Check Grok for an unsent prompt. Complete the next turn in the original terminal.';
   switch (ctx.statusOf(c)) {
@@ -127,7 +129,7 @@ function overview(ctx, grant, w, cards, receipts, titleOf) {
   for (const c of cards) {
     const status = ctx.statusOf(c);
     counts[status] = (counts[status] || 0) + 1;
-    if (c.deliveryPending || needsAttention(status, ctx.snaps.get(c.id)?.exitCode)) attention.push(c);
+    if (c.deliveryPending || needsAttention(status, ctx.snaps.get(c.id))) attention.push(c);
   }
   return {
     total: cards.length,

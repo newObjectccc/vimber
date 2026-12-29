@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { agentState, asItem, needsAttention, resumeCandidate, singleFlight } from '../src/agent-status.js';
+import { plain } from '../src/ansi.js';
 import piStatus from '../src-tauri/hooks/pi-status.mjs';
 
 const now = 2_000_000;
@@ -23,6 +24,86 @@ test('first-run prompts in installed CLIs need attention before any hook has fir
   assert.deepEqual(read('droid', null, 'Please login with your Factory account to continue.\n> Login\nExit'),
     { status: 'waiting', detail: '等待登录' });
   assert.equal(read('pi', 'SessionStart', 'This project is not trusted. Use /trust to save a trust decision.').status, 'idle');
+});
+
+const queue = '• Queued follow-up inputs\n  ? 1 question\n    ⇧← to answer';
+const running = '• Working (3m 16s • esc to interrupt)\n';
+
+test('Codex follow-up questions coexist with running and reconnecting, even before a hook', () => {
+  const retry = '• Reconnecting... 4/5 (1h 05m 34s • esc to interrupt)\n  └ Request timed out\n';
+  const prompt = '\n───────────\n› Ask Codex to do anything\n───────────\n  ← for agents | ? for shortcuts';
+  for (const event of ['task_started', null]) {
+    const one = read('codex', event, retry + queue + prompt, {}, { answeredAt: now });
+    assert.deepEqual(one, { status: 'working', detail: '', pendingQuestions: 1 });
+    assert.ok(needsAttention(one.status, one));
+    const two = plain(queue.replace('1 question', '\x1b[34m2 questions\x1b[0m'));
+    assert.equal(read('codex', event, running + two + prompt).pendingQuestions, 2);
+  }
+  const noActivity = read('codex', null, queue + prompt);
+  assert.equal(noActivity.status, 'waiting');
+  assert.equal(noActivity.pendingQuestions, 1);
+});
+
+test('Codex keeps attention inside the answer editor until the live controls disappear', () => {
+  const screen = '• Queued follow-up inputs\n\n';
+  const footer = '\n\n  enter submit   ⌃] skip   ⇧→ main prompt';
+  const open = screen + '  1 of 2\n  Which build?\n  › 1. Debug\n    2. Release' + footer + '\n  ⇧← next question';
+  const current = text => read('codex', 'task_started', running + text);
+  assert.deepEqual(current(open), { status: 'working', detail: '', inputMode: 'question', pendingQuestions: 2, questionIndex: 1 });
+  const last = screen + '  2 of 2\n  Name?\n\n  Atlas' + footer.replace('main prompt', 'prev question');
+  assert.equal(current(last).questionIndex, 2);
+  assert.equal(current(last.replace('2 of 2', '2 of 3') + '   ⇧← next question').pendingQuestions, 3);
+  assert.equal(current(screen + '  Name?\n\n  Type your answer' + footer).pendingQuestions, 1);
+  assert.deepEqual(current(queue), { status: 'working', detail: '', pendingQuestions: 1 });
+  assert.deepEqual(current('↪ Re: Name?\n  Atlas\n› Ask Codex to do anything'), { status: 'working', detail: '' });
+});
+
+test('short Codex panes keep the question position separate from the visible option number', () => {
+  const current = screen => read('codex', 'task_started', screen);
+  const footer = '\n  enter submit   ⌃] skip   option 1/3\n  ⇧→ prev question   ⇧← next question';
+  const compact = '2 of 4\n  Which UI?\n  › 1. Canvas' + footer;
+  assert.deepEqual(current(compact), { status: 'working', detail: '', inputMode: 'question', questionIndex: 2, pendingQuestions: 4 });
+  const one = running + '\n  Which build?\n  › 1. Debug\n\n  enter submit   ⌃] skip   ⇧→ main prompt';
+  assert.equal(current(one).pendingQuestions, 1);
+  for (const answer of ['Type your answer', 'Atlas']) {
+    const short = 'Project name?\n  ' + answer + '\n  enter submit   ⌃] skip   ⇧→ main prompt';
+    assert.equal(current(short).inputMode, 'question');
+  }
+  const text = '3 of 3\n  What name?\n  Atlas\n\n  enter submit   ⌃] skip   ⇧→ prev question';
+  assert.equal(current(text).questionIndex, 3);
+  assert.equal(current(compact + '\n› New message').pendingQuestions, undefined);
+  assert.equal(current('Which build?' + footer).pendingQuestions, undefined);
+  assert.equal(current('Example\n  enter submit   ⌃] skip   ⇧→ main prompt').pendingQuestions, undefined);
+  const single = '• Queued follow-up inputs\n  How many tests passed?\n  8 of 12\n  enter submit   ⌃] skip   ⇧→ main prompt';
+  assert.equal(current(single).pendingQuestions, 1);
+  assert.equal(read('codex', 'task_complete', compact).pendingQuestions, undefined);
+  assert.equal(read('claude', 'task_started', compact).pendingQuestions, undefined);
+});
+
+test('compact Codex queue count is only actionable between live activity and the prompt', () => {
+  const prompt = '\n─────────\n› Ask Codex to do anything\n─────────';
+  const count = '\n  ? 3 questions';
+  const current = screen => read('codex', 'task_started', screen);
+  assert.equal(current(running + count + prompt).pendingQuestions, 3);
+  assert.equal(current(running + count).pendingQuestions, undefined);
+  assert.equal(current(count + prompt).pendingQuestions, undefined);
+  assert.equal(current(running + count + prompt + '\n• Working (esc to interrupt)').pendingQuestions, undefined);
+});
+
+test('Codex follow-up detection ignores other agents, ordinary queued text, old turns and dead panes', () => {
+  for (const screen of [
+    'Please ask 1 question\n⇧← to answer', '• Queued follow-up inputs\n  › review my changes',
+    queue.replace('1 question', '0 questions'), queue.replace('⇧← to answer', 'waiting'),
+    '› ' + queue, queue + '\n• Working (esc to interrupt)', 'Example:\n' + queue + '\nEnd example',
+    queue + '\n─────────\n› Run another task\n• Working (esc to interrupt)\n› Ask Codex to do anything',
+    '• Queued follow-up inputs\n  Which build?\n  enter submit   ⌃] skip   ⇧→ main prompt\n› Next turn',
+  ]) assert.equal(read('codex', 'task_started', screen).pendingQuestions, undefined, screen);
+  for (const event of ['task_complete', 'turn_aborted', 'error', 'StopFailure', 'Stop', 'SessionEnd'])
+    assert.equal(read('codex', event, running + queue).pendingQuestions, undefined, event);
+  for (const agent of ['claude', 'grok', 'droid', 'pi', 'custom'])
+    assert.equal(read(agent, 'task_started', running + queue).pendingQuestions, undefined, agent);
+  for (const snap of [{exists: false}, {exists: true, dead: true}])
+    assert.equal(agentState({agent: 'codex'}, snap, now, running + queue).pendingQuestions, undefined);
 });
 
 test('Grok shows transport retries without obscuring approvals, cancellation or other failures', () => {
@@ -124,8 +205,8 @@ test('older Claude uses Stop for errors: only match the most recent turn', () =>
 test('attention and bulk resume select different sets of cards', () => {
   const all = ['waiting', 'error', 'blocked', 'working', 'done', 'interrupted', 'saved', 'exited', 'idle', 'starting'];
   assert.deepEqual(all.filter(s => needsAttention(s)), ['waiting', 'error', 'blocked']);
-  assert.equal(needsAttention('exited', 0), false);
-  assert.equal(needsAttention('exited', 7), true);
+  assert.equal(needsAttention('exited', { exitCode: 0 }), false);
+  assert.equal(needsAttention('exited', { exitCode: 7 }), true);
   assert.deepEqual(all.filter(resumeCandidate), ['blocked', 'saved', 'exited']);
 });
 

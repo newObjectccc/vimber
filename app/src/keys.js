@@ -121,8 +121,16 @@ export function prefixGuide(rt, { cover, markdown, note, macros = {}, hasCards =
   return rows && {title:prefix.replace(' ','Space').replace('C-w','Ctrl+w'),rows};
 }
 
-export function guide(rt, { agent, inputMode, pasteMapped, handoff, row, hasCards, hasWorkspace, log, canLog, hasPane, archived, finding, query, copying, cover, macros, note, markdown, external, dialog, plan }) {
-  const edit = ['i', handoff ? tr('Preview send') : plan ? tr('Start') : tr('Interact')];
+function codexGuide(count, index) {
+  if (!index) return [['⇧←', tr('Answer questions')], ...AGENT];
+  const keys = [['Enter', tr('Submit answer')], ['⇧→', index === 1 ? tr('Main prompt') : tr('Previous question')]];
+  if (index < count) keys.push(['⇧←', tr('Next question')]);
+  return [...keys, ['⌃]', tr('Skip')]];
+}
+
+export function guide(rt, { agent, inputMode, pendingQuestions, questionIndex, pasteMapped, handoff, row, hasCards, hasWorkspace, log, canLog, hasPane, archived, finding, query, copying, cover, macros, note, markdown, external, dialog, plan }) {
+  const interact = !pendingQuestions ? tr('Interact') : inputMode === 'question' ? tr('Resume answering') : tr('Interact, then ⇧← to answer');
+  const edit = ['i', handoff ? tr('Preview send') : plan ? tr('Start') : interact];
   const prefix = rt.toks.find(k => !/^\d$/.test(k));
   const side = rt.pane === 'side', tool = rt.view?.tool;
   const tips = (name, keys, color = 'blue') => ({ name, color, keys: [...keys, [['session','dialog'].includes(rt.mode) || rt.cmd || rt.links?.searching ? '⌘/' : '?', tr('Help')]] });
@@ -159,7 +167,8 @@ export function guide(rt, { agent, inputMode, pasteMapped, handoff, row, hasCard
     if (tool === 'markdown') return tips('NVIM', [['i',tr('Insert')], ['Esc',tr('Normal mode')], [':w',tr('Save context')], [':wq',tr('Save and quit')], ['⌘;',rt.view.inCard ? tr('Archive card') : tr('Canvas for now')]], 'green');
     if (tool === 'draft') return tips('DRAFT', [[':wq',tr('Update draft')],[':q!',tr('Discard unsaved edits')], HISTORY, ['⌘;',tr('Away')]], 'green');
     if (tool === 'config') return tips('CONFIG', [...CONFIG, HISTORY, BACK], 'green');
-    const cli = agent === 'grok' ? (GROK_PROMPTS[inputMode] || GROK) : AGENT;
+    const cli = agent === 'grok' ? (GROK_PROMPTS[inputMode] || GROK)
+      : agent === 'codex' && pendingQuestions ? codexGuide(pendingQuestions, questionIndex) : AGENT;
     const local = tool === 'agent' ? cli : tool === 'nvim' ? NVIM : YAZI;
     const paste = tool === 'agent' && !pasteMapped && supportsImagePaste(agent, inputMode) ? [['⌘V', tr('Paste image')]] : [];
     const switches = Object.keys(TOOLS).filter(id => id !== tool).map(id => TOOLS[id]);

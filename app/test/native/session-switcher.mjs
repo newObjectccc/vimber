@@ -159,6 +159,14 @@ async function drive() {
     if (selected()!=='ask') key('ArrowDown');
     ok(selected()==='ask','select by keyboard');
     await snap('questions');
+    await log('QUEUE follow-up during reconnect');
+    await until(()=>count('pending')===2 && count('running')===2,'simultaneous pending and running');
+    ok(selected()==='ask' && $('#sf-list [aria-selected=true] .sf-status').textContent==='待答 2 · 执行中',
+      'live question count or selection lost during reconnect');
+    ok(rows()==='ask,other' && $('#side [data-side-card="ask"] .question-badge')?.textContent==='待答 2' &&
+      statusOf(byId('ask'))==='working' && term.client===client,'queued question changed process status or focus');
+    await snap('queued');
+    await log('PASS 2 queued questions in 1 running session, both filters updated and original client preserved');
     await log('RELEASE one approval');
     await until(()=>count('pending')===1 && count('running')===2,'live status change');
     ok(rows()==='other' && left('pending').querySelector('b').textContent==='1','sidebar missed status update during search');
@@ -239,7 +247,15 @@ function recorder(home, id) {
   if (id==='other') write('发布前需要确认本次灰度范围。\nEnter to confirm\n');
   if (id==='ask') {
     write('确认合并同一订单的回调记录吗？\nEnter to confirm\n');
-    const timer=setInterval(()=>{ if (fs.existsSync(home+'/next')) {clearInterval(timer);write(progress);} },120);
+    let queued=false;
+    const timer=setInterval(()=>{
+      if (fs.existsSync(home+'/next')) {clearInterval(timer);write(progress);}
+      else if (!queued && fs.existsSync(home+'/queue')) {
+        queued=true;
+        write('• Reconnecting... 4/5 (1h 05m 34s • esc to interrupt)\n  └ Request timed out\n' +
+          '• Queued follow-up inputs\n  ? \x1b[34m2 questions\x1b[0m\n    ⇧← to answer\n\n› Ask Codex to do anything\n');
+      }
+    },120);
   }
 }
 
@@ -266,6 +282,7 @@ try {
     await delay(80);
     const log=read('e2e.log');
     if (/^(FAIL|PASS session switcher)/m.test(log) || child.exitCode!==null) break;
+    if (log.includes('QUEUE ') && !existsSync(home+'/queue')) write('queue','1');
     if (log.includes('RELEASE ') && !existsSync(home+'/next')) write('next','1');
   }
   const log=read('e2e.log');
@@ -275,6 +292,7 @@ try {
   assert.deepEqual(tmux('list-sessions','-F','#{session_name} #{session_attached}').split('\n').sort(),
     cards.map(c=>'vc-'+c.id+' 0').sort());
   assert.ok(!read('state.json').includes('private-needle'));
+  assert.ok(!read('state.json').includes('pendingQuestions'));
   console.log('PASS four original tmux sessions alive and detached, 0 input bytes, search text absent from layout');
 } finally {
   if(child?.exitCode===null) child.kill();

@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { W, H, STEP, OPP, freeSpot, nearest, order, bbox, previewLines, titleFrom } from './model.js';
 import { plain, esc, setColors } from './ansi.js';
-import { text as setText, html as setHtml, classes, previewCache, cardBody, directions, minimap, agentName, statusChip } from './canvas-dom.js';
+import { text as setText, html as setHtml, classes, previewCache, cardBody, directions, minimap, agentName, statusChip, questionBadge, questionLabel } from './canvas-dom.js';
 import { agentState, asItem, singleFlight, needsAttention, resumeCandidate, sessionLabels, unstarted } from './agent-status.js';
 import { agentChoice, agentMenu, missingAgent } from './agent-picker.js';
 import './agent-picker.css';
@@ -109,7 +109,7 @@ const wsOf = path => state.workspaces.find(w => w.path === path) || { path, name
 const kindOf = c => isConsensus(c) ? tr('Shared context') : isNote(c) ? tr('Note') : c.agent;
 const statusOf = c => isConsensus(c) ? 'markdown' : isNote(c) ? 'note' : rt.starting.has(c.id) ? 'starting' : launchErrors.has(c.id) ? 'blocked' :
   (!c.stationRun && !c.startedAt && !c.sid && !snaps.get(c.id)?.exists) ? 'planned' : plugins.canvas.status(c, statuses.get(c.id) || 'saved');
-const attention = c => needsAttention(statusOf(c), snaps.get(c.id)?.exitCode);
+const attention = c => needsAttention(statusOf(c), snaps.get(c.id));
 const warningOf = c => launchErrors.get(c.id) || snaps.get(c.id)?.warning;
 const badge = (c, status) => {
   if (status === 'saved' && unstarted(c)) return tr('◌ Not started');
@@ -723,9 +723,10 @@ function apply(s, asked) {
   // Drop answers about a process that has since been restarted.
   if (!c || asItem(c).startedAt !== asked.startedAt || rt.starting.has(s.id) || stopping.has(s.id) || shuttingDown) return;
   const previous = snaps.get(c.id);
+  // Live input controls expire with this poll. Never restore them from a card preview.
+  const { status, detail, ...controls } = agentState(c, s, now, plain(s.screen), c);
+  Object.assign(s, controls);
   snaps.set(c.id, s);
-  const { status, detail, inputMode } = agentState(c, s, now, plain(s.screen), c);
-  if (inputMode) s.inputMode = inputMode;
   statuses.set(c.id, status);
   details.set(c.id, detail);
   c.branch = s.branch || null;
@@ -901,7 +902,7 @@ function renderReader() {
   const c = reader.card, list = readList(), status = statusOf(c);
   setText($('readTitle'), titleOf(c));
   setText($('readAgent'), kindOf(c));
-  setHtml($('readStatus'), reader.archived ? tr('Archived') : badge(c, status));
+  setHtml($('readStatus'), (reader.archived ? tr('Archived') : badge(c, status)) + questionBadge(snaps.get(c.id)));
   classes($('readStatus'), 's-' + (reader.archived ? 'saved' : status));
   setText($('readIndex'), `${reader.archived ? tr('History') : tr('Card')} ${list.indexOf(c) + 1} / ${list.length}`);
 }
@@ -2400,6 +2401,7 @@ function renderSideCard(el, row) {
   const label = isNote(c) ? tr('Note') : status === 'saved' && unstarted(c) ? tr('Unstarted') : sessionLabels[status];
   setHtml(el, `<span class="s-${status}" title="${label}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
     + `<span class="t">${esc(title)}</span>${c.deliveryPending ? `<em>${tr('Verify')}</em>` : c.draft ? `<em>${tr('D')}</em>` : ''}`
+    + questionBadge(snaps.get(c.id))
     + (old ? `<span class="a">${tr('Archive · {0}', esc(['note','planned','saved'].includes(status) ? age(c.archivedAt) : label))}</span>`
       : isNote(c) ? `<span class="a">${tr('Note')}</span>` : agentName(c)) + menuButton(title));
 }
@@ -2431,7 +2433,7 @@ function cardContent(card, status, folded) {
   if (folded) {
     const group = members(state, card);
     return '<div class="body stack">' + group.slice(0, 5).map(c =>
-      `<div><span class="s-${statusOf(c)}">●</span> ${esc(titleOf(c))}${c.draft ? ` ${tr('· Draft')}` : ''}</div>`).join('')
+      `<div><span class="s-${statusOf(c)}">●</span> ${questionBadge(snaps.get(c.id))}${esc(titleOf(c))}${c.draft ? ` ${tr('· Draft')}` : ''}</div>`).join('')
       + (group.length > 5 ? `<div class="dim">${tr('{0} more', group.length-5)}</div>` : '') + '</div>';
   }
   if (isNote(card)) {
@@ -2532,12 +2534,15 @@ function renderCards(board, r, navigating) {
     const stack = folded ? members(state, card) : [];
     const waiting = stack.filter(attention).length;
     const status = waiting ? 'waiting' : statusOf(card);
+    const snap = folded ? null : snaps.get(card.id);
     classes(el, `card ${status}` + (card.id === state.cur ? ' cur' : '') + (rt.search && matches(card, rt.search) ? ' hit' : '')
       + (selected.has(card) ? ' picked' : '') + (folded ? ' folded' : '') + (card.deliveryPending ? ' needs-check' : '')
+      + (snap?.pendingQuestions ? ' has-question' : '')
       + (linked && !folded ? ' linked' : '') + (card.id === hot ? ' link-target' : ''));
     const title = folded ? group.name : titleOf(originals.get(card.id));
     const session = !folded && !isNote(card) && !isConsensus(card);
-    const label = title + (session ? ' · ' + card.agent : '') + ' · ' + LABEL[status];
+    const label = title + (session ? ' · ' + card.agent : '') + ' · ' + LABEL[status]
+      + (snap?.pendingQuestions ? ' · ' + questionLabel(snap.pendingQuestions) : '');
     if (el.label !== label) { el.label = label; el.setAttribute('aria-label', label); }
     motion.position(el, card);
     const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
@@ -2554,7 +2559,7 @@ function renderCards(board, r, navigating) {
     const count = counts.get(card.id) || 0;
     const html = (!folded && isConsensus(card) ? noteBody(card, files.get(card.id), count, title)
       : `<div class="head card-head${session ? ' session-head' : ''}"><span class="title">${folded ? '▸ ' : ''}${esc(title)}</span>`
-      + `<span class="st s-${status}">${folded ? stack.length + ` ${tr('cards')}` + (waiting ? ' · ' + waiting + ` ${tr('Pending')}` : '') : statusChip(status, badge(card, status))}</span>`
+      + `<span class="st s-${status}">${folded ? stack.length + ` ${tr('cards')}` + (waiting ? ' · ' + waiting + ` ${tr('Pending')}` : '') : statusChip(status, badge(card, status)) + questionBadge(snap)}</span>`
       + (folded ? `<div class="meta">${tr('{0} expand · {1} select group', esc(shortcut('canvas.read')), esc(shortcut('canvas.group')))}</div>`
         : `<div class="meta">${isNote(card) ? 'Markdown' : agentName(card)}${lineage}${group ? ' · <span class="group-tag">' + esc(group.name) + '</span>' : ''}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${projectsWithNotes.has(card.ws) && supported(card) ? port(count) : ''}</div>`)
       + '</div>'
@@ -2579,7 +2584,7 @@ function renderMini(list, r, navigating) {
   const compact = list.some(c => (c.x + W - cam.x) * cam.s + r.width / 2 > r.width - 216
     && (c.y - cam.y) * cam.s + r.height / 2 < 174);
   $('canvas').classList.toggle('compact-map', compact);
-  minimap(mini, list, state.cur, cam, r, c => COLOR[statusOf(c)], navigating);
+  minimap(mini, list, state.cur, cam, r, c => snaps.get(c.id)?.pendingQuestions ? COLOR.waiting : COLOR[statusOf(c)], navigating);
 }
 
 function renderWinbar() {
@@ -2609,7 +2614,7 @@ function tabsHtml() {
     const label = tool === 'agent' ? c.agent : tool === 'markdown' ? tr('Shared context · nvim') : tool;
     const status = statusOf(c);
     return zoomHeader(titleOf(c), label, tool === 'markdown' ? tr(':w to save · :wq to return')
-      : tool === 'agent' ? `<span class="st s-${status}">${badge(c, status)}</span>` : '');
+      : tool === 'agent' ? `<span class="st s-${status}">${badge(c, status)}${questionBadge(snaps.get(c.id))}</span>` : '');
   }
   if (isConsensus(c)) {
     const file = files.get(c.id);
@@ -2622,7 +2627,7 @@ function tabsHtml() {
   const linked = connected(graph, c);
   const states = linked.map(n => delivery(c, n, files.get(n.id), snaps.get(c.id)));
   const receipt = states.find(label => !label.startsWith(tr('Provided'))) || states.find(label => label.includes(tr('Excerpt'))) || states[0];
-  return `<span class="path workspace-name" style="--ws-color:${esc(w.color)}">${esc(titleOf(c))}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
+  return `<span class="path workspace-name" style="--ws-color:${esc(w.color)}">${esc(titleOf(c))}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}${questionBadge(snaps.get(c.id))}</span><span class="spacer"></span>`
     + (linked.length ? `<span class="session-notes">${tr('Context {0} · {1}', linked.length, receipt)}</span>` : '')
     + plugins.canvas.badge(c)
     + [['agent', c.agent], ['nvim', 'nvim'], ['yazi', 'yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(shortcut('terminal.' + id) + ' ' + label)}</span>`).join('')
@@ -2632,9 +2637,12 @@ function tabsHtml() {
 function guideContext() {
   const row = selectedSideRow();
   const card = reader.card || (row ? row.c : cur());
+  const snap = snaps.get(rt.view?.id ?? card?.id);
   return {
     agent: rt.view?.tool === 'agent' ? byId(rt.view.id)?.agent : card?.agent,
-    inputMode: rt.view && snaps.get(rt.view.id)?.inputMode,
+    inputMode: snap?.inputMode,
+    pendingQuestions: snap?.pendingQuestions,
+    questionIndex: snap?.questionIndex,
     pasteMapped: rt.view?.tool === 'agent' && !!keymap.lookup('agent', ['D-v']),
     handoff: card?.planned && card.fork?.method === 'draft',
     cover: isCover(state, card), note: isNote(card), markdown: isConsensus(card), plan: !!card?.planned, macros: state.macros, external: state.external,

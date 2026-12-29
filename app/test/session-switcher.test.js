@@ -1,6 +1,7 @@
 import './fixtures/zh-CN.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { setLanguage } from '../src/language.js';
 import { matches, resolveChoice, sessionIndex } from '../src/session-switcher.js';
 
 function setup() {
@@ -38,6 +39,33 @@ test('strip counts all projects, keeps live archived agents and ignores non-sess
   assert.equal(rows.find(r=>r.id==='s').detail,'未启动');
   assert.ok(rows.slice(0,5).every(row=>row.pending));
   assert.equal(rows.at(-1).id,'old');
+});
+
+test('pending Codex questions are searchable in both scopes without indexing the question text', () => {
+  const { state, host } = setup();
+  host.snaps.set('d', { pendingQuestions: 2, screen: 'sensitive-question' });
+  const { rows } = sessionIndex(state, host, true);
+  for (const scope of ['pending', 'running']) {
+    const [row] = matches(rows, scope, '待答 进行中');
+    assert.equal(row.id, 'd');
+    assert.equal(row.detail, '待答 2 · 执行中');
+    assert.equal(row.rank, 0);
+  }
+  assert.deepEqual(matches(rows, 'all', 'sensitive-question'), []);
+});
+
+test('switching language keeps the same pending session and updates the question count', t => {
+  const { state, host } = setup();
+  const snap = { pendingQuestions: 1 };
+  host.snaps.set('d', snap);
+  const detail = () => sessionIndex(state, host, true).rows.find(row => row.id === 'd').detail;
+  t.after(() => setLanguage('zh-CN'));
+  setLanguage('en');
+  assert.equal(detail(), '1 question · Working');
+  snap.pendingQuestions = 3;
+  assert.equal(detail(), '3 questions · Working');
+  setLanguage('zh-CN');
+  assert.equal(detail(), '待答 3 · 执行中');
 });
 
 test('a retry remains a running session and can be found by its live detail', () => {

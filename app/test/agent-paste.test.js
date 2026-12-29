@@ -36,6 +36,26 @@ test('synthetic or consumed events and unrelated programs never request a clipbo
   for (const mode of ['login', 'question', 'permission']) assert.equal(agentPasteKey(event, 'grok', mode), null);
 });
 
+test('Codex shows the live queue shortcut and only changes paste handling inside the question editor', () => {
+  const rt = { mode: 'session', toks: [], view: { tool: 'agent' } };
+  const ctx = { agent: 'codex', pendingQuestions: 2 };
+  const keys = () => new Map(guide(rt, ctx).keys);
+  assert.equal(keys().get('⇧←'), '回答问题');
+  assert.ok(keys().has('⌘V'));
+  ctx.inputMode = 'question';
+  ctx.questionIndex = 1;
+  assert.equal(keys().get('⇧←'), '下一题');
+  assert.equal(keys().get('⇧→'), '回到输入框');
+  assert.ok(!keys().has('⌘V'));
+  ctx.questionIndex = 2;
+  assert.equal(keys().get('⇧→'), '上一题');
+  assert.ok(!keys().has('⇧←'));
+  ctx.pendingQuestions = 3;
+  assert.equal(keys().get('⇧←'), '下一题');
+  rt.view.tool = 'nvim';
+  assert.ok(!keys().has('⇧→'));
+});
+
 test('the paste hint follows the active agent input, including in-card sessions and key overrides', () => {
   const hint = (ctx = {}, view = {}, rt = {}) => guide(
     { mode: 'session', toks: [], view: { tool: 'agent', ...view }, ...rt },

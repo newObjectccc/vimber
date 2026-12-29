@@ -1,5 +1,18 @@
 // English message keys with numbered substitutions. Keep values free of markup.
 export default {
+  'Answer questions': '回答问题',
+  'Submit answer': '提交回答',
+  'Main prompt': '回到输入框',
+  'Previous question': '上一题',
+  'Next question': '下一题',
+  'Skip': '跳过',
+  'Resume answering': '继续回答',
+  'Interact, then ⇧← to answer': '交互，再按 ⇧← 回答',
+  '1 question': '待答 1',
+  '{0} questions': '待答 {0}',
+  'Answer in Codex': '在 Codex 中回答',
+  'Enter interactive mode and press Shift + ← to answer': '进入交互后按 Shift + ← 查看',
+  'Sessions with unanswered questions, requests for input or errors': '等待回应或遇到异常的会话，包含运行中有问题待答的会话',
   "Review session": "验收",
   "Drag to a session card · Esc to cancel": "拖到会话卡片 · Esc 取消",
   "Drag to a shared context card · Esc to cancel": "拖到共识卡片 · Esc 取消",

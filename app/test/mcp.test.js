@@ -214,6 +214,20 @@ test('host-side cancellation leaves the desktop proposal pending until its own r
   assert.deepEqual(changes, []);
 });
 
+test('progress flags a working Codex session once without exposing or answering questions', async () => {
+  const { ctx, state, call, changes } = fixture();
+  state.cards[0].status = 'working';
+  ctx.snaps.set('c1', { pendingQuestions: 2, screen: 'private question' });
+  const progress = (await call('get_progress', ids)).data;
+  assert.equal(progress.working, 1);
+  assert.deepEqual(progress.attention.map(s => s.sessionId), ['c1']);
+  assert.match(progress.attention[0].nextAction, /original Codex terminal/);
+  assert.doesNotMatch(JSON.stringify(progress), /private question/);
+  ctx.snaps.delete('c1');
+  assert.deepEqual((await call('get_progress', ids)).data.attention, []);
+  assert.deepEqual(changes, []);
+});
+
 test('MCP queries paginate, restrict history and omit private notes, drafts, cli ids, terminal contents and other projects', async () => {
   const { call, state } = fixture();
   state.cards[0].draft = 'private draft';

@@ -21,6 +21,7 @@ const env = { HOME:home, PATH:process.env.PATH, USER:process.env.USER, SHELL:'/b
   VIM_CANVAS_HOME:home, VIM_CANVAS_E2E:home+'/drive.js', VIM_CANVAS_SOCKET:'motion-'+randomUUID() };
 const path = home + '/state.json';
 const seed = board(project, 6);
+seed.language = 'zh-CN'; // Exercise the localized motion picker search below.
 seed.appearance = { fixed:'gruvbox-dark', system:false };
 seed.cards.forEach((card,i) => Object.assign(card, {
   x:(i%3)*380, y:Math.floor(i/3)*244,

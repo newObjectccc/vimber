@@ -62,6 +62,27 @@ function mixedSidebar() {
   return { state, host, filter, model, keys };
 }
 
+test('a running card with several questions counts once in each filter, including on the shelf', () => {
+  const { state, host, filter, model, keys } = mixedSidebar();
+  const before = structuredClone(state);
+  host.snaps.set('live', { pendingQuestions: 2 });
+  host.snaps.set('shelf', { pendingQuestions: 1 });
+  const strip = () => sessionIndex(state, host, false).counts;
+  assert.deepEqual(strip(), { all: 12, pending: 6, running: 3, archived: 2 });
+  filter.apply('pending');
+  assert.equal(model().counts.pending, 6);
+  assert.deepEqual(model().groups.map(g => g.head.waiting), [3, 3]);
+  for (const scope of ['pending', 'running']) {
+    if (scope === 'running') filter.apply(scope);
+    for (const id of ['live', 'shelf']) assert.equal(keys().filter(k => k === id).length, 1);
+  }
+  host.snaps.delete('live');
+  host.snaps.delete('shelf');
+  assert.equal(strip().pending, 4);
+  assert.equal(model().counts.running, 3);
+  assert.deepEqual(state, before);
+});
+
 test('sessions-only removes notes and consensus from both shelves without changing the canvas or plugin list', () => {
   const { state, filter, model, keys } = mixedSidebar();
   const before = structuredClone(state), original = keys();

@@ -37,6 +37,7 @@
 .card.working { --signal:var(--yellow);border-color:color-mix(in srgb,var(--yellow) 48%,var(--line)) }
 .card.starting { --signal:var(--blue) }
 .card.waiting { --signal:var(--red);--breath:3.2s }
+.card.has-question { --signal:var(--red);--breath:3.2s;border-color:var(--red) }
 .card:is(.error,.blocked) { --signal:var(--orange) }
 .card:is(.working,.starting,.waiting,.error,.blocked) {
   --state-glow:0 0 13px color-mix(in srgb,var(--signal) 24%,transparent);
@@ -65,6 +66,17 @@
   box-shadow:0 0 0 .18em color-mix(in srgb,currentColor 16%,transparent),0 0 .65em currentColor;
 }
 .status-chip .status-text { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.question-badge {
+  display:inline-block;vertical-align:top;flex:none;white-space:nowrap;
+  padding:0 .45em;border-radius:1em;font-weight:700;
+  color:color-mix(in srgb,var(--red) 75%,var(--fg));
+  background:color-mix(in srgb,var(--red) 15%,transparent);
+}
+.st .question-badge,#readStatus .question-badge { margin-left:.42em }
+.stack .question-badge { margin-right:.42em }
+#side .row .question-badge { font-size:var(--ui-label) }
+.lod-map .has-question .st { display:inline-flex;align-items:center;font-size:17px;max-width:230px }
+.lod-map .has-question .status-chip { min-width:0 }
 #side .row[data-side-card] > :is(.s-working,.s-waiting,.s-error,.s-blocked,.s-starting) {
   text-shadow:0 0 7px currentColor;
 }

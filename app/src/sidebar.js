@@ -21,7 +21,7 @@ export function sidebarModel(state, plugins, { statusOf, snaps }, { status = 'al
       if (c.kind) return !filtered;
       const raw = statusOf(c);
       const phase = raw === 'saved' && unstarted(c) ? 'planned' : raw;
-      const pending = needsAttention(phase, snaps.get(c.id)?.exitCode), running = isRunning(phase);
+      const pending = needsAttention(phase, snaps.get(c.id)), running = isRunning(phase);
       counts.all++;
       counts[phase] = (counts[phase] || 0) + 1;
       if (pending) counts.pending++;

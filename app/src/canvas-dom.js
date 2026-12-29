@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { W, H, STEP, bbox } from './model.js';
 import { ansiToHtml, esc } from './ansi.js';
 
@@ -29,6 +30,17 @@ export function statusChip(status, escapedLabel) {
   const title = text.length > 9 ? ' title="' + text + '"' : '';
   return '<span class="status-chip"' + title + '><span class="status-mark" aria-hidden="true">' + mark +
     '</span><span class="status-text">' + text + '</span></span>';
+}
+
+// The count belongs to the live terminal and is independent of its running dot.
+export const questionLabel = count => count === 1 ? tr('1 question') : tr('{0} questions', count);
+
+export function questionBadge(snap) {
+  const count = snap?.pendingQuestions;
+  if (!Number.isSafeInteger(count) || count < 1) return '';
+  const label = questionLabel(count);
+  const hint = snap.inputMode === 'question' ? tr('Answer in Codex') : tr('Enter interactive mode and press Shift + ← to answer');
+  return `<span class="question-badge" title="${esc(label)} · ${esc(hint)}">${esc(label)}</span>`;
 }
 
 // Idempotent writes matter here. Even assigning the same textContent replaces

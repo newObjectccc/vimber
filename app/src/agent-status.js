@@ -43,6 +43,39 @@ export function grokRetry(snap) {
   return snap?.event === 'task_started' && Number.isInteger(n) && n > 0 && n <= 9999 ? n : undefined;
 }
 
+// Codex can ask for input without pausing the turn. Only the live queue
+// controls are actionable. Questions and answers also appear in the transcript.
+const QUEUE_HEADING = 'Queued follow-up inputs';
+function codexFollowUp(lines, tail) {
+  const start = lines.findLastIndex(line => line.trim().replace(/^•\s*/, '') === QUEUE_HEADING);
+  // Short panes can omit the heading. In that layout the count must be
+  // directly between the running indicator and the ruled Codex prompt.
+  const queue = start < 0 ? tail : lines.slice(start + 1).join('\n').trim();
+  const count = start < 0
+    ? queue.match(/esc to interrupt\)\s+\?[ \t]*([1-9]\d{0,3}) questions?\s*\n─{3,}\r?\n›/i)
+    : queue.match(/^\?[ \t]*([1-9]\d{0,3}) questions?[ \t]*\r?\n\s*(?:⇧←|shift\+left) to answer\s*(?=$|─|›)/i);
+  if (count) {
+    // A subsequent response below a quoted prompt supersedes it.
+    if (/^[ \t]*[•↪■]\s/m.test(queue.slice(count.index + count[0].length))) return;
+    return { pendingQuestions: Number(count[1]) };
+  }
+
+  // The editor footer can wrap. "option 1/3" refers to choices in this
+  // question, whereas "2 of 4" above the editor counts queued questions.
+  const footer = queue.match(/\n[ \t]*enter submit\s+⌃\] skip\s+(?:option \d+\/\d+\s+)?⇧→ (main prompt|prev question)(\s+⇧← next question)?$/);
+  if (!footer) return;
+  // Only the top of the editor holds a position. Answers can contain "N of M" too.
+  const body = queue.slice(0, footer.index);
+  const editor = start < 0 ? body.replace(/^\s*•[^\n]*\n/, '').trimStart() : body;
+  const position = editor.match(/^([1-9]\d{0,3}) of ([1-9]\d{0,3})[ \t]*\r?\n/);
+  if (!position && (footer[1] !== 'main prompt' || footer[2])) return;
+  // A single free-text answer replaces "Type your answer" as the user types.
+  if (start < 0 && !position && !/\n {2}\S/.test(editor)) return;
+  const questionIndex = Number(position?.[1] || 1);
+  const pendingQuestions = Number(position?.[2] || 1);
+  if (questionIndex <= pendingQuestions) return { pendingQuestions, questionIndex, inputMode: 'question' };
+}
+
 function fromEvent(event, hook) {
   switch (event) {
     case 'Working': case 'UserPromptSubmit': case 'PostToolUse': case 'task_started': return result('working');
@@ -67,7 +100,8 @@ export function agentState(card, snap, now, screenText, typed = {}) {
   if (!snap?.exists) return result('saved');
   if (snap.dead) return result('exited', snap.exitCode ? `${tr('Exit code')} ` + snap.exitCode : '');
   const quiet = now - snap.activity;
-  const tail = (screenText || '').trimEnd().split('\n').slice(-18).join('\n');
+  const lines = (screenText || '').trimEnd().split('\n');
+  const tail = lines.slice(-18).join('\n');
   const { event, hook, eventAt } = snap;
   const current = fromEvent(event, hook || {});
   const codex = card.agent === 'codex';
@@ -76,6 +110,14 @@ export function agentState(card, snap, now, screenText, typed = {}) {
   const menu = MENU.test(tail);
   const busy = BUSY.test(tail);
   const startup = !event || ['SessionStart','SessionEnd'].includes(event);
+  if (codex && (!event || event === 'SessionStart' || current.status === 'working') &&
+      (screenText?.includes(QUEUE_HEADING) || tail.includes('⌃] skip') || (busy && tail.includes(' question')))) {
+    const questions = codexFollowUp(lines, tail);
+    if (questions) {
+      const running = current.status === 'working' || busy || RETRY.test(tail);
+      return { ...result(running ? 'working' : 'waiting'), ...questions };
+    }
+  }
   if (grok) {
     // Grok's alternate screen keeps the previous reply above the new input.
     // Only the live controls can override the outcome of the previous turn.
@@ -138,7 +180,8 @@ export function agentState(card, snap, now, screenText, typed = {}) {
 }
 
 export const deriveStatus = (...args) => agentState(...args).status;
-export const needsAttention = (s, exitCode) => ['waiting', 'error', 'blocked'].includes(s) || (s === 'exited' && !!exitCode);
+export const needsAttention = (s, snap) => snap?.pendingQuestions > 0 ||
+  ['waiting', 'error', 'blocked'].includes(s) || (s === 'exited' && !!snap?.exitCode);
 export const isRunning = s => s === 'starting' || s === 'working';
 export const unstarted = c => !!c.stationRun && !c.sid && !c.startedAt;
 export let sessionLabels;

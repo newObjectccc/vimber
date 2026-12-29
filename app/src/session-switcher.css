@@ -84,8 +84,9 @@
 #session-finder [aria-pressed=true] { color:var(--blue); background:var(--vc-soft); font-weight:700; }
 #sf-list { min-height:0; overflow:auto; overscroll-behavior:contain; padding:2px 9px 8px; }
 #sf-list:empty { display:none; }
+#sf-list:has(.sf-status.pending) { --status-width:12em; }
 #sf-list [role=option] {
-  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,5em) minmax(0,9em); align-items:center;
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,5em) minmax(0,var(--status-width,9em)); align-items:center;
   gap:12px; padding:9px 12px; cursor:pointer; border-radius:8px;
 }
 #sf-list [aria-selected=false]:hover { background:var(--vc-tint); }

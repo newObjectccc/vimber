@@ -3,7 +3,7 @@ import { esc } from './ansi.js';
 import { keymap, shortcut, keyHint } from './bindings/runtime.js';
 import { ariaKeys } from './bindings/notation.js';
 import { cardTitles } from './canvas.js';
-import { agentName, html, text } from './canvas-dom.js';
+import { agentName, html, questionLabel, text } from './canvas-dom.js';
 import { isRunning, needsAttention, sessionLabels, unstarted } from './agent-status.js';
 import { icon } from './plugins/ui.js';
 
@@ -29,7 +29,7 @@ export function sessionIndex(state, host, expanded) {
     for (const c of list) {
       if (c.kind || !projects.has(c.ws)) continue;
       const status = host.statusOf(c), snap = host.snaps.get(c.id);
-      const pending = needsAttention(status, snap?.exitCode);
+      const pending = needsAttention(status, snap);
       const running = isRunning(status);
       counts.all++;
       if (pending) counts.pending++;
@@ -39,8 +39,9 @@ export function sessionIndex(state, host, expanded) {
       const name = projects.get(c.ws), path = host.tilde(c.ws);
       const project = duplicate.has(name) ? path : name;
       const title = titleOf(c) || tr('Untitled session');
-      const detail = ((pending || status === 'working') && host.details.get(c.id)) ||
+      const phase = ((pending || status === 'working') && host.details.get(c.id)) ||
         (status === 'saved' && unstarted(c) ? tr('Unstarted') : sessionLabels[status] || status);
+      const detail = snap?.pendingQuestions ? questionLabel(snap.pendingQuestions) + ' · ' + phase : phase;
       const current = currentId === c.id;
       const rank = pending ? 0 : running ? 1 : archived ? 4 : current ? 2 : 3;
       const activity = snap?.activity || c.archivedAt || c.startedAt || 0;
@@ -88,7 +89,7 @@ export function createSessionSwitcher(strip, dialog, host) {
         ${icon('search', 14)}<span>${tr('Search sessions')}<span class="ss-more">${tr(', projects or agents')}</span></span><kbd>⌘K</kbd>
       </button>
       <div class="ss-right">
-      <button data-scope="pending" title="${tr('Sessions waiting for a response or reporting an error')}" ${popup} disabled>${tr('Pending')} <b>0</b></button>
+      <button data-scope="pending" title="${tr('Sessions with unanswered questions, requests for input or errors')}" ${popup} disabled>${tr('Pending')} <b>0</b></button>
       <button data-scope="running" title="${tr('Running or starting sessions')}" ${popup} disabled>${tr('Running')} <b>0</b></button>
       </div>`;
     dialog.innerHTML = `<div class="sf-head">${icon('search', 19)}
