@@ -77,10 +77,15 @@ async function run() {
       const ui=window.__vc.plugins,s=ui.forSpec(ui.registry.byKey('w')).inspect();
       const invoke=ui.host.invoke;
       ui.host.invoke=(op,args)=>op==='choose_plugin_file'?Promise.resolve({content:config.source}):invoke(op,args);
-      await press(' '); await press('w'); await press('s'); await press('a');
+      await press(' '); await press('w'); await press('s');
+      await until(()=>s.sources.open,'sources');
+      await press('a');
+      // Newer Work Station versions offer signed providers and file import
+      // in the same picker. Choose by ID regardless of language or ordering.
+      if (s.sources.adding) await click('[data-op=source-choose][data-source-id=file]');
       await until(()=>ui.dialog.open,'install source');
-      await press('Enter',{metaKey:true}); await until(()=>!ui.dialog.open,'installed');
-      await press('j');
+      await press('Enter',{metaKey:true}); await until(()=>!ui.dialog.open && !s.busy,'installed');
+      for (let i=0; i<s.sources.options.length && s.sources.current.id!=='source-company'; i++) await press('j');
       assert(s.sources.current.id==='source-company','choose company');
       await press('Enter'); await until(()=>!s.busy && !s.sources.open,'company feed');
       assert(s.row.item.code==='CO-1','external row selected');

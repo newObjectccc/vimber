@@ -315,10 +315,11 @@
     const file = JSON.parse((await h.rpc('catalog')).files.find(x=>x.file==='focus.json').content);
     assert(!file.opts && !file.view.icon, 'derived file shadowed base defaults');
     await log('create view: conflicting shortcut rejected before writing, independent view inherited Work Station');
+    await until(() => !h.acting, 'derived view saved');
     await click('[data-example=triage]');
-    await until(() => h.registry.byKey('r'), 'new extension');
+    await until(() => !h.acting && h.registry.byKey('r'), 'new extension');
     await click('[data-example=personal]');
-    await until(() => h.registry.byKey('w')?.opts.workspaceByProject.PAY === 'checkout', 'override');
+    await until(() => !h.acting && h.registry.byKey('w')?.opts.workspaceByProject.PAY === 'checkout', 'override');
     await snap('manager');
     await click('[data-op=toggle][data-id=work-station]');
     await until(() => !h.acting && !h.registry.byCommand('work'), 'disable');

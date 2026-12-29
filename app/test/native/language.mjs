@@ -61,11 +61,12 @@ async function drive(pass) {
       await until(()=>!preferences.dialog.open,'close settings');
     };
     const views = async language => {
-      for (const [selector,header] of [['[data-plugin="work-station"]','.ls-top h1'],
-          ['[data-plugin="codediff"]','.cd-top h1'],['[data-manage]',null]]) {
+      // A translated header can appear before the Git scan has produced
+      // a file or the source catalog can be used. Wait for the real controls.
+      for (const [selector,control] of [['[data-plugin="work-station"]','[data-op="connect"]'],
+          ['[data-plugin="codediff"]','[data-cd="stage"]'],['[data-manage]','[data-op="package-install"]']]) {
         $(selector).click();
-        await until(()=>h.visible && (!header || $(header)),'open '+selector);
-        await wait(350);
+        await until(()=>h.visible && !h.acting && h.page.querySelector(control),'open '+selector);
         const body = h.page.innerText;
         const key = h.panel === 'manager' ? 'plugins' : h.spec.id;
         await log('VIEW '+key+' '+language+' '+body.slice(0,520).replaceAll('\n',' '));
