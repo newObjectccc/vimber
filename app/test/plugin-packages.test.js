@@ -272,6 +272,17 @@ test('the exported author kit scaffolds, packs and validates outside the app wit
     assert.equal(run.status,0,run.stderr);
   }
   assert.deepEqual(unpack(readFileSync(join(kit,'session-timeline.vimber'),'utf8')),example);
+  for (const guide of ['README','plugins/PANELS','plugins/SOURCES']) {
+    const en = readFileSync(join(kit,guide+'.md'),'utf8');
+    const zh = readFileSync(join(kit,guide+'.zh-CN.md'),'utf8');
+    assert.match(en, /Settings → Language/);
+    assert.match(zh, /简体中文/);
+    assert.ok(en.includes(guide.split('/').at(-1)+'.zh-CN.md'));
+    assert.ok(zh.includes(guide.split('/').at(-1)+'.md'));
+  }
+  const counter = unpack(readFileSync(join(kit,'my-counter.vimber'),'utf8'));
+  assert.match(counter.manifest.description, /standalone panel/);
+  assert.match(counter.manifest.locales['zh-CN'].description, /独立面板/);
   const starter = join(kit,'vimber-source-tickets');
   for (const [cwd,args] of [
     [kit,['plugins/source-sdk/init.mjs','tickets']],

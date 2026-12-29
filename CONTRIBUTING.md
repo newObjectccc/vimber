@@ -1,23 +1,18 @@
-# 参与 Vimber 开发
+# Contribute to Vimber
 
-请先用一条可以重现的用户操作说明问题、期望结果和实际结果。首次贡献可从文档、测试、快捷键提示或独立插件开始。涉及新的原生服务、权限、插件接口或存储迁移时，建议先在 Issue 里讨论边界和兼容策略。敏感问题请使用[私密渠道](SECURITY.md)。
+[简体中文](CONTRIBUTING.zh-CN.md) · [Security](SECURITY.md)
 
-## 在哪里提交改动
+Use this repository for the Mac and Pocket apps, relay, native services, bundled source verification and shared contracts. Change driver behavior in [Work Station](https://github.com/newObjectccc/vimber-workstation) or [Codediff](https://github.com/newObjectccc/vimber-codediff). Each [source](README.md#from-ticket-to-commit) has its own mapping, fixtures and tests. Prefer [panels or source adapters](app/plugins/README.md) for extensions within the public contracts.
 
-| 功能 | 入口 |
-| --- | --- |
-| 画布、终端与会话 | [桌面代码](app/src) · [原生服务](app/src-tauri/src) |
-| 插件加载、权限与兼容 | [宿主](app/src/plugins) · [协议与开发包](app/plugins) |
-| 移动端与配对 | [Pocket](app/pocket) · [Relay](relay) |
-| 工作台界面与流程 | [vimber-workstation](https://github.com/newObjectccc/vimber-workstation) |
-| 差异审阅与交互 | [vimber-codediff](https://github.com/newObjectccc/vimber-codediff) |
-| 任务映射 | [各来源独立仓库](README.md#任务从哪里来) |
+## Interface languages
 
-独立插件在自己的仓库测试。宿主内的 SDK 快照可以复制到独立仓库，修改协议后请同时验证旧包和新包。更新 `app/plugins/sources/` 时只复制来自对应发布版的签名包，逐字节比对并运行宿主检查。不要直接编辑安装包。
+Write app-owned labels as English literals and add Simplified Chinese values in the matching `zh-CN.js` catalog. Use `tr('Open {0}', name)` to keep user input separate. Preserve numbered placeholders. Rebuild persistent labels on language changes. Keep previously saved content, command names, shortcuts, protocol fields and IDs stable. Avoid translating arbitrary CLI output, filenames or task text.
 
-## 本地检查
+Check an empty profile and a previous layout with no preference. Both should open in English. Switch in **Settings → Language**, check the menu and plugin, reopen and switch back. Pocket uses its own saved choice. Test a Chinese title in English UI and an English title in Chinese UI. See [language tests](app/test/language.test.js) and [catalog checks](app/test/language-catalog.test.js).
 
-使用一台 Mac，安装 Node.js 22.14 或更高的 22.x、稳定版 Rust、Xcode 命令行工具和 tmux。以下命令从仓库根目录执行，常规检查不需要真实平台凭据。运行桌面开发服务可在 `app/` 执行 `npm run tauri -- dev`，请避免与已安装的应用共用运行中的数据目录。
+## Run locally
+
+Use macOS, Node.js 22.14+ in the 22.x series, stable Rust, Xcode command line tools and tmux. Run the following from the root without production credentials. For development run `npm run tauri -- dev` in `app/`.
 
 ```sh
 (cd app && npm ci --ignore-scripts && npm test && npm run build)
@@ -27,9 +22,9 @@
 (cd relay && npm ci --ignore-scripts && npm test)
 ```
 
-### 实测驱动升级
+### Test driver upgrades
 
-在 `app/` 执行下面的命令。准备两个目录，每个各含 `work-station.vimber` 和 `codediff.vimber`，可从对应发行版复制并改名。至少一个插件需要较高的新版本，另一个允许提供相同文件以测试同版重装。测试先验签，再用独立的 HOME、SQLite 与 tmux 验证安装、拒绝篡改、更新、停用、重启和卸载。测试会打开原生窗口，文件选择用预置包代替。
+From `app/` prepare two directories containing signed `work-station.vimber` and `codediff.vimber`. Include at least one newer version. The other can be identical to exercise reinstallation. Use isolated application data and a private tmux socket.
 
 ```sh
 npm run build
@@ -44,10 +39,10 @@ node plugins/seed.mjs "$sandbox/Plugins" "$VIMBER_RELEASES"/*.vimber
 node test/native/official-plugins.mjs "$sandbox"
 ```
 
-测试二进制包含脚本执行入口，严禁对外分发。更多场景见[桌面手册](app/README.md)。对照[发行指南](RELEASING.md)从干净源码重新构建发布版。
+E2E binaries execute test scripts. Keep them local. See [the desktop guide](app/README.md) for other workflows. Rebuild distribution binaries from clean sources using the [release guide](RELEASING.md).
 
-## 提交前
+## Before sending a change
 
-- 一个 PR 解决一个问题，说明用户会看到的变化和验证结果。界面变动请附无个人信息的截图，注明键盘和触控板操作是否一致。
-- 保留兼容旧数据和已有插件的测试。修改故障处理时请覆盖失败后重试，避免把凭据、真实任务或终端原文写入日志。
-- 请使用有权提交的代码和素材，注明第三方来源与许可。提交前检查 `git diff --cached` 和 Git 提交邮箱的公开范围。项目许可见 [LICENSE](LICENSE)。
+- Keep each pull request focused. Describe the visible behavior, reproduction steps and checks. Remove personal data from screenshots. Cover keyboard and pointer input for interactive changes.
+- Preserve compatibility tests for old layouts and installed plugins. Exercise failure and recovery. Keep real tickets, terminal output and credentials out of logs.
+- Use code and assets you have permission to contribute. Include third-party credits and licenses. Review `git diff --cached` and the author address before publishing. See [LICENSE](LICENSE).

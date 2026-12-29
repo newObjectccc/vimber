@@ -7,8 +7,8 @@ import { dirname, join, resolve } from 'node:path';
 import { builtinFiles } from './author.mjs';
 
 const files = [
-  'plugins/PANELS.md', 'plugins/panel.schema.json', 'plugins/manifest.schema.json',
-  'plugins/SOURCES.md', 'plugins/source-sdk/protocol.js', 'plugins/source-sdk/pack.mjs',
+  'plugins/PANELS.md', 'plugins/PANELS.zh-CN.md', 'plugins/panel.schema.json', 'plugins/manifest.schema.json',
+  'plugins/SOURCES.md', 'plugins/SOURCES.zh-CN.md', 'plugins/source-sdk/protocol.js', 'plugins/source-sdk/pack.mjs',
   'plugins/source-sdk/i18n.js', 'plugins/source-sdk/init.mjs', 'plugins/source-sdk/verify.mjs', 'plugins/source-sdk/source.d.ts',
   'plugins/official-keys.json', 'plugins/driver-sdk/i18n.js', 'plugins/driver-sdk/protocol.js', 'plugins/driver-sdk/verify.mjs',
   'plugins/pack.mjs', 'plugins/check.mjs', 'plugins/author.mjs',
@@ -37,6 +37,7 @@ function createKit(out) {
     'node plugins/pack.mjs my-counter',
     'node plugins/check.mjs my-counter.vimber',
     '```', '',
+    'Vimber opens in English. Choose **Settings → Language** for Simplified Chinese. For Chinese terminal messages, run `export VIMBER_LANGUAGE=zh-CN`.', '',
     'In Vimber run `:plugins`, choose **Install plugin…**, select `my-counter.vimber` and run `:my-counter`.', '',
     'See the [Work Station source guide](plugins/SOURCES.md) for tickets or mail.', '',
     '```sh',
@@ -49,14 +50,15 @@ function createKit(out) {
   ].join('\n'));
   writeFileSync(join(out,'README.zh-CN.md'), [
     '# Vimber 插件开发包 · API v2', '', '[English](README.md)', '',
-    '用 Node.js 22 在这里打开终端，按[开发指南](plugins/PANELS.md)开始。无需安装依赖。', '',
+    '用 Node.js 22 在这里打开终端，按[开发指南](plugins/PANELS.zh-CN.md)开始。无需安装依赖。', '',
     '```sh',
     'node plugins/pack.mjs --init my-counter',
     'node plugins/pack.mjs my-counter',
     'node plugins/check.mjs my-counter.vimber',
     '```', '',
+    'Vimber 默认使用英文。在 **Settings → Language** 选择「简体中文」。终端工具可运行 `export VIMBER_LANGUAGE=zh-CN` 切换中文。', '',
     '在 Vimber 输入 `:plugins`，点「安装插件…」选择 `my-counter.vimber`，再输入 `:my-counter`。', '',
-    '要接入自己的工单或邮件，请看 [Work Station 来源指南](plugins/SOURCES.md)。', '',
+    '要接入自己的工单或邮件，请看 [Work Station 来源指南](plugins/SOURCES.zh-CN.md)。', '',
     '```sh',
     'node plugins/source-sdk/init.mjs my-company',
     'cd vimber-source-my-company',

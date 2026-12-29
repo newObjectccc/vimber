@@ -1,16 +1,14 @@
-# 发布 Vimber
+# Release Vimber
 
-桌面、两个官方驱动和四个来源仓库分别维护版本、标签和 Release。首次公开时，先创建对应的仓库并启用私密漏洞报告。只有确认有权公开的代码和素材才可进入发行标签。提交历史、账号邮箱、实际下载文件都要单独检查。
+[简体中文](RELEASING.zh-CN.md) · [Contributor checks](CONTRIBUTING.md)
 
-## 1. 选择本次交付
+The desktop, Pocket, two drivers and four source projects have independent versions. Each repository controls its tags and releases. Before going public, enable private vulnerability reports and check publication rights, assets, Git history, identities and the actual downloads.
 
-| 要交付的内容 | 准备工作 |
-| --- | --- |
-| 纯主程序 | 只需本仓库。三个随附来源仍在宿主中，使用它们需要 Work Station。 |
-| 纯主程序和预装版 | 另备独立发行的 [Work Station](https://github.com/newObjectccc/vimber-workstation/releases/latest) 和 [Codediff](https://github.com/newObjectccc/vimber-codediff/releases/latest) 签名安装包。 |
-| 插件开发包 | 两种构建均自动生成。解压后的根目录有说明、SDK、示例和本机校验器。 |
+## Choose a build
 
-在 Apple 芯片的 Mac 上打开一个干净的发布检出。需要 Node.js 22.14 或更高的 22.x、Rust stable、Xcode、Python 3 和 tmux。请先运行[贡献指南](CONTRIBUTING.md)的检查，确认三份桌面版本一致。不要把 Pocket 与桌面版本号绑在一起。
+The standalone desktop uses only this repository. It includes three source packages that require Work Station to use. For a preloaded build, obtain verified releases of [Work Station](https://github.com/newObjectccc/vimber-workstation/releases/latest) and [Codediff](https://github.com/newObjectccc/vimber-codediff/releases/latest). Both build modes produce a standalone plugin kit with bilingual guides.
+
+Use a clean checkout on Apple silicon with Node.js 22.14+ in the 22.x series, stable Rust, Xcode, Python 3 and tmux. Run the contributor checks. Ensure the three desktop version fields agree. Pocket has a separate version.
 
 ```sh
 node -p 'require("./app/package.json").version'
@@ -21,11 +19,11 @@ git log --all --format='%an <%ae> | %cn <%ce>' | sort -u
 (cd app && npm ci --ignore-scripts && node plugins/check.mjs plugins/sources/*.vimber)
 ```
 
-涉及官方来源更新时，按各自仓库的说明重建并核验 `.vimber`，用 `cmp` 对照 `app/plugins/sources/` 中同 ID 的文件。检查主题、图标、运行时依赖与[第三方声明](THIRD_PARTY_NOTICES.md)。本机临时文件、真实账号、钥匙串导出和发布密钥均留在仓库外。
+Rebuild and verify updated official sources in their own repositories. Use `cmp` against the matching files in `app/plugins/sources/`. Review themes, icons, runtime dependencies and [notices](THIRD_PARTY_NOTICES.md). Keep private profiles, keychain exports and signing keys outside the repository.
 
-## 2. 本机演练
+## Rehearse locally
 
-在仓库根目录运行，输出目录必须不存在。脚本重新构建发行二进制，复制到新目录，核对驱动，附上声明，签名后压缩并解压复核。不要用测试构建替代这一步。
+At the repository root choose a new output directory. The script rebuilds, copies, checks optional drivers, adds notices, signs locally, compresses and verifies the extracted result.
 
 ```sh
 tag="v$(node -p 'require("./app/package.json").version')"
@@ -33,21 +31,21 @@ node scripts/macos-release.mjs local release
 node scripts/macos-release.mjs verify-local release "$tag"
 ```
 
-同时生成预装版，改用以下命令。两个驱动文件使用本机下载的实际路径。示例中 `WS_PACKAGE` 与 `DIFF_PACKAGE` 分别指向已验证的两个安装包。
+To also produce the preloaded app, supply the actual driver paths in place of the standalone build command.
 
 ```sh
 node scripts/macos-release.mjs local release "$WS_PACKAGE" "$DIFF_PACKAGE"
 ```
 
-本地 ZIP 带 `-local`，只供本机测试。安装验收请用隔离的数据目录和 tmux socket，确认裸版没有两个驱动，预装版能用 `Space w` 和 `Space g`，并确认首次启动、卸载、更新、已保存的快捷键和旧会话。不要覆盖在用的应用。
+Archives marked `-local` are for local testing. Use a separate data directory and tmux socket. Check that the standalone edition has no drivers, and that `Space w` and `Space g` work in the preloaded edition. Check both languages, previous profiles, overrides, custom key bindings, first launch, updates, uninstall and session recovery.
 
-## 3. 对外分发前签名和公证
+## Sign and notarize a public release
 
-配置 [Apple Developer ID 与公证](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。在本机钥匙串准备好签名身份和 `notarytool` 配置。仓库的 Actions 变量只需要公开团队编号 `VIMBER_TEAM_ID`。发布私钥、Apple 凭据和插件签名密钥都不要上传给 Actions。
+Use [Apple Developer ID and notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). Configure a signing identity and `notarytool` profile in the local keychain. Only the public `VIMBER_TEAM_ID` is needed as an Actions variable.
 
-- `VIMBER_TEAM_ID` 为十位团队编号。
-- `VIMBER_DEVELOPER_ID` 为钥匙串中以 `Developer ID Application: ` 开头、以团队编号括号结尾的完整身份名称。
-- `VIMBER_NOTARY_PROFILE` 为 `xcrun notarytool store-credentials` 保存的配置名称。
+- `VIMBER_TEAM_ID` contains the ten-character team ID.
+- `VIMBER_DEVELOPER_ID` contains the complete Developer ID Application identity including the team ID in parentheses.
+- `VIMBER_NOTARY_PROFILE` is the name saved with `xcrun notarytool store-credentials`.
 
 ```sh
 tag="v$(node -p 'require("./app/package.json").version')"
@@ -55,11 +53,11 @@ node scripts/macos-release.mjs public release "$WS_PACKAGE" "$DIFF_PACKAGE"
 node scripts/macos-release.mjs verify release "$tag"
 ```
 
-仅发纯主程序时省去最后两个包路径。`public` 会把应用提交给 Apple 公证，随后装订并校验证明。签名、团队编号、公证、系统评估或校验值有一项失败就停止。不要改名上传本机版。请在另一台干净的 Mac 上用实际下载的 ZIP 再验一次首次打开与插件安装。
+Omit both package paths for a standalone release. Public mode submits to Apple, staples and verifies the result. Stop on a failed signature, team, ticket, assessment or checksum check. Keep local archives out of public releases. Verify first launch and driver installation on a clean Mac using the downloaded archive.
 
-## 4. GitHub Release
+## Publish through GitHub
 
-确认已登录预期发布账号、远端仓库和标签均正确。由维护者单独建立并推送对应已验收提交的 `vX.Y.Z` 标签。创建草稿前确认本次检出的提交与该标签一致，重新检查 `release/`，只上传验证过的目录。以下步骤需要发布权限，只有决定公开该版本时才执行。
+The maintainer verifies the account, repository and reviewed commit, then separately creates and pushes the matching `vX.Y.Z` tag. Confirm the checked-out commit matches before creating a draft.
 
 ```sh
 set -e
@@ -74,6 +72,4 @@ gh release download "$tag" --repo "$repo" --dir "$download"
 node scripts/macos-release.mjs verify "$download" "$tag"
 ```
 
-在草稿里说明平台、预装插件版本、升级兼容性、已知限制和 SHA-256 校验方法。核对草稿附件和下载实测后，由维护者手动发布。发布后 [只读工作流](.github/workflows/release.yml) 会从 GitHub 重新下载并验证，也可选中对应标签手动重跑。它没有发布权限。
-
-正式版出现问题时，先暂停推荐和下载，说明受影响版本与已知风险，保留原始证据。需要修复时发布新版本和新校验值，切勿静默替换同名资产。
+Review the draft and downloaded files before manual publication. The [read-only workflow](.github/workflows/release.yml) downloads and verifies assets after publication or on manual rerun. It has no publish permission. For a faulty release, pause distribution, document affected versions, retain evidence and ship a new version with fresh checksums. Never silently replace same-name assets.
