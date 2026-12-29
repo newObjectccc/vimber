@@ -46,7 +46,7 @@ When the maintainer publishes a [release](https://github.com/newObjectccc/vimber
 Place the ZIP next to that release’s `SHA256SUMS.txt`. In the download directory, replace the example filename and compare the entire digest with the entry for that exact file.
 
 ```sh
-shasum -a 256 Vimber-0.2.2-arm64.zip
+shasum -a 256 Vimber-0.2.3-arm64.zip
 ```
 
 Stop if the values differ. Unzip the verified archive, move Vimber to Applications, then open it. For an unidentified developer warning, check the publisher and build notes first. A locally signed test build may lack Apple notarization. You can build from the reviewed source above.

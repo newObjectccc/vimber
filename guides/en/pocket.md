@@ -56,11 +56,23 @@ On the Mac, open `:mobile` and grant **Allow adding projects** for this device. 
 
 Only existing folders can be added from Pocket. To create a folder, use [`:add` on the desktop](start.md#session). Removing this permission returns the device to its paired project and keeps projects on the Mac.
 
+<a id="html"></a>
+
+## Read an HTML report from your Mac
+
+To try this offline, choose **Try demo → Prepare release notes** and tap **Preview** beside `release-notes.html`.
+
+1. Update both apps to builds that support HTML preview. Keep the Mac awake with Vimber running. Open **Mobile → Permissions** for your phone, enable **Preview HTML from agent replies** and save. An existing pairing works, even with replies disabled.
+2. Tap a report link in an agent reply. For a plain file path, tap **Preview** below the message. Jump to sections or tap a picture to enlarge it. Reload to read an updated copy from the Mac. Going back keeps your draft.
+3. For a link like `http://localhost:8080/`, check that port 8080 on the Mac is dedicated to a static site you trust. Enter `8080` under **Local preview port** in the same permissions panel and save. Leave it empty for local files alone.
+
+Pocket uses the existing encrypted connection. The devices can be on different networks and the report can stay private. Ask the agent to put the report in the shared project, for example `.report/trip/index.html` with styles and pictures in an adjacent `assets/` folder. Pocket displays static content. Open pages that depend on JavaScript on the Mac.
+
 <a id="access"></a>
 
 ## Understand access
 
-Recent messages can contain sensitive information. Approvals for Claude commands, file transfers, adding projects, APK downloads, session management and deleting cards have separate permissions. Read the entire command, project and session before approving. Cancel to leave a request pending.
+Recent messages can contain sensitive information. Approvals for Claude commands, file transfers, adding projects, HTML previews, APK downloads, session management and deleting cards have separate permissions. Read the entire command, project and session before approving. Cancel to leave a request pending.
 
 If Pocket is read-only, check reply permission, the Mac connection, the CLI status and unsent drafts. A terminal in use on the Mac can temporarily block replies. Revoke a lost device **on the Mac**. Removing a pairing locally on the phone leaves the Mac authorization in place.
 

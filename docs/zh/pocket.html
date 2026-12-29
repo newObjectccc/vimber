@@ -56,11 +56,11 @@
         <h1>Vimber Pocket</h1>
         <div class="dek"><p>用手机或平板查看 Agent 回复，终端继续在 Mac 上运行。先试用离线示例，再决定是否设置中继和共享真实项目。</p>
 </div>
-        <details class="toc-small"><summary>本页目录</summary><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></details>
+        <details class="toc-small"><summary>本页目录</summary><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#working">在 Agent 工作时发送消息</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#html">在手机上看 Mac 里的 HTML 报告</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></details>
 
 
         <div class="prose"><section id="language"><h2><a href="#language">在手机上切换语言</a></h2>
-<p>Pocket 0.2.6 默认使用英文。首次配对时点 <strong>English</strong> 选择「简体中文」。已连接时，在会话列表点 Mac 名称，打开 <strong>Connection and permissions → Language</strong>。每台设备独立保存，切换桌面语言不会改变手机界面或消息原文。</p>
+<p>Pocket 0.2.7 默认使用英文。首次配对时点 <strong>English</strong> 选择「简体中文」。已连接时，在会话列表点 Mac 名称，打开 <strong>Connection and permissions → Language</strong>。每台设备独立保存，切换桌面语言不会改变手机界面或消息原文。</p>
 </section>
 <section id="demo"><h2><a href="#demo">免登录试用</a></h2>
 <p>在 Pocket 选择<strong>体验示例</strong>。打开「漫游日记」，进入「修复日历跨时区显示」，点「核对并允许」查看 <code>npm test -- calendar</code>。点「取消」，审批请求仍然保留。在真实会话里，只有再点「允许一次」才会批准这条请求。再进「离线地图缓存策略」看代码并试着回复。示例不会执行命令，退出示例后消息清空。</p>
@@ -79,12 +79,31 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <li>在 Mac 按 <code>⌘;</code> 回画布。手机打开原会话。如果授权了回复，核对最后一条消息再发一句，原卡片应出现新一轮内容。</li>
 </ol>
 </section>
+<section id="working"><h2><a href="#working">在 Agent 工作时发送消息</a></h2>
+<p>Mac 端需要 Vimber 0.2.3 或更高版本，手机端需要 Pocket 0.2.7 或更高版本。打开进行中的 Codex、Claude Code、Pi、Droid 或 Grok Build 会话，输入框下方会出现三个操作。</p>
+<ul>
+<li><strong>排队</strong>。有回复权限即可使用。进行中按 <code>⌘ Enter</code> 或 <code>Ctrl Enter</code> 也会排队。每轮回复结束后，Mac 按顺序发下一条。点队列可移除消息或取回文字到草稿。取回文字或移除消息时会丢弃该条排队附件。</li>
+<li><strong>暂停</strong>。确认后中断本轮，保留原会话和草稿，已经执行的操作仍然生效。队列同时暂停，点「恢复队列」才会继续发送。想继续被中断的任务，需要再发一条指令。</li>
+<li><strong>立即发送</strong>。先预览消息，确认后 Mac 中断当前任务，核实原会话已能接收输入，再优先发送这条消息。原先排队中的消息会在新回复结束后依次发送。如果提示未确认送达，请核对会话再决定是否重试。</li>
+</ul>
+<p>后两项需要在 Mac 的「移动端 → 权限」为这台手机勾选「中断回复与立即发送」并保存。默认关闭，已配对手机无需重新配对。在 Mac 按 <code>⌘;</code> 回到画布，释放正在使用的终端。审批和选择题请单独处理。</p>
+<p>每个会话由一台设备排队，最多五条。Mac 确认排队后，手机可以离线。请保持 Mac 上的 Vimber 运行。消息六小时后过期，退出 Vimber、重启 Mac 或撤销回复权限都会清空待发队列。如果电脑先发了另一条指令，请核对会话和队列后再继续。</p>
+</section>
 <section id="projects"><h2><a href="#projects">从手机添加已有的 Mac 项目</a></h2>
 <p>在 Mac 的 <code>:mobile</code> 里给这台设备开启「允许添加项目」。只授权愿意共享的父目录，范围包括其中已有和将来的项目。在手机上点「添加项目」，逐级进入文件夹，核对名称再确认。离线示例可以试试「实验室」里的「山野天气」。<a href="../media/pocket-confirm-zh.webp">查看确认页</a>。</p>
 <p>手机只能选择已有的目录。新建目录请在<a href="start.html#session">桌面画布使用 <code>:add</code></a>。关闭此权限后，设备回到原配对项目，已添加的项目仍保留在 Mac 上。</p>
 </section>
+<section id="html"><h2><a href="#html">在手机上看 Mac 里的 HTML 报告</a></h2>
+<p>先试用可以选「体验示例 → 整理发布说明」，点 <code>release-notes.html</code> 旁的「预览」。</p>
+<ol>
+<li>将 Mac 和 Pocket 都更新到支持 HTML 预览的版本。Mac 保持唤醒并打开 Vimber。在「移动端」找到已配对的手机，点「权限」，开启「预览 Agent 回复中的 HTML」并保存。无需重新配对，也可以只给阅读权限。</li>
+<li>在手机原会话中点 Agent 回复里的报告链接。如果回复只写了文件路径，点下方的「预览」。可以读正文、跳到页内章节、点开配图。点右上角刷新可重新读取 Mac 上的版本，返回时保留草稿。</li>
+<li>若链接是 <code>http://localhost:8080/</code>，手机会提示需要的端口。请先确认 Mac 上的 8080 只用于你信任的静态网站，再在该设备的「本机预览端口」中填 <code>8080</code> 并保存。只看文件时留空即可。</li>
+</ol>
+<p>报告内容通过原配对的加密连接传输。手机和 Mac 可以在不同网络，无需将网页发布到公网。请让 Agent 把报告、样式和图片放在共享项目里，例如 <code>.report/行程/index.html</code> 及其旁边的 <code>assets/</code>。手机显示静态内容，依赖 JavaScript 的页面请在 Mac 上打开。</p>
+</section>
 <section id="access"><h2><a href="#access">管理访问范围</a></h2>
-<p>最近的会话消息也可能含敏感信息。Claude 命令审批、文件发送、添加项目、APK 下载、会话管理与删除卡片分别授权。审批前读完整条命令，核对项目和会话。点取消可保留待处理状态。</p>
+<p>最近的会话消息也可能含敏感信息。Claude 命令审批、文件发送、添加项目、HTML 预览、APK 下载、会话管理与删除卡片分别授权。审批前读完整条命令，核对项目和会话。点取消可保留待处理状态。</p>
 <p>如果手机只能读，检查回复权限、Mac 连接、CLI 状态和未发送的草稿。Mac 正在操作终端时可能暂时不能回复。设备遗失请在 <strong>Mac 上撤销授权</strong>。仅在手机移除记录仍会保留 Mac 端授权。</p>
 <figure><a href="../media/tablet.webp" data-zoom><img src="../media/tablet.webp" alt="平板宽度下，Pocket 同屏展示会话列表与对话。使用离线示例。" loading="lazy"></a><figcaption>平板宽度下，Pocket 同屏展示会话列表与对话。使用离线示例。</figcaption></figure>
 </section>
@@ -101,11 +120,11 @@ npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
           <span><a href="contribute.html">参与贡献</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></nav></aside>
+      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#working">在 Agent 工作时发送消息</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#html">在手机上看 Mac 里的 HTML 报告</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>
-    <span>macOS &nbsp; · &nbsp; v0.2.2</span>
+    <span>macOS &nbsp; · &nbsp; v0.2.3</span>
     <a href="contribute.html">参与贡献</a>
     <a href="../assets/license.txt">Apache 2.0</a>
     <a href="../assets/theme-licenses.txt">主题许可</a>

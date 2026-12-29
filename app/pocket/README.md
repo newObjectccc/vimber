@@ -71,6 +71,15 @@ Review the filename and size, then download. Pocket verifies SHA-256 before offe
 
 Keep the Mac awake and Pocket in the foreground. After replacement refresh the session. After interruption start again. The checksum confirms transfer integrity. Verify the publisher separately. Pocket saves files without launching an installer.
 
+## Preview HTML from your Mac
+
+Update both apps to builds that support HTML preview. On the Mac open **Mobile → Permissions** for a paired phone, enable **Preview HTML from agent replies** and save. This starts off and works independently of replies and downloads. Tap a link in an agent’s final answer or **Preview** below a plain path. To try it offline, open **Try demo → Prepare release notes** and preview `release-notes.html`.
+
+- **Project files** can be relative paths or absolute paths to `.html` or `.htm` files inside the shared project, including `.report/task/index.html`. Keep stylesheets and pictures beside the report or in subfolders. Other projects, other hidden directories, symlinks and hard links are excluded.
+- **Local static sites** require a dedicated port you trust (1024 to 65535) in that device’s Mac permissions. Examples include `http://localhost:8080/`, `http://127.0.0.1:8080/doc/` and `http://[::1]:8080/page.html`. This grant spans projects visible to this phone. Avoid admin and API ports. Credentials, query strings and redirects are unsupported. Clear the port to disable site access.
+- **Reading** starts with a tap. The encrypted pairing carries the document first and pictures next. Jump to sections, enlarge pictures, reload from the Mac or go back to your draft. Pocket disables page scripts, form submission and external resources. Open dynamic apps on the Mac.
+- **Limits** are 2 MiB for UTF-8 HTML source, 16 linked stylesheets totaling 1 MiB and 64 pictures up to 16 MiB each and 24 MiB combined. PNG, JPEG, GIF, WebP and SVG are supported. Check relative paths and retry if pictures are missing. Turning off preview permission stops the transfer and closes the viewer.
+
 ## What travels
 
 - Pair one Mac per mobile device and up to 12 devices per Mac. The active project's root-level sessions include up to 180 recent cards and, with management, 120 archived cards. Long titles can reduce these limits. Plans, Work Station jobs, custom agents, subdirectory cards and notes are excluded.

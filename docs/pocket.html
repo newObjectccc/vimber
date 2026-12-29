@@ -56,11 +56,11 @@
         <h1>Vimber Pocket</h1>
         <div class="dek"><p>Read an agent’s reply on a phone or tablet. The Mac still runs the terminal. Try the offline example before setting up a relay or sharing a real project.</p>
 </div>
-        <details class="toc-small"><summary>On this page</summary><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#projects">Add an existing Mac project</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></details>
+        <details class="toc-small"><summary>On this page</summary><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></details>
 
 
         <div class="prose"><section id="language"><h2><a href="#language">Choose the phone language</a></h2>
-<p>Pocket 0.2.6 starts in English. Choose <strong>English → 简体中文</strong> on the pairing screen, or tap the Mac name in the session list and open <strong>Connection and permissions → Language</strong>. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.</p>
+<p>Pocket 0.2.7 starts in English. Choose <strong>English → 简体中文</strong> on the pairing screen, or tap the Mac name in the session list and open <strong>Connection and permissions → Language</strong>. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.</p>
 </section>
 <section id="demo"><h2><a href="#demo">Try it without an account</a></h2>
 <p>Choose <strong>Try demo</strong>. Open <strong>Travel Journal → Fix calendar dates across time zones</strong>. Tap <strong>Review and allow</strong> to inspect <code>npm test -- calendar</code>. Tap <strong>Cancel</strong> and check that the request is still pending. In a live session, the second action, <strong>Allow once</strong>, would approve the request. Open <strong>Offline map cache strategy</strong> to try code and a reply. The sample never runs the command. Exiting the demo clears its messages.</p>
@@ -79,12 +79,31 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <li>Return to the Mac canvas with <code>⌘;</code>. Open the original session on the phone. If replies are enabled, check the latest message and send a short follow-up. It should appear on the same card.</li>
 </ol>
 </section>
+<section id="working"><h2><a href="#working">While an agent is running</a></h2>
+<p>Use Vimber 0.2.3 or later on the Mac and Pocket 0.2.7 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. To try the controls offline, choose <strong>Try demo → Load homepage images faster</strong>.</p>
+<ul>
+<li><strong>Queue</strong> adds a follow-up with reply permission. <code>⌘ Enter</code> or <code>Ctrl Enter</code> also queues while the agent is running. The Mac submits one message after each reply. Tap the queue to remove an item or move its text back to your draft. Removing a message also discards its queued attachments.</li>
+<li><strong>Stop</strong> asks for confirmation, interrupts this turn and keeps the session and your draft. Completed work stays in effect. Any queued messages wait until you choose <strong>Resume queue</strong>. To continue the interrupted task, send a new instruction.</li>
+<li><strong>Send now</strong> shows your message for confirmation. The Mac stops the turn, verifies the same session is ready, then sends your message ahead of the active queue. If it cannot confirm delivery, check the conversation before retrying.</li>
+</ul>
+<p>Enable <strong>Mobile → Permissions → Stop replies and send immediately</strong> on the Mac for this phone and save. This optional permission starts off. Existing pairings work without pairing again. Return to the canvas with <code>⌘;</code> to release the terminal. Resolve approvals and CLI questions separately.</p>
+<p>The queue holds up to five messages per session for one device. Once the Mac confirms a queued message, the phone can disconnect. Keep Vimber running on the Mac. Unsent items expire after six hours and do not survive quitting Vimber, restarting the Mac or revoking reply access. If another turn intervenes, review the conversation and queue before continuing.</p>
+</section>
 <section id="projects"><h2><a href="#projects">Add an existing Mac project</a></h2>
 <p>On the Mac, open <code>:mobile</code> and grant <strong>Allow adding projects</strong> for this device. Choose a parent folder that you are comfortable sharing, including existing and future projects under it. In Pocket tap <strong>Add project</strong>, browse to the folder, check its name and confirm. In the demo try <strong>Trip Photos</strong>. <a href="media/pocket-confirm-en.webp">Check the confirmation screen</a>.</p>
 <p>Only existing folders can be added from Pocket. To create a folder, use <a href="start.html#session"><code>:add</code> on the desktop</a>. Removing this permission returns the device to its paired project and keeps projects on the Mac.</p>
 </section>
+<section id="html"><h2><a href="#html">Read an HTML report from your Mac</a></h2>
+<p>To try this offline, choose <strong>Try demo → Prepare release notes</strong> and tap <strong>Preview</strong> beside <code>release-notes.html</code>.</p>
+<ol>
+<li>Update both apps to builds that support HTML preview. Keep the Mac awake with Vimber running. Open <strong>Mobile → Permissions</strong> for your phone, enable <strong>Preview HTML from agent replies</strong> and save. An existing pairing works, even with replies disabled.</li>
+<li>Tap a report link in an agent reply. For a plain file path, tap <strong>Preview</strong> below the message. Jump to sections or tap a picture to enlarge it. Reload to read an updated copy from the Mac. Going back keeps your draft.</li>
+<li>For a link like <code>http://localhost:8080/</code>, check that port 8080 on the Mac is dedicated to a static site you trust. Enter <code>8080</code> under <strong>Local preview port</strong> in the same permissions panel and save. Leave it empty for local files alone.</li>
+</ol>
+<p>Pocket uses the existing encrypted connection. The devices can be on different networks and the report can stay private. Ask the agent to put the report in the shared project, for example <code>.report/trip/index.html</code> with styles and pictures in an adjacent <code>assets/</code> folder. Pocket displays static content. Open pages that depend on JavaScript on the Mac.</p>
+</section>
 <section id="access"><h2><a href="#access">Understand access</a></h2>
-<p>Recent messages can contain sensitive information. Approvals for Claude commands, file transfers, adding projects, APK downloads, session management and deleting cards have separate permissions. Read the entire command, project and session before approving. Cancel to leave a request pending.</p>
+<p>Recent messages can contain sensitive information. Approvals for Claude commands, file transfers, adding projects, HTML previews, APK downloads, session management and deleting cards have separate permissions. Read the entire command, project and session before approving. Cancel to leave a request pending.</p>
 <p>If Pocket is read-only, check reply permission, the Mac connection, the CLI status and unsent drafts. A terminal in use on the Mac can temporarily block replies. Revoke a lost device <strong>on the Mac</strong>. Removing a pairing locally on the phone leaves the Mac authorization in place.</p>
 <figure><a href="media/tablet-en.webp" data-zoom><img src="media/tablet-en.webp" alt="Pocket shows the list and conversation side by side at tablet width. Offline example." loading="lazy"></a><figcaption>Pocket shows the list and conversation side by side at tablet width. Offline example.</figcaption></figure>
 </section>
@@ -101,11 +120,11 @@ npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
           <span><a href="contribute.html">Contribute</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#projects">Add an existing Mac project</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></nav></aside>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
-    <span>macOS &nbsp; · &nbsp; v0.2.2</span>
+    <span>macOS &nbsp; · &nbsp; v0.2.3</span>
     <a href="contribute.html">Contribute</a>
     <a href="assets/license.txt">Apache 2.0</a>
     <a href="assets/theme-licenses.txt">Theme credits</a>
