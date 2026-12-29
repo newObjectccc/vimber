@@ -154,7 +154,7 @@ test('folder access stays on the granted device and drafts follow the matching p
   await desktop.tick();
   await until(() => tablet.state.agents.length);
   const original = tablet.state.project;
-  await assert.rejects(phone.browse(), /允许添加项目/);
+  await assert.rejects(phone.browse(), /Allow adding projects on your Mac/);
   tablet.draft('原会话草稿');
   tablet.begin('claude');
   const file = new File(['test'], 'draft.md');

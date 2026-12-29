@@ -17,6 +17,7 @@ function init(id) {
   const manifest = {
     api:2,id,version:'1.0.0',description:'A standalone panel. Edit main.js to customize it.',
     view:{ slot:'sidebar.top',kind:'panel',title:id.slice(0,36),icon:'plugin' },
+    locales:{'zh-CN':{title:id.slice(0,36),description:'独立面板。编辑 main.js 即可自定义。'}},
     command:id,keys:{},permissions:[],events:[],
   };
   const code = `let count = 0;
