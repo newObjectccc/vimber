@@ -3,6 +3,7 @@ import { link } from '../../src/mobile/link.js';
 import { endpoint, mobileRequest, newId, readInvitation, validHostKey } from '../../src/mobile/wire.js';
 import { NEW, filesIssue, uploadLimits, supportedLimits } from '../../src/mobile/attachments.js';
 import { sender } from './transfer.js';
+import { pageReader } from './pages.js';
 import { downloader } from './download.js';
 import { mobileTitle } from '../../src/mobile/title.js';
 import { downloadHint, draftIssue } from './view.js';
@@ -13,7 +14,7 @@ export const blank = () => ({
   id: null, messages: [], revision: null, turn: null, queue: null, request: null, partial: false, stream: '',
   pending: null, problem: '', notice: null, drafts: {}, issues: {}, previews: {}, outgoing: {},
   turnControls: false, permissions: {}, error: '', demo: false, agents: [], newAgent: null, features: 1,
-  attachments: {}, uploadLimits, transfer: null, download: null, deleteReview: null, archivedTotal: 0,
+  attachments: {}, uploadLimits, transfer: null, download: null, page: null, deleteReview: null, archivedTotal: 0,
 });
 const sentText = (text, files) => text || (files?.length ? `${tr('Sent')} ` + files.length + ` ${tr('attachments')}` : '');
 const latestUser = messages => {
@@ -33,6 +34,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     update?.(state);
   };
   const replace = delta => change({ ...blank(), ...delta });
+  const pages = pageReader(msg => conn.post({ ...msg, project: state.project }), page => change({ page }));
   const apk = downloader(apkStorage, msg => conn.post({ ...msg, project: state.project }), download => change({ download }));
   const arm = (ms = 18000) => { clearTimeout(timeout); timeout = setTimeout(lost, ms); };
   const upload = sender(
@@ -62,6 +64,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
   function close() {
     endProject({ error: tr('Connection closed') });
     apk.cancel();
+    pages.close();
     upload.cancel();
     ++generation;
     clearTimeout(expiry);
@@ -163,6 +166,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
   function changeScope(project, projects, permissions) {
     const allowed = new Set(projects.map(p => p.id));
     if (state.project !== project) {
+      pages.close();
       apk.cancel();
       if (state.transfer) failUpload(tr('Project changed. Attachments weren’t sent.'));
       clearTimeout(timeout);
@@ -172,7 +176,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       submittedAt = saved?.submittedAt || new Map();
       parked.delete(project);
       state = { ...state, id: null, messages: [], revision: null, turn: null, queue: null, problem: '', stream: '', request: null, notice: null,
-        pending: null, transfer: null, download: null, partial: false, deleteReview: null, previews: {},
+        pending: null, transfer: null, download: null, page: null, partial: false, deleteReview: null, previews: {},
         cards: saved?.cards || [], newAgent: saved?.newAgent || null, issues: saved?.issues || {},
         drafts: saved?.drafts || {}, attachments: saved?.attachments || {}, outgoing: saved?.outgoing || {} };
     }
@@ -200,6 +204,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
 
   function select(id) {
     if (id && id !== NEW && !state.cards.some(c => c.id === id)) return;
+    pages.close();
     apk.cancel();
     if (state.transfer && state.id !== id) failUpload(tr('Transfer canceled. Attachments and draft kept.'));
     change({ id, messages: [], partial: false, problem: '', revision: null, turn: null, queue: null, request: null, notice: null, download: null,
@@ -210,6 +215,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
   function message(msg) {
     if (msg?.type === 'revoked') return void remove(true);
     if (msg?.type === 'result' && projectRequest && projectRequest.op === msg.op) return endProject(msg);
+    if ((msg?.type === 'htmlChunk' || msg?.type === 'result') && pages.matches(msg)) return pages.receive(msg);
     if ((msg?.type === 'apkChunk' || msg?.type === 'result') && apk.matches(msg)) return apk.receive(msg);
     if (msg?.type === 'result') return finish(msg);
     if (msg?.type === 'received') return upload.received(msg);
@@ -225,6 +231,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       const live = new Set(cards.filter(c => old.get(c.id)?.tag === c.tag || binding(c)).map(c => c.id));
       if (permissions.manage) live.add(NEW);
       const bound = cards.find(c => c.id === state.id && binding(c));
+      if (!live.has(state.id) || !permissions.html || state.permissions.htmlPort !== permissions.htmlPort) pages.close();
       if (!live.has(state.id) || !permissions.download) apk.cancel();
       if (state.transfer && (!live.has(state.id) || !permissions.upload)) failUpload(tr('Permissions or session changed. Attachments weren’t sent.'));
       // A Mac may archive, replace, or unshare a conversation while offline.
@@ -266,6 +273,8 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     } else if (msg.type === 'history') {
       const { messages, revision, partial } = msg;
       apk.sync(messages);
+      if (state.page && (!messages.some(m => !m.user && m.pages?.some(p => p.key === state.page.file.key)) ||
+          (state.page.stage === 'receiving' && revision !== state.revision))) pages.close();
       const previews = { ...state.previews }, outgoing = { ...state.outgoing };
       if (messages.length) previews[state.id] = messages.at(-1).text.replace(/\s+/g, ' ').slice(0, 90);
       if (outgoing[msg.id] && submittedAt.get(msg.id) !== revision && latestUser(messages) === outgoing[msg.id]) {
@@ -275,6 +284,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       change({ messages, revision, turn: msg.turn || null, partial, problem: '', previews, outgoing, stream: '' });
     } else if (msg.type === 'approval') change({ request: msg.request, stream: '' });
     else if (msg.type === 'unavailable') {
+      pages.close();
       apk.cancel();
       change({ problem: tr('Can’t read the original session. Resume it on your Mac and retry.'), revision: null, turn: null, stream: '' });
     }
@@ -293,6 +303,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
           change({ network: status, error: '' });
           if (state.id) subscribe(state.id);
         } else {
+          pages.close();
           apk.disconnect();
           lost();
           change({ network: status, request: null, revision: null, turn: null, queue: null, stream: '', deleteReview: null });
@@ -415,6 +426,15 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       return '';
     },
     cancelUpload: () => failUpload(tr('Send canceled. Attachments and draft kept.')),
+    preview(file) {
+      const { id, revision, permissions, network, cards, messages } = state;
+      const card = cards.find(c => c.id === id);
+      const page = messages.flatMap(m => m.user ? [] : m.pages || []).find(p => p.key === file.key);
+      if (!card || !revision || !permissions.html || network !== 'online' || !page ||
+          (page.port != null && permissions.htmlPort !== page.port)) return;
+      pages.open({ id, revision, tag: card.tag }, page);
+    },
+    closePreview: pages.close,
     download(file) {
       const { id, revision, permissions, network, cards, messages } = state;
       const card = cards.find(c => c.id === id);

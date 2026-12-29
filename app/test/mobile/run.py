@@ -125,8 +125,16 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
                     time.sleep(10)
             yield from events
         provider.stream_test = delayed
+    if args.features:
+        report = cwd / ".report" / "example"
+        report.mkdir(parents=True)
+        (report / "index.html").write_text('<link rel="stylesheet" href="report.css"><h1>手机预览</h1>'
+                                            '<img src="icon.png"><script>no_script()</script>')
+        (report / "report.css").write_text("h1{color:seagreen}")
+        shutil.copyfile(HERE.parents[1] / "src-tauri/icons/128x128.png", report / "icon.png")
     if args.installed and args.features:
         provider.stream_test = stream_test
+        PARTS[-1] += "\n\n[验收报告](.report/example/index.html)"
         if "codex" in agents:
             # A real local package can replace this deterministic transfer fixture.
             output = cwd / "build" / "Pocket 试用.apk"
@@ -136,11 +144,16 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
             else:
                 output.write_bytes(b"PK\x03\x04" + bytes(range(256)) * 1000)
             PARTS[-1] += "\n\n[下载安装包](build/Pocket%20试用.apk)"
+    if args.features and not args.installed:
+        env["VC_FIXTURE_OTHER_REPORT"] = str(report.parent / "private" / "index.html")
     app = Desktop(home, args.binary.resolve(), str(artifacts), env)
     if args.features and not args.installed:
         root = home / "共享目录"
         project = root / "移动 试用" / "旅行相册"
         project.mkdir(parents=True)
+        shutil.copytree(report, project / ".report" / "example")
+        (report.parent / "private").mkdir()
+        (report.parent / "private" / "index.html").write_text("Only the paired project can see this")
         (root / ".private").mkdir()
         (root / "alias").symlink_to(cwd)
         (root / "readme").write_text("fixture")

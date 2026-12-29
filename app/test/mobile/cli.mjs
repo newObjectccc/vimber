@@ -75,7 +75,8 @@ async function submit(prompt) {
       for (let i = 0; i < 10; i++) assert.equal(readFileSync(join(dir, (i + 3) + '-item-' + i + '.txt'), 'utf8'), 'row ' + i);
       assert.equal(readFileSync(join(dir, '1-photo.png')).readUInt32BE(), 0x89504e47);
       assert.deepEqual(readFileSync(join(dir, '2-notes.txt')), Buffer.alloc(230000, 71));
-      answer += ' ALL_BYTES_OK';
+      answer += ' ALL_BYTES_OK\n\n[验收报告](.report/example/index.html)';
+      if (process.env.VC_FIXTURE_OTHER_REPORT) answer += '\n[跨项目](<' + process.env.VC_FIXTURE_OTHER_REPORT + '>)';
     }
     for (const part of ['正在查看图片', '正在查看图片和说明。', '正在查看图片和说明。已收到文件。']) {
       partial = part;

@@ -1,6 +1,7 @@
 import { tr, localize } from './i18n.js';
 // Explicitly opt-in, offline example data. No WebSocket, permissions or storage.
 import { blank } from './client.js';
+import { renderReply } from './markdown.js';
 import { NEW, filesIssue } from '../../src/mobile/attachments.js';
 import { mobileTitle } from '../../src/mobile/title.js';
 const minutesAgo = n => Date.now() - n * 60000;
@@ -42,8 +43,10 @@ export function demoClient(update, exit) {
   }));
   const history = new Map(cards.map((card, i) => [card.id, conversations[i].map((text, j, a) =>
     ({ user: j % 2 === 0, text, time: new Date(card.at - (a.length - j - 1) * 60000).toISOString() }))]));
+  const notes = { link: 'release-notes.html', key: 'demo-notes' };
+  history.get('demo-2')[1].pages = [notes];
   let s = { ...blank(), demo: true, stage: 'sessions', network: 'online', name: 'MacBook Pro',
-    workspace: tr('Travel Journal'), turnControls: true, permissions: { reply: true, interrupt: true, approve: true, manage: true, upload: true, download: true, erase: true },
+    workspace: tr('Travel Journal'), turnControls: true, permissions: { reply: true, interrupt: true, approve: true, manage: true, upload: true, download: true, html: true, erase: true },
     features: 3, project: 'diary', projectRoot: tr('Development'), projects: [demoFolder('diary')],
     agents: ['codex', 'claude', 'pi', 'droid'], cards, total: cards.length,
     previews: Object.fromEntries(cards.map(c => [c.id, c.preview])) };
@@ -69,7 +72,7 @@ export function demoClient(update, exit) {
     if (id && id !== NEW && !card) return;
     const request = card?.approval && !card.archived ? { token: 'sample', command: 'npm test -- calendar', remaining: null } : null;
     change({ id, turn: id && (active.get(id) || id), queue: queues.get(id) || null, messages: history.get(id) || [], request, revision: id ? 'example' : null, notice: null,
-      stream: streams.get(id) || '', deleteReview: null });
+      stream: streams.get(id) || '', page: null, deleteReview: null });
   }
   function add(id, user, text, attachments = [], apks) {
     history.set(id, [...history.get(id), { user, text, attachments, apks, time: new Date().toISOString() }]);
@@ -189,6 +192,18 @@ export function demoClient(update, exit) {
     close() { unsubscribe?.(); unsubscribe = null; for (const id of timers) clearTimeout(id); },
     remove() { this.close(); exit(); },
     dismiss() { change({ notice: null }); }, refresh() { select(s.id); },
+    preview(file) {
+      if (file !== notes || s.id !== 'demo-2') return;
+      const title = tr('Travel Journal');
+      const html = `<title>${title} · 1.8</title><style>
+        body{margin:0 auto;max-width:40rem;padding:9vw 6vw;background:#faf8ef;color:#18342c}
+        header{font-size:1.1em;font-weight:650;color:#167459;border-bottom:1px solid #c9d5c8;padding-bottom:1em}
+        h2{font:700 2em/1.24 system-ui;letter-spacing:-.03em;margin:1em 0 .6em}
+        ul{list-style:none;padding:0}li{padding:1em;margin:.6em 0;background:#e2ecdf;border-radius:14px}
+        p{color:#4b6056}</style><header>${title}</header>${renderReply(conversations[2][1])}`;
+      change({ page: { op: ++seq, file, stage: 'ready', html, images: [] } });
+    },
+    closePreview() { change({ page: null }); },
     retry() { change({ network: 'online' }); },
     async browse(folder, query = '') {
       const page = demoFolder(folder || 'root');

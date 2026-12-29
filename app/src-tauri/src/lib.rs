@@ -63,6 +63,7 @@ struct App {
     uploads: pocket::uploads::Uploads,
     pauses: delivery::turn::Pauses,
     downloads: pocket::apks::Downloads,
+    pages: pocket::pages::Previews,
 }
 
 impl App {
@@ -640,6 +641,9 @@ pub fn run() {
             pocket::apks::pocket_apk_begin,
             pocket::apks::pocket_apk_chunk,
             pocket::apks::pocket_apk_discard,
+            pocket::pages::pocket_html_open,
+            pocket::pages::pocket_html_chunk,
+            pocket::pages::pocket_html_close,
             plugin_menu::plugin_menu, plugin_menu::e2e_plugin_menu,
             pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, project_dirs, create_project_dir, choose_project, resolve_dir, create_config, read_config, themes::list_themes, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
@@ -669,6 +673,9 @@ pub fn run() {
         pocket::apks::pocket_apk_begin,
         pocket::apks::pocket_apk_chunk,
         pocket::apks::pocket_apk_discard,
+        pocket::pages::pocket_html_open,
+        pocket::pages::pocket_html_chunk,
+        pocket::pages::pocket_html_close,
         plugin_menu::plugin_menu,
         pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, project_dirs, create_project_dir, choose_project, resolve_dir, create_config, read_config, themes::list_themes, edit_config, set_blur
     ]);

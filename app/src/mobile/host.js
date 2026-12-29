@@ -8,6 +8,7 @@ import { availableAgents, blocked, manageCard, sharedCards, startCard, version }
 import { turnActions, workingTurns } from './turns.js';
 import { receiver } from './receive.js';
 import { downloads } from './downloads.js';
+import { pageSender } from './pages.js';
 import { NEW, uploadLimits } from './attachments.js';
 import { browseFolders, openProject, projectCatalog } from './projects.js';
 export { sharedCards } from './cards.js';
@@ -74,10 +75,12 @@ export function host(context, config, changed, dial = link) {
   const refresh = () => context.refresh().then(tick).catch(() => {});
   const turns = workingTurns(context, { tag, same, busy, sent, post, selected, uploads, refresh,
     allowed: c => !approvals.some(p => p.id === c.id) && !onShelf(c) });
+  const pages = pageSender(context, selected, post);
 
   function resetProject(s, scope) {
     uploads.cancel(s);
     apks.cancel(s);
+    pages.cancel(s);
     s.folders = s.listing = s.review = s.selection = s.approval = null;
     s.device = scope === s.grant.scope ? s.grant : { ...s.grant, scope };
     s.lastList = '';
@@ -172,6 +175,7 @@ export function host(context, config, changed, dial = link) {
     const card = selected(s, selection);
     if (!card) {
       apks.cancel(s);
+      pages.cancel(s);
       s.selection = null;
       post(s, { type: 'removed', id: selection.id, tag: conversationTag(selection) });
       return;
@@ -196,6 +200,11 @@ export function host(context, config, changed, dial = link) {
       selection.next = Date.now() + (statusOf(card) === 'working' ? 950 : 4500);
       if (data) {
         selection.download = download;
+        selection.pages = new Map();
+        for (const msg of data.messages) {
+          if (!msg.user) for (const page of msg.pages || []) if (page.key) selection.pages.set(page.key, page);
+        }
+        if (s.page && (s.page.revision !== data.revision || !selection.pages.has(s.page.key))) pages.cancel(s);
         selection.apks = new Map();
         if (download) for (const msg of data.messages) {
           if (!msg.user) for (const file of msg.apks || []) if (file.key) selection.apks.set(file.key, file);
@@ -214,6 +223,7 @@ export function host(context, config, changed, dial = link) {
       }
     } catch {
       if (!selected(s, selection)) return;
+      pages.cancel(s);
       selection.revision = selection.turn = selection.nativeTurn = null;
       selection.next = Date.now() + 3500;
       selection.fingerprint = fingerprint;
@@ -236,6 +246,7 @@ export function host(context, config, changed, dial = link) {
       if (stale || s.switching) return;
       const card = find(s, id);
       apks.cancel(s);
+      pages.cancel(s);
       if (s.upload && s.upload.id !== id && !(s.upload.id === NEW && !id)) uploads.cancel(s);
       s.review = null;
       s.wantsStream = message.stream === true;
@@ -248,6 +259,7 @@ export function host(context, config, changed, dial = link) {
     if (!validHostKey(op)) return;
     const ack = result => post(s, { type: 'result', op, id, ...result });
     const fail = err => {
+      if (s.page?.op === op) pages.cancel(s);
       if (s.download?.op === op) apks.cancel(s);
       if (s.upload?.op === op) uploads.cancel(s);
       const text = String(err?.message ?? err);
@@ -277,6 +289,15 @@ export function host(context, config, changed, dial = link) {
       return;
     }
     if (stale || s.switching) return fail(tr('Project changed. Reopen the session.'));
+    if (type === 'cancelHtml') {
+      if (s.page?.op === op) pages.cancel(s);
+      return;
+    }
+    if (type === 'previewHtml') {
+      try { await pages.read(s, message); }
+      catch (err) { fail(err); }
+      return;
+    }
     if (type === 'cancelDownload') {
       if (s.download?.op === op) apks.cancel(s);
       return;
@@ -422,6 +443,7 @@ export function host(context, config, changed, dial = link) {
         uploads.cancel(s);
         s.folders = s.listing = s.switching = null;
         apks.cancel(s);
+        pages.cancel(s);
         s.review = null;
         s.selection = null;
         s.lastList = '';
@@ -436,6 +458,7 @@ export function host(context, config, changed, dial = link) {
     if (!s) return;
     uploads.cancel(s);
     apks.cancel(s);
+    pages.cancel(s);
     try { post(s, { type: 'revoked' }); } catch { /* offline */ }
     turns.revoke(s);
     connections.delete(device.room);
@@ -447,6 +470,7 @@ export function host(context, config, changed, dial = link) {
     const s = connections.get(device.room);
     if (!s || s.grant.scope !== device.scope) return;
     uploads.cancel(s);
+    if (!access(device).html || s.device.htmlPort !== device.htmlPort) pages.cancel(s);
     if (!access(device).download) {
       apks.cancel(s);
       s.selection?.apks?.clear();

@@ -1,0 +1,320 @@
+use super::*;
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::os::unix::fs::symlink;
+use std::path::PathBuf;
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().simple().to_string());
+        fs::create_dir_all(path.join("project/.report/demo/assets")).unwrap();
+        Self(path.canonicalize().unwrap())
+    }
+
+    fn history(&self, body: &str) -> Messages {
+        let row = |role: &str, phase: &str, text: &str| {
+            json!({
+                "type":"response_item", "payload":{"type":"message","role":role,"phase":phase,
+                "content":[{"type":"output_text","text":text}]}
+            })
+        };
+        let path = self.0.join("session.jsonl");
+        let rows = [
+            row("user", "final_answer", "user.html"),
+            row("assistant", "commentary", "progress.html"),
+            row("tool", "final_answer", "tool.html"),
+            row("assistant", "final_answer", body),
+        ];
+        fs::write(
+            &path,
+            rows.iter().map(|r| format!("{r}\n")).collect::<String>(),
+        )
+        .unwrap();
+        messages(
+            File::open(path).unwrap(),
+            "codex",
+            "sid",
+            "rev".into(),
+            &self.0,
+            None,
+        )
+        .unwrap()
+    }
+
+    fn open(&self, link: &str) -> Result<document::Document, &'static str> {
+        let history = self.history(&format!("[link]({link})"));
+        resolve(
+            &history,
+            &self.0.join("project"),
+            &self.0,
+            &digest(link.as_bytes()),
+            None,
+        )
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn only_links_already_in_a_visible_final_answer_are_offered() {
+    let f = Folder::new();
+    let log = f.history(
+        "[报告](.report/a/index.html#ok) [foo.html](https://outside.invalid/index.html) ./a.HTM \n\
+        http://localhost:4173/ [网页](http://127.0.0.1:4173/result.html) \n\
+        [第二份](<图 片/report%20ok.html>)",
+    );
+    let all: Vec<_> = log
+        .messages
+        .iter()
+        .filter_map(|m| m["pages"].as_array())
+        .flatten()
+        .collect();
+    assert_eq!(all.len(), 5, "{all:?}");
+    assert_eq!(all.iter().filter(|p| p["port"] == 4173).count(), 2);
+    assert!(all.iter().any(|p| p["link"] == "图 片/report%20ok.html"));
+    assert!(resolve(&log, &f.0, &f.0, &digest(b"user.html"), None).is_err());
+    let many = (0..120).map(|i| format!(" f{i}.html")).collect::<String>();
+    assert_eq!(offers(&many, &mut 32).len(), 32);
+}
+
+#[test]
+fn an_explicit_link_never_extends_the_granted_project() {
+    let f = Folder::new();
+    let root = f.0.join("project");
+    let sibling = f.0.join("sibling/.report/shared/index.html");
+    fs::create_dir_all(sibling.parent().unwrap()).unwrap();
+    fs::write(&sibling, "<h1>outside</h1>").unwrap();
+    fs::write(root.join("a b.HTM"), "<h1>ok</h1>").unwrap();
+    assert!(f.open("./a%20b.HTM").is_ok());
+    assert!(f
+        .open(&format!("file://{}/a%20b.HTM", root.display()))
+        .is_ok());
+    assert!(f.open("~/project/a%20b.HTM").is_ok());
+    assert!(f.open(sibling.to_str().unwrap()).is_err());
+    symlink(&sibling, root.join("link.html")).unwrap();
+    fs::hard_link(&sibling, root.join("hard.html")).unwrap();
+    fs::write(root.join(".secret.html"), "private").unwrap();
+    for link in [
+        "link.html",
+        "hard.html",
+        "missing.html",
+        ".secret.html",
+        "x/../a%20b.HTM",
+        "%2E%2E/sibling/.report/shared/index.html",
+        "file://host/file.htm",
+        "//host/file.htm",
+        "x.txt",
+    ] {
+        assert!(f.open(link).is_err(), "{link}");
+    }
+}
+
+#[test]
+fn document_first_then_bounded_relative_images_and_no_active_content() {
+    let f = Folder::new();
+    let dir = f.0.join("project/.report/demo");
+    let png = include_bytes!("../../../icons/32x32.png");
+    fs::write(dir.join("assets/图 片.png"), png).unwrap();
+    fs::write(
+        dir.join("assets/skin.css"),
+        ".cover{background:url('图%20片.png')}/* </style><script> */",
+    )
+    .unwrap();
+    fs::write(dir.join("index.html"), r##"<!doctype html><html><head>
+      <meta http-equiv=refresh content="0;url=https://outside.invalid">
+      <link rel="stylesheet" href="./assets/skin.css"><title>报告</title></head>
+      <body onload="steal()"><h1 id="top">验收</h1>
+      <a href="#top">Top</a><a href="https://evil.invalid/">remote</a>
+      <img src="assets/图%20片.png" onerror="steal()" srcset="other.png 2x">
+      <img src="assets/swapped.png"><img src="../escape.png"><img src="https://evil.invalid/image.png">
+      <img src="password.txt"><img src=".hidden.png"><iframe src="other.html"></iframe>
+      <script>steal()</script><form><input><button>Send</button>Stay</form></body></html>"##).unwrap();
+    let doc = f.open(".report/demo/index.html").unwrap();
+    let html = std::str::from_utf8(&doc.bytes).unwrap();
+    for keep in [
+        "验收",
+        "报告",
+        "Stay",
+        "Send",
+        "<button disabled",
+        "data-vimber-anchor",
+        "var(--vimber-image-1",
+        "data-vimber-image=\"1\"",
+    ] {
+        assert!(html.contains(keep), "{keep}: {html}");
+    }
+    for remove in [
+        "steal",
+        "srcset",
+        "<script",
+        "<iframe",
+        "<input",
+        "http-equiv",
+        "evil.invalid",
+        "password.txt",
+        ".hidden",
+    ] {
+        assert!(!html.contains(remove), "{remove}: {html}");
+    }
+    assert_eq!(doc.assets.len(), 2);
+    symlink(dir.join("assets/图 片.png"), dir.join("assets/swapped.png")).unwrap();
+    let mut p = Preview {
+        run: "run".into(),
+        document: doc,
+        index: 0,
+        offset: 0,
+        updated: Instant::now(),
+    };
+    assert!(p.read("unrelated", 0, 0).is_err());
+    assert!(p.read("run", 1, 0).is_err());
+    assert_eq!(p.read("run", 0, 0).unwrap()["count"], 2);
+    assert!(p.read("run", 0, 0).is_err());
+    assert_eq!(p.read("run", 1, 0).unwrap()["data"], STANDARD.encode(png));
+    let swapped = p.read("run", 2, 0).unwrap();
+    assert_eq!(swapped["size"], 0);
+    assert_eq!(swapped["partial"], true);
+    assert!(p.read("run", 3, 0).is_err());
+}
+
+#[test]
+fn reject_mislabeled_images_and_preserve_an_ordinary_report() {
+    let f = Folder::new();
+    let dir = f.0.join("project");
+    let png = include_bytes!("../../../icons/32x32.png");
+    fs::write(dir.join("bad.png"), b"<html>not an image</html>").unwrap();
+    fs::write(dir.join("wrong.jpg"), png).unwrap();
+    fs::write(dir.join("icon.png"), png).unwrap();
+    fs::write(
+        dir.join("index.html"),
+        "<h1>ok</h1><img src='bad.png'><img src='wrong.jpg'><img src='icon.png'>",
+    )
+    .unwrap();
+    let mut doc = f.open("index.html").unwrap();
+    assert!(std::str::from_utf8(&doc.bytes)
+        .unwrap()
+        .contains("<h1>ok</h1>"));
+    for n in 0..2 {
+        doc.load(n).unwrap();
+        assert!(doc.partial && doc.bytes.is_empty());
+    }
+    doc.load(2).unwrap();
+    assert_eq!(doc.bytes, png);
+}
+
+#[test]
+fn limits_on_html_images_and_sequential_chunks() {
+    let f = Folder::new();
+    let dir = f.0.join("project");
+    fs::write(dir.join("empty.html"), "").unwrap();
+    assert!(f.open("empty.html").is_err());
+    fs::write(dir.join("big.html"), vec![b'a'; 2 * 1024 * 1024 + 1]).unwrap();
+    assert!(f.open("big.html").is_err());
+    let images = (0..80)
+        .map(|i| format!("<img src='{i}.png'>"))
+        .collect::<String>();
+    fs::write(
+        dir.join("many.html"),
+        format!("<p>{}</p>{images}", "图".repeat(CHUNK / 3)),
+    )
+    .unwrap();
+    let doc = f.open("many.html").unwrap();
+    assert_eq!(doc.assets.len(), 64);
+    assert!(doc.partial);
+    let mut p = Preview {
+        run: "r".into(),
+        document: doc,
+        index: 0,
+        offset: 0,
+        updated: Instant::now(),
+    };
+    assert_eq!(
+        p.read("r", 0, 0).unwrap()["data"].as_str().unwrap().len(),
+        CHUNK / 3 * 4
+    );
+    assert!(p.read("r", 0, CHUNK - 1).is_err());
+    assert!(p.read("r", 0, CHUNK).is_ok());
+    p.updated -= Duration::from_secs(80);
+    assert!(p.read("r", 1, 0).is_err());
+}
+
+#[test]
+fn loopback_is_a_dedicated_port_and_static_paths_only() {
+    for good in [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173/docs/",
+        "http://127.0.0.1:5173/.report/trip/index.html",
+        "http://[::1]:5173/page.html#top",
+    ] {
+        assert_eq!(loopback(good).unwrap().port, 5173);
+    }
+    for bad in [
+        "http://user@localhost:5173/",
+        "http://localhost:80/",
+        "http://localhost:5173/api/secret",
+        "http://localhost:5173/../other.html",
+        "http://localhost:5173/%2e%2e/secret.html",
+        "http://localhost:5173/.env/",
+        "http://localhost:5173/.report/",
+        "http://localhost:5173/.report/.secret/index.html",
+        "http://localhost:5173/.report/trip/../index.html",
+        "http://localhost:5173/?token=s",
+        "https://localhost:5173/",
+        "http://127.1:5173/",
+        "http://localhost.test:5173/",
+        "http://192.168.1.2:5173/",
+        "http://localhost:5173//evil.html",
+        "http://localhost:5173@evil.invalid:5173/",
+    ] {
+        assert!(loopback(bad).is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn same_server_css_and_images_work_but_redirects_and_other_types_do_not() {
+    let f = Folder::new();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let link = format!("http://127.0.0.1:{port}/.report/preview/");
+    let history = f.history(&format!("[Open]({link})"));
+    let key = digest(link.as_bytes());
+    assert!(resolve(&history, &f.0, &f.0, &key, None).is_err());
+    assert!(resolve(&history, &f.0, &f.0, &key, Some(port - 1)).is_err());
+    let task = std::thread::spawn(move || {
+        for (path, status, mime, body) in [
+            ("/.report/preview/", "200 OK", "text/html; charset=utf-8", "<link rel=stylesheet href='app.css'><img src='/pic.png'><img src='other.png'><img src='http://localhost:4000/photo.png'>"),
+            ("/.report/preview/app.css", "200 OK", "text/css", "body{color:navy}"),
+            ("/pic.png", "200 OK", "image/png", "png"),
+            ("/.report/preview/other.png", "200 OK", "text/plain", "no"),
+            ("/.report/preview/", "302 Found\r\nLocation: http://127.0.0.1:1/private.html", "text/html", "no"),
+        ] {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut headers = BufReader::new(&stream).lines().map(Result::unwrap);
+            assert_eq!(headers.next().unwrap(), format!("GET {path} HTTP/1.1"));
+            for header in headers.take_while(|h| !h.is_empty()) {
+                assert!(!header.to_lowercase().starts_with("authorization:"));
+                assert!(!header.to_lowercase().starts_with("cookie:"));
+            }
+            let payload: &[u8] = if body == "png" { include_bytes!("../../../icons/32x32.png") } else { body.as_bytes() };
+            write!(stream, "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", payload.len()).unwrap();
+            stream.write_all(payload).unwrap();
+        }
+    });
+    let mut page = resolve(&history, &f.0, &f.0, &key, Some(port)).unwrap();
+    assert!(std::str::from_utf8(&page.bytes)
+        .unwrap()
+        .contains("color:navy"));
+    assert_eq!(page.assets.len(), 2);
+    page.load(0).unwrap();
+    assert_eq!(page.bytes, include_bytes!("../../../icons/32x32.png"));
+    page.load(1).unwrap();
+    assert!(page.bytes.is_empty());
+    assert!(resolve(&history, &f.0, &f.0, &key, Some(port)).is_err());
+    task.join().unwrap();
+}

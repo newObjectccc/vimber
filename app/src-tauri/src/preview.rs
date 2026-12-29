@@ -92,7 +92,7 @@ impl Tab {
     }
 }
 
-fn local_path(link: &str) -> Option<PathBuf> {
+pub(crate) fn local_path(link: &str) -> Option<PathBuf> {
     let value = percent_encoding::percent_decode_str(link)
         .decode_utf8()
         .ok()?;
@@ -150,7 +150,7 @@ fn answer_links(log: File, mut visit: impl FnMut(&str) -> Option<()>) -> Option<
     Some(())
 }
 
-fn open_local(path: &Path) -> Option<File> {
+pub(crate) fn open_local(path: &Path) -> Option<File> {
     // Check the entire path on open. A swapped symlink or FIFO must never
     // turn the preview into an arbitrary read or a blocked IPC worker.
     let file = OpenOptions::new()
@@ -162,7 +162,7 @@ fn open_local(path: &Path) -> Option<File> {
     (meta.is_file() && meta.nlink() == 1).then_some(file)
 }
 
-fn read_local(path: &Path, limit: u64) -> Option<Vec<u8>> {
+pub(crate) fn read_local(path: &Path, limit: u64) -> Option<Vec<u8>> {
     let file = open_local(path)?;
     let meta = file.metadata().ok()?;
     if meta.len() > limit {

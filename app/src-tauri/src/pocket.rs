@@ -11,6 +11,7 @@ use tauri::State;
 
 pub mod apks;
 pub mod folders;
+pub mod pages;
 pub mod permission;
 pub mod uploads;
 
@@ -121,6 +122,7 @@ fn messages(
     let mut remaining = 180 * 1024;
     let mut messages = vec![];
     let mut packages = apks::Catalog::default();
+    let mut page_budget = 32;
     let first = if partial {
         data.iter()
             .position(|&b| b == b'\n')
@@ -172,10 +174,18 @@ fn messages(
             message["text"] = text.into();
             message["attachments"] = files.into();
         }
-        if let Some(root) = apk_root.filter(|_| !user && reader::final_answer(agent, &v)) {
-            let offers = packages.offers(root, &body);
-            if !offers.is_empty() {
-                message["apks"] = offers.into();
+        if !user && reader::final_answer(agent, &v) {
+            if let Some(root) = apk_root {
+                let offers = packages.offers(root, &body);
+                if !offers.is_empty() {
+                    message["apks"] = offers.into();
+                }
+            }
+            // Only label links already present in the visible text. No disk
+            // lookup or indication of file existence until an authorized tap.
+            let pages = pages::offers(&body, &mut page_budget);
+            if !pages.is_empty() {
+                message["pages"] = pages.into();
             }
         }
         let len = serde_json::to_vec(&message)

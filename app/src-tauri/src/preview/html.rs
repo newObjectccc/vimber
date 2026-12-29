@@ -12,7 +12,7 @@ use tauri::{
 };
 use uuid::Uuid;
 
-pub(super) const MAX_HTML: u64 = 2 * 1024 * 1024;
+pub(crate) const MAX_HTML: u64 = 2 * 1024 * 1024;
 
 #[cfg(test)]
 #[path = "html_tests.rs"]
@@ -25,7 +25,7 @@ pub struct HtmlTab {
     lines: Vec<(usize, String)>,
 }
 
-fn plain(relative: &Path) -> bool {
+pub(crate) fn plain(relative: &Path) -> bool {
     relative
         .components()
         .all(|c| matches!(c, Component::Normal(s) if !s.as_encoded_bytes().starts_with(b".")))

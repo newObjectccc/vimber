@@ -71,6 +71,37 @@ async function until(check, label, ms = 23000) {
     await wait(80);
   }
 }
+async function checkPreview(agent, id) {
+  const offers = current().messages.at(-1).pages;
+  const page = offers.find(p => p.link === '.report/example/index.html');
+  if (mode === 'fixture') {
+    const other = offers.find(p => p.link.endsWith('/private/index.html'));
+    assert(other);
+    client.preview(other);
+    await until(() => current().page?.stage === 'failed', 'refuse report outside current project');
+    assert(!current().page.html);
+    client.closePreview();
+    console.error('PASS refused another project’s linked report');
+  }
+  assert.equal(page?.link, '.report/example/index.html');
+  client.draft('Keep this draft');
+  client.preview(page);
+  await until(() => ['ready', 'failed'].includes(current().page?.stage), 'HTML preview');
+  const view = current().page;
+  assert.equal(view.stage, 'ready', view.error);
+  assert.match(view.html, /手机预览/);
+  assert.match(view.html, /color:seagreen/);
+  assert.doesNotMatch(view.html, /no_script|<script/);
+  assert.equal(view.images[0], 'data:image/png;base64,' +
+    readFileSync(join(project, '.report/example/icon.png')).toString('base64'));
+  client.closePreview();
+  assert.equal(current().page, null);
+  assert.equal(current().id, id);
+  assert.equal(current().drafts[id], 'Keep this draft');
+  client.draft('');
+  console.error('PASS paired HTML preview, relative CSS and exact PNG bytes, no scripts, draft retained', agent);
+}
+
 async function manage(agent) {
   const fixture = mode === 'fixture';
   const count = current().cards.length;
@@ -108,6 +139,7 @@ async function manage(agent) {
   console.error('new', agent, 'live previews', patches.map(s => s.length));
   assert(patches.length >= 2 && patches.every(t => !/PRIVATE-FIXTURE|esc to interrupt/.test(t)), 'live assistant text');
   console.error('PASS cancel and retry, create once, PNG + multi-chunk bytes and streamed text before final', agent);
+  await checkPreview(agent, id);
   if (agent === 'codex') {
     const file = current().messages.at(-1).apks?.[0];
     assert(file?.key && current().permissions.download);
@@ -165,7 +197,7 @@ async function run(rect) {
   out({ code: current().code });
   await until(() => current().cards.length === agents.length, 'expected scoped cards');
   assert(store && !store.includes(hostKey));
-  assert(!current().permissions.manage && !current().permissions.upload && !current().permissions.download && !current().permissions.erase);
+  assert(!current().permissions.manage && !current().permissions.upload && !current().permissions.download && !current().permissions.html && !current().permissions.erase);
   assert(!current().projectRoot);
   assert(!current().permissions.interrupt);
   console.error('PASS QR, Mac approval, pairing record, scoped session list');
@@ -282,7 +314,7 @@ async function run(rect) {
     }
   }
   if (features) {
-    await until(() => current().permissions.manage && current().permissions.upload && current().permissions.download && current().permissions.erase, 'new grants');
+    await until(() => current().permissions.manage && current().permissions.upload && current().permissions.download && current().permissions.html && current().permissions.erase, 'new grants');
     console.error('PASS Mac granted extra actions on the paired phone without re-pairing');
     const original = current().project;
     if (mode === 'fixture') {

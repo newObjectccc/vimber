@@ -9,6 +9,7 @@ import { Sidebar } from './list.jsx';
 import { Sheet } from './sheet.jsx';
 import { Management, NewSession } from './management.jsx';
 import { Thread } from './thread.jsx';
+import { PageHelp, PageViewer } from './page.jsx';
 import { AddProject } from './projects.jsx';
 
 function Settings({ client, s, close }) {
@@ -29,6 +30,8 @@ function Settings({ client, s, close }) {
       <div>{`${tr('Send images and files')} `}<span>{s.permissions.upload ? tr('Allowed') : tr('Not allowed')}</span></div>
       <div>{`${tr('Download APKs from agent replies')} `}<span>{s.permissions.download ? tr('Allowed') :
         s.permissions.download === false ? tr('Not allowed') : s.features ? tr('Update Mac app') : tr('Waiting for sync')}</span></div>
+      <div>{tr('HTML preview')}<span>{s.permissions.html ? tr('Allowed') + (s.permissions.htmlPort ? ' · localhost:' + s.permissions.htmlPort : '') :
+        s.permissions.html === false ? tr('Not allowed') : s.features ? tr('Update Mac app') : tr('Waiting for sync')}</span></div>
       <div>{`${tr('Create, archive and restore')} `}<span>{s.permissions.manage ? tr('Allowed') : tr('Not allowed')}</span></div>
       <div>{`${tr('Delete card')} `}<span>{s.permissions.erase ? tr('Confirmation required') : tr('Not allowed')}</span></div>
     </div>
@@ -47,6 +50,7 @@ function Settings({ client, s, close }) {
 
 export function Sessions({ client, s }) {
   const [panel, setPanel] = useState(null);
+  const pageBack = useRef();
   const [search, setSearch] = useState(null);
   const [review, setReview] = useState(null);
   const projectBack = useRef();
@@ -99,13 +103,14 @@ export function Sessions({ client, s }) {
     if ((panel === 'queue' && !s.queue?.items.length) ||
         (panel?.intent && (s.request || panel.id !== card?.id || !s.permissions.reply))) close();
     if (review && (review.token !== s.request?.token || !online)) setReview(null);
-    if ((!card && (panel?.url || ['thread', 'insert', 'archive'].includes(panel))) ||
+    if ((!card && (panel?.url || panel?.html || ['thread', 'insert', 'archive'].includes(panel))) ||
         (panel === 'insert' && (s.request || !s.permissions.reply))) close();
   }, [s.request?.token, online, review, card?.id, panel, s.permissions.reply, s.queue]);
   useEffect(() => {
-    if (!review && !s.deleteReview && !panel && (wide || !card) && search === null) return;
+    if (!s.page && !review && !s.deleteReview && !panel && (wide || !card) && search === null) return;
     const back = () => {
-      if (s.deleteReview) client.cancelReview();
+      if (pageBack.current) pageBack.current();
+      else if (s.deleteReview) client.cancelReview();
       else if (review) setReview(null);
       else if (panel === 'addProject' && projectBack.current) projectBack.current();
       else if (panel) close();
@@ -121,7 +126,7 @@ export function Sessions({ client, s }) {
     const remove = backListener(back);
     window.addEventListener('keydown', key);
     return () => { remove?.(); window.removeEventListener('keydown', key); };
-  }, [review, s.deleteReview, panel, wide, card?.id, search !== null, inFlight]);
+  }, [review, s.deleteReview, panel, wide, card?.id, search !== null, inFlight, !!s.page]);
 
   return <main class={'sessions' + (card ? ' detail' : '') + (collapsed && wide && card ? ' collapsed' : '')}>
     {!online && <div class="offline" role="status"><WifiOff size={17}/>
@@ -148,6 +153,8 @@ export function Sessions({ client, s }) {
         </div>
       </Sheet>}
     {panel === 'settings' && <Settings client={client} s={s} close={close}/>}
+    {panel?.html && <PageHelp s={s} client={client} file={panel.file} close={close}/>}
+    {s.page && <PageViewer key={s.page.op} page={s.page} client={client} name={s.name} back={pageBack}/>}
     {panel?.leave !== undefined && inFlight && <Sheet title={tr('Leave this session?')} close={close}>
       {s.transfer && <p>{tr('Leaving stops the send and keeps your draft and attachments.')}</p>}
       {unsaved ? <p>{tr('This APK hasn’t been saved. Leaving discards the temporary file. You’ll need to download it again.')}</p> :

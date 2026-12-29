@@ -3,18 +3,21 @@ import { tr, feedback } from './i18n.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   ArrowDown, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, LoaderCircle, MessageSquareText,
-  PanelLeft, PanelLeftClose, ShieldCheck,
+  FileText, PanelLeft, PanelLeftClose, ShieldCheck,
 } from 'lucide-preact';
 import { names, timeOf } from './view.js';
 import { QueueBar } from './turns.jsx';
 import { Composer, Issue } from './composer.jsx';
-import { renderReply, renderUser } from './markdown.js';
+import { renderReply, renderUser, replyPages } from './markdown.js';
+import { pageName } from './pages.js';
 import { openWebPage } from './native.js';
 import { Sheet } from './sheet.jsx';
 import { Files, PackageFile } from './files.jsx';
 
-function Message({ msg, live = false, children }) {
-  const html = useMemo(() => (msg.user ? renderUser : renderReply)(msg.text), [msg.user, msg.text]);
+function Message({ msg, live = false, preview, children }) {
+  const { html, extra } = useMemo(() => msg.user || live
+    ? { html: (msg.user ? renderUser : renderReply)(msg.text) }
+    : replyPages(msg.text, msg.pages), [msg.user, msg.text, msg.pages, live]);
   const [feedback, setFeedback] = useState(null);
   const timer = useRef();
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -43,9 +46,15 @@ function Message({ msg, live = false, children }) {
   </div>;
   return <div class="replyLine" aria-label={live ? tr('Reply in progress') : undefined}>
     <div class="markdown" onClick={e => {
+      const page = e.target.closest('button[data-page]');
+      if (page) return preview(msg.pages?.[Number(page.dataset.page)]);
       const button = e.target.closest('button[data-copy-code]');
       if (button) copy(button.closest('.codePanel').querySelector('code').textContent, button);
     }} dangerouslySetInnerHTML={{ __html: html }}/>
+    {extra?.map(file => <button class="pageFile" key={file.key} onClick={() => preview(file)}>
+      <FileText size={20}/><span dir="auto">{pageName(file.link)}</span>
+      <b>{tr('Preview')}</b><ChevronRight size={16}/>
+    </button>)}
     {children}
     {!live && <div class="replyTools">
       <button class="icon" aria-label={tr('Copy response')} onClick={() => copy(msg.text)}>
@@ -71,6 +80,12 @@ function Approval({ client, s, review }) {
 }
 
 export function Thread({ client, s, card, review, back, wide, collapsed, toggle, panel, setPanel }) {
+  const preview = file => {
+    if (!file || !s.permissions.html || s.network !== 'online' || !s.revision ||
+        (file.port != null && s.permissions.htmlPort !== file.port))
+      return setPanel({ html: true, file });
+    client.preview(file);
+  };
   const log = useRef(), pinned = useRef(true), start = useRef();
   const [away, setAway] = useState(false);
   const bottom = () => {
@@ -132,7 +147,7 @@ export function Thread({ client, s, card, review, back, wide, collapsed, toggle,
           {!card.fresh && !s.messages.length && !s.problem && !s.stream && !s.outgoing[card.id] && <div class="placeholder"><MessageSquareText size={28}/>
             <b>{card.binding ? tr('Starting session…') : s.revision ? tr('No messages to show yet') : s.network === 'online' ? tr('Reading the original session…') : tr('Waiting for Mac connection')}</b>
           </div>}
-          {s.messages.map((m,i) => <Message key={i + '/' + m.user + '/' + (m.time || '')} msg={m}>
+          {s.messages.map((m,i) => <Message key={i + '/' + m.user + '/' + (m.time || '')} msg={m} preview={preview}>
             {!m.user && s.permissions.download && m.apks?.map((file, j) =>
               <PackageFile key={file.key || j} file={file} s={s} client={client}/>)}
           </Message>)}

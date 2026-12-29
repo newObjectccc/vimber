@@ -20,7 +20,7 @@ function Companion() {
   const client = useMemo(() => demo
     ? demoClient(update, () => setDemo(false))
     : createClient({ deviceName, vault, apkStorage, local: __TEST_RELAY__, update }), [demo]);
-  const transferring = !!view.transfer || view.download?.stage === 'receiving';
+  const transferring = !!view.transfer || view.download?.stage === 'receiving' || view.page?.stage === 'receiving';
   useEffect(() => {
     const sync = () => transferActive(transferring && !document.hidden);
     sync();

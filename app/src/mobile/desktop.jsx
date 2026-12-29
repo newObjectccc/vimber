@@ -7,7 +7,7 @@ import { Smartphone, X, ShieldCheck, Copy, Check, Plus, ChevronLeft, ScanLine, M
 import { desktopRequest, endpoint, invitation, newId, validHostKey } from './wire.js';
 import { link } from './link.js';
 import { host, sharedCards } from './host.js';
-import { access, emptySettings, readSettings, validProjectRoot } from './settings.js';
+import { access, emptySettings, readSettings, validHtmlPort, validProjectRoot } from './settings.js';
 import './desktop.css';
 
 // These legacy device identifiers are validated verbatim by the v1 peer.
@@ -52,6 +52,10 @@ function Setup({ api, cancel, done }) {
 }
 
 async function grantsForSave(ctx, value) {
+  const port = value.html && value.htmlPort ? Number(value.htmlPort) : undefined;
+  if (port !== undefined && (!validHtmlPort(port) || String(port) !== String(value.htmlPort)))
+    throw Error(tr('Enter a preview port from 1024 to 65535 or leave it blank.'));
+  value = { ...value, htmlPort: port };
   if (value.projectRoot === undefined) return value;
   const input = value.projectRoot.trim();
   if (!input) throw Error(tr('Choose a folder for adding projects first'));
@@ -83,6 +87,15 @@ function Grants({ ctx, value, change }) {
     {flag('manage', tr('Create, archive, view and restore sessions'), value.reply)}
     {flag('erase', tr('Delete cards (confirm on phone)'), value.manage)}
     {value.erase && <small>{tr('Deletion stops related processes and removes the card and draft. CLI history is kept.')}</small>}
+    {flag('html', tr('Preview HTML from agent replies'))}
+    {value.html && <>
+      <small>{tr('Read-only pages, styles and images inside the shared project. Content is sent when you open a link on this device.')}</small>
+      <label class="project-access">{tr('Local preview port (optional)')}
+        <input inputMode="numeric" maxLength="5" value={value.htmlPort ?? ''} placeholder={tr('Off')}
+          onInput={e => change({ ...value, htmlPort: e.currentTarget.value.trim() })}/>
+      </label>
+      <small>{tr('Only enter a dedicated static site port you trust. This device can read HTML links from replies on that localhost port.')}</small>
+    </>}
     <label class="check"><input type="checkbox" checked={enabled}
       onChange={e => change({ ...value, projectRoot: e.currentTarget.checked ? '' : undefined })}/>{tr('Allow adding projects')}</label>
     {enabled && <>
@@ -259,7 +272,7 @@ function Panel({ api, dialog }) {
         const state = hub.connections.get(d.room)?.conn.status;
         return <div class="device" key={d.room}><Smartphone size={20}/>
           <div><b>{deviceLabel(d.name)}</b> <span class={state}>{labels[state] || tr('Not connected')}</span>
-            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? tr('Can reply') : tr('Read only')}{d.interrupt ? ` ${tr('· Interrupt')}` : ''}{d.approve ? ` ${tr('· Approve')}` : ''}{d.upload ? ` ${tr('· Upload')}` : ''}{d.download ? ` ${tr('· APK download')}` : ''}{d.manage ? ` ${tr('· Manage')}` : ''}{d.erase ? ` ${tr('· Delete')}` : ''}</p>
+            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? tr('Can reply') : tr('Read only')}{d.interrupt ? ` ${tr('· Interrupt')}` : ''}{d.approve ? ` ${tr('· Approve')}` : ''}{d.upload ? ` ${tr('· Upload')}` : ''}{d.download ? ` ${tr('· APK download')}` : ''}{d.html ? ' · HTML' : ''}{d.htmlPort ? ' · localhost:' + d.htmlPort : ''}{d.manage ? ` ${tr('· Manage')}` : ''}{d.erase ? ` ${tr('· Delete')}` : ''}</p>
             {d.projectRoot && <p>{`${tr('Can add projects ·')} `}{ctx.tilde(d.projectRoot)}</p>}
           </div>
           {removing === d.room ? <><button onClick={() => setRemoving(null)}>{tr('Cancel')}</button><button class="danger" onClick={() => revoke(d)}>{tr('Confirm revocation')}</button></> :
