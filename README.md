@@ -24,7 +24,7 @@ Move Vimber to Applications. Keep the existing `~/.vim-canvas/` profile when upg
 
 ### Your first session
 
-1. Enter `:add ~/Projects/example` with an existing directory, then press `o` to choose a CLI.
+1. Type `:add ~/Projects/example`. Enter adds the selected folder or creates it when nothing matches. Press `o` to choose a CLI.
 2. Use `h j k l` to move, Enter to read, `i` to interact and `Shift Z` to zoom. Press `⌘;` to return to the canvas.
 3. Use **Sessions only** in the sidebar, choose **Pending** or **Running**, or press `⌘K` to find a conversation across projects. Press `?` on the canvas for the available keys.
 

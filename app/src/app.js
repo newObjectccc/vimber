@@ -16,6 +16,7 @@ import './card-zoom.css';
 import { ReadView, canReadLog, wrap } from './reader.js';
 import { guide, prefixGuide, READ_HELP, TOOL_HELP, KEY_HELP, VISUAL_HELP } from './keys.js';
 import { createHelp, HELP_MENU } from './help.js';
+import { pathArg, parentPath, folderChoices, dirsHtml } from './project-folders.js';
 import { fpsMeter } from './fps.js';
 import { createMotion } from './motion.js';
 import { createMotionPicker } from './motion-picker.js';
@@ -1216,13 +1217,31 @@ async function registerWorkspace(input) {
   return path;
 }
 
-async function addWorkspace(input) {
-  try {
-    const path = await registerWorkspace(input);
-    rt.pane = 'canvas'; openWorkspace(path);
-    rt.msg = tr('Project {0} (o for a new session)', tilde(path));
-  } catch (err) { rt.msg = String(err); }
+async function submitFolder(d) {
+  if (d.busy || d !== rt.dirs) return;
+  const input = $('cmdi');
+  if (!d.target) {
+    d.error = tr('Enter a project directory');
+    return render();
+  }
+  if (d.error && d.sel < 0) return cmdInput();
+  // Keep the typed path available for corrections if the disk operation fails.
+  d.busy = input.readOnly = true;
   render();
+  try {
+    const path = await invoke(d.creating ? 'create_project_dir' : 'resolve_dir', { input: d.target });
+    closeCmd();
+    registerPath(path);
+    rt.pane = 'canvas'; openWorkspace(path);
+    rt.msg = d.creating ? tr('Added project {0} (o for a new session)', tilde(path))
+      : tr('Project {0} (o for a new session)', tilde(path));
+  } catch (err) {
+    d.error = String(err);
+    input.focus();
+  } finally {
+    d.busy = input.readOnly = false;
+    render();
+  }
 }
 
 function removeWorkspace() {
@@ -1540,21 +1559,14 @@ function closeCmd() {
 }
 
 /* ---------- path popup ---------- */
-/* The path being typed: after `add`, or on its own. */
-function pathArg(v) {
-  const m = /^add\s+(.*)$/.exec(v);
-  if (m) return { prefix: v.slice(0, v.length - m[1].length), path: m[1] };
-  return /^[~/]/.test(v) ? { prefix: '', path: v } : null;
-}
-
 async function listDirs() {
   const seq = ++dirSeq, arg = rt.cmd === ':' && pathArg($('cmdi').value);
-  if (!arg) { rt.dirs = null; return; }
-  const items = await invoke('complete_dir', { input: arg.path });
+  // An older result must never offer to create a path while the user edits it.
+  rt.dirs = null;
+  if (!arg) return;
+  const result = await invoke('project_dirs', { input: arg.path }).catch(err => ({ error: String(err) }));
   if (seq !== dirSeq) return;
-  const cut = arg.path.lastIndexOf('/') + 1;
-  const partial = arg.path === '~' ? '' : arg.path.slice(cut);
-  rt.dirs = { head: cut ? arg.path.slice(0, cut) : '~/', partial, items, sel: partial && items.length ? 0 : -1 };
+  rt.dirs = folderChoices(arg.path, result);
   render();
 }
 
@@ -1569,27 +1581,6 @@ function typePath(path) {
   const input = $('cmdi');
   input.value = pathArg(input.value).prefix + path;
   cmdInput();
-}
-
-function parentPath(path) {
-  return path.replace(/[^/]*\/?$/, '') || (path.startsWith('/') ? '/' : '~/');
-}
-
-function dirsHtml() {
-  const { head, partial, items, sel } = rt.dirs;
-  const needle = partial.toLowerCase(), path = pathArg($('cmdi').value)?.path ?? '';
-  const from = Math.max(0, Math.min(sel - 6, items.length - 12));
-  const rows = items.slice(from, from + 12).map((item, i) => {
-    const name = item.slice(head.length, -1), at = needle ? name.toLowerCase().indexOf(needle) : -1;
-    const label = at < 0 ? esc(name)
-      : esc(name.slice(0, at)) + `<b>${esc(name.slice(at, at + needle.length))}</b>` + esc(name.slice(at + needle.length));
-    return `<div class="dir${from + i === sel ? ' sel' : ''}" data-i="${from + i}">${label}/</div>`;
-  }).join('');
-  const target = sel >= 0 ? items[sel] : path === '~' || path.endsWith('/') ? path : '';
-  const more = items.length > 12 ? tr('({0}{1})', sel >= 0 ? sel + 1 + ' / ' : '', items.length) : '';
-  return `<h3>${tr('Folders in {0}{1}', esc(head), more)}</h3>`
-    + (rows || `<div class="none">${partial ? tr('No matching folders') : tr('No subfolders')}</div>`)
-    + (target ? `<div class="keys"><em>${tr('Enter to add {0}', esc(target.replace(/(.)\/$/, '$1')))}</em></div>` : '');
 }
 
 function runCommand(v) {
@@ -1641,7 +1632,6 @@ function runCommand(v) {
   else if (v === 'noh') rt.search = '';
   else if (v === 'fps') state.fps = !state.fps;
   else if ((m = v.match(/^set(?:\s+(.*))?$/))) setCommand(m[1]?.trim());
-  else if ((m = v.match(/^add\s+(.+)$/) || v.match(/^([~/].*)$/))) addWorkspace(m[1]);
   else if (v === 'rm') removeWorkspace();
   else if ((m = v.match(/^new(?:\s+(\S+))?(?:\s+(.+))?$/))) {
     if (!state.ws) rt.msg = workspaceHint(state);
@@ -1692,6 +1682,7 @@ function runCommand(v) {
 async function commandKey(e) {
   e.stopPropagation();
   if (e.isComposing || e.keyCode === 229) return;
+  if (rt.dirs?.busy) { e.preventDefault(); return; }
   const v = $('cmdi').value;
   const cancel = e.key === 'Escape' || (e.key === 'Backspace' && !v) || (e.ctrlKey && e.key === '[');
   if (rt.mode === 'read') {
@@ -1717,24 +1708,31 @@ async function commandKey(e) {
   if (!action) return;
   if (action === 'run' || e.key === 'Tab' || (rt.cmd === ':' && pathArg(v))) e.preventDefault();
   /* The listing for the latest keystroke may still be on its way. */
+  const seq = dirSeq;
   await dirsReady;
-  if (rt.mode !== 'cmd') return;
+  if (rt.mode !== 'cmd' || seq !== dirSeq || $('cmdi').value !== v || rt.dirs?.busy) return;
   const d = rt.dirs;
   if (action === 'run') {
-    const kind = rt.cmd, text = $('cmdi').value, picked = d?.items[d.sel];
+    if (d) return submitFolder(d);
+    const kind = rt.cmd, text = $('cmdi').value;
+    if (kind === ':' && text.trim() === 'add') {
+      $('cmdi').value = 'add ';
+      return cmdInput();
+    }
     closeCmd(); rt.msg = '';
     if (kind === '/') {
       rt.search = text;
       if (text) cycle(1, 1, c => matches(c, text), tr('No matches for /{0}', text), order(inWs(state.ws)), true);
-    } else if (picked) addWorkspace(picked);
-    else runCommand(text.trim());
+    } else runCommand(text.trim());
     return render();
   }
   if (!d) return;
-  const n = d.items.length;
+  const n = d.items.length + Number(d.canCreate);
   if (action === 'up') return typePath(parentPath(pathArg($('cmdi').value).path));
   if (!n) return;
+  d.error = '';
   if (action === 'into') {
+    if (d.creating) return render();
     if (d.sel >= 0) return typePath(d.items[d.sel]);
     d.sel = 0;
   } else if (d.sel < 0) d.sel = action === 'next' ? 0 : n - 1;
@@ -1745,8 +1743,13 @@ $('cmdi').addEventListener('input', cmdInput);
 $('pop').addEventListener('click', e => {
   const decision = e.target.closest('[data-confirm]');
   if (decision && rt.mode === 'confirm' && !rt.help) return handle(decision.dataset.confirm);
+  if (!rt.dirs || rt.dirs.busy) return;
+  if (e.target.closest('.dir-create') && rt.dirs.canCreate) {
+    rt.dirs.sel = rt.dirs.items.length;
+    return submitFolder(rt.dirs);
+  }
   const row = e.target.closest('.dir');
-  if (row && rt.dirs) typePath(rt.dirs.items[row.dataset.i]);
+  if (row) typePath(rt.dirs.items[row.dataset.i]);
 });
 $('fps').addEventListener('click', () => { state.fps = !state.fps; render(); });
 
@@ -2333,8 +2336,8 @@ localize(() => {
     [tr('Sidebar Enter   i   l'), tr('Read only · Interact · Return to canvas or restore an archived card')],
     [tr('Sidebar m   r   c   d'), tr('More actions · Rename · Copy a conversation and select a fork point · Delete a local card with confirmation')],
     [tr('Sidebar a   s'), tr('Archive and keep running · Stop process with confirmation')],
-    [tr(':add ~/path   :rm'), tr('Add / remove a project')],
-    ['Tab   ⌃w   ⌃n ⌃p   Enter', tr('Enter folder · Parent folder · Select · Add')],
+    [tr(':add ~/path   :rm'), tr('Add or create a project folder / remove from sidebar')],
+    ['Tab   ⌃w   ⌃n ⌃p   Enter', tr('Enter folder · Parent folder · Select · Add or create')],
     ['{ }   gT gt', tr('Previous / next project')],
     ['h j k l   w b   0 $   gg G', tr('Move by direction (optional count) · Reading order · Row ends · First / last')],
     [']a [a   ]d [d', tr('Jump across projects to a card that needs attention (including errors) or a finished turn')],
@@ -2779,7 +2782,7 @@ function render(reason) {
 
   const empty = $('empty');
   empty.style.display = !session && !reading && !plugins.visible && !list.length ? 'block' : 'none';
-  const hint = !state.workspaces.length ? tr('Type :add ~/project to add your first project. Folders appear as you type.')
+  const hint = !state.workspaces.length ? tr('Type :add ~/project to add a folder or create a new one.')
     : !state.ws ? `<b>${tr('All projects are hidden')}</b><p>${tr('Sessions keep running. Click the eye icon in the sidebar to show a project.')}</p><button data-projects="all">${tr('Show all projects　:showall')}</button>`
     : esc(tr('{0} New session　{1} Draft　{2} Note　{3} Shared context　{4} Shortcuts', shortcut('canvas.new'), shortcut('menu.plan'), shortcut('menu.note'), shortcut('menu.consensus'), shortcut('app.hint')));
   setHtml(empty, hint);
@@ -2799,7 +2802,7 @@ function render(reason) {
   else if (rt.mode === 'confirm') html = `<h3>${tr('Confirm action')}</h3><p>` + esc(rt.confirm.title) + '</p>'
     + (sideAction ? `<div class="confirm-actions"><button data-confirm="n">${tr('Cancel')} <kbd>${esc(keyHint('confirm.no','Esc'))}</kbd></button><button data-confirm="y">${esc(sideAction)} <kbd>${esc(shortcut('confirm.yes'))}</kbd></button></div>`
       : '<div class="hint">' + esc(shortcut('confirm.yes')) + ` ${tr('Confirm')}　` + esc(keyHint('confirm.no',tr('n or Esc'),true)) + ` ${tr('Cancel')}</div>`);
-  else if (rt.dirs) html = dirsHtml();
+  else if (rt.dirs) html = dirsHtml(rt.dirs, keyHint('command.accept', 'Enter'));
   else if (rt.guide) html = `<h3>${esc(rt.guide.title)}　<span class="dim">${tr('Next key · Esc to cancel')}</span></h3>` + table(rt.guide.rows);
   else if (rt.pop === 'ls') html = `<h3>${tr(':ls (:b number to jump)')}</h3>` + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), titleOf(x), statusOf(x)]));
   else if (rt.pop === 'set') html = '<h3>:set</h3>' + settingsTable();

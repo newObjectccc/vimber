@@ -250,6 +250,9 @@
             return args.input;
           case 'complete_dir':
             return [];
+          case 'project_dirs':
+            // Like resolve_dir above, this keyboard fixture assumes existing paths.
+            return { items: [], create: false };
           default:
             throw new Error('Unsupported fixture operation ' + cmd);
         }

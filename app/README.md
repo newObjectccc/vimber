@@ -29,10 +29,12 @@ The default build works independently. Install signed `.vimber` files through `:
 
 ## First project and session
 
-1. Enter `:add ~/Projects/example` with a real folder. Use `Ctrl N/P` to select a suggestion, Tab to enter a folder, `Ctrl W` to go up and Enter to add it.
+1. Type `:add ~/Projects/example`. If no folder matches, Enter creates the folder, including missing parents, and adds it to the canvas. Otherwise Enter adds the highlighted match. To use your exact new name instead, press ↑ from the first suggestion to select **Create and add**. Tab enters a folder, `Ctrl W` goes up and Esc cancels without creating anything.
 2. Press `o` to choose a CLI. Codex, Claude Code, Pi, Droid and Grok Build have integrated session handling. Vimber also discovers installed tools such as Kimi Code, ZCode, DeepSeek Harness, MiMo Code and Devin. Tool support varies. Use `:new grok Review tests` to create a named Grok session.
 3. Select a card with `h j k l`. Enter reads it, `i` interacts and `Shift Z` zooms. Press `⌘;` to return to the canvas. Leave an unfinished session running and select another one.
 4. Press `⌘K` to search all projects. Press Enter to read the match or `⌘ Enter` to locate it. The display adds numbers such as `#2` for duplicate titles. Use `:b #2 Checkout` to locate one without renaming it.
+
+The shorthand `:~/Projects/example` works too. Relative paths start in your home folder. Existing files stay untouched. Adding a project does not initialize Git or launch an agent.
 
 The project color appears in the header and sidebar. Card labels identify agents and states. A dashed outline marks pending or suspended work. A highlighted outline marks selection. Waiting and failed sessions have distinct indicators.
 
@@ -139,6 +141,7 @@ npm run build
 (cd ../relay && npm ci --ignore-scripts && npm test)
 (cd src-tauri && cargo test --locked --features e2e -- --test-threads=4)
 (cd src-tauri && cargo build --locked --features e2e,tauri/custom-protocol)
+node test/native/add-project.mjs src-tauri/target/debug/vim-canvas
 ```
 
 To check English defaults, Chinese persistence and signed plugins in a native window, place verified `work-station.vimber` and `codediff.vimber` in a `Plugins/` folder beside the test binary. Then run `node test/native/language.mjs "$(mktemp -d)"`. See the [Pocket checks](pocket/README.md#local-regression), [MCP checks](MCP.md#test-from-the-app-directory) and [official driver checks](plugins/DRIVERS.md#native-checks) for other flows.

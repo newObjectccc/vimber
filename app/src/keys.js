@@ -30,7 +30,11 @@ localize(() => {
   YAZI = [['hjkl', tr('Browse')], ['Enter', tr('Open')], ['Space', tr('Multi-select')], ['/', tr('Find')], ['q', tr('Exit')]];
   CONFIG = [['i', tr('Edit')], ['Esc', tr('Normal mode')], [':w', tr('Save and apply')], [':wq', tr('Save and quit')], [':q!', tr('Discard and quit')]];
   COPY = [['hjkl', tr('Move')], ['⌃u ⌃d', tr('Half page')], ['g G', tr('First / last')], ['/ ?', tr('Find')], ['n N', tr('Match')], ['v', tr('Select')], ['y', tr('Copy')], ['q Esc', tr('Exit history')]];
-  DIRS = [['⌃n ⌃p', tr('Select')], ['Tab', tr('Enter')], ['⌃w', tr('Up')], ['Enter', tr('Add')], EXIT];
+  DIRS = ({ creating, items }) => [
+    ...(!creating || items.length ? [['⌃n ⌃p', tr('Select')]] : []),
+    ...(creating ? [] : [['Tab', tr('Enter')]]),
+    ['⌃w', tr('Up')], ['Enter', creating ? tr('Create and add') : tr('Add')], EXIT,
+  ];
   KEY_HELP = [
     [tr('o g / :new grok title'), tr('Start a Grok session · Space p g to draft first')],
     ['cc / A / r', tr('Edit draft / append on a new line / rename in place')],
@@ -187,7 +191,7 @@ export function guide(rt, { agent, inputMode, pendingQuestions, questionIndex, p
   }
   if (rt.mode === 'cmd') {
     if (rt.cmd === '/') return tips('FIND', [['Enter', tr('Jump to matching card')], EXIT], 'yellow');
-    return tips('COMMAND', rt.dirs ? DIRS : [['Enter', tr('Run')], EXIT, [':help', tr('Command list')]], 'yellow');
+    return tips('COMMAND', rt.dirs ? DIRS(rt.dirs) : [['Enter', tr('Run')], EXIT, [':help', tr('Command list')]], 'yellow');
   }
   if (rt.pop === 'set' || rt.pop === 'ls') return tips(rt.pop === 'set' ? 'SET' : 'LIST',
     [...SCROLL, ...(rt.pop === 'ls' ? [[tr(':b number'), tr('Jump to')]] : [[':set', tr('Change')]]), ['q Esc', tr('Close')]]);

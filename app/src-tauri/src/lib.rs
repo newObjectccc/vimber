@@ -321,6 +321,16 @@ fn complete_dir(input: String) -> Vec<String> {
     store::complete_dir(&input)
 }
 
+#[tauri::command(async)]
+fn project_dirs(input: String) -> store::ProjectDirs {
+    store::project_dirs(&input)
+}
+
+#[tauri::command(async)]
+fn create_project_dir(input: String) -> Result<String, String> {
+    store::create_project_dir(&input)
+}
+
 /// A synchronous Tauri command runs on the UI thread. The returned path
 /// still goes through resolve_dir and the normal workspace registration.
 #[tauri::command]
@@ -628,7 +638,7 @@ pub fn run() {
             pocket::apks::pocket_apk_chunk,
             pocket::apks::pocket_apk_discard,
             plugin_menu::plugin_menu, plugin_menu::e2e_plugin_menu,
-            pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, choose_project, resolve_dir, create_config, read_config, themes::list_themes, edit_config, set_blur, e2e_log, e2e_snapshot
+            pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, project_dirs, create_project_dir, choose_project, resolve_dir, create_config, read_config, themes::list_themes, edit_config, set_blur, e2e_log, e2e_snapshot
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
@@ -655,7 +665,7 @@ pub fn run() {
         pocket::apks::pocket_apk_chunk,
         pocket::apks::pocket_apk_discard,
         plugin_menu::plugin_menu,
-        pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, choose_project, resolve_dir, create_config, read_config, themes::list_themes, edit_config, set_blur
+        pty_write, pty_write_binary, pty_resize, detach, scroll_up, complete_dir, project_dirs, create_project_dir, choose_project, resolve_dir, create_config, read_config, themes::list_themes, edit_config, set_blur
     ]);
 
     builder

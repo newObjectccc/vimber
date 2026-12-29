@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -94,6 +94,69 @@ pub fn complete_dir(input: &str) -> Vec<String> {
     found.into_iter().map(|(_, _, path)| path).collect()
 }
 
+#[derive(serde::Serialize)]
+pub struct ProjectDirs {
+    pub items: Vec<String>,
+    pub create: bool,
+    pub error: Option<String>,
+}
+
+// Completion can return no matches for a file, an unreadable location or
+// an empty folder. Only genuinely missing names offer the create action.
+fn missing_project(input: &str) -> Result<Option<PathBuf>, String> {
+    let name = input.trim();
+    if name.is_empty() || name.chars().any(char::is_control) {
+        return Err(crate::language::text("Enter a project folder name", "请输入项目目录名").into());
+    }
+    let path: PathBuf = Path::new(&expand(name)).components().collect();
+    for dir in path.ancestors() {
+        match fs::symlink_metadata(dir) {
+            Ok(m) if m.is_dir() || (m.is_symlink() && dir.is_dir()) => {
+                return Ok((dir != path).then(|| path.clone()));
+            }
+            Ok(_) => {
+                return Err(crate::tr_format!("Not a directory · {name}", "不是目录：{name}"));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // mkdir -p on missing/../other would also create "missing".
+                if dir.file_name().is_none() {
+                    return Err(crate::language::text("Check the folder before ..", "请检查 .. 之前的目录").into());
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                return Err(crate::tr_format!("Permission denied · {name}", "没有访问权限：{name}"));
+            }
+            Err(e) => return Err(crate::tr_format!("Can’t access {name} · {e}", "无法访问 {name} · {e}")),
+        }
+    }
+    Err(crate::tr_format!("Folder not found · {name}", "目录不存在：{name}"))
+}
+
+pub fn project_dirs(input: &str) -> ProjectDirs {
+    let items = complete_dir(input);
+    let candidate = if input.trim().is_empty() { Ok(None) } else { missing_project(input) };
+    ProjectDirs {
+        items,
+        create: matches!(candidate, Ok(Some(_))),
+        error: candidate.err(),
+    }
+}
+
+// Only the desktop project command opts into writes. Keep resolve_dir
+// read-only for session startup, plugins, Pocket and existing selections.
+pub fn create_project_dir(input: &str) -> Result<String, String> {
+    if let Some(path) = missing_project(input)? {
+        fs::create_dir_all(path).map_err(|e| match e.kind() {
+            std::io::ErrorKind::PermissionDenied => crate::tr_format!(
+                "Can’t create {input} · Choose a writable parent folder",
+                "无法创建 {input}，请选择有写入权限的上级目录"
+            ),
+            _ => crate::tr_format!("Can’t create {input} · {e}", "无法创建 {input} · {e}"),
+        })?;
+    }
+    resolve_dir(input)
+}
+
 pub fn resolve_dir(input: &str) -> Result<String, String> {
     let path = fs::canonicalize(expand(input.trim())).map_err(|_| crate::tr_format!("Folder not found · {input}", "目录不存在：{input}"))?;
     if !path.is_dir() {
@@ -129,6 +192,54 @@ mod tests {
         }
         assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
         fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn only_submitting_a_new_project_creates_folders() {
+        let root = std::env::temp_dir().join(format!("vc-add-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(root.join("demo-ios")).unwrap();
+        let name = format!("{}/demo", root.display());
+        let listed = project_dirs(&name);
+        assert_eq!(listed.items, [format!("{name}-ios/")]);
+        assert!(listed.create);
+        let nested = format!("{name}/中文 demo/");
+        let preview = project_dirs(&nested);
+        assert!(preview.items.is_empty() && preview.create && preview.error.is_none());
+        assert!(resolve_dir(&nested).is_err());
+        assert!(!root.join("demo").exists());
+
+        let path = create_project_dir(&nested).unwrap();
+        assert_eq!(path, fs::canonicalize(&nested).unwrap().display().to_string());
+        assert_eq!(fs::read_dir(&path).unwrap().count(), 0);
+        assert!(!project_dirs(&nested).create);
+        assert!(!project_dirs(&name).create);
+        fs::write(root.join("demo/中文 demo/keep"), "existing").unwrap();
+        assert_eq!(create_project_dir(&nested).unwrap(), path);
+        assert_eq!(fs::read_to_string(root.join("demo/中文 demo/keep")).unwrap(), "existing");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn directory_conflicts_never_overwrite_or_register_a_file() {
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!("vc-add-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("taken");
+        assert!(project_dirs(file.to_str().unwrap()).create);
+        fs::write(&file, "unchanged").unwrap(); // File appeared while the popup was open.
+        symlink(root.join("missing"), root.join("broken")).unwrap();
+        for bad in ["taken", "taken/", "taken/sub", "broken", "broken/child", "wrong/../sibling"] {
+            let input = root.join(bad);
+            let input = input.to_str().unwrap();
+            let list = project_dirs(input);
+            assert!(!list.create && list.error.is_some(), "{bad}");
+            assert!(create_project_dir(input).is_err(), "{bad}");
+        }
+        assert!(create_project_dir("  ").is_err());
+        assert!(create_project_dir("bad\nname").is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "unchanged");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

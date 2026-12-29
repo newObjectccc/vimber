@@ -227,6 +227,13 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #pop .none{color:var(--dim)}
 #pop .keys{margin-top:6px;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pop .keys em{font-style:normal;color:var(--green)}
+#pop.dirs h3,#pop.dirs .keys,#pop .dir-error{white-space:normal;overflow-wrap:anywhere}
+#pop .dir-create{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;margin-top:5px;border:0;border-radius:6px;background:color-mix(in srgb,var(--green) 9%,transparent);font:inherit;color:var(--green);text-align:left;cursor:pointer}
+#pop .dir-create:is(:hover,.sel){background:var(--green);color:var(--on-green,var(--ink))}
+#pop .dir-create strong,#pop .dir-create kbd{flex:none;white-space:nowrap}
+#pop .dir-create kbd{font:600 var(--ui-label) var(--mono);color:inherit}
+#pop .dir-create bdi{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#pop .dir-error{padding:6px 8px;color:var(--red)}
 
 /* Detached read-only surface. Scroll only this pane, not the hidden canvas or PTY. */
 #win.reading #world,#win.reading #winbar,#win.reading #mini{display:none}
