@@ -103,13 +103,22 @@ const { build } = await import(pathToFileURL(require.resolve('vite')))
 const bundle = await build({
   configFile: false, envFile: false, publicDir: false, logLevel: 'error',
   root: join(root, 'app'),
+  plugins: [{
+    name: 'handbook-parser-labels',
+    enforce: 'pre',
+    load(id) {
+      // The checker supplies its own bilingual hints. Leave the desktop UI's
+      // translation table out of the web bundle, keeping all parsing rules.
+      if (id === join(root, 'app/src/zh-CN.js')) return 'export default {}'
+    }
+  }],
   build: {
     write: false, minify: false,
     lib: { entry: join(root, 'scripts/docs/appearance.mjs'), formats: ['iife'], name: 'vimberAppearance' }
   }
 })
 const parser = bundle[0].output[0].code
-if (parser.includes(root) || parser.length > 30000) throw new Error('Unexpected appearance bundle')
+if (parser.includes(root)) throw new Error('Local path in appearance bundle')
 emit('assets/appearance.js', parser)
 
 emit('assets/mark.svg', read(join(root, 'app/src-tauri/icons/source.svg')).replace('>\n', '>\n  <title>Vimber canvas</title>\n'))

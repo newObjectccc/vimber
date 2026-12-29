@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { runInNewContext } from 'node:vm'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { catalog } from '../../app/src/bindings/catalog.js'
@@ -33,10 +34,22 @@ const options = parseConfig(lines(appearance, appearanceFile))
 assert.deepEqual(options.errors, [])
 assert.equal(options.values.background_opacity, 0.85)
 assert.deepEqual(inspect(appearance), { count: 5, issues: [] })
-for (const field of fields)
-  assert.deepEqual(inspect(field.id + ' ' + field.value), { count: 1, issues: [] }, field.id)
+// Execute our generated offline script with no browser APIs. Its diagnostics must
+// match those obtained with the desktop module, including invalid input.
+const script = read(new URL('../../docs/assets/appearance.js', import.meta.url))
+const web = runInNewContext(script + '\nvimberAppearance', {}, { timeout: 1000 })
+const check = (text, chinese = false) => {
+  const result = inspect(text, chinese)
+  assert.deepEqual(structuredClone(web.inspect(text, chinese)), result)
+  return result
+}
 for (const chinese of [true, false]) {
-  const { count, issues } = inspect([
+  for (const field of fields) {
+    assert.deepEqual(check(field.id + ' ' + field.value, chinese), { count: 1, issues: [] }, field.id)
+    for (const alias of field.aliases)
+      assert.deepEqual(check(alias + ' ' + field.value, chinese), { count: 1, issues: [] }, alias)
+  }
+  const { count, issues } = check([
     '# notes', 'font_size 80', 'font_size 15', 'size 14', 'motion on', 'include theme.conf',
     'cursor #acf', 'background_blur 2.1', 'color16 #555', '__proto__ x'
   ].join('\n'), chinese)
@@ -44,8 +57,9 @@ for (const chinese of [true, false]) {
   assert.equal(issues.length, 7)
   assert.match(issues[0], /6–72/)
   assert.match(issues[1], /3/)
-  assert.deepEqual(inspect('font_size auto\ncolor15 #f0f0ff\nblur 100', chinese), { count: 3, issues: [] })
+  assert.deepEqual(check('font_size auto\ncolor15 #f0f0ff\nblur 100', chinese), { count: 3, issues: [] })
 }
+console.log('Verified offline and desktop diagnostics for', fields.length, 'settings in both languages.')
 for (const leader of ['<Space>', ',']) {
   const source = leader === ',' ? 'mapleader ,\n' + shortcuts : shortcuts
   const rows = catalog([aider, { id: 'codex', key: 'x' }], [])
