@@ -1,7 +1,7 @@
 import './fixtures/zh-CN.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TEMPLATE, fontChain, parseConfig, parseValue, themeVars, windowColor } from '../src/config.js';
+import { TEMPLATE, appearanceFile, appearancePositions, appearanceTarget, settings, fontChain, parseConfig, parseValue, themeVars, windowColor } from '../src/config.js';
 
 const file = (text, included = false, name = 'config') =>
   text.split('\n').map((t, i) => ({ file: name, line: i + 1, text: t, included }));
@@ -15,6 +15,39 @@ test('the untouched template changes nothing', () => {
   assert.equal(values.background_blur, undefined); // auto uses the native system material
   assert.equal(values.font_family, 'Sarasa Mono SC');
   assert.equal(values.background, '#000000');
+});
+
+test('sidebar_width accepts whole pixels, keeps the prior valid width and respects file precedence', () => {
+  const row = settings.find(s => s.id === 'sidebar_width');
+  assert.equal(row.value, '250');
+  assert.equal(row.section, '窗口');
+  assert.equal(settings.find(s => s.id === 'font_size').section, '字体');
+  assert.equal(settings.find(s => s.id === 'selection_background').section, '配色');
+  assert.equal(settings.find(s => s.id === 'color0').section, '终端调色板');
+  for (const n of [200, 250, 321, 480]) assert.deepEqual(parseValue(row.id, String(n)), { value: n });
+  for (const bad of ['199', '481', '0', '-8', '201.5', 'hello', '320px', '']) {
+    const {values, errors} = parseConfig(file('sidebar_width ' + bad, false, appearanceFile), {sidebar_width: 301});
+    assert.equal(values.sidebar_width, 301);
+    assert.match(errors[0], /appearance\.conf.*sidebar_width.*200.*480/);
+  }
+  assert.equal(parseConfig([...file('sidebar_width 260'),
+    ...file('sidebar_width 320 # wider', false, appearanceFile)]).values.sidebar_width, 320);
+});
+
+test('older generated appearance files get one commented width example on edit, custom files remain untouched', () => {
+  const target = text => {
+    const lines = file(text, false, appearanceFile);
+    return appearanceTarget(lines, appearancePositions(lines), 'sidebar_width');
+  };
+  const old = TEMPLATE.replace(/^# sidebar_width .*\n/m, '');
+  const { extra, extraRow } = target(old);
+  assert.match(extra.split('\n')[extraRow - 1], /^# sidebar_width 250 /);
+  const updated = old + extra;
+  assert.equal(parseConfig(file(updated, false, appearanceFile)).values.sidebar_width, undefined);
+  assert.ok(target(updated).row);
+  for (const body of [updated, TEMPLATE, old + 'sidebar_width 305', '', 'font_size 18', '# custom file']) {
+    assert.equal(target(body).extra, undefined);
+  }
 });
 
 test('kitty syntax: comments, colors, fonts, aliases', () => {

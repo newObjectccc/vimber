@@ -57,8 +57,18 @@ async function drive(screenshots) {
     };
     check(state.cards.length === 1000 && plugins.registry.active.length === 12, 'incomplete fixture');
     check($('#memory-count').textContent === '1000', 'incomplete memory count');
+    const bars = () => {
+      const a = side.getBoundingClientRect(), b = memory.getBoundingClientRect();
+      check([side, memory].every(el => el.scrollHeight > el.clientHeight), 'both scrollbars should be available');
+      check(getComputedStyle(side).scrollbarWidth === getComputedStyle(memory).scrollbarWidth, 'scrollbar style mismatch');
+      check(side.offsetWidth - side.clientWidth === memory.offsetWidth - memory.clientWidth, 'unequal scrollbar gutters');
+      check(Math.abs(a.right - b.right) < .5, 'scrollbar right edges misaligned');
+    };
+    bars();
     check(within($('#disk-usage'), $('#sidebar')), 'disk not visible');
     const result = { viewport: [innerWidth, innerHeight], plugins: plugins.registry.active.length,
+      bars: [side, memory].map(el => ({ style: getComputedStyle(el).scrollbarWidth,
+        gutter: el.offsetWidth - el.clientWidth, right: el.getBoundingClientRect().right })),
       projects: state.workspaces.length, sessions: state.cards.length };
     key('Ctrl+h');
     const initialMeters = [...memory.querySelectorAll('[data-memory-card]')];
@@ -104,7 +114,19 @@ async function drive(screenshots) {
       check(within(memory.querySelector('[data-memory-card="c501"]'), memory), 'lost meter on resize ' + size);
       check(within(side.querySelector('[data-side-card="' + card + '"]'), side), 'lost row on resize ' + size);
     }
-    result.resize = { retained: [card, 'c501'] };
+    for (const width of [200, 320, 480, 250]) {
+      win.style.setProperty('--preferred-side-width', width + 'px');
+      await scale('');
+      bars();
+      const expected = Math.min(width, innerWidth - 600);
+      check(side.offsetWidth === expected && $('#canvas').offsetLeft === expected, 'sidebar and canvas width ' + width);
+      check([side, $('.side-filters'), $('#resources')].every(el => el.scrollWidth <= el.clientWidth), 'overflow at ' + width);
+      check(within(memory.querySelector('[data-memory-card="c501"]'), memory), 'lost meter at width ' + width);
+      check(within(side.querySelector('[data-side-card="' + card + '"]'), side), 'lost row at width ' + width);
+      if (width !== 250) await shot('width-' + width);
+    }
+    win.style.removeProperty('--preferred-side-width');
+    result.resize = { retained: [card, 'c501'], widths:[200,320,480,250] };
     key('m');
     check($('#side-menu').open && $('.side-menu-title').textContent.includes('回归结束'), 'wrong menu target');
     key('Escape');
@@ -151,6 +173,9 @@ async function drive(screenshots) {
     key('Ctrl+h', 'G');
     checkFocus();
     check(within($('.side-filters'), side), 'filters scrolled away');
+    key('f', 'Escape');
+    check(!$('#side-menu').open, 'filter menu did not close');
+    checkFocus();
     key('f');
     const status = name => $('#side-menu [data-action="'+name+'"]');
     check(status('planned').querySelector('b').textContent === '1000', 'offscreen results missing');

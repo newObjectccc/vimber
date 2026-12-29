@@ -1,13 +1,18 @@
 #side .project-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 3px;
   margin: 12px 9px 4px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+.project-toolbar > span {
+  display: flex;
+  gap: 3px;
+}
 .project-toolbar b {
-  flex: 1;
+  flex: 1 0 auto;
   padding-left: 4px;
 }
 .project-toolbar small {
@@ -28,6 +33,7 @@
   border-radius: 5px;
 }
 .project-toolbar button {
+  padding-inline: 3px;
   font-size: 11px;
 }
 .project-toolbar button:disabled {

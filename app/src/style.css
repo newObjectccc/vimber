@@ -15,7 +15,8 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 /* Shared interface scale. Keep small controls usable at terminal font extremes.
    Apply the scheme inside the window to preserve a transparent webview. */
 #win {
-  --side-width:250px;
+  /* Keep room for the canvas and its title bar on narrow windows. */
+  --side-width:min(var(--preferred-side-width,250px),max(250px,100vw - 600px));
   --ui-size:clamp(12px,var(--read-size,14px),18px);
   --ui-body:calc(var(--ui-size) - 1px);
   --ui-small:calc(var(--ui-size) - 2px);
@@ -115,13 +116,14 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #sidebar{position:absolute;left:0;top:0;bottom:0;width:var(--side-width);display:flex;flex-direction:column;background:rgba(var(--bar),calc(.55 + .42 * var(--paper-alpha)));white-space:nowrap}
 /* Keep the window drag region above the scrollport, including at its tail. */
 #side{position:relative;flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;overflow-anchor:none;margin-top:30px;padding-bottom:10px}
+#side,#memory-list{scrollbar-width:thin}
 .side-intro{display:flow-root}
 /* Stale rows must not extend the scroll range while a shorter list is measured. */
 .side-projects{position:relative;overflow:clip}
 .side-group{position:absolute;inset-inline:0}
 .side-cards .row{height:var(--side-pitch)}
 #win.noside #sidebar,#win.noside #side{display:none}
-#win.noside #canvas{left:0}
+#win.noside{--side-width:0px}
 .row{display:flex;align-items:center;gap:7px;padding:2px 10px 2px 26px}
 .row .t{flex:1;overflow:hidden;text-overflow:ellipsis}
 .row .a{color:var(--dim);font-size:var(--ui-label)}

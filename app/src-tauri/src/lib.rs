@@ -388,7 +388,7 @@ fn edit_config(
         tmux::PaneState::Missing => {}
     }
     let program = env::which("nvim").ok_or(crate::language::text("nvim not found on PATH", "PATH 里找不到 nvim"))?;
-    if file == config::KEYS {
+    if file == config::KEYS || file == config::APPEARANCE {
         let extra = extra.as_deref().unwrap_or("");
         if let Some(offset) = config::supplement(&path, extra)? {
             if let Some(n) = extra_row.filter(|n| (1..=extra.lines().count()).contains(n)) {

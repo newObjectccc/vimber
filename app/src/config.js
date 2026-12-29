@@ -42,6 +42,7 @@ export const KEYS = {
   font_family: family,
   font_size: number(6, 72),
   window_padding_width: number(0, 200),
+  sidebar_width: number(200, 480, true),
   foreground: color, background: color, cursor: color, cursor_text_color: color, selection_background: color,
   ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`color${i}`, color])),
 };
@@ -187,6 +188,7 @@ localize(() => {
     ['background_opacity', tr('Window opacity'), String(ALPHAS[0]), tr('0–1. Lower values are more transparent. Try 0.01, 0.65 or 0.99.')],
     ['background_blur', tr('Background blur'), 'auto', tr('Integer from 0 to 100. Use 0 to disable, or try 8.'), tr('System material')],
     ['window_padding_width', tr('Terminal padding'), 'auto', tr('0–200 px on all sides. Panel padding is limited to 8–40 px.'), tr('10 px vertical / 14 px horizontal')],
+    ['sidebar_width', tr('Sidebar width'), '250', tr('200–480 px, whole numbers. Narrow windows reserve 600 px for the canvas.')],
     ['motion', tr('Transitions'), 'auto', tr('auto follows Reduce Motion. off disables transitions.')],
     ['font_family', tr('Font'), 'Sarasa Mono SC', tr('Uses the bundled narrow font first, with system fonts for missing glyphs.')],
     ['font_size', tr('Font size'), 'auto', tr('6–72 px. A custom size applies to the terminal and reader.'), tr('Terminal 13 / reader 14 px')],
@@ -198,7 +200,7 @@ localize(() => {
     ...DEFAULT_PALETTE.map((hex,i) => ['color' + i, 'ANSI ' + (i >= 8 ? tr('Bright ') : '') + colors[i % 8], hex, i > 0 && i < 7 ? tr('Terminal, previews and interface accents') : tr('Terminal and previews')]),
   ];
   settings = fields.map(([id,label,value,detail,auto],i) => ({
-    id, label, value, detail, auto, section:i < 4 ? tr('Window') : i < 6 ? tr('Font') : i < 11 ? tr('Colors') : tr('Terminal palette'),
+    id, label, value, detail, auto, section:i < 5 ? tr('Window') : i < 7 ? tr('Font') : i < 12 ? tr('Colors') : tr('Terminal palette'),
     aliases: Object.keys(ALIASES).filter(k => ALIASES[k] === id),
   }));
 });
@@ -217,6 +219,16 @@ export function appearancePositions(lines) {
     if (key && Object.hasOwn(KEYS,key) && (!match[1] || !positions.has(key))) positions.set(key,line);
   }
   return positions;
+}
+
+// Older Vimber templates have no row to jump to for this setting. Only
+// offer a commented example when explicitly opening a generated file.
+export function appearanceTarget(lines, positions, id) {
+  const row = positions.get(id);
+  if (positions.has('sidebar_width') || !lines.some(l => l.file === appearanceFile && !l.included &&
+      l.line === 1 && /^# Vimber · .*appearance\.conf/.test(l.text))) return { row };
+  const sample = TEMPLATE.split('\n').find(line => line.startsWith('# sidebar_width '));
+  return { row, extra:'\n' + sample + '\n', extraRow:id === 'sidebar_width' ? 2 : undefined };
 }
 
 function appearanceTemplate() {

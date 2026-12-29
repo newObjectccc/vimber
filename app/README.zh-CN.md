@@ -392,7 +392,7 @@ Linear 随主程序提供。在 Work Station 1.4.1 中按 `s` 打开数据来源
 
 | 默认按键 | 文件 | 用途 |
 | --- | --- | --- |
-| `⌘1` | `~/.vim-canvas/appearance.conf` | 窗口、字体、留白、动画与调色板，列出内置值和可填范围 |
+| `⌘1` | `~/.vim-canvas/appearance.conf` | 窗口、侧栏宽度、字体、留白、动画与调色板，列出内置值和可填范围 |
 | `⌘2` | `~/.vim-canvas/keymaps.conf` | 按模式分组的应用快捷键，含本机 Agent 与已启用的插件 |
 | `⌘3` | `~/.vim-canvas/config` | 保留的旧外观配置及其 `include` 主题，先读取，在 `appearance.conf` 中可逐项覆盖 |
 
@@ -421,6 +421,10 @@ map app.find <D-f>
 
 ## 外观
 
+调整左侧菜单栏的宽度时，按 `⌘,` 搜索「侧栏宽度」并回车，或在画布依次按 `Space` 和 `,`，切到 `⌘1` 的 `appearance.conf`。把 `# sidebar_width 250` 改为 `sidebar_width 320`，按 `:w` 保存。可填 200–480 的整数，单位是 px。窗口较窄时会为画布保留 600 px，拉宽窗口后自动恢复设定宽度。上下两个列表的滚动条同宽，各自独立滚动。
+
+在画布用 `:set sidebar_width=320` 临时试用，`:set sidebar_width?` 查询设定值，`:set sidebar_width&` 撤销试用。旧版生成的外观模板在打开编辑时会补一行注释示例。自行编写的文件可直接添加 `sidebar_width 320`。
+
 `appearance.conf` 中的默认示例全部注释，首次启动保留原有外观。颜色、字体、透明度、模糊和留白沿用 kitty 配置语法。默认窗口不透明度为 `0.5`，`0` 完全透明，`1` 完全不透明。默认的 `background_blur auto` 使用系统毛玻璃，数字表示手动模糊半径。默认字号为终端 13、只读 14 px，默认终端留白为上下 10、左右 14 px。
 
 ```conf
@@ -429,6 +433,7 @@ background_blur 8           # 模糊半径，0 关闭；不写时用系统毛玻
 font_family Sarasa Term SC Nerd
 font_size 13
 window_padding_width 14     # 终端四周留白
+sidebar_width 320           # 左侧项目和资源栏宽度，默认 250 px
 include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 ```
 

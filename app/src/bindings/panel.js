@@ -35,7 +35,8 @@ export function appearanceList({ positions, sources, values, overrides, theme })
       id === 'cursor_text_color' && values.background ? tr('Match background') : tr('Built-in');
     const note = palette && !(id in overrides) ? detail + tr('. Use :colo config after editing the file to apply your colors.') : detail;
     return { id, label, section, current, factory, detail:note, source, changed:source !== tr('Built-in'),
-      terms:[...aliases, value, detail, id === 'background_opacity' ? tr('opacity transparency transparent') : ''],
+      terms:[...aliases, value, detail, id === 'background_opacity' ? tr('opacity transparency transparent') :
+        id === 'sidebar_width' ? tr('project sidebar menu width') : ''],
       file:appearanceFile, line:positions.get(id), code:id + ' ' + (values[id] ?? value) };
   });
 }

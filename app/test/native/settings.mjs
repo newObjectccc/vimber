@@ -83,6 +83,9 @@ async function drive(phase) {
     const normal = () => until(() => rt.mode === 'normal','canvas');
     const send = async line => { term.send('\x1b:' + line + '\r'); await wait(200); };
     const alpha = () => Number($('#win').style.getPropertyValue('--window-opacity'));
+    const width = () => $('#sidebar').offsetWidth;
+    const actual = Math.min(320, innerWidth - 600);
+    const aligned = n => width() === n && $('#canvas').offsetLeft === n && $('#session-strip').offsetLeft === n;
     const dialog = $('#vc-settings'), query = dialog.querySelector('input');
     const search = value => { query.value = value; query.dispatchEvent(new Event('input',{bubbles:true})); };
     const selected = () => $('#setting-list [aria-selected="true"]');
@@ -103,8 +106,13 @@ async function drive(phase) {
       await cmd('set opacity?'); ok(rt.msg.includes('0.65'),'query');
       await cmd('set opacity=1.2'); ok(alpha() === .65 && rt.msg.includes('0 到 1'),'bad trial rejected');
       await cmd('set opacity&'); ok(alpha() === .82,'restore config');
-      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 35 && $('#pop').innerText.includes('language') && $('#pop').innerText.includes('默认值') && $('#pop').innerText.includes('colorscheme') &&
-        $('#pop').innerText.includes('canvas.motion'),'27 appearance entries + 5 theme preferences + language and motion style');
+      ok(aligned(250),'default sidebar width');
+      await cmd('set sidebar_width=320'); ok(aligned(actual),'trial width and adjoining surfaces');
+      await cmd('set sidebar_width?'); ok(rt.msg.includes('sidebar_width=320'),'query width');
+      await cmd('set sidebar_width=481'); ok(aligned(actual) && rt.msg.includes('480'),'reject invalid width');
+      await cmd('set sidebar_width&'); ok(aligned(250),'clear temporary width');
+      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 36 && $('#pop').innerText.includes('sidebar_width') && $('#pop').innerText.includes('language') && $('#pop').innerText.includes('默认值') && $('#pop').innerText.includes('colorscheme') &&
+        $('#pop').innerText.includes('canvas.motion'),'28 appearance entries + 5 theme preferences + language and motion style');
       key('Escape');
       await log('PASS legacy include, temporary opacity, bounds, query, restore and :set defaults');
       key(' '); key(',');
@@ -113,19 +121,24 @@ async function drive(phase) {
       await snap('appearance');
       await send('%s/^# background_opacity 0\\.5/background_opacity 0.65/');
       await send('%s/^# background_blur auto/background_blur 8/');
+      await send('%s/^# sidebar_width 250/sidebar_width 320/');
       meta('2');
       await opened('keys','mapleader');
       await snap('keymaps');
-      ok(rt.config.background_opacity === .82,'unsaved appearance not applied');
+      ok(rt.config.background_opacity === .82 && aligned(250),'unsaved appearance not applied');
       meta('1');
       await opened('appearance','background_opacity');
       await send('w');
-      await until(() => alpha() === .65 && rt.config.background_blur === 8,'appearance reload');
+      await until(() => alpha() === .65 && rt.config.background_blur === 8 && aligned(actual),'appearance reload');
       meta('3'); await opened('nvim','retained verbatim');
       await send('q'); await normal();
       await log('PASS Space , and all three real editors, unsaved buffer survives switching, :w applies opacity and blur');
       meta(',');
       ok(dialog.open && document.activeElement === query,'search settings');
+      search('菜单栏宽度');
+      ok(selected()?.innerText.includes('侧栏宽度') && selected().innerText.includes('320') &&
+        selected().innerText.includes('250') && dialog.innerText.includes('sidebar_width 320'),'sidebar width search');
+      await snap('sidebar-width');
       search('透明度');
       ok(selected().innerText.includes('0.65') && selected().innerText.includes('0.5') &&
         dialog.innerText.includes('background_opacity 0.65'),'active and default are separate');
@@ -152,7 +165,7 @@ async function drive(phase) {
       term.send('A in-progress'); await wait(240);
       meta(','); search('canvas.arrange'); key('Enter');
       await opened('keys','in-progress');
-      ok(rt.msg.includes('保留当前编辑位置') && term.text().includes('INSERT'),'insert mode and unsaved text protected');
+      await until(() => rt.msg.includes('保留当前编辑位置') && term.text().includes('INSERT'),'insert mode and unsaved text protected');
       await send('undo');
       await log('PASS live Neovim jumps to the selected line only in Normal mode');
       await send('%s/^# mapleader <Space>/mapleader ,/');
@@ -222,11 +235,18 @@ async function drive(phase) {
       await until(() => !bindings.errors.length,'conflict cleared');
       await log('PASS invalid binding rejected atomically, line and conflict shown, corrected with :wq');
     } else {
-      ok(alpha() === .65 && rt.config.background_blur === 8,'appearance persisted');
+      ok(alpha() === .65 && rt.config.background_blur === 8 && aligned(actual),'appearance persisted');
       ok(api.keymap.label('canvas.down') === '↓' && api.keymap.leader === ',','bindings persisted');
       key(','); key(','); await opened('appearance','background_opacity');
-      await send("g/^background_/s/^/# /"); await send('wq'); await normal();
-      await until(() => alpha() === .82 && !('background_blur' in rt.config),'restored legacy appearance');
+      await send("g/^background_/s/^/# /");
+      // Simulate a generated template from before the sidebar setting existed.
+      await send('g/^sidebar_width /d'); await send('wq'); await normal();
+      await until(() => alpha() === .82 && !('background_blur' in rt.config) && aligned(250),'restored legacy appearance');
+      meta(','); search('sidebar_width'); key('Enter');
+      await opened('appearance','# sidebar_width 250');
+      await until(() => rt.view.row > 1 && aligned(250),'located inactive example in previous template');
+      await send('q'); await normal();
+      await log('PASS sidebar width preview, invalid input, reset, hot reload, search, restart and older template');
       await cmd('keymaps'); await opened('keys','mapleader');
       await send("call append(line('$'), ['map app.settings none','map menu.config none'])");
       await send('wq'); await normal();
@@ -243,7 +263,7 @@ async function drive(phase) {
       meta(','); search('agent.codex'); key('Enter');
       await opened('keys','pending-change');
       await until(() => rt.msg.includes('保留已有内容'),'missing shortcut in live file');
-      ok(term.text().includes('INSERT') && !bindings.positions.has('agent.codex'),'preserved live edit');
+      await until(() => term.text().includes('INSERT') && !bindings.positions.has('agent.codex'),'preserved live edit');
       await send('q!'); await normal();
       await log('PASS disabled both entry bindings and recovered with the settings button');
       await until(() => api.keymap.leader === ' ' && api.keymap.label('canvas.down') === 'j','restored defaults');
@@ -280,6 +300,7 @@ for (const phase of [1,2]) {
     if (phase === 2) {
       assert.equal((read('keymaps.conf').match(/^# map agent\.codex /gm) || []).length,1);
       assert.ok(!read('keymaps.conf').includes('pending-change'));
+      assert.equal((read('appearance.conf').match(/^# sidebar_width 250 /gm) || []).length,1);
     }
     assert.equal(read('config'),legacy);
     assert.equal(read('colors.conf'),'color4 #abc123\n');

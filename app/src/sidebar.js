@@ -1,4 +1,4 @@
-import { tr } from './i18n.js';
+import { language, tr } from './i18n.js';
 import { order } from './model.js';
 import { isRunning, needsAttention, unstarted } from './agent-status.js';
 import { html } from './canvas-dom.js';
@@ -116,6 +116,9 @@ export function createSidebar(side, renderHeader, renderRow) {
   function measure() {
     const follow = followingRow(side, lastReveal);
     const mark = !follow && bookmark();
+    // Size containment on the sticky filters' scroll ancestors makes WebKit
+    // shift the list when the status menu closes. Measure before reading inset.
+    filters.classList.toggle('stacked', side.clientWidth < (language === 'en' ? 320 : 230));
     // Integral row heights avoid accumulating rounding errors on a deep jump.
     const line = Math.ceil(parseFloat(getComputedStyle(side).fontSize) * 1.45);
     pitch = line + 4;

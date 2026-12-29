@@ -19,7 +19,7 @@ import { createHelp, HELP_MENU } from './help.js';
 import { fpsMeter } from './fps.js';
 import { createMotion } from './motion.js';
 import { createMotionPicker } from './motion-picker.js';
-import { KEYS, TEMPLATE, ALPHAS, appearanceFile, appearancePositions, keyOf, parseValue, parseConfig, readConfigChange, themeVars, windowColor, fontChain } from './config.js';
+import { KEYS, TEMPLATE, ALPHAS, appearanceFile, appearancePositions, appearanceTarget, keyOf, parseValue, parseConfig, readConfigChange, themeVars, windowColor, fontChain } from './config.js';
 import { keyFile, isMap, mapTemplate } from './bindings/map.js';
 import { catalog, notes } from './bindings/catalog.js';
 import { ariaKeys, asKey, display } from './bindings/notation.js';
@@ -91,7 +91,13 @@ const previews = previewCache();
 let mobile, mcp;
 const mobilePanel = $('mobile-panel'), mcpPanel = $('mcp-panel');
 const sideMenu = $('side-menu');
-const showSideMenu = createSidebarMenu(sideMenu, () => { updatePluginMenu(); renderGuide(); });
+const showSideMenu = createSidebarMenu(sideMenu, () => {
+  updatePluginMenu();
+  renderGuide();
+  // The shorter menu hints can clamp scrollTop at the end of a long list.
+  // Record that resize even if the menu closes before ResizeObserver runs.
+  resizeSidebar();
+});
 const themePanel = $('theme-picker');
 const motionPanel = $('motion-picker');
 const panelOpen = () => mobilePanel.open || mcpPanel.open || sideMenu.open || themePanel.open || motionPanel.open || preferences.dialog.open;
@@ -338,6 +344,11 @@ async function applyAppearance() {
   previews.reset();
   if (reader.card && !reader.hits.length) reader.paint();
   root.setProperty('--read-size', (v.font_size || 14) + 'px');
+  const width = v.sidebar_width ? v.sidebar_width + 'px' : '';
+  if (width !== root.getPropertyValue('--preferred-side-width')) {
+    root.setProperty('--preferred-side-width', width);
+    if (!state.sideHidden) follow();
+  }
   if (v.window_padding_width === undefined) {
     root.removeProperty('--term-margin'); root.removeProperty('--ui-padding');
   } else {
@@ -425,7 +436,15 @@ function loadConfig() {
   return loadingConfig;
 }
 
-const effective = key => appearanceList(settingData()).find(row => row.id === key).current;
+function settingMessage(key) {
+  const value = appearanceList(settingData()).find(row => row.id === key).current;
+  const message = `${key}=${value}`;
+  if (key === 'sidebar_width' && !state.sideHidden) {
+    const actual = $('sidebar').offsetWidth;
+    if (actual < Number(value)) return tr('{0} · {1} px in this window', message, actual);
+  }
+  return message;
+}
 
 /* `:set key=value`, `:set key?`, `:set key&` (back to the file's value). */
 function setCommand(arg) {
@@ -434,14 +453,14 @@ function setCommand(arg) {
   const key = m && keyOf(m[1]);
   if (!m || !Object.hasOwn(KEYS, key)) { rt.msg = tr('E518: Unknown option: {0} (use :set to list all)', m ? m[1] : arg); return; }
   if (m[2] === '&') delete rt.overrides[key];
-  else if (m[3] === undefined) { rt.msg = `${key}=${effective(key)}`; return; }
+  else if (m[3] === undefined) { rt.msg = settingMessage(key); return; }
   else {
     const { value, error } = parseValue(key, m[3]);
     if (error) { rt.msg = `${m[1]} ${error}`; return; }
     rt.overrides[key] = value;
   }
-  rt.msg = `${key}=${effective(key)}`;
   applyAppearance().then(render, err => { rt.msg = String(err); render(); });
+  rt.msg = settingMessage(key);
 }
 
 function settingsTable() {
@@ -475,9 +494,10 @@ async function editConfig(file = appearanceFile, row, item) {
       await loadConfig();
       if (rt.view !== opened) return;
     }
-    const targetLine = file === keyFile ? bindings.editorTarget(item?.id) : {};
+    const targetLine = file === keyFile ? bindings.editorTarget(item?.id) :
+      file === appearanceFile ? appearanceTarget(configLines, positions, item?.id) : {};
     const { extra = '', extraRow } = targetLine;
-    if (item?.id) row = file === keyFile ? targetLine.row : positions.get(item.id);
+    if (item?.id) row = targetLine.row;
     const [target,located] = await invoke('edit_config',{
       file, row:row || null, extra, extraRow:extraRow || null, theme:themes.editor(),
     });
@@ -485,7 +505,7 @@ async function editConfig(file = appearanceFile, row, item) {
     await term.open(target);
     if (extra) await loadConfig();
     if (rt.view !== opened) return;
-    if (extraRow) row = bindings.positions.get(item.id);
+    if (extraRow) row = (file === keyFile ? bindings.positions : positions).get(item.id);
     opened.row = row;
     if (row && !located) rt.msg = tr('Your cursor stayed in place · To view {0} line {1}, use :{2}', file, row, row);
     else if (item?.code && !row) rt.msg = `${tr('Existing content kept · Append at the end of the file')} ` + item.code;
@@ -2285,11 +2305,12 @@ $('canvas').addEventListener('click', e => {
 addEventListener('resize', () => { follow(); render(); });
 // A growing footer or a font change can move the selection off screen even
 // at a fixed window size. Leave manual scrolling alone on ordinary polls.
-const sidebarResize = new ResizeObserver(() => {
+function resizeSidebar() {
   if (state.sideHidden) return;
   sidebar.resize();
   resources.resize();
-});
+}
+const sidebarResize = new ResizeObserver(resizeSidebar);
 sidebarResize.observe($('side'));
 sidebarResize.observe($('memory-list'));
 sidebarResize.observe($('resources').firstElementChild);
@@ -2414,9 +2435,9 @@ function renderSide(navigating) {
   sideModel = sidebarModel(state, entries, sideHost, sideFilter);
   if (rt.pane === 'side') rt.sideKey = sidebarCursor(sideModel, rt.sideKey, previous?.ws ?? state.ws);
   const heading = state.workspaces.length ? `<div class="project-toolbar"><b title="${tr('Visible / total projects')}">${tr('Projects')} <small>${paths.length} / ${state.workspaces.length}</small></b>
-    <button data-projects="all" title="${tr('Show all projects · :showall')}">${tr('Show all')}</button>
+    <span><button data-projects="all" title="${tr('Show all projects · :showall')}">${tr('Show all')}</button>
     <button data-projects="only" title="${tr('Show just the selected project · :only · Follow sidebar selection')}"
-      aria-pressed="${!!state.ws && !state.shownWorkspaces}" ${state.ws || selectedSideRow()?.ws ? '' : 'disabled'}>${tr('Only current')}</button></div>` : '';
+      aria-pressed="${!!state.ws && !state.shownWorkspaces}" ${state.ws || selectedSideRow()?.ws ? '' : 'disabled'}>${tr('Only current')}</button></span></div>` : '';
   const hint = state.workspaces.length ? '' : `<div class="row hint">${tr(':add ~/project')}</div>`;
   sidebar.update(sideModel, plugins.manageEntry() + entries.map(r => plugins.sidebar(r, false)).join('') + heading + hint,
     heading ? filterBar(sideModel) : '', heading ? emptyFilter(sideModel) : '');

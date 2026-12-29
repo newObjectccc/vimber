@@ -1,10 +1,12 @@
 /* Keep resource updates out of the project list's navigation and scroll area. */
 #resources {
+  container-type: inline-size;
   flex: none;
   display: flex;
   flex-direction: column;
   max-height: 44%;
-  padding: 10px 10px 12px;
+  --resource-inset: 10px;
+  padding: 10px var(--resource-inset) 12px;
   font: var(--ui-small)/1.5 var(--mono);
   font-variant-numeric: tabular-nums;
   color: var(--fg);
@@ -18,7 +20,13 @@
   padding-inline: 4px;
 }
 #resources .usage-heading { flex: none; font-weight: 650; }
+#resources .usage-heading [data-label] { white-space: normal; text-wrap: balance; }
+@container (max-width: 219px) {
+  #resources .usage-heading { gap: 4px; }
+  #resources .usage-heading [data-label] { line-height: 1.25; }
+}
 #resources .usage-heading svg {
+  flex: none;
   width: 1.25em;
   height: 1.25em;
   stroke: currentColor;
@@ -35,14 +43,14 @@
 }
 #memory-total, #disk-total, #disk-state { margin-left: auto; }
 #memory-list {
-  margin: 5px -8px 10px 0;
-  padding-right: 8px;
+  /* Match the project list's scroll edge without moving the row contents. */
+  margin: 5px calc(-1 * var(--resource-inset)) 10px 0;
+  padding-right: var(--resource-inset);
   min-height: 0;
   height: min(12.6em, calc(var(--count, 0) * 2.1em));
   overflow: hidden auto;
   overscroll-behavior: contain;
   overflow-anchor: none;
-  scrollbar-width: thin;
 }
 #memory-list:empty { margin-bottom: 5px; }
 .memory-rows {

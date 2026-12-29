@@ -79,8 +79,8 @@ pub fn read_all(home: &Path) -> Vec<Line> {
     out
 }
 
-/// New plugins and agents appear after first launch. Add their *commented*
-/// declarations only on opening the editor, never over an unsaved buffer.
+/// Add *commented* examples for new settings and shortcuts only on
+/// opening the editor, never over an unsaved buffer.
 /// On success the offset is the number of lines preceding the new block.
 pub fn supplement(path: &Path, extra: &str) -> Result<Option<usize>, String> {
     use std::io::Write;
