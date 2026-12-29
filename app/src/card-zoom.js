@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { W, H } from './model.js';
 import { esc } from './ansi.js';
 import { icon } from './plugins/ui.js';
@@ -135,13 +136,13 @@ function keyAttrs(id) {
 
 export function zoomButton() {
   const label = esc(shortcut('canvas.zoom',false,''));
-  return `<button class="card-expand" type="button" tabindex="-1" aria-label="放大卡片"${keyAttrs('canvas.zoom')} title="放大卡片${label ? ' · ' + label : ''}">${icon('expand', 14)} ${label}</button>`;
+  return `<button class="card-expand" type="button" tabindex="-1" aria-label="${tr('Zoom card')}"${keyAttrs('canvas.zoom')} title="${tr('Zoom card{0}', label ? ' · ' + label : '')}">${icon('expand', 14)} ${label}</button>`;
 }
 
 export function zoomHeader(title, label, status) {
   return `<span class="zoom-tool">${icon('terminal', 15)}${esc(label)}</span>
     <strong class="zoom-title" title="${esc(title)}">${esc(title)}</strong><span class="spacer"></span>
     <span class="zoom-status">${status}</span>
-    <button type="button" data-zoom="full" title="切换到完整视图" aria-label="切换到完整视图">${icon('expand', 15)}</button>
-    <button type="button" data-zoom="close" title="收起回到画布"${keyAttrs('app.back')}>${icon('contract', 15)}收起 <kbd>${esc(shortcut('app.back',false,''))}</kbd></button>`;
+    <button type="button" data-zoom="full" title="${tr('Switch to full view')}" aria-label="${tr('Switch to full view')}">${icon('expand', 15)}</button>
+    <button type="button" data-zoom="close" title="${tr('Collapse to canvas')}"${keyAttrs('app.back')}>${tr('{0}Collapse', icon('contract', 15))} <kbd>${esc(shortcut('app.back',false,''))}</kbd></button>`;
 }

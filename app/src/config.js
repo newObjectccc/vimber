@@ -1,3 +1,4 @@
+import { tr, localize } from './i18n.js';
 // Appearance settings: a kitty-style `key value` file plus temporary `:set` overrides.
 import { DEFAULT_PALETTE } from './ansi.js';
 
@@ -21,21 +22,21 @@ export async function readConfigChange(read, previous) {
 const number = (min, max, integer) => raw => {
   const n = Number(raw);
   return raw !== '' && Number.isFinite(n) && n >= min && n <= max && (!integer || Number.isInteger(n))
-    ? { value: n } : { error: `需要 ${min} 到 ${max} 的${integer ? '整数' : '数字'}` };
+    ? { value: n } : { error: tr('Expected {2} from {0} to {1}', min, max, integer ? tr('an integer') : tr('a number')) };
 };
 const color = raw => {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(raw);
-  if (!m) return { error: '需要 #rrggbb 颜色' };
+  if (!m) return { error: tr('Expected a #rrggbb color') };
   return { value: '#' + (m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1]).toLowerCase() };
 };
 // kitty also writes fonts as family="Name" style=...
 const family = raw => {
   const value = (/family=(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(raw)?.slice(1).find(Boolean) ?? raw).replace(/^["']|["']$/g, '').trim();
-  return value && !/[";{}<>\\]/.test(value) ? { value } : { error: '需要字体名' };
+  return value && !/[";{}<>\\]/.test(value) ? { value } : { error: tr('Expected a font name') };
 };
 
 export const KEYS = {
-  motion: raw => ['auto', 'off'].includes(raw) ? { value: raw } : { error: '可选 auto（跟随系统）或 off（关闭）' },
+  motion: raw => ['auto', 'off'].includes(raw) ? { value: raw } : { error: tr('Use auto (follow system) or off') },
   background_opacity: number(0, 1),
   background_blur: number(0, 100, true),
   font_family: family,
@@ -50,7 +51,7 @@ export const keyOf = name => Object.hasOwn(ALIASES, name) ? ALIASES[name] : name
 
 export function parseValue(key, raw) {
   if (raw.trim() === 'auto' && ['background_blur', 'font_size', 'window_padding_width', 'selection_background'].includes(key)) return { value: undefined };
-  return Object.hasOwn(KEYS, key) ? KEYS[key](raw.trim()) : { error: '未知设置' };
+  return Object.hasOwn(KEYS, key) ? KEYS[key](raw.trim()) : { error: tr('Unknown setting') };
 }
 
 /**
@@ -61,8 +62,8 @@ export function parseValue(key, raw) {
 export function parseConfig(lines, previous = {}, sources = {}) {
   const values = {}, errors = [];
   for (const { file, line, text, included, error } of lines) {
-    const at = `${file} 第 ${line} 行`;
-    if (error) { errors.push(`${at}：${error}`); continue; }
+    const at = tr('{0} line {1}', file, line);
+    if (error) { errors.push(tr('{0}: {1}', at, error)); continue; }
     const m = /^\s*([^\s#]+)(?:\s+(.*?))?\s*$/.exec(text);
     if (!m) continue;
     // "# note" after a value is a comment; "#2d2a2e" is a color.
@@ -75,7 +76,7 @@ export function parseConfig(lines, previous = {}, sources = {}) {
       sources[key] = { file, line, included };
     }
     else {
-      errors.push(`${at}：${m[1]} ${parsed.error}`);
+      errors.push(tr('{0}: {1} {2}', at, m[1], parsed.error));
       if (Object.hasOwn(previous, key)) values[key] = previous[key];
     }
   }
@@ -173,27 +174,34 @@ export function fontChain(name, base) {
 
 export const appearanceFile = 'appearance.conf';
 export const ALPHAS = [.5, .3, .75, 1];
-const colors = ['黑', '红', '绿', '黄', '蓝', '品红', '青', '白'];
+let colors;
+localize(() => {
+  colors = [tr('Black'), tr('Red'), tr('Green'), tr('Yellow'), tr('Blue'), tr('Magenta'), tr('Cyan'), tr('White')];
+});
 // 'auto' is a real selectable value when a single number or color cannot
 // represent the built-in behavior.
-const fields = [
-  ['background_opacity', '窗口不透明度', String(ALPHAS[0]), '0–1，越小越透明，可填 0.01、0.65、0.99'],
-  ['background_blur', '背景模糊', 'auto', '整数 0–100，0 关闭，可试 8', '系统毛玻璃'],
-  ['window_padding_width', '终端留白', 'auto', '0–200 px，填写数字后四边相同，面板留白限制在 8–40 px', '上下 10 / 左右 14 px'],
-  ['motion', '过渡动画', 'auto', 'auto 跟随系统的减弱动态效果偏好，off 关闭'],
-  ['font_family', '字体', 'Sarasa Mono SC', '内置窄体优先，缺字时依次回退到系统字体'],
-  ['font_size', '字号', 'auto', '6–72 px，填写数字后终端和只读视图共用', '终端 13 / 只读 14 px'],
-  ['foreground', '文字颜色', '#dddddd', '浅色背景会自动调整界面文字'],
-  ['background', '窗口底色', '#000000', '显式指定时面板和状态栏也跟随配色'],
-  ['cursor', '光标颜色', '#fcfcfa', '终端光标与界面插入符'],
-  ['cursor_text_color', '光标下文字', '#403e41', '指定窗口底色时默认跟随底色'],
-  ['selection_background', '选区颜色', 'auto', '指定颜色后终端选区使用 50% 不透明度', '终端 #fcfcfa 28% / 界面 #78dce8'],
-  ...DEFAULT_PALETTE.map((hex,i) => ['color' + i, 'ANSI ' + (i >= 8 ? '亮' : '') + colors[i % 8], hex, i > 0 && i < 7 ? '终端、预览和界面强调色' : '终端与预览']),
-];
-export const settings = fields.map(([id,label,value,detail,auto],i) => ({
-  id, label, value, detail, auto, section:i < 4 ? '窗口' : i < 6 ? '字体' : i < 11 ? '配色' : '终端调色板',
-  aliases: Object.keys(ALIASES).filter(k => ALIASES[k] === id),
-}));
+let fields;
+export let settings;
+localize(() => {
+  fields = [
+    ['background_opacity', tr('Window opacity'), String(ALPHAS[0]), tr('0–1. Lower values are more transparent. Try 0.01, 0.65 or 0.99.')],
+    ['background_blur', tr('Background blur'), 'auto', tr('Integer from 0 to 100. Use 0 to disable, or try 8.'), tr('System material')],
+    ['window_padding_width', tr('Terminal padding'), 'auto', tr('0–200 px on all sides. Panel padding is limited to 8–40 px.'), tr('10 px vertical / 14 px horizontal')],
+    ['motion', tr('Transitions'), 'auto', tr('auto follows Reduce Motion. off disables transitions.')],
+    ['font_family', tr('Font'), 'Sarasa Mono SC', tr('Uses the bundled narrow font first, with system fonts for missing glyphs.')],
+    ['font_size', tr('Font size'), 'auto', tr('6–72 px. A custom size applies to the terminal and reader.'), tr('Terminal 13 / reader 14 px')],
+    ['foreground', tr('Text color'), '#dddddd', tr('Interface text adjusts automatically on light backgrounds')],
+    ['background', tr('Window background'), '#000000', tr('When specified, panels and the status bar use this color too')],
+    ['cursor', tr('Cursor color'), '#fcfcfa', tr('Terminal cursor and text caret')],
+    ['cursor_text_color', tr('Text under cursor'), '#403e41', tr('Matches the window background when specified')],
+    ['selection_background', tr('Selection color'), 'auto', tr('Custom terminal selections use 50% opacity'), tr('Terminal #fcfcfa 28% / UI #78dce8')],
+    ...DEFAULT_PALETTE.map((hex,i) => ['color' + i, 'ANSI ' + (i >= 8 ? tr('Bright ') : '') + colors[i % 8], hex, i > 0 && i < 7 ? tr('Terminal, previews and interface accents') : tr('Terminal and previews')]),
+  ];
+  settings = fields.map(([id,label,value,detail,auto],i) => ({
+    id, label, value, detail, auto, section:i < 4 ? tr('Window') : i < 6 ? tr('Font') : i < 11 ? tr('Colors') : tr('Terminal palette'),
+    aliases: Object.keys(ALIASES).filter(k => ALIASES[k] === id),
+  }));
+});
 export const defaultValue = field => field.auto || field.value;
 export function effectiveValue(field, values) {
   if (field.id === 'cursor_text_color') return values.cursor_text_color || values.background || field.value;
@@ -213,22 +221,25 @@ export function appearancePositions(lines) {
 
 function appearanceTemplate() {
   const lines = [
-    '# Vimber · 外观 appearance.conf    快捷键见 keymaps.conf',
-    '# 以下是内置默认值。去掉行首的 # 后修改，:w 保存生效，:wq 保存退出。',
-    '# 重新注释可恢复之前的设置。此文件在 config 和其中的主题之后读取。',
-    '# 在画布输入 :set opacity=0.65 临时试用，:set opacity? 查询，:set opacity& 撤销试用。',
-    '# 不透明度未指定时沿用上次切换的预设。颜色可用 #rrggbb 或 #rgb。',
-    '# :colorscheme 打开主题选择器，:colo config 恢复下方配色。可选主题文件放在 themes/*.conf。',
-    '# 可在覆盖项之前引用 kitty 主题。相对路径以当前文件为准。',
+    tr('# Vimber · Appearance in appearance.conf    Shortcuts in keymaps.conf'),
+    tr('# These are built-in defaults. Remove the leading # to edit, :w to apply, :wq to save and quit.'),
+    tr('# Comment a line again to restore earlier settings. This file loads after config and any themes included there.'),
+    tr('# On the canvas, try :set opacity=0.65, inspect with :set opacity? or reset with :set opacity&.'),
+    tr('# If opacity is unset, Vimber uses your last preset. Use #rrggbb or #rgb colors.'),
+    tr('# :colorscheme opens the theme picker. :colo config restores the colors below. Place optional themes in themes/*.conf.'),
+    tr('# Include kitty themes before overrides. Relative paths start from this file’s directory.'),
     '# include ~/.config/kitty/kitty.conf',
   ];
   let section;
   for (const field of settings) {
     if (section !== field.section) lines.push('', '# ── ' + (section = field.section));
     const name = '# ' + field.id + ' ' + field.value;
-    lines.push(name.padEnd(36) + ' # 默认 ' + defaultValue(field) + ' · ' + field.label + '。' + field.detail);
+    lines.push(name.padEnd(36) + ` ${tr('# Default')} ` + defaultValue(field) + ' · ' + field.label + tr('.') + field.detail);
   }
   return lines.join('\n') + '\n';
 }
 
-export const TEMPLATE = appearanceTemplate();
+export let TEMPLATE;
+localize(() => {
+  TEMPLATE = appearanceTemplate();
+});

@@ -166,14 +166,14 @@ fn stale_worktree_index_branch_and_duplicate_actions_are_rejected() {
     let stage =
         json!({"kind":"stage","scope":"work","token":token,"path":name,"stamp":patch["stamp"],"undo":false});
     fs::write(f.repo.join(name), "changed by agent").unwrap();
-    assert_eq!(f.run(stage.clone()).unwrap_err(), STALE);
+    assert_eq!(f.run(stage.clone()).unwrap_err(), msg_stale());
     assert!(git(&f.repo, &["diff", "--cached"]).is_empty());
     f.stage(name, false, None);
     assert!(f.run(stage).is_err());
     let commit = json!({"kind":"commit","token":f.list()["token"],"message":"wrong"});
     fs::write(f.repo.join(name), "different content").unwrap();
     git(&f.repo, &["add", name]);
-    assert_eq!(f.run(commit).unwrap_err(), STALE);
+    assert_eq!(f.run(commit).unwrap_err(), msg_stale());
     let token = f.list()["token"].clone();
     git(&f.repo, &["switch", "-c", "new-branch"]);
     assert!(f.run(json!({"kind":"commit","token":token,"message":"wrong"})).is_err());
@@ -357,6 +357,7 @@ fn rename_undo_is_index_only_and_conflicts_block_mutations() {
 
 #[test]
 fn triangular_push_only_publishes_the_confirmed_ref_and_leaves_pull_target_alone() {
+    crate::language::set(Some("zh-CN"));
     let f = Fixture::new();
     let base = f.seed();
     for name in ["origin", "personal"] {
@@ -393,6 +394,7 @@ fn triangular_push_only_publishes_the_confirmed_ref_and_leaves_pull_target_alone
 
 #[test]
 fn rejected_actions_keep_the_real_index_and_hook_policy_intact() {
+    crate::language::set(Some("zh-CN"));
     let f = Fixture::new();
     f.seed();
     fs::write(f.repo.join("lines.txt"), "review\n").unwrap();

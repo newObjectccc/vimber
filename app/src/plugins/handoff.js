@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { choices, plan, sameVersion, inbox } from './inbox.js';
 
 // Preview against an exact, already running session. A missing identity,
@@ -39,7 +40,7 @@ export async function previewProposal(h) {
         const base = await h.rpc('preflight',{workspace:p.workspace,id:p.id,isolated:true});
         proposal.quick = !!(base?.worktree && base.targetBranch && base.base);
       } catch { proposal.quick = false; }
-    } else if (manual) proposal.reason = '内容里包含类似终端确认提示的文字，请到会话里手动发送。';
+    } else if (manual) proposal.reason = tr('This text resembles a terminal confirmation prompt. Send it manually in the session.');
     else if (p.card && validProposal(h,proposal)) {
       const card = await h.host.refreshSessions() && available(h,p);
       if (card) {
@@ -62,13 +63,13 @@ export async function sendProposal(h,proposal,run) {
   const { plan:p, delivery } = proposal;
   if (!delivery || run.phase !== 'draft' || run.id !== p.id || !run.attached ||
       run.card !== p.card || run.sid !== p.sid || run.agent !== p.agent || run.workspace !== p.workspace ||
-      (run.worktree || null) !== p.expectedCwd || !await h.host.refreshSessions()) throw new Error('会话有变化，已保留草稿，请手动核对。');
+      (run.worktree || null) !== p.expectedCwd || !await h.host.refreshSessions()) throw new Error(tr('Session changed. Draft kept. Check it manually.'));
   const card = available(h,p);
   if (!card || h.bindings.get(card.id)?.run.id !== run.id ||
       await h.rpc('prompt',{id:run.id,review:false}) !== delivery.target.text) {
-    throw new Error('目标或内容已变化，保留草稿，未发送。');
+    throw new Error(tr('Target or content changed. Draft kept. Nothing sent.'));
   }
-  if (available(h,p) !== card) throw new Error('会话状态已变化，未发送。');
+  if (available(h,p) !== card) throw new Error(tr('Session status changed. Nothing sent.'));
   card.deliveryPending = true;
   try { await h.host.flush(); }
   catch (error) { delete card.deliveryPending; throw error; }
@@ -76,7 +77,7 @@ export async function sendProposal(h,proposal,run) {
   // durable pending flag until the user inspects the terminal. Never retry.
   try {
     const receipt = await h.host.invoke('deliver_draft',delivery);
-    if (receipt?.launched !== false || receipt.sid !== p.sid) throw new Error('回执不完整，请在原会话中核对。');
+    if (receipt?.launched !== false || receipt.sid !== p.sid) throw new Error(tr('Incomplete receipt. Check the original session.'));
   } catch (error) {
     if (error?.uncertain === false) {
       delete card.deliveryPending;

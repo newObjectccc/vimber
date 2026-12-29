@@ -5,24 +5,28 @@ use std::collections::HashSet;
 use std::path::Path;
 
 pub(super) type Batch = Vec<(Item, bool)>;
-const FORMAT: &str = "来源返回的数据格式不完整，本次未覆盖本地列表";
-const PAGES: &str = "分页异常或条目过多，请缩小来源范围";
+fn msg_format() -> &'static str {
+    crate::language::text("Incomplete source data. Local list unchanged.", "来源返回的数据格式不完整，本次未覆盖本地列表")
+}
+fn msg_pages() -> &'static str {
+    crate::language::text("Invalid pagination or too many items. Narrow the source scope.", "分页异常或条目过多，请缩小来源范围")
+}
 
 fn s(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_owned()
 }
 fn required(v: &Value) -> Result<&str, String> {
-    v.as_str().filter(|v| !v.is_empty()).ok_or(FORMAT.into())
+    v.as_str().filter(|v| !v.is_empty()).ok_or(msg_format().into())
 }
 fn list(v: &Value) -> Result<&Vec<Value>, String> {
-    v.as_array().ok_or(FORMAT.into())
+    v.as_array().ok_or(msg_format().into())
 }
 fn flag(v: &Value) -> Result<bool, String> {
-    v.as_bool().ok_or(FORMAT.into())
+    v.as_bool().ok_or(msg_format().into())
 }
 fn component(id: &str) -> Result<String, String> {
     if id.is_empty() || id == "." || id == ".." || id.len() > 2048 {
-        return Err("来源 ID 无效".into());
+        return Err(crate::language::text("Invalid source ID", "来源 ID 无效").into());
     }
     Ok(url::form_urlencoded::byte_serialize(id.as_bytes()).collect())
 }
@@ -42,7 +46,7 @@ pub(super) fn identity(http: &Client, source: &str) -> Result<String, String> {
             let v = http.feishu("authen/v1/user_info", &[])?;
             format!("{}/{}", required(&v["tenant_key"])?, required(&v["open_id"])?)
         }
-        _ => return Err("未知来源".into()),
+        _ => return Err(crate::language::text("Unknown source", "未知来源").into()),
     })
 }
 
@@ -51,7 +55,7 @@ const ISSUE_FIELDS: &str =
 fn issue(v: &Value, account: &str) -> Result<Item, String> {
     let state = required(&v["state"]["type"])?;
     if matches!(state, "completed" | "canceled") || account.rsplit('/').next() != v["assignee"]["id"].as_str() {
-        return Err("Linear 任务已关闭或改派，请重新同步".into());
+        return Err(crate::language::text("Linear task closed or reassigned. Sync again.", "Linear 任务已关闭或改派，请重新同步").into());
     }
     Item {
         external: s(&v["id"]),
@@ -97,7 +101,7 @@ fn linear(http: &Client, account: &str) -> Result<Batch, String> {
             break;
         }
     }
-    Err(PAGES.into())
+    Err(msg_pages().into())
 }
 
 const SELECT: &str =
@@ -107,7 +111,7 @@ fn mail(v: &Value, account: &str) -> Result<(Item, bool), String> {
     // Never persist bodies or metadata for non-flagged messages.
     let mut item = Item {
         external: s(&v["id"]),
-        title: "（无主题）".into(),
+        title: crate::language::text("(No subject)", "（无主题）").into(),
         ..Item::default()
     };
     if active {
@@ -140,7 +144,7 @@ fn outlook(http: &Client, state: &mut FeedState) -> Result<Batch, String> {
     let mut out = vec![];
     for _ in 0..10 {
         if !seen.insert(page.clone()) {
-            return Err(PAGES.into());
+            return Err(msg_pages().into());
         }
         let response = http.get(&page, &[])?;
         for message in list(&response["value"])? {
@@ -161,7 +165,7 @@ fn outlook(http: &Client, state: &mut FeedState) -> Result<Batch, String> {
 
 fn task(v: &Value, account: &str) -> Result<Item, String> {
     if !matches!(v["completed_at"].as_str(), None | Some("0" | "")) {
-        return Err("飞书任务已完成，请重新同步".into());
+        return Err(crate::language::text("Feishu task already completed. Sync again.", "飞书任务已完成，请重新同步").into());
     }
     Item {
         external: s(&v["guid"]),
@@ -202,7 +206,7 @@ fn feishu(http: &Client, account: &str) -> Result<Batch, String> {
             break;
         }
     }
-    Err(PAGES.into())
+    Err(msg_pages().into())
 }
 
 pub(super) fn fetch(http: &Client, state: &mut FeedState) -> Result<Batch, String> {
@@ -210,14 +214,14 @@ pub(super) fn fetch(http: &Client, state: &mut FeedState) -> Result<Batch, Strin
         LINEAR => linear(http, &state.account),
         OUTLOOK => outlook(http, state),
         FEISHU => feishu(http, &state.account),
-        _ => Err("未知来源".into()),
+        _ => Err(crate::language::text("Unknown source", "未知来源").into()),
     }
 }
 
 pub(super) fn one(http: &Client, old: &Item) -> Result<Item, String> {
     let account = identity(http, &old.source)?;
     if account != old.account {
-        return Err("来源账号已改变，已暂停".into());
+        return Err(crate::language::text("Source account changed. Paused.", "来源账号已改变，已暂停").into());
     }
     let id = component(&old.external)?;
     let item = match old.source.as_str() {
@@ -230,7 +234,7 @@ pub(super) fn one(http: &Client, old: &Item) -> Result<Item, String> {
             let v = http.get(&format!("me/messages/{id}"), &[("$select", SELECT)])?;
             let (item, active) = mail(&v, &account)?;
             if !active {
-                return Err("邮件旗标已取消，请核对原邮件".into());
+                return Err(crate::language::text("Mail flag removed. Check the original message.", "邮件旗标已取消，请核对原邮件").into());
             }
             item
         }
@@ -238,10 +242,10 @@ pub(super) fn one(http: &Client, old: &Item) -> Result<Item, String> {
             let v = http.feishu(&format!("task/v2/tasks/{id}"), &[])?;
             task(&v["task"], &account)?
         }
-        _ => return Err("未知来源".into()),
+        _ => return Err(crate::language::text("Unknown source", "未知来源").into()),
     };
     if item.id != old.id {
-        return Err("返回的任务与派发时不符".into());
+        return Err(crate::language::text("Returned task doesn’t match the dispatched task", "返回的任务与派发时不符").into());
     }
     Ok(item)
 }
@@ -274,18 +278,18 @@ struct LocalItem {
 
 pub(super) fn local(home: &Path, source: &str) -> Result<(String, Batch), String> {
     let feed: LocalFeed = serde_json::from_str(&files::feed(home, source)?)
-        .map_err(|e| format!("任务文件格式错误，请检查第 {} 行", e.line()))?;
+        .map_err(|e| crate::tr_format!("Invalid task file. Check line {}.", "任务文件格式错误，请检查第 {} 行", e.line()))?;
     if feed.api != 1 || feed.account.trim().is_empty() || feed.account.len() > 200 || feed.items.len() > 2000 {
-        return Err("任务文件应使用 api 1、非空账号，最多 2000 条".into());
+        return Err(crate::language::text("Task file requires API 1, a nonempty account and up to 2,000 items", "任务文件应使用 api 1、非空账号，最多 2000 条").into());
     }
     let mut ids = HashSet::new();
     let mut out = vec![];
     for input in feed.items {
         if !ids.insert(input.id.clone()) || input.priority > 4 {
-            return Err("任务文件包含重复 ID 或无效的优先级".into());
+            return Err(crate::language::text("Duplicate IDs or invalid priorities in task file", "任务文件包含重复 ID 或无效的优先级").into());
         }
         if !input.due.is_empty() && !valid_due(&input.due) {
-            return Err("截止时间需要有效日期（如 2026-12-26）或含时区的 ISO 时间".into());
+            return Err(crate::language::text("Due date must be a valid date such as 2026-12-26 or an ISO timestamp with a time zone", "截止时间需要有效日期（如 2026-12-26）或含时区的 ISO 时间").into());
         }
         let item = Item {
             external: input.id.clone(),

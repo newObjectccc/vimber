@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { invoke } from '@tauri-apps/api/core';
 import { order, titleFrom } from './model.js';
 import { forkPositions } from './fork-model.js';
@@ -57,7 +58,7 @@ export function createKeyboard(api) {
     if (op.type !== 'move' && op.type !== 'cycle') last = op;
     if (rt.recording) {
       if (rt.recording.ops.length >= 100) {
-        rt.msg = '宏最多录制 100 步';
+        rt.msg = tr('Macros can contain up to 100 steps');
         return;
       }
       rt.recording.ops.push(op);
@@ -70,7 +71,7 @@ export function createKeyboard(api) {
   const { prompt, template, choose } = dialogs;
   function edit(cards, ...args) {
     if (cards.length === 1 && isConsensus(cards[0])) {
-      if (!state.cards.includes(cards[0])) return report('请先用 l 放回共识卡');
+      if (!state.cards.includes(cards[0])) return report(tr('Press l to restore the context card first'));
       backToCanvas();
       return api.openSession(cards[0].id);
     }
@@ -99,7 +100,7 @@ export function createKeyboard(api) {
     if (!ok) {
       rollback();
       resetFocus();
-      rt.msg = '连线保存失败 · 已恢复原状，请检查磁盘后重试';
+      rt.msg = tr('Couldn’t save links. Reverted the change. Check disk space and try again.');
     }
     rt.savingLinks = false;
     render();
@@ -117,19 +118,19 @@ export function createKeyboard(api) {
     });
   }
   async function history(redo) {
-    if (state.external) return report('先用 :draftedit 接回 Neovim 草稿再撤销');
-    if (rt.starting.size) return report('请等会话启动后再撤销');
+    if (state.external) return report(tr('Use :draftedit to resume the Neovim draft before undoing'));
+    if (rt.starting.size) return report(tr('Wait for the session to start before undoing'));
     backToCanvas();
     const entry = (redo ? edits.redo : edits.undo).at(-1);
     const title = edits.apply(state, redo, openWorkspace);
     resetFocus();
     if (entry?.linked && !(await saveLinks(() => edits.apply(state, !redo, openWorkspace)))) return;
-    report(title ? (redo ? '重做 · ' : '撤销 · ') + title : redo ? '没有可重做的编辑' : '没有可撤销的编辑');
+    report(title ? (redo ? `${tr('Redo ·')} ` : `${tr('Undo ·')} `) + title : redo ? tr('Nothing to redo') : tr('Nothing to undo'));
   }
 
   function addCard(agent, title, dy, options) {
     let c;
-    edits.edit(state, '新建卡片', () => {
+    edits.edit(state, tr('New card'), () => {
       c = makeCard(state, rt.cam, agent, title, dy, options);
     });
     resetFocus();
@@ -139,7 +140,7 @@ export function createKeyboard(api) {
     const cards = [];
     backToCanvas();
     openWorkspace(source.ws);
-    edits.edit(state, '分叉会话', () => {
+    edits.edit(state, tr('Fork session'), () => {
       const slots = forkPositions(source, all(), children.length);
       const titles = new Set(all().map((c) => c.title));
       for (const child of children) {
@@ -157,14 +158,14 @@ export function createKeyboard(api) {
   }
   function drafts() {
     const rows = draftList(state);
-    if (!rows.length) return report(`本项目还没有草稿 · ${shortcut('canvas.draft')} 编辑本卡 · ${shortcut('menu.plan')} 新建任务`);
+    if (!rows.length) return report(tr('No drafts in this project · {0} to edit this card · {1} for a new task', shortcut('canvas.draft'), shortcut('menu.plan')));
     choose(
-      '本项目的草稿 · ' + rows.length,
+      `${tr('Project drafts ·')} ` + rows.length,
       rows,
       ({ cards, archived }) => {
         const resume = () => {
           backToCanvas();
-          edits.edit(state, '找回草稿卡片', () => {
+          edits.edit(state, tr('Recover draft cards'), () => {
             for (const c of cards) {
               if (state.archive.includes(c)) unshelve(state, c);
               const g = groupOf(state, c);
@@ -175,54 +176,54 @@ export function createKeyboard(api) {
           resetFocus();
           edit(cards);
         };
-        if (archived) confirm(`放回 ${archived} 张收起卡片并继续写草稿？不会启动进程`, resume);
+        if (archived) confirm(tr('Restore {0} archived cards and continue drafting? No processes will start.', archived), resume);
         else resume();
       },
       () => dialogs.close(),
-      '打开草稿继续写，不会发送'
+      tr('Continue editing this draft without sending')
     );
   }
 
   function note(text = '') {
     if (!state.ws) return report(workspaceHint(state));
     backToCanvas();
-    const c = addCard('note', titleFrom(text) || '新便签', undefined, { kind: 'note', body: text, named: !!text });
+    const c = addCard('note', titleFrom(text) || tr('New note'), undefined, { kind: 'note', body: text, named: !!text });
     edit([c]);
   }
   function clone(c) {
-    if (isConsensus(c)) return report(`共识可连接多个会话 · ${shortcut('menu.links')} 管理连线`);
-    if (!c) return report('请先选卡');
+    if (isConsensus(c)) return report(tr('Context can link to multiple sessions · {0} to manage links', shortcut('menu.links')));
+    if (!c) return report(tr('Choose a card first'));
     if (rt.pane === 'side') {
       openWorkspace(c.ws);
       backToCanvas();
     }
     const copy = addCard(
       c.agent,
-      c.title + ' · 副本',
+      c.title + ` ${tr('· Copy')}`,
       undefined,
       isNote(c) ? { kind: 'note', body: c.body } : { planned: true, ...(c.cwd && { cwd: c.cwd }) }
     );
-    if (isNote(copy)) report('已复制便签');
+    if (isNote(copy)) report(tr('Note copied'));
     else {
-      report('已复制 Agent 和目录，未复制对话或启动进程');
+      report(tr('Agent and folder copied. No conversation copied or process started.'));
       edit([copy]);
     }
   }
   function handoff(c) {
-    if (isConsensus(c)) return report(`先按 ${shortcut('canvas.new')} 新建会话，再用 ${shortcut('menu.links')} 连线共识`);
-    if (!c) return report('请先选卡');
+    if (isConsensus(c)) return report(tr('Press {0} to create a session, then {1} to link shared context', shortcut('canvas.new'), shortcut('menu.links')));
+    if (!c) return report(tr('Choose a card first'));
     const text = isNote(c) ? c.body : c.draft;
-    if (!text?.trim()) return report('没有可交接的内容 · cc 编辑草稿');
+    if (!text?.trim()) return report(tr('Nothing to hand off · cc to edit a draft'));
     pick(undefined, { text, source: c.title, fromNote: isNote(c) });
   }
   function rename(c) {
-    if (isConsensus(c)) return report('共识取首行作为标题 · e 在 nvim 中编辑');
-    if (!c) return report('请先选卡');
+    if (isConsensus(c)) return report(tr('The first line is the context title · e to edit in nvim'));
+    if (!c) return report(tr('Choose a card first'));
     prompt(
-      '修改标题',
+      tr('Edit title'),
       c.title,
       (title) => {
-        edits.edit(state, '改名', () => {
+        edits.edit(state, tr('Rename card'), () => {
           c.title = title;
           c.named = true;
         });
@@ -232,9 +233,9 @@ export function createKeyboard(api) {
   }
 
   function archive(cards, { sidebar = false } = {}) {
-    if (!cards.length) return report('没有选中的卡片');
+    if (!cards.length) return report(tr('No cards selected'));
     if (cards.some(c => !api.canArchive(c))) return report(rt.msg);
-    if (cards.some((c) => state.external?.ids.includes(c.id))) return report('请先退出 Neovim 草稿');
+    if (cards.some((c) => state.external?.ids.includes(c.id))) return report(tr('Close the Neovim draft first'));
     if (!sidebar) backToCanvas();
     const edges = [];
     const chosen = new Set(cards);
@@ -244,40 +245,40 @@ export function createKeyboard(api) {
       }
     }
     if (edges.length || cards.some(isConsensus)) {
-      const cut = edges.length ? '并断开 ' + edges.length + ' 条共识连线' : '';
-      return confirm('收起 ' + cards.length + ' 张卡片' + cut + '？保留文件、历史及后台进程', () => {
-        changeLinks('收起卡片' + cut, () => {
+      const cut = edges.length ? `${tr('and remove')} ` + edges.length + ` ${tr('context links')}` : '';
+      return confirm(`${tr('Collapse')} ` + cards.length + ` ${tr('card(s)')}` + cut + tr('? Files, history and background processes will remain.'), () => {
+        changeLinks(tr('Archive card') + cut, () => {
           for (const [c, other] of edges) setLinked(api.graph, c, other, false);
           shelve(state, cards);
           resetFocus();
-        }).then(ok => { if (ok) report('已收起 · u 恢复卡片和连线 · 侧栏 l 仅放回卡片'); });
-      }, { action: '收起' });
+        }).then(ok => { if (ok) report(tr('Archived · u restores cards and links · l in the sidebar restores cards only')); });
+      }, { action: tr('Collapse') });
     }
-    edits.edit(state, '收起卡片', () => shelve(state, cards));
+    edits.edit(state, tr('Archive card'), () => shelve(state, cards));
     resetFocus();
-    report(sidebar ? '已收起 · 后台继续运行 · l 放回画布'
-      : `已收起 ${cards.length} 张卡片 · 后台继续运行 · u 放回 · 侧栏 l 找回`);
+    report(sidebar ? tr('Archived · Still running · l to restore')
+      : tr('Archived {0} cards · Still running · u to restore · l in sidebar to retrieve', cards.length));
   }
   function reopen(id) {
     const c = state.archive.find((c) => c.id === id);
     if (!c) return;
     openWorkspace(c.ws);
-    edits.edit(state, '放回卡片', () => unshelve(state, c));
+    edits.edit(state, tr('Restore card'), () => unshelve(state, c));
     backToCanvas();
     resetFocus();
-    report(`「${c.title}」已放回画布`);
+    report(tr('Restored “{0}” to the canvas', c.title));
   }
   function remove(c) {
-    if (!c) return report('请先选卡');
+    if (!c) return report(tr('Choose a card first'));
     if (!api.canArchive(c)) return report(rt.msg);
-    if (isConsensus(c)) return report('共识用 dd 收起，保留原文件 · :mdpath 查看位置');
-    if (connected(api.graph, c).length) return report(`请先用 ${shortcut('menu.links')} 断开共识，或用 ${shortcut('canvas.archive')} 收起卡片`);
-    if (locked(c)) return report('请先退出 Neovim 草稿');
-    if (rt.starting.has(c.id)) return report('正在启动，请稍后重试');
-    const name = api.titleOf(c) || '未命名';
+    if (isConsensus(c)) return report(tr('Use dd to archive shared context and keep the file · :mdpath for location'));
+    if (connected(api.graph, c).length) return report(tr('Use {0} to unlink context or {1} to archive the card first', shortcut('menu.links'), shortcut('canvas.archive')));
+    if (locked(c)) return report(tr('Close the Neovim draft first'));
+    if (rt.starting.has(c.id)) return report(tr('Starting. Try again shortly.'));
+    const name = api.titleOf(c) || tr('Untitled');
     const agent = c.agent?.replace(/^./, letter => letter.toUpperCase());
-    const question = isNote(c) ? `删除本地便签「${name}」及正文？不可撤销`
-      : `删除${c.archivedAt ? '已收起的' : ''} ${agent} 卡片「${name}」及草稿${c.fork ? '和分叉快照' : ''}？相关进程将停止，原 CLI 历史保留。不可撤销。`;
+    const question = isNote(c) ? tr('Permanently delete local note “{0}” and its contents?', name)
+      : tr('Delete {0} {1} card “{2}” and its draft{3}? Related processes will stop. CLI history will remain. This cannot be undone.', c.archivedAt ? tr('archived') : '', agent, name, c.fork ? tr('and fork snapshot') : '');
     confirm(question, async () => {
       try {
         if (!isNote(c)) await stopCard(c);
@@ -290,45 +291,45 @@ export function createKeyboard(api) {
         if (sideKey) { rt.pane = 'side'; rt.sideKey = sideKey; }
         resetFocus();
         if (c.fork) {
-          if (!(await api.persist())) return report('布局写盘失败，保留分叉快照 · :w 重试');
+          if (!(await api.persist())) return report(tr('Layout save failed. Fork snapshot kept · :w to retry'));
           await invoke('forget_fork', { id: c.id });
         }
-        report(isNote(c) ? '本地便签已删除' : c.fork ? '分叉卡已删除，CLI 历史与工作树保留' : '本地卡片已删除，原 CLI 的历史记录未改动');
+        report(isNote(c) ? tr('Local note deleted') : c.fork ? tr('Fork card deleted. CLI history and worktree kept.') : tr('Local card deleted. CLI history is unchanged.'));
       } catch (err) {
         report(err);
       }
-    }, { action: '删除' });
+    }, { action: tr('Delete') });
   }
   function stop(c) {
-    if (!c || c.kind) return report('请选择 Agent 会话');
+    if (!c || c.kind) return report(tr('Choose an agent session'));
     const rule = api.sessionRule(c);
     if (rule.blocked) return report(rule.blocked);
-    if (rt.starting.has(c.id)) return report('正在启动，请稍后重试');
-    confirm(`停止「${api.titleOf(c)}」的 Agent、nvim 和 yazi？未保存的缓冲区会丢失，保留卡片和草稿`, async () => {
+    if (rt.starting.has(c.id)) return report(tr('Starting. Try again shortly.'));
+    confirm(tr('Stop the agent, nvim and yazi for “{0}”? Unsaved buffers will be lost. The card and draft will remain.', api.titleOf(c)), async () => {
       try {
         await stopCard(c);
-        report('已停止进程 · 卡片、草稿和对话记录保留');
+        report(tr('Processes stopped · Card, draft and conversation history kept'));
       } catch (err) {
         report(err);
       }
-    }, { action: '停止' });
+    }, { action: tr('Stop') });
   }
   function createGroup(cards, name, rename = false) {
-    if (!cards.length) return report('请先选卡');
+    if (!cards.length) return report(tr('Choose a card first'));
     const g = rename && groupOf(state, cards[0]);
     const selection = rt.visual;
     backToCanvas();
     const apply = (label) => {
-      edits.edit(state, g ? '分组改名' : '创建分组', () => {
+      edits.edit(state, g ? tr('Rename group') : tr('Create group'), () => {
         if (g) g.name = label;
         else setGroup(state, cards, label);
       });
       resetFocus();
-      report('分组「' + label + '」· V 选中 · zc 折叠');
+      report(tr('Group “') + label + tr('” · V to select · zc to fold'));
     };
     if (name) apply(name);
     else
-      prompt(g ? '分组改名' : `为 ${cards.length} 张卡片分组`, g?.name || '', apply, {
+      prompt(g ? tr('Rename group') : tr('Group {0} cards', cards.length), g?.name || '', apply, {
         onCancel() {
           dialogs.close();
           if (selection) {
@@ -341,13 +342,13 @@ export function createKeyboard(api) {
   }
   function ungroup(cards) {
     backToCanvas();
-    edits.edit(state, '移出分组', () => setGroup(state, cards, null));
+    edits.edit(state, tr('Remove from group'), () => setGroup(state, cards, null));
     resetFocus();
   }
   function fold(close) {
     const g = groupOf(state, cur());
-    if (!g) return report(`未分组 · ${shortcut('canvas.visual')} 多选后按 ${shortcut('visual.makeGroup')} 创建分组`);
-    edits.edit(state, close ? '折叠分组' : '展开分组', () => {
+    if (!g) return report(tr('Ungrouped · {0} for multi-select, then {1} to group', shortcut('canvas.visual'), shortcut('visual.makeGroup')));
+    edits.edit(state, close ? tr('Collapse group') : tr('Unfold group'), () => {
       g.folded = close;
       if (close) state.cur = members(state, cur())[0].id;
     });
@@ -355,7 +356,7 @@ export function createKeyboard(api) {
   }
 
   function visual(style) {
-    if (!cur()) return report('画布上还没有卡片');
+    if (!cur()) return report(tr('No cards on the canvas yet'));
     const c = cur();
     rt.mode = 'visual';
     rt.pane = 'canvas';
@@ -363,7 +364,7 @@ export function createKeyboard(api) {
     rt.toks = [];
     const ids = style === 'group' ? members(state, c).map((x) => x.id) : [c.id];
     rt.visual = { style: style === 'group' ? 'pick' : style, ids: new Set(ids), anchor: c.id };
-    if (style === 'group' && !c.group) rt.msg = `这张卡还未分组 · ${shortcut('visual.toggle')} 勾选 · ${shortcut('visual.makeGroup')} 创建分组`;
+    if (style === 'group' && !c.group) rt.msg = tr('This card is ungrouped · {0} to select · {1} to group', shortcut('visual.toggle'), shortcut('visual.makeGroup'));
   }
   function visualKey(k) {
     const v = rt.visual;
@@ -407,9 +408,9 @@ export function createKeyboard(api) {
       if (v.style === 'block') v.ids = new Set(rectangle(here(), byId(v.anchor), cur()));
       return;
     }
-    if (!cards.length) return report(`请按 ${shortcut('visual.toggle')} 勾选卡片`);
+    if (!cards.length) return report(tr('Press {0} to select cards', shortcut('visual.toggle')));
     if ((prefix === 'z' && k === 'd') || k === 'D') return ungroup(cards);
-    if (prefix === 'z' && k !== 'f') return report('zf 分组 · zd 移出分组');
+    if (prefix === 'z' && k !== 'f') return report(tr('zf to group · zd to remove from group'));
     if (k === 'g' || (k === 'f' && prefix === 'z')) return createGroup(cards);
     if (k === 'd') return archive(cards);
     if (k === 'c') return edit(cards);
@@ -427,14 +428,14 @@ export function createKeyboard(api) {
       return yank(cards, 'y');
     }
     if (k === '=') {
-      edits.edit(state, '选区排列', () => arrange(all(), cards));
+      edits.edit(state, tr('Arrange selected'), () => arrange(all(), cards));
       rt.last = null;
       follow();
       return;
     }
     if (['H', 'J', 'K', 'L'].includes(k)) return shift(cards, k.toLowerCase(), n, false);
-    rt.msg = [['toggle','勾选'],['all','全选'],['arrange','排列'],['makeGroup','分组'],
-      ['draft','指令'],['send','分发'],['archive','收起'],['exit','退出']]
+    rt.msg = [['toggle',tr('Check')],['all',tr('Select all')],['arrange',tr('Arrange')],['makeGroup',tr('Group')],
+      ['draft',tr('Instructions')],['send',tr('Distribute')],['archive',tr('Collapse')],['exit',tr('Exit')]]
       .map(([id,label]) => shortcut('visual.' + id) + ' ' + label).join(' · ');
   }
 
@@ -453,10 +454,10 @@ export function createKeyboard(api) {
   }
   function shift(cards, dir, n, record = true) {
     let steps = 0;
-    edits.edit(state, '移动卡片', () => {
+    edits.edit(state, tr('Move card'), () => {
       steps = translate(all(), cards, dir, n);
     });
-    if (steps < n) rt.msg = `前方有卡片 · ${['Left','Down','Up','Right'].map(s => shortcut('canvas.swap' + s)).join('/')} 交换 · ${shortcut('canvas.arrange')} 排列`;
+    if (steps < n) rt.msg = tr('Card in the way · {0} to swap · {1} to arrange', ['Left','Down','Up','Right'].map(s => shortcut('canvas.swap' + s)).join('/'), shortcut('canvas.arrange'));
     if (record && steps) remember({ type: 'shift', dir, n: steps });
     rt.last = null;
     follow();
@@ -504,8 +505,8 @@ export function createKeyboard(api) {
   }
 
   function runOps(ops, n, title, record = false) {
-    if (!ops.length || !cur()) return report('没有可回放的编辑');
-    if (ops.length * n > 1000) return report('一次最多执行 1000 步');
+    if (!ops.length || !cur()) return report(tr('No edit to replay'));
+    if (ops.length * n > 1000) return report(tr('Run up to 1,000 steps at once'));
     let ok = true;
     edits.edit(state, title, () => {
       for (let i = 0; i < n && ok; i++)
@@ -516,26 +517,26 @@ export function createKeyboard(api) {
           }
         }
     });
-    if (!ok) rt.msg = '目标不可用或被挡住，已停止，可用 u 撤销生效的编辑';
+    if (!ok) rt.msg = tr('Stopped because the target is unavailable or blocked. Use u to undo applied edits.');
     else if (record) remember(ops[0]);
-    else rt.msg = title + ' · 未向终端发送按键';
+    else rt.msg = title + ` ${tr('· No keys sent to the terminal')}`;
     rt.last = null;
     if (ops[0].type === 'arrange') fitAll();
     else follow();
   }
   function macro(k, n) {
-    if (rt.recording) return report('录制时不嵌套宏');
+    if (rt.recording) return report(tr('Macros cannot be nested during recording'));
     const name = k === '@' ? previousMacro : k;
-    if (!/^[a-z]$/.test(name) || !state.macros[name]?.length) return report(`没有该宏 · ${shortcut('canvas.record')}a 开始，${shortcut('canvas.record')} 结束`);
+    if (!/^[a-z]$/.test(name) || !state.macros[name]?.length) return report(tr('No such macro · {0}a to start, {1} to end', shortcut('canvas.record'), shortcut('canvas.record')));
     previousMacro = name;
-    runOps(state.macros[name], n, '回放 @' + name);
+    runOps(state.macros[name], n, tr('Replay @') + name);
   }
   function stopRecording() {
     const { name, ops } = rt.recording;
     rt.recording = null;
-    if (!ops.length) return report('没有可录制的本地操作，原宏保留');
+    if (!ops.length) return report(tr('No local actions recorded. Original macro kept.'));
     state.macros[name] = ops;
-    report(`已保存 @${name} · ${ops.length} 步 · 可用 @@ 重放`);
+    report(tr('Saved @{0} · {1} steps · @@ to replay', name, ops.length));
   }
 
   let copySequence = 0,
@@ -545,26 +546,26 @@ export function createKeyboard(api) {
     async function copy(c) {
       if (isConsensus(c)) {
         const doc = await invoke('read_consensus', { note: { id: c.id, ws: c.ws } });
-        if (doc.partial) throw Error('共识过长，请在 nvim 中复制');
+        if (doc.partial) throw Error(tr('Shared context is too long. Copy it in nvim.'));
         return doc.text;
       }
       if (isNote(c)) return c.body;
       if (kind === 'd') return c.draft;
       if (kind === 'v') return (c.preview || []).map(plain).join('\n');
-      if (!c.sid) throw Error('尚未识别原会话，yv 可复制屏幕预览');
+      if (!c.sid) throw Error(tr('Session not recognized yet. Use yv to copy the preview.'));
       return invoke('latest_reply', { agent: c.agent, sid: c.sid });
     }
     copyReady = Promise.all(cards.map(copy))
       .then(async (answers) => {
         if (seq !== copySequence) return false;
-        if (answers.some((t) => !t?.trim())) throw Error('选中的卡片没有对应内容，寄存器未改动');
+        if (answers.some((t) => !t?.trim())) throw Error(tr('Selected cards have no matching content. Register unchanged.'));
         const text =
           answers.length === 1 ? answers[0] : answers.map((t, i) => `## ${cards[i].title}\n\n${t}`).join('\n\n');
         if (reg === '+') await invoke('clipboard_write', { text });
         if (seq !== copySequence) return false;
         registers.set(reg, text);
         registers.set('"', text);
-        report(`已复制 ${text.length} 字符至 ${reg === '+' ? '系统剪贴板' : '寄存器 ' + reg} · p 追加到草稿`);
+        report(tr('Copied {0} characters to {1} · p to append to draft', text.length, reg === '+' ? tr('System clipboard') : `${tr('Register')} ` + reg));
         return true;
       })
       .catch((e) => {
@@ -577,23 +578,23 @@ export function createKeyboard(api) {
   }
 
   async function paste(cards, reg = '"') {
-    if (cards.some(isConsensus)) return report('请用 e 在 nvim 中编辑共识');
-    if (cards.some(locked)) return report('请先用 :draftedit 接回并退出 Neovim 草稿');
+    if (cards.some(isConsensus)) return report(tr('Press e to edit shared context in nvim'));
+    if (cards.some(locked)) return report(tr('Use :draftedit to resume and close the Neovim draft first'));
     const ws = state.ws,
       seq = copySequence;
     try {
       const pending = copyReady;
       if (pending && !(await pending)) return;
       const text = reg === '+' ? await invoke('clipboard_read') : registers.get(reg);
-      if (!text) return report('寄存器为空 · yy 复制回答，"+p 粘贴剪贴板');
+      if (!text) return report(tr('Empty register · yy to copy a reply, "+p to paste from the clipboard'));
       if (
         seq !== copySequence ||
         state.ws !== ws ||
         cards.some((c) => !state.cards.includes(c)) ||
         rt.mode !== 'normal'
       )
-        return report('焦点已变化，未粘贴');
-      edits.edit(state, '粘贴', () => {
+        return report(tr('Focus changed. Nothing pasted.'));
+      edits.edit(state, tr('Paste'), () => {
         for (const c of cards) {
           const key = isNote(c) ? 'body' : 'draft';
           c[key] = appendText(c[key], text);
@@ -601,7 +602,7 @@ export function createKeyboard(api) {
       });
       if (reg === '+') registers.set(reg, text);
       if (cards.length === 1 && reg !== '+') remember({ type: 'paste', reg });
-      report(`已追加到 ${cards.length} 张卡片 · 未发送`);
+      report(tr('Appended to {0} cards · Nothing sent', cards.length));
     } catch (e) {
       report(e);
     }
@@ -615,11 +616,11 @@ export function createKeyboard(api) {
       /^(stop|kill|delete|checked|draft|send|restart|resume|clone|check|template)(?: |$)/.test(v) &&
       v !== 'resume all'
     ) {
-      report(`请按 ${shortcut('canvas.read')} 展开分组，再选择具体卡片`);
+      report(tr('Press {0} to expand the group and choose a card', shortcut('canvas.read')));
       return true;
     }
     if (isConsensus(c) && !cover && /^(rename|restart|resume)(?: |$)/.test(v) && v !== 'resume all') {
-      report(`共识用 ${shortcut('canvas.nvim')} 编辑，首行是标题 · ${shortcut('menu.links')} 管理连线`);
+      report(tr('{0} to edit context · First line is the title · {1} to manage links', shortcut('canvas.nvim'), shortcut('menu.links')));
       return true;
     }
     let m;
@@ -627,11 +628,11 @@ export function createKeyboard(api) {
     else if (v === 'draftedit') dialogs.resumeExternal();
     else if (v === 'draftcancel' && state.external) {
       const pending = state.external;
-      confirm('放弃已退出的 Neovim 草稿文件？内置草稿保留', async () => {
+      confirm(tr('Discard the closed Neovim draft file? The internal draft will remain.'), async () => {
         try {
           await invoke('forget_draft', { target: pending.target });
           state.external = null;
-          report('已保留内置草稿');
+          report(tr('Internal draft kept'));
         } catch (err) {
           report(err);
         }
@@ -640,53 +641,53 @@ export function createKeyboard(api) {
     else if (v === 'plan') pick(undefined, { text: '' });
     else if (v === 'stop' || v === 'kill') stop(c);
     else if (v === 'delete') remove(c);
-    else if (v === 'arrange' && all().length) runOps([{ type: 'arrange' }], 1, '自动排列', true);
+    else if (v === 'arrange' && all().length) runOps([{ type: 'arrange' }], 1, tr('Auto-arrange'), true);
     else if (v === 'registers') {
       const rows = registers.entries();
       if (!rows.length) {
-        report('还没有寄存器内容');
+        report(tr('Registers are empty'));
         return true;
       }
       choose(
-        '寄存器 · 选择后追加',
+        tr('Registers · Select to append'),
         rows,
         (row) => {
           if (cur()) paste([cur()], row.name);
         },
         () => dialogs.close()
       );
-    } else if (!c && /^(draft|send|clone|check|group|template|checked)\b/.test(v)) report('请先选卡');
+    } else if (!c && /^(draft|send|clone|check|group|template|checked)\b/.test(v)) report(tr('Choose a card first'));
     else if (v === 'draft') edit([c]);
     else if (v === 'clone') clone(c);
     else if (v === 'send') send([c]);
     else if (v === 'checked') {
-      if (!c.deliveryPending) report('这张卡没有待核对的提交');
+      if (!c.deliveryPending) report(tr('No submission needs review on this card'));
       else
-        confirm('已核对原终端，解除待核对标记？不会重新发送', () => {
+        confirm(tr('Checked the original terminal? Clear the review flag without resending?'), () => {
           delete c.deliveryPending;
-          rt.msg = '已解除 · 草稿保留';
+          rt.msg = tr('Cleared · Draft kept');
         });
     } else if ((m = v.match(/^template(?:\s+(.+))?$/))) template([c], m[1] || '');
     else if ((m = v.match(/^check(?:\s+(\d+))?$/))) {
-      if (!isNote(c)) return (report('请选中一张便签'), true);
+      if (!isNote(c)) return (report(tr('Select a note')), true);
       if (locked(c)) {
-        report('请先用 :draftedit 接回并退出 Neovim 草稿');
+        report(tr('Use :draftedit to resume and close the Neovim draft first'));
         return true;
       }
-      const changed = edits.edit(state, '更新待办', () => {
+      const changed = edits.edit(state, tr('Update to-do'), () => {
         c.body = toggleTask(c.body, Number(m[1] || 1));
       });
-      if (!changed) report('找不到该待办 · - [ ] 待办内容');
+      if (!changed) report(tr('To-do not found · - [ ] Task'));
     } else if ((m = v.match(/^group(?:\s+(.+))?$/))) createGroup([c], m[1], true);
     else if ((m = v.match(/^rename(?:\s+(.+))?$/)) && c) {
       if (cover) createGroup([c], m[1], true);
       else if (!m[1]) rename(c);
       else
-        edits.edit(state, '改名', () => {
+        edits.edit(state, tr('Rename card'), () => {
           c.title = m[1];
           c.named = true;
         });
-    } else if (isNote(c) && /^(resume|restart)$/.test(v)) report(`Markdown 便签没有进程 · ${shortcut('menu.handoff')} 交给新会话`);
+    } else if (isNote(c) && /^(resume|restart)$/.test(v)) report(tr('Markdown notes have no processes · {0} to hand off to a new session', shortcut('menu.handoff')));
     else return false;
     return true;
   }
@@ -696,7 +697,7 @@ export function createKeyboard(api) {
       c = cur();
     if (k === ' ') {
       if (b === 'D' && rt.pane === 'side') clone(current());
-      else if (isCover(state, c) && ['a', 'D'].includes(b)) report(`请先按 ${shortcut('canvas.read')} 展开分组，再选择具体卡片`);
+      else if (isCover(state, c) && ['a', 'D'].includes(b)) report(tr('Expand the group with {0} first, then select a card', shortcut('canvas.read')));
       else if (b === 'c') drafts();
       else if (b === 'o') note();
       else if (b === 'a') handoff(c);
@@ -722,11 +723,11 @@ export function createKeyboard(api) {
       if (k === '@') macro(b, n);
       else if (/^[a-z]$/.test(b)) {
         rt.recording = { name: b, ops: [] };
-        rt.msg = `录制移动、排布、粘贴、套模板 · ${shortcut('canvas.record')} 结束`;
+        rt.msg = tr('Recording moves, layout, paste and templates · {0} to finish', shortcut('canvas.record'));
       } else return 'bad';
     } else if (k === '.') {
-      if (last) runOps([last], n, '重复编辑');
-      else rt.msg = '尚无可重复的本地编辑';
+      if (last) runOps([last], n, tr('Repeat edit'));
+      else rt.msg = tr('No local edit to repeat yet');
     } else if (k === 'c' || k === 'd' || k === 'y' || k === '"' || k === 'p') {
       let op = k,
         kind = b,
@@ -761,9 +762,9 @@ export function createKeyboard(api) {
     } else if (k === '=' || k === 'C-w') {
       if (!b) return 'wait';
       if (k === '=' && ['=', 'a'].includes(b))
-        runOps([{ type: b === '=' ? 'snap' : 'arrange' }], 1, b === '=' ? '吸附' : '自动排列', true);
+        runOps([{ type: b === '=' ? 'snap' : 'arrange' }], 1, b === '=' ? tr('Snap') : tr('Auto-arrange'), true);
       else if (k === 'C-w' && ['H', 'J', 'K', 'L'].includes(b))
-        runOps([{ type: 'swap', dir: b.toLowerCase() }], 1, '交换位置', true);
+        runOps([{ type: 'swap', dir: b.toLowerCase() }], 1, tr('Swap positions'), true);
       else return 'bad';
     } else if (k === 'z' && b === 'f') createGroup([c], null, true);
     else if (k === 'z' && b === 'c') fold(true);

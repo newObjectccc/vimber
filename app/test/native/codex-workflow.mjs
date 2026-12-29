@@ -36,7 +36,7 @@ writeFileSync(cwd + '/result.txt', 'before\n');
 git('add','result.txt');
 git('-c','user.name=Local Fixture','-c','user.email=test@example.invalid','commit','-qm','init');
 if (isolated) writeFileSync(cwd + '/result.txt', 'personal change\n');
-writeFileSync(station + '/state.json',JSON.stringify({alpha:3,workspaces:[{path:cwd,name:'checkout',color:'#78dce8'}],ws:cwd}));
+writeFileSync(station + '/state.json',JSON.stringify({language:'zh-CN',alpha:3,workspaces:[{path:cwd,name:'checkout',color:'#78dce8'}],ws:cwd}));
 
 const calls = [];
 let briefs = 0;

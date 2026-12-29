@@ -7,7 +7,7 @@
   "keys": { "open": "<Space>i" },
   "opts": {
     "sessions": "workspace",
-    "briefPrompt": "优先处理影响上线或等我回复的事，其他事项可以稍后。",
+    "briefPrompt": "Prioritize work that could delay a release or needs my reply. Other items can wait.",
     "sources": ["file.triage"],
     "workspaceByProject": { "WEB": "storefront" }
   }

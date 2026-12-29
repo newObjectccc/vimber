@@ -1,3 +1,4 @@
+import './fixtures/zh-CN.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -51,7 +52,8 @@ test('packages require validated installation records, do not inherit overrides 
   assert.equal(resolvePlugins([raw]).plugins.length,0);
   const list = resolvePlugins([raw,override,derived,entry],{[manifest.id]:false});
   assert.equal(list.issues.length,3);
-  assert.equal(list.byKey('v').view.title,manifest.view.title);
+  assert.equal(list.byKey('v').view.title,manifest.locales['zh-CN'].title);
+  assert.equal(list.byKey('v').spec.view.title,manifest.view.title);
   assert.equal(list.byCommand('timeline').id,manifest.id);
   assert.equal(resolvePlugins([{...entry,package:{...entry.package,enabled:false}}],{[manifest.id]:true}).active.length,0);
   assert.equal(resolvePlugins([{...entry,package:{...entry.package,grants:['files.pick']}}]).active.length,0);
@@ -214,7 +216,7 @@ test('invalid code, tight loops, invalid output and failures are isolated per gu
 
 test('shipped timeline runs in the same VM with no permissions, scoped data, local actions and a saved preference',async () => {
   const guest = await startGuest(example.code);
-  const render = ctx => JSON.parse(guest.send(JSON.stringify(ctx)));
+  const render = ctx => JSON.parse(guest.send(JSON.stringify({language:'zh-CN',...ctx})));
   try {
     const denied = render({permissions:[],event:{type:'open'}});
     assert.match(compile(denied.ui).html,/允许读取/);
@@ -226,6 +228,11 @@ test('shipped timeline runs in the same VM with no permissions, scoped data, loc
     const second = render({...ctx,event:{type:'action',id:'star:card'}});
     assert.deepEqual(second.storage,{starred:['card']});
     assert.match(compilePanel(second.ui,ctx,[]).html,/取消收藏/);
+    const english = render({...ctx, language:'en', event:{type:'sessions.changed'}});
+    const view = compilePanel(english.ui,ctx,[]);
+    assert.match(view.html,/Unstar/);
+    assert.match(view.html,/当前会话/);
+    assert.equal(view.keys.get('w').title,'Pending');
   } finally { guest.close(); }
 });
 

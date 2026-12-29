@@ -1,3 +1,4 @@
+import './fixtures/zh-CN.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connected, connections, consensusGraph, delivery, fromLayout, toLayout, filterLinkTargets, linkRows, linkPath, noteBody, pair, setLinked, supported, targets } from '../src/consensus.js';

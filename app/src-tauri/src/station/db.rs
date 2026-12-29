@@ -11,17 +11,17 @@ use super::model::*;
 
 fn sql(e: rusqlite::Error) -> String {
     if matches!(e.sqlite_error_code(), Some(rusqlite::ErrorCode::ConstraintViolation)) {
-        "已有相同任务或会话正在处理，请刷新查看原流程".into()
+        crate::language::text("Task or session already being handled. Refresh to see the existing workflow.", "已有相同任务或会话正在处理，请刷新查看原流程").into()
     } else {
-        format!("工作台数据库错误：{e}")
+        crate::tr_format!("Work Station database error · {e}", "工作台数据库错误：{e}")
     }
 }
 
 fn encode<T: Serialize>(value: &T) -> Result<String, String> {
-    serde_json::to_string(value).map_err(|_| "工作台记录编码失败".to_string())
+    serde_json::to_string(value).map_err(|_| crate::language::text("Couldn’t encode Work Station record", "工作台记录编码失败").to_string())
 }
 fn decode<T: DeserializeOwned>(value: String) -> Result<T, String> {
-    serde_json::from_str(&value).map_err(|_| "记录格式不兼容，请保留数据库并检查应用版本".to_string())
+    serde_json::from_str(&value).map_err(|_| crate::language::text("Incompatible record format. Keep the database and check your app version.", "记录格式不兼容，请保留数据库并检查应用版本").to_string())
 }
 
 pub fn open(home: &Path) -> Result<Connection, String> {
@@ -31,7 +31,7 @@ pub fn open(home: &Path) -> Result<Connection, String> {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(sql)?;
     if version > 1 {
-        return Err("数据库由更新的工作台创建，请升级应用".into());
+        return Err(crate::language::text("Database created by a newer Work Station. Update the app.", "数据库由更新的工作台创建，请升级应用").into());
     }
     if version == 0 {
         c.execute_batch(
@@ -109,7 +109,7 @@ pub fn switches(conn: &Connection) -> Result<Value, String> {
 
 pub fn toggle(conn: &Connection, plugin: &str, enabled: Option<bool>) -> Result<(), String> {
     if !super::files::name(plugin) {
-        return Err("插件标识无效".into());
+        return Err(crate::language::text("Invalid plugin ID", "插件标识无效").into());
     }
     if let Some(enabled) = enabled {
         conn.execute(
@@ -148,7 +148,7 @@ pub fn original(conn: &Connection, id: &str, version: Option<&str>) -> Result<It
         )
         .optional()
         .map_err(sql)?
-        .ok_or("任务已失效、移除或不在当前账号，请重新同步")?,
+        .ok_or(crate::language::text("Task expired, removed or outside this account. Sync again.", "任务已失效、移除或不在当前账号，请重新同步"))?,
     )
 }
 
@@ -208,7 +208,7 @@ pub fn hide(conn: &Connection, id: &str, version: &str, hidden: bool) -> Result<
         )
         .map_err(sql)?;
     if n == 0 {
-        return Err("任务已更新、移除或正在处理中，请刷新后核对".into());
+        return Err(crate::language::text("Task updated, removed or in progress. Refresh and check.", "任务已更新、移除或正在处理中，请刷新后核对").into());
     }
     Ok(())
 }
@@ -217,7 +217,7 @@ pub fn hide(conn: &Connection, id: &str, version: &str, hidden: bool) -> Result<
 /// confirmation hide just the first few sources or a newly claimed item.
 pub fn archive_brief(conn: &mut Connection, items: &[Ref]) -> Result<(), String> {
     if items.is_empty() {
-        return Err("请先选择要归档的资料".into());
+        return Err(crate::language::text("Choose material to archive first", "请先选择要归档的资料").into());
     }
     write(conn, |c| {
         for r in items {
@@ -314,9 +314,9 @@ pub fn find(conn: &Connection, id: &str) -> Result<Option<Run>, String> {
 }
 
 pub fn get(conn: &Connection, id: &str, seq: u64) -> Result<Run, String> {
-    let run = find(conn, id)?.ok_or("未找到这次派发")?;
+    let run = find(conn, id)?.ok_or(crate::language::text("Dispatch not found", "未找到这次派发"))?;
     if run.seq != seq {
-        return Err("流程已有更新，请查看最新状态".into());
+        return Err(crate::language::text("Workflow updated. Check the latest status.", "流程已有更新，请查看最新状态").into());
     }
     Ok(run)
 }
@@ -330,10 +330,10 @@ pub fn insert(conn: &Connection, run: &Run) -> Result<(), String> {
         )
         .map_err(sql)?
     {
-        return Err("此目录正由自动流程使用，请选择独立工作树或等待原流程结束".into());
+        return Err(crate::language::text("An automatic workflow is using this folder. Choose another worktree or wait for it to finish.", "此目录正由自动流程使用，请选择独立工作树或等待原流程结束").into());
     }
     if run.auto && runs(conn)?.iter().any(|r| !r.phase.closed() && r.cwd() == run.cwd()) {
-        return Err("此目录还有未结束流程，请选择独立工作树".into());
+        return Err(crate::language::text("An unfinished workflow is using this folder. Choose a separate worktree.", "此目录还有未结束流程，请选择独立工作树").into());
     }
     conn.execute(
         "INSERT INTO runs VALUES(?1,?2,?3,?4)",
@@ -348,7 +348,7 @@ pub fn insert(conn: &Connection, run: &Run) -> Result<(), String> {
         .map_err(sql)?;
     if run.auto {
         conn.execute("INSERT INTO writers VALUES(?1,?2)", params![run.cwd(), run.id])
-            .map_err(|_| "这个工作区已有自动流程，请选独立目录或先完成原流程")?;
+            .map_err(|_| crate::language::text("An automatic workflow is active in this workspace. Choose another folder or finish the original workflow first.", "这个工作区已有自动流程，请选独立目录或先完成原流程"))?;
     }
     Ok(())
 }
@@ -367,7 +367,7 @@ pub fn save(conn: &Connection, run: &Run, expected: u64) -> Result<(), String> {
         )
         .map_err(sql)?;
     if changed != 1 || run.seq <= expected {
-        return Err("流程已改变，旧操作已忽略".into());
+        return Err(crate::language::text("Workflow changed. Ignored stale action.", "流程已改变，旧操作已忽略").into());
     }
     if run.phase.closed() {
         conn.execute("DELETE FROM claims WHERE run=?1", [&run.id])
@@ -408,5 +408,5 @@ pub fn patch(conn: &Connection, id: &str) -> Result<String, String> {
     conn.query_row("SELECT patch FROM evidence WHERE run=?1", [id], |r| r.get(0))
         .optional()
         .map_err(sql)?
-        .ok_or("没有冻结的变更".into())
+        .ok_or(crate::language::text("No frozen changes", "没有冻结的变更").into())
 }

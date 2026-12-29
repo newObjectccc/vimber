@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // A stroke is a printable character, a DOM key name or a canonical chord.
 // Keep these independent of display glyphs, KeyboardEvent.code and user text.
 const names = {
@@ -29,7 +30,7 @@ function stroke(key, mods) {
   } else if (mods.has('S') && validChar(key)) {
     if (/^[a-z]$/i.test(key)) key = key.toUpperCase();
     else if (unshifted.includes(key)) key = shifted[unshifted.indexOf(key)];
-    else throw Error('请直接写出按下 Shift 后的字符');
+    else throw Error(tr('Enter the character produced with Shift'));
     mods.delete('S');
   }
   const result = ['C','A','D','S'].filter(m => mods.has(m)).map(m => m + '-').join('') + key;
@@ -62,18 +63,18 @@ export function sequence(text, leader = ' ') {
     let key = String.fromCodePoint(text.codePointAt(i));
     if (key === '<') {
       const end = text.indexOf('>', i + 1);
-      if (end < 0) throw Error('缺少 >，小于号请用 <lt>');
+      if (end < 0) throw Error(tr('Missing >. Use <lt> for a less-than sign.'));
       let raw = text.slice(i + 1, end);
       i = end + 1;
       if (raw.toLowerCase() === 'leader') {
-        if (leader == null) throw Error('前缀键不能引用 <Leader>');
+        if (leader == null) throw Error(tr('The leader cannot refer to <Leader>'));
         out.push(leader);
         continue;
       }
       const mods = new Set();
       while (raw.length > 1 && raw.includes('-')) {
         const split = raw.indexOf('-'), m = raw.slice(0, split).toLowerCase();
-        if (!Object.hasOwn(modifiers, m) || mods.has(modifiers[m])) throw Error('无法识别修饰键 ' + m);
+        if (!Object.hasOwn(modifiers, m) || mods.has(modifiers[m])) throw Error(`${tr('Unknown modifier')} ` + m);
         mods.add(modifiers[m]);
         raw = raw.slice(split + 1);
       }
@@ -81,19 +82,19 @@ export function sequence(text, leader = ' ') {
       if (Object.hasOwn(names, name)) key = names[name];
       else if (/^f(?:[1-9]|1\d|2[0-4])$/.test(name)) key = name.toUpperCase();
       else if (validChar(raw)) key = raw;
-      else throw Error('无法识别按键 <' + raw + '>');
+      else throw Error(tr('Unknown key <') + raw + '>');
       if (mods.size && [...mods].some(m => m !== 'S') && shifted.includes(key)) {
         mods.add('S');
         key = unshifted[shifted.indexOf(key)];
       }
       out.push(stroke(key, mods));
     } else {
-      if (!validChar(key)) throw Error('空格请写成 <Space>');
+      if (!validChar(key)) throw Error(tr('Use <Space> for a space'));
       out.push(key);
       i += key.length;
     }
   }
-  if (out.length < 1 || out.length > 8) throw Error('每组快捷键需要 1 到 8 次按键');
+  if (out.length < 1 || out.length > 8) throw Error(tr('Each shortcut requires 1–8 keystrokes'));
   return out;
 }
 

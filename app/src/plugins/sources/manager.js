@@ -1,17 +1,18 @@
+import { tr } from '../../i18n.js';
 import { esc } from '../../ansi.js';
 import { icon,button } from '../ui.js';
 import { packageCall } from '../packages/catalog.js';
 import { compatibility, POINT, FORMAT, signed } from '../../../plugins/source-sdk/protocol.js';
-import { verifySource, provider, binding, loadSources } from './runtime.js';
+import { verifySource, provider, binding, loadSources, sourceLabels } from './runtime.js';
 
 export function isSource(text) {
   try {return JSON.parse(text)?.format === FORMAT;} catch {return false;}
 }
-const access = (id,input) => input === 'linear.mcp' ? '读取当前 Linear 账号的任务和评论。凭据由 Vimber 保管。'
-  : input === 'outlook.flagged' ? '只同步指定文件夹的标旗邮件，不下载附件。令牌由 Vimber 保管，不会传给来源脚本。'
-  : input === 'feishu.my_tasks' ? '只读当前账号负责的未完成任务，不读取聊天消息。令牌由 Vimber 保管，不会传给来源脚本。'
-  : input === 'snapshot' ? '只读本机 feeds/'+id+'.json。脚本没有网络、终端和其他来源的访问权。'
-  : '只使用包内数据。脚本没有网络、文件或终端访问权。';
+const access = (id,input) => input === 'linear.mcp' ? tr('Reads tasks and comments for the current Linear account. Vimber retains the credentials.')
+  : input === 'outlook.flagged' ? tr('Syncs flagged mail in the chosen folder without downloading attachments. Vimber keeps the token private from the source script.')
+  : input === 'feishu.my_tasks' ? tr('Reads only unfinished tasks assigned to this account. Chat messages are excluded. Vimber keeps the token private from the source script.')
+  : input === 'snapshot' ? tr('Reads only local feeds/')+id+tr('.json. The script cannot access the network, terminal or other sources.')
+  : tr('Uses bundled data only. The script cannot access the network, files or terminal.');
 
 async function change(h,change,message) {
   await packageCall(h,'extension',{change});
@@ -24,35 +25,36 @@ async function change(h,change,message) {
 
 export function reviewSource(h,raw,updateId,connect=false) {
   const {manifest:m,code} = verifySource(raw,updateId);
+  const {name,description} = sourceLabels(m);
   const {input,capabilities} = m.contributes[POINT];
-  if (h.registry.plugins.some(p=>p.id===m.id)) throw Error('该标识已被其他插件使用');
+  if (h.registry.plugins.some(p=>p.id===m.id)) throw Error(tr('Another plugin already uses this ID'));
   const old = h.sourcePackages?.find(s=>s.id===m.id);
   const upgrading = !!(old && !old.removed);
   const status = compatibility(m,provider(h));
-  if (connect && (upgrading || status)) throw Error(status || '来源已安装，请返回数据来源查看');
+  if (connect && (upgrading || status)) throw Error(status || tr('Source already installed. See Data sources.'));
   // Installing without its provider leaves a package dormant. Never displace
   // a working source with an incompatible revision.
-  if (status && old?.active) throw Error(status+'，当前来源保留');
-  const label = upgrading ? '更新来源' : '安装来源';
-  const credential = input==='outlook.flagged' ? 'Microsoft Graph 用户访问令牌' : '飞书用户访问令牌';
+  if (status && old?.active) throw Error(status+tr('. Current source kept'));
+  const label = upgrading ? tr('Update source package') : tr('Install source');
+  const credential = input==='outlook.flagged' ? tr('Microsoft Graph user access token') : tr('Feishu user access token');
   let installed=false;
-  h.ask(label+' · '+m.name,
+  h.ask(label+' · '+name,
     connect ? `<section class="vp-intro">
-      <strong>${icon('shield')} 已核验官方签名 · ${esc(m.name)} v${esc(m.version)}</strong>
-      <p>${esc(m.description)}</p></section>
-      <p class="vc-text">连接时需要 ${credential}。默认只在本次运行期间使用令牌。</p>
-      <p class="vc-sub">确认连接后才会同步。也可以先安装，稍后在「数据来源」中连接。</p>`
-    : `<section class="vp-intro"><strong>${esc(m.name)}</strong> <span class="vc-hash">${esc(upgrading && old.version ? 'v'+old.version+' → ' : '')}v${esc(m.version)}</span>
-      <p>${esc(m.description)}</p>
-      <p class="vc-sub">${esc(m.id)} · Work Station ${esc(m.dependencies['work-station'])} · 任务${capabilities.includes('projects')?'、项目':''}${capabilities.includes('comments')?'、评论':''}${capabilities.includes('attachments')?'、附件链接':''}</p></section>
-      <p class="vp-notice">${icon('shield')} ${signed(m.id)?'已核验官方签名':'第三方来源 · 未核验发布者'}　${esc(access(m.id,input))}</p>
-      <p class="vc-sub">${esc(status ? status+'，安装后暂不运行。' : upgrading ? '保留启用状态。已连接的来源将使用新版同步。' : '安装后在 Work Station 的「来源」中连接。不会自动派发。')}</p>`,
-    connect ? '安装并继续 ⌘↵' : label, async () => {
+      <strong>${tr('{0} Official signature verified · {1} v{2}', icon('shield'), esc(name), esc(m.version))}</strong>
+      <p>${esc(description)}</p></section>
+      <p class="vc-text">${tr('Connection requires a {0}. By default the token lasts until you quit.', credential)}</p>
+      <p class="vc-sub">${tr('Sync starts only after you confirm. You can install now and connect later in Data sources.')}</p>`
+    : `<section class="vp-intro"><strong>${esc(name)}</strong> <span class="vc-hash">${esc(upgrading && old.version ? 'v'+old.version+' → ' : '')}v${esc(m.version)}</span>
+      <p>${esc(description)}</p>
+      <p class="vc-sub">${tr('{0} · Work Station {1} · Tasks{2}{3}{4}', esc(m.id), esc(m.dependencies['work-station']), capabilities.includes('projects')?tr(', projects'):'', capabilities.includes('comments')?tr(', comments'):'', capabilities.includes('attachments')?tr(', attachment links'):'')}</p></section>
+      <p class="vp-notice">${icon('shield')} ${signed(m.id)?tr('Official signature verified'):tr('Third-party source · Unverified publisher')}　${esc(access(m.id,input))}</p>
+      <p class="vc-sub">${esc(status ? status+tr('. It will stay inactive after installation.') : upgrading ? tr('Keeps the current status. Connected sources will sync using the new version.') : tr('Connect in Work Station under Sources after installation. Nothing is dispatched automatically.'))}</p>`,
+    connect ? tr('Install and continue ⌘↵') : label, async () => {
       const { sandbox } = await import('../packages/sandbox.js');
       const probe = sandbox();
       try {await probe.source(code);} finally {probe.stop();}
       await change(h,{action:'install',raw,expected:old?.revision ?? null},
-        m.name+' 已'+(upgrading?'更新':'安装')+(old?.enabled===false&&!old.removed?' · 仍为停用状态':''));
+        name+` ${tr('Done ·')}`+(upgrading?tr('Update'):tr('Install'))+(old?.enabled===false&&!old.removed?` ${tr('· Remains disabled')}`:''));
       installed=true;
     });
   // Wait for the installation dialog to release focus before asking for an account.
@@ -65,7 +67,7 @@ export async function offerSource(h,id,enabled,stillSelected=()=>true) {
   const panel=h.panel;
   const pkg = id==='source-outlook' ? await import('../../../plugins/sources/source-outlook.vimber?raw')
     : id==='source-feishu' ? await import('../../../plugins/sources/source-feishu.vimber?raw') : null;
-  if (!pkg) throw Error('没有这项官方来源');
+  if (!pkg) throw Error(tr('No such official source'));
   // Leaving the chooser with Esc does not change the active Work Station panel.
   if (!enabled() || !h.visible || panel!==h.panel || h.dialog.open || !stillSelected()) return false;
   const installed=await reviewSource(h,pkg.default,id,true);
@@ -78,46 +80,46 @@ export async function manageSource(h,op,id) {
     const panel=h.panel;
     const file=await h.host.invoke('choose_plugin_file',{bundle:true});
     if (!file || !h.visible || panel!==h.panel) return;
-    if (!isSource(file.content)) throw Error('请选择工作台来源包（.vimber）');
+    if (!isSource(file.content)) throw Error(tr('Choose a Work Station source package (.vimber)'));
     return reviewSource(h,file.content,id);
   }
   const s = h.sourcePackages?.find(x=>x.id===id);
-  if (!s) throw Error('来源已变更，请重新加载');
+  if (!s) throw Error(tr('Source changed. Reload to continue.'));
   const b=binding(s);
   if (op==='toggle') {
     if (s.blocked && !s.enabled) throw Error(s.blocked);
     return change(h,{action:'enable',binding:b,enabled:!s.enabled},
-      s.name+(s.enabled?' 已停用 · 现有会话会保留':' 已启用'));
+      s.name+(s.enabled?` ${tr('Disabled · Existing sessions kept')}`:` ${tr('Enabled')}`));
   }
   const next = s.previous;
   const actions={
-    remove:['卸载来源','停止同步并移除来源包。保留已派发的会话和本机缓存。若要同时移除来源授权和任务缓存，请先在工作台断开。'],
-    restore:['恢复随附版','使用随 Vimber 安装的版本，保留已有会话和配置。'],
-    rollback:['回退到 v'+next?.version,next && ('上一个版本将恢复以下访问范围。'+access(id,next.contributes[POINT].input))],
+    remove:[tr('Uninstall source'),tr('Stops syncing and removes the source package. Assigned sessions and local cache stay. To remove credentials and task cache too, disconnect in Work Station first.')],
+    restore:[tr('Restore bundled version'),tr('Use the version bundled with Vimber. Keep existing sessions and settings.')],
+    rollback:[tr('Roll back to version ')+next?.version,next && (tr('The previous version restores the following access. ')+access(id,next.contributes[POINT].input))],
   };
   const [label,note] = actions[op] || [];
-  if (!note) throw Error('该操作不可用');
-  if (op==='rollback' && s.active && compatibility(next,provider(h))) throw Error('上个版本与当前 Work Station 不兼容');
+  if (!note) throw Error(tr('Action unavailable'));
+  if (op==='rollback' && s.active && compatibility(next,provider(h))) throw Error(tr('Previous version incompatible with this Work Station release'));
   h.ask(label+' · '+s.name,'<p>'+esc(note)+'</p>',label,
-    ()=>change(h,{action:op,binding:b},s.name+' · 已'+label),op==='remove');
+    ()=>change(h,{action:op,binding:b},s.name+` ${tr('· Done ·')}`+label),op==='remove');
 }
 
 export function sourceCards(h) {
-  if (h.sourceError) return `<p class="vc-text">来源加载失败 · ${esc(h.sourceError)}</p>`;
+  if (h.sourceError) return `<p class="vc-text">${tr('Source load failed · {0}', esc(h.sourceError))}</p>`;
   if (!h.sourcePackages?.length || !h.official?.get('work-station')?.pack && h.sourcePackages.every(p=>p.bundled&&!p.overridden)) return '';
-  return `<section class="vc-panel vp-sources"><div class="vc-row vc-wrap"><h2>${icon('layers',18)} Work Station · 数据来源</h2>
-    <span class="vc-spacer"></span>${button('package-source-install','从文件安装来源…','folder','outline')}</div>
+  return `<section class="vc-panel vp-sources"><div class="vc-row vc-wrap"><h2>${tr('{0} Work Station · Data sources', icon('layers',18))}</h2>
+    <span class="vc-spacer"></span>${button('package-source-install',tr('Install source from file…'),'folder','outline')}</div>
     ${h.sourcePackages.map(p=>{
       const op=(key,label,glyph='',extra='')=>button('package-source-'+key,label,glyph,'quiet tight '+extra,`data-id="${esc(p.id)}"`);
       return `<div class="vc-row vc-wrap" data-extension="${esc(p.id)}">
         <strong>${esc(p.name)}</strong>
-        <span class="vc-hash">${esc(p.version?'v'+p.version:'')} · ${esc(p.removed?'已卸载':p.blocked||(p.enabled?'已启用':'已停用'))}</span>
+        <span class="vc-hash">${esc(p.version?'v'+p.version:'')} · ${esc(p.removed?tr('Uninstalled'):p.blocked||(p.enabled?tr('Enabled'):tr('Inactive')))}</span>
         <span class="vc-spacer"></span>${p.removed?'':[
-          !p.broken && (!p.blocked||p.enabled) && op('toggle',p.enabled?'停用':'启用'),
-          op('update','更新…','sync'),
-          p.previous && op('rollback','回退 v'+p.previous.version),
-          op('remove','卸载','trash','danger')].filter(Boolean).join('')}
-        ${p.bundled&&(p.removed||p.broken||p.overridden)?op('restore','恢复随附版'):''}
+          !p.broken && (!p.blocked||p.enabled) && op('toggle',p.enabled?tr('Disable'):tr('Enable')),
+          op('update',tr('Update…'),'sync'),
+          p.previous && op('rollback',tr('Roll back to v')+p.previous.version),
+          op('remove',tr('Uninstall'),'trash','danger')].filter(Boolean).join('')}
+        ${p.bundled&&(p.removed||p.broken||p.overridden)?op('restore',tr('Restore bundled version')):''}
       </div>`;
     }).join('')}</section>`;
 }

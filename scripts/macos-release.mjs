@@ -1,4 +1,5 @@
 // Build from source. Never modify /Applications or a running user's installation.
+import { tr } from '../app/plugins/driver-sdk/i18n.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
@@ -25,25 +26,25 @@ const profile = env.VIMBER_NOTARY_PROFILE;
 
 if (!['local','public','verify','verify-local'].includes(mode) || !target ||
     (check ? extra.length !== 1 : ![0,2].includes(extra.length)))
-  throw Error('macos-release.mjs local|public <新目录> [驱动包 驱动包] 或 verify|verify-local <目录> <v版本号>');
-assert.equal(process.platform,'darwin','仅支持 macOS');
-assert.equal(process.arch,'arm64','当前发行脚本只覆盖 Apple 芯片的 Mac');
-assert.equal(JSON.parse(read(join(app,'package.json'))).version,version,'桌面版本不一致');
+  throw Error(tr('macos-release.mjs local|public <new-folder> [driver driver] or verify|verify-local <folder> <vX.Y.Z>', 'macos-release.mjs local|public <新目录> [驱动包 驱动包] 或 verify|verify-local <目录> <v版本号>'));
+assert.equal(process.platform,'darwin',tr('Requires macOS', '仅支持 macOS'));
+assert.equal(process.arch,'arm64',tr('This release script requires Apple silicon', '当前发行脚本只覆盖 Apple 芯片的 Mac'));
+assert.equal(JSON.parse(read(join(app,'package.json'))).version,version,tr('Desktop versions differ', '桌面版本不一致'));
 assert.match(version,/^\d+\.\d+\.\d+$/);
 const cargoVersion = read(join(app,'src-tauri/Cargo.toml')).split('[dependencies]')[0]
   .match(/^version\s*=\s*"([^"]+)"/m)?.[1];
-assert.equal(cargoVersion,version,'Rust 和桌面版本不一致');
-if (check) assert.equal(extra[0],'v'+version,'标签与应用版本不一致');
+assert.equal(cargoVersion,version,tr('Rust and desktop versions differ', 'Rust 和桌面版本不一致'));
+if (check) assert.equal(extra[0],'v'+version,tr('Tag and app versions differ', '标签与应用版本不一致'));
 if (!local) {
-  assert.match(team || '',/^[A-Z0-9]{10}$/,'必须设置 VIMBER_TEAM_ID');
+  assert.match(team || '',/^[A-Z0-9]{10}$/,tr('Set VIMBER_TEAM_ID', '必须设置 VIMBER_TEAM_ID'));
   if (!check) {
     assert.ok(identity?.startsWith('Developer ID Application: ') && identity.endsWith('('+team+')'),
-      '请配置与团队相符的 Developer ID Application 签名身份');
-    assert.ok(profile,'请指定 VIMBER_NOTARY_PROFILE 钥匙串配置');
+      tr('Configure a Developer ID Application identity for the team', '请配置与团队相符的 Developer ID Application 签名身份'));
+    assert.ok(profile,tr('Set VIMBER_NOTARY_PROFILE to a Keychain profile', '请指定 VIMBER_NOTARY_PROFILE 钥匙串配置'));
   }
 }
 const out = resolve(target);
-if (!check) assert.ok(!existsSync(out),'输出目录已存在');
+if (!check) assert.ok(!existsSync(out),tr('Output directory already exists', '输出目录已存在'));
 const temp = mkdtempSync(join(dirname(out),'.vimber-'));
 const base = join(temp,'release');
 const fsArgs = {cwd:root,stdio:'inherit'};
@@ -92,12 +93,12 @@ function sign(path) {
 }
 function build() {
   if (!local) {
-    assert.equal(get('git',['rev-parse','--show-toplevel']),resolve(root),'请使用本仓库的发布检出');
-    assert.equal(get('git',['status','--porcelain']),'','正式构建需要干净的检出');
+    assert.equal(get('git',['rev-parse','--show-toplevel']),resolve(root),tr('Use a release checkout of this repository', '请使用本仓库的发布检出'));
+    assert.equal(get('git',['status','--porcelain']),'',tr('Public releases require a clean checkout', '正式构建需要干净的检出'));
   }
   const paths = extra.map(p => resolve(p));
   const packs = drivers(paths);
-  if (packs.length) assert.deepEqual(packs.map(p => p.id),ids,'需要两个不同的官方驱动');
+  if (packs.length) assert.deepEqual(packs.map(p => p.id),ids,tr('Supply both official drivers', '需要两个不同的官方驱动'));
   const targetDir = resolve(env.CARGO_TARGET_DIR || join(app,'src-tauri/target'));
   const buildEnv = {...env,CARGO_TARGET_DIR:targetDir,CARGO_PROFILE_RELEASE_STRIP:'symbols',
     CARGO_ENCODED_RUSTFLAGS:['--remap-path-prefix='+homedir()+'=/build',
@@ -107,8 +108,8 @@ function build() {
   run('npm',['run','tauri','--','build','--bundles','app','--','--locked'],{cwd:app,env:buildEnv});
   const built = join(targetDir,'release/bundle/macos/Vimber.app');
   const binary = readFileSync(join(built,'Contents/MacOS/Vimber'));
-  assert.ok(!binary.includes(Buffer.from('VIM_CANVAS_E2E')),'禁止签发测试二进制');
-  assert.ok(!binary.includes(Buffer.from(homedir()+'/')),'构建中包含本机用户路径');
+  assert.ok(!binary.includes(Buffer.from('VIM_CANVAS_E2E')),tr('Cannot sign a test binary', '禁止签发测试二进制'));
+  assert.ok(!binary.includes(Buffer.from(homedir()+'/')),tr('The build contains local user paths', '构建中包含本机用户路径'));
   const deps = notices();
   mkdirSync(base);
   for (const full of packs.length ? [false,true] : [false]) {
@@ -117,7 +118,7 @@ function build() {
     const copy = join(folder,'Vimber.app');
     run('ditto',['--norsrc','--noextattr',built,copy]);
     const resources = join(copy,'Contents/Resources');
-    assert.ok(!existsSync(join(resources,'Plugins')),'构建目录已有预装插件');
+    assert.ok(!existsSync(join(resources,'Plugins')),tr('Build already contains bundled plugins', '构建目录已有预装插件'));
     if (full) run(process.execPath,['plugins/seed.mjs',join(resources,'Plugins'),...paths],{cwd:app});
     const dir = join(resources,'Licenses');
     mkdirSync(dir);
@@ -161,12 +162,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 function verify(dir) {
   const files = [appZip(false),kitZip,...licenses];
   if (existsSync(join(dir,appZip(true)))) files.push(appZip(true));
-  assert.deepEqual(readdirSync(dir).sort(),[...files,sums].sort(),'发行文件不完整或存在额外文件');
+  assert.deepEqual(readdirSync(dir).sort(),[...files,sums].sort(),tr('Missing or extra release files', '发行文件不完整或存在额外文件'));
   for (const f of [...files,sums]) {
     const info = lstatSync(join(dir,f));
-    assert.ok(info.isFile() && info.size <= 100*1024*1024,'文件类型或大小不符 '+f);
+    assert.ok(info.isFile() && info.size <= 100*1024*1024,tr('Invalid file type or size · ', '文件类型或大小不符 ')+f);
   }
-  assert.equal(read(join(dir,sums)),checksum(dir,files),'下载校验值不匹配');
+  assert.equal(read(join(dir,sums)),checksum(dir,files),tr('Downloaded checksums do not match', '下载校验值不匹配'));
   for (const f of licenses) assert.equal(read(join(dir,f)),read(join(root,f)));
   const kit = unpack(join(dir,kitZip),kitName);
   const expectedKit = join(temp,'expected');
@@ -183,7 +184,7 @@ function verify(dir) {
     assert.equal(get('plutil',['-extract','CFBundleShortVersionString','raw',plist]),version);
     assert.equal(get('plutil',['-extract','CFBundleIdentifier','raw',plist]),config.identifier);
     assert.equal(get('lipo',['-archs',exe]),'arm64');
-    assert.ok(!readFileSync(exe).includes(Buffer.from('VIM_CANVAS_E2E')),'禁止发布测试二进制');
+    assert.ok(!readFileSync(exe).includes(Buffer.from('VIM_CANVAS_E2E')),tr('Cannot publish a test binary', '禁止发布测试二进制'));
     run('codesign',['--verify','--strict','--deep',copy]);
     if (!local) {
       run('codesign',['--verify','-R=anchor apple generic and certificate leaf[subject.OU] = "'+team+'" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists',copy]);
@@ -198,7 +199,7 @@ function verify(dir) {
     assert.deepEqual(JSON.parse(read(join(resources,stamp))),metadata(full,packs));
     const licensesDir = join(resources,'Licenses');
     for (const [file,text] of Object.entries(licenseFiles(packs)))
-      assert.ok(read(join(licensesDir,file)) === text,'声明不符 '+file);
+      assert.ok(read(join(licensesDir,file)) === text,tr('License notices do not match · ', '声明不符 ')+file);
     assert.match(read(join(licensesDir,'dependencies.txt')),/^Vimber desktop dependencies • aarch64-apple-darwin/);
     console.log('✓',appZip(full),packs.map(p => p.id+'@'+p.version).join(', '));
   }
@@ -208,7 +209,7 @@ try {
   if (!check) build();
   verify(check ? out : base);
   if (!check) renameSync(base,out);
-  console.log('✓',local ? '仅供本机测试' : '已核对 Developer ID 和公证',out);
+  console.log('✓',local ? tr('For local testing only', '仅供本机测试') : tr('Verified Developer ID and notarization', '已核对 Developer ID 和公证'),out);
 } finally {
   rmSync(temp,{recursive:true,force:true});
 }

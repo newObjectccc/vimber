@@ -49,6 +49,7 @@ fn choice() -> Choice {
 
 #[test]
 fn grok_only_forks_visible_messages_up_to_a_completed_turn() {
+    crate::language::set(Some("zh-CN"));
     let tmp = Tmp::new();
     let entry = |kind: &str, body: &str| json!({
         "method":"session/update","params":{"sessionId":"sid","update":{
@@ -126,6 +127,7 @@ fn scope_is_enforced_in_the_host() {
 
 #[test]
 fn pi_follows_current_leaf_and_filters_hidden_and_non_text() {
+    crate::language::set(Some("zh-CN"));
     let dir = Tmp::new();
     let path=dir.file(vec![
         json!({"type":"session","id":"s","version":3}),
@@ -234,6 +236,7 @@ fn immutable_snapshot_does_not_follow_source_or_misbind_a_failed_child() {
 
 #[test]
 fn compacted_interrupted_and_hidden_messages_do_not_become_user_instructions() {
+    crate::language::set(Some("zh-CN"));
     let home = Tmp::new();
     let log=home.file(vec![
         json!({"type":"user","uuid":"u","parentUuid":null,"sessionId":"s","isCompactSummary":true,

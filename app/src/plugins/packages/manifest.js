@@ -1,3 +1,4 @@
+import { tr, localize, language } from '../../i18n.js';
 // These are data contracts. This file also runs in the offline package tools.
 import { identity, fields, record, required, text } from '../contract.js';
 
@@ -5,17 +6,20 @@ export const BUNDLE_BYTES = 256 * 1024;
 export const DATA_BYTES = 64 * 1024;
 export const byteLength = value => new TextEncoder().encode(value).length;
 
-export const capabilities = {
-  'projects.read': ['项目名称', '项目列表及当前选择，不含目录路径'],
-  'agents.read': ['Agent 列表', '已配置的 Agent 名称和可用状态，不含启动命令'],
-  'sessions.read': ['当前项目的会话', '会话标题、Agent、状态与时间，不含对话内容'],
-  'canvas.read': ['画布布局', '当前项目中会话卡片的位置，需同时允许读取会话'],
-  'sessions.open': ['查看会话', '点击系统按钮后打开只读会话，需同时允许读取会话'],
-  'terminal.open': ['进入交互', '逐次确认后进入所选会话，不可发送按键，需同时允许读取会话'],
-  'files.pick': ['选取文本文件', '仅接收你选中的 UTF-8 文件名与正文，最大 64 KB'],
-  'network.read': ['请求公开数据', '逐次确认后读取下列固定 HTTPS 地址，无凭据、无重定向'],
-  storage: ['保存偏好', '最多 64 KB，仅本插件可读写，卸载时删除'],
-};
+export let capabilities;
+localize(() => {
+  capabilities = {
+    'projects.read': [tr('Project names'), tr('Project list and current selection, excluding directory paths')],
+    'agents.read': [tr('Agents'), tr('Configured agent names and availability, excluding launch commands')],
+    'sessions.read': [tr('Current project sessions'), tr('Session titles, agents, status and times, excluding conversation text')],
+    'canvas.read': [tr('Canvas layout'), tr('Session card positions in this project. Requires session read access.')],
+    'sessions.open': [tr('View session'), tr('Open a read-only session via a system button. Requires session read access.')],
+    'terminal.open': [tr('Start interacting'), tr('Interact after confirming each time. Can’t send keys. Requires session read access.')],
+    'files.pick': [tr('Choose a text file'), tr('Only the chosen UTF-8 file’s name and text, up to 64 KB')],
+    'network.read': [tr('Request public data'), tr('Read these fixed HTTPS URLs after each confirmation. No credentials or redirects.')],
+    storage: [tr('Save preferences'), tr('Up to 64 KB, private to this plugin and removed on uninstall')],
+  };
+});
 export const subscriptions = {
   'project.changed': 'projects.read',
   'agents.changed': 'agents.read',
@@ -27,12 +31,12 @@ export const needsSessions = ['canvas.read','sessions.open','terminal.open'];
 
 function unique(values, validate, label) {
   required(Array.isArray(values) && values.length <= 16 && new Set(values).size === values.length &&
-    values.every(v => typeof v === 'string' && validate(v)), label + ' 有重复或不支持的值');
+    values.every(v => typeof v === 'string' && validate(v)), label + ` ${tr('has duplicate or unsupported values')}`);
 }
 
 export function validateGrants(permissions, grants) {
-  unique(grants, g => permissions.includes(g), '授权');
-  required(!grants.some(g => needsSessions.includes(g)) || grants.includes('sessions.read'), '请同时允许读取当前项目的会话');
+  unique(grants, g => permissions.includes(g), tr('Authorize'));
+  required(!grants.some(g => needsSessions.includes(g)) || grants.includes('sessions.read'), tr('Also allow access to current project sessions'));
   return grants;
 }
 
@@ -46,29 +50,36 @@ export function publicEndpoint(value) {
 }
 
 export function panelManifest(m) {
-  fields(m, ['api','id','version','view','command','keys','description','permissions','events','endpoints'], '插件清单');
-  required(m.api === 2, '独立面板需要 api 2');
+  fields(m, ['api','id','version','view','command','keys','description','locales','permissions','events','endpoints'], tr('Plugin manifest'));
+  required(m.api === 2, tr('Standalone panels require api 2'));
   identity(m);
-  required(!/[\u202a-\u202e\u2066-\u2069]/.test(m.view.title + m.description), '界面文字含有方向控制字符');
-  required(m.view.kind === 'panel', '插件包需要使用 panel 视图');
-  required(['inbox','layers','bookmark','sunrise','diff','clock','spark','chart','plugin'].includes(m.view.icon), '未知的图标');
-  required(text(m.description, 200), '请用不超过 200 字的一行文字描述插件');
+  required(!/[\u202a-\u202e\u2066-\u2069]/.test(m.view.title + m.description), tr('UI text contains direction control characters'));
+  required(m.view.kind === 'panel', tr('This package requires a panel view'));
+  required(['inbox','layers','bookmark','sunrise','diff','clock','spark','chart','plugin'].includes(m.view.icon), tr('Unknown icon'));
+  required(text(m.description, 200), tr('Use a single line of up to 200 characters for the description'));
+  if (Object.hasOwn(m, 'locales')) {
+    fields(m.locales, ['zh-CN'], 'locales');
+    const labels = m.locales['zh-CN'];
+    fields(labels, ['title','description'], 'locales.zh-CN');
+    required(text(labels.title, 36) && text(labels.description, 200) &&
+      !/[\u202a-\u202e\u2066-\u2069]/.test(labels.title + labels.description), tr('Invalid panel translations'));
+  }
   const { permissions, events = [], endpoints = [] } = m;
-  unique(permissions, p => Object.hasOwn(capabilities, p), '权限声明');
+  unique(permissions, p => Object.hasOwn(capabilities, p), tr('Permission declaration'));
   validateGrants(permissions, permissions);
-  unique(events, e => Object.hasOwn(subscriptions, e) && permissions.includes(subscriptions[e]), '订阅事件或对应权限');
-  unique(endpoints, publicEndpoint, '固定 HTTPS 地址');
-  required(endpoints.length <= 4 && !!endpoints.length === permissions.includes('network.read'), '网络权限需声明 1 至 4 个固定 HTTPS 地址');
+  unique(events, e => Object.hasOwn(subscriptions, e) && permissions.includes(subscriptions[e]), tr('Events or related permissions'));
+  unique(endpoints, publicEndpoint, tr('Fixed HTTPS URL'));
+  required(endpoints.length <= 4 && !!endpoints.length === permissions.includes('network.read'), tr('Network permission requires 1–4 fixed HTTPS URLs'));
   // Review, confirmation and transport all use the browser's actual URL.
   return { events, ...m, endpoints:endpoints.map(value => new URL(value).href) };
 }
 
 export function unpack(source) {
-  required(typeof source === 'string' && byteLength(source) <= BUNDLE_BYTES, '需要 256 KB 以内的 .vimber 文件');
+  required(typeof source === 'string' && byteLength(source) <= BUNDLE_BYTES, tr('Choose a .vimber file up to 256 KB'));
   let bundle;
-  try { bundle = JSON.parse(source); } catch { throw Error('无法读取插件包，请检查 .vimber 文件格式'); }
-  fields(bundle, ['manifest','code'], '插件包');
-  required(typeof bundle.code === 'string' && bundle.code.trim(), '插件包缺少 main.js');
+  try { bundle = JSON.parse(source); } catch { throw Error(tr('Can’t read package. Check the .vimber format.')); }
+  fields(bundle, ['manifest','code'], tr('Plugin package'));
+  required(typeof bundle.code === 'string' && bundle.code.trim(), tr('Missing main.js in plugin package'));
   panelManifest(bundle.manifest);
   return bundle;
 }
@@ -77,10 +88,14 @@ export function packageEntry(file, bundle, revision = 'preview', grants = [], en
   return { file, content: JSON.stringify(bundle.manifest), package: { revision, grants, enabled } };
 }
 
+// Keep the raw manifest for package comparisons. Only display fields may
+// change with the host language. Installation and permissions use stable IDs.
+export const panelLabels = m => m.locales?.[language] ?? {title:m.view.title, description:m.description};
+
 export function installedPanel(raw, meta) {
   const spec = panelManifest(raw);
-  fields(meta, ['revision','grants','enabled'], '安装信息');
-  required(text(meta.revision, 64) && typeof meta.enabled === 'boolean', '安装信息不完整');
+  fields(meta, ['revision','grants','enabled'], tr('Installation details'));
+  required(text(meta.revision, 64) && typeof meta.enabled === 'boolean', tr('Incomplete installation details'));
   validateGrants(spec.permissions, meta.grants);
   return { ...spec, package: meta, enabled: meta.enabled };
 }

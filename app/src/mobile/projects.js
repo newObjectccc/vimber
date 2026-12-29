@@ -1,9 +1,13 @@
+import { tr, localize } from './i18n.js';
 import { newId, projectTag } from './wire.js';
 import { validProjectRoot } from './settings.js';
 
-const denied = '请在 Mac 的「移动端」里为这台设备指定项目文件夹';
-const unavailable = '文件夹已变化或无法访问，请返回上级重新选择';
-const changed = '共享范围已变化，请重新选择项目';
+let denied, unavailable, changed;
+localize(() => {
+  denied = tr('In Mobile on your Mac, choose a project folder for this device');
+  unavailable = tr('Folder changed or unavailable. Go up a level and choose again.');
+  changed = tr('Sharing scope changed. Choose the project again.');
+});
 const leaf = path => path.slice(path.lastIndexOf('/') + 1);
 const label = (root, path) => leaf(root) + path.slice(root.length);
 const inside = (root, path) => path === root ||
@@ -23,7 +27,7 @@ export function projectCatalog(state, s) {
   let remaining = 96 * 1024, moreProjects = false;
   for (const w of state.workspaces) {
     if (w.path !== scope && !(allowed && inside(root, w.path))) continue;
-    const location = w.path === scope ? '配对项目' : label(root, w.path);
+    const location = w.path === scope ? tr('Paired project') : label(root, w.path);
     const cost = 80 + 3 * ((w.name?.length || 0) + location.length);
     if (cost > remaining && w.path !== scope && w.path !== s.device.scope) {
       moreProjects = true;
@@ -37,9 +41,9 @@ export function projectCatalog(state, s) {
   s.projectIds = paths;
   const project = idFor(s.device.scope);
   const current = projects.find(p => p.id === project);
-  let workspace = current?.name || '项目未打开';
+  let workspace = current?.name || tr('Project closed');
   if (current && projects.some(p => p !== current && p.name === current.name))
-    workspace = s.device.scope === scope ? workspace + '（配对项目）' : current.location;
+    workspace = s.device.scope === scope ? workspace + tr('(paired project)') : current.location;
   return { project, projects, workspace, moreProjects, projectRoot: allowed ? leaf(root) : '' };
 }
 
@@ -101,7 +105,7 @@ export async function openProject(ctx, s, msg, online) {
     ctx.registerPath(path);
     if (!await ctx.persist().catch(() => false)) {
       state.workspaces = state.workspaces.filter(w => w.path !== path);
-      throw Error('Mac 未能保存项目，请检查磁盘空间后重试');
+      throw Error(tr('Your Mac couldn’t save the project. Check disk space and retry.'));
     }
     check();
     return { path, added: true };

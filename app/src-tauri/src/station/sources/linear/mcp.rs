@@ -4,9 +4,15 @@ use super::{http_error, Http};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read};
 
-const NETWORK: &str = "连接 Linear 超时或网络不可用，已保留上次同步结果";
-const INVALID: &str = "Linear 回复不完整，已保留上次同步结果";
-pub(super) const AUTH: &str = "Linear 授权已过期，请重新连接";
+fn msg_network() -> &'static str {
+    crate::language::text("Linear timed out or the network is unavailable. Previous sync kept.", "连接 Linear 超时或网络不可用，已保留上次同步结果")
+}
+fn msg_invalid() -> &'static str {
+    crate::language::text("Incomplete Linear response. Previous sync kept.", "Linear 回复不完整，已保留上次同步结果")
+}
+pub(super) fn msg_auth() -> &'static str {
+    crate::language::text("Linear authorization expired. Reconnect.", "Linear 授权已过期，请重新连接")
+}
 const MAX: u64 = 8 * 1024 * 1024;
 
 pub(super) struct Session<'a> {
@@ -19,7 +25,7 @@ pub(super) struct Session<'a> {
 
 fn response(v: Value, id: u32) -> Result<Value, String> {
     if v["id"] != id || v["jsonrpc"] != "2.0" || !v["result"].is_object() {
-        return Err(INVALID.into());
+        return Err(msg_invalid().into());
     }
     Ok(v["result"].clone())
 }
@@ -27,19 +33,19 @@ fn response(v: Value, id: u32) -> Result<Value, String> {
 fn event_stream(input: impl Read, id: u32) -> Result<Value, String> {
     let mut data = String::new();
     for line in BufReader::new(input.take(MAX)).lines() {
-        let line = line.map_err(|_| NETWORK)?;
+        let line = line.map_err(|_| msg_network())?;
         if let Some(part) = line.strip_prefix("data:") {
             data.push_str(part.trim_start());
             data.push('\n');
         } else if line.is_empty() && !data.is_empty() {
-            let v: Value = serde_json::from_str(&data).map_err(|_| INVALID)?;
+            let v: Value = serde_json::from_str(&data).map_err(|_| msg_invalid())?;
             if v["id"] == id {
                 return response(v, id);
             }
             data.clear();
         }
     }
-    response(serde_json::from_str(&data).map_err(|_| INVALID)?, id)
+    response(serde_json::from_str(&data).map_err(|_| msg_invalid())?, id)
 }
 
 impl<'a> Session<'a> {
@@ -56,9 +62,9 @@ impl<'a> Session<'a> {
             json!({"protocolVersion":"2025-06-18","capabilities":{},
             "clientInfo":{"name":"Vimber","version":env!("CARGO_PKG_VERSION")}}),
         )?;
-        let version = init["protocolVersion"].as_str().ok_or(INVALID)?;
+        let version = init["protocolVersion"].as_str().ok_or(msg_invalid())?;
         if !matches!(version, "2025-11-25" | "2025-06-18" | "2025-03-26") {
-            return Err("Linear MCP 协议版本不兼容".into());
+            return Err(crate::language::text("Incompatible Linear MCP protocol version", "Linear MCP 协议版本不兼容").into());
         }
         rpc.protocol = Some(version.into());
         rpc.request("notifications/initialized", json!({}))?;
@@ -84,9 +90,9 @@ impl<'a> Session<'a> {
         if let Some(ver) = &self.protocol {
             req = req.header("MCP-Protocol-Version", ver);
         }
-        let mut res = req.send_json(body).map_err(|_| NETWORK)?;
+        let mut res = req.send_json(body).map_err(|_| msg_network())?;
         if !res.status().is_success() {
-            return Err(http_error(res.status().as_u16(), INVALID));
+            return Err(http_error(res.status().as_u16(), msg_invalid()));
         }
         if method == "initialize" {
             self.id = res
@@ -111,7 +117,7 @@ impl<'a> Session<'a> {
                 .with_config()
                 .limit(MAX)
                 .read_json()
-                .map_err(|_| INVALID)?,
+                .map_err(|_| msg_invalid())?,
             self.counter,
         )
     }
@@ -121,7 +127,7 @@ impl<'a> Session<'a> {
         let mut params = json!({});
         for _ in 0..8 {
             let v = self.request("tools/list", params)?;
-            for t in v["tools"].as_array().ok_or(INVALID)? {
+            for t in v["tools"].as_array().ok_or(msg_invalid())? {
                 if let Some(name) = t["name"].as_str() {
                     names.push(name.to_owned());
                 }
@@ -131,7 +137,7 @@ impl<'a> Session<'a> {
             };
             params = json!({"cursor":next});
         }
-        Err(INVALID.into())
+        Err(msg_invalid().into())
     }
 
     pub fn call(&mut self, name: &str, args: Value) -> Result<Value, String> {
@@ -146,25 +152,25 @@ impl<'a> Session<'a> {
                 | "retrieveentities"
                 | "listcomments"
         ) {
-            return Err("只支持读取 Linear Issue".into());
+            return Err(crate::language::text("Only reading Linear issues is supported", "只支持读取 Linear Issue").into());
         }
         let mut v = self.request("tools/call", json!({"name":name,"arguments":args}))?;
         if v["isError"] == true {
-            return Err("无法读取 Linear，请检查工作区权限后重试".into());
+            return Err(crate::language::text("Can’t read Linear. Check workspace permissions and retry.", "无法读取 Linear，请检查工作区权限后重试").into());
         }
         if let Some(structured) = v.get_mut("structuredContent").filter(|v| v.is_object() || v.is_array()) {
             return Ok(structured.take());
         }
-        let parts = v["content"].as_array().ok_or(INVALID)?;
+        let parts = v["content"].as_array().ok_or(msg_invalid())?;
         let mut rows = vec![];
         for part in parts {
             if part["type"] == "text" {
-                let data: Value = serde_json::from_str(part["text"].as_str().ok_or(INVALID)?).map_err(|_| INVALID)?;
+                let data: Value = serde_json::from_str(part["text"].as_str().ok_or(msg_invalid())?).map_err(|_| msg_invalid())?;
                 rows.push(data);
             }
         }
         match rows.len() {
-            0 => Err(INVALID.into()),
+            0 => Err(msg_invalid().into()),
             1 => Ok(rows.pop().unwrap()),
             _ => Ok(Value::Array(rows)),
         }
@@ -180,4 +186,9 @@ mod tests {
         assert_eq!(event_stream(body.as_slice(), 2).unwrap()["items"][0], 3);
         assert!(event_stream(body.as_slice(), 1).is_err());
     }
+}
+
+// A user can switch language while token refresh is in flight.
+pub(super) fn is_auth_error(message: &str) -> bool {
+    matches!(message, "Linear authorization expired. Reconnect." | "Linear 授权已过期，请重新连接")
 }

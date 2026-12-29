@@ -8,7 +8,9 @@ use tauri::{AppHandle, Emitter};
 const ROOT: &str = "vc-plugin-list";
 const PREFIX: &str = "vc-plugin/";
 const MANAGER: &str = "@manage";
-const TITLE: &str = "插件";
+fn msg_title() -> &'static str {
+    crate::language::text("Plugins", "插件")
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,7 +59,7 @@ fn sync(app: &AppHandle, entries: Option<Vec<Entry>>, active: &str, enabled: boo
     if let Some(entries) = entries {
         // Construct the whole replacement first. Keep all of Tauri's native
         // Edit, View, Window and Help commands (including their shortcuts).
-        let submenu = Submenu::with_id(app, ROOT, TITLE, true)?;
+        let submenu = Submenu::with_id(app, ROOT, msg_title(), true)?;
         let append = |id: &str, title: &str| {
             submenu.append(&CheckMenuItem::with_id(
                 app,
@@ -78,7 +80,7 @@ fn sync(app: &AppHandle, entries: Option<Vec<Entry>>, active: &str, enabled: boo
         if count != 0 {
             submenu.append(&PredefinedMenuItem::separator(app)?)?;
         }
-        append(MANAGER, &format!("管理插件…{}", shortcut(manager)))?;
+        append(MANAGER, &crate::tr_format!("Manage plugins…{}", "管理插件…{}", shortcut(manager)))?;
         let roots = menu.items()?;
         let old = roots.iter().position(|m| m.id().as_ref() == ROOT);
         let at = old
@@ -118,7 +120,11 @@ pub(crate) fn plugin_menu(
     active: Option<String>,
     enabled: bool,
     manager: Option<String>,
+    language: Option<String>,
 ) -> Result<(), String> {
+    if let Some(lang) = language.as_deref() {
+        crate::language::set(Some(lang));
+    }
     sync(&app, entries, active.as_deref().unwrap_or_default(), enabled, manager.as_deref().unwrap_or("␣ P")).map_err(|e| e.to_string())
 }
 
@@ -141,7 +147,7 @@ pub(crate) fn e2e_plugin_menu(select: Option<usize>) -> Result<serde_json::Value
             continue;
         };
         let name = sub.title().to_string();
-        if name == TITLE {
+        if name == msg_title() {
             for i in 0..sub.numberOfItems() {
                 let Some(child) = sub.itemAtIndex(i) else { continue };
                 items.push(
@@ -179,4 +185,13 @@ fn menu_labels_render_names_and_reject_controls_or_invalid_ids() {
     entry.id = "mine".into();
     entry.title = "newline\nor tab".into();
     assert!(label(&entry).is_none());
+}
+
+#[test]
+fn native_menu_follows_the_profile_even_after_switching_back() {
+    assert_eq!(msg_title(), "Plugins");
+    crate::language::restore(Some(&serde_json::json!({"language":"zh-CN"})));
+    assert_eq!(msg_title(), "插件");
+    crate::language::restore(Some(&serde_json::json!({"version":2})));
+    assert_eq!(msg_title(), "Plugins");
 }

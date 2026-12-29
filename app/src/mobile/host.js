@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { asItem, grokRetry } from '../agent-status.js';
 import { link } from './link.js';
 import { conversationTag, newId, validHostKey } from './wire.js';
@@ -42,21 +43,21 @@ export function host(context, config, changed, dial = link) {
   const post = (session, data) => { if (online(session)) session.conn.post(data); };
   const action = (session, card) => {
     const snap = snaps.get(card.id);
-    if (onShelf(card)) return '已收起，恢复到画布后可继续回复';
-    if (!session.device.reply) return '此设备只有查看权限';
-    if (attached(card)) return 'Mac 正在使用这个终端，请先返回画布';
-    if (!card.sid) return statusOf(card) === 'waiting' ? '请在 Mac 上完成首次确认' :
-      snap?.dead ? '启动失败，请在 Mac 上查看' : '等待 Mac 绑定新会话';
-    if (!snap?.exists || snap.dead) return '请在 Mac 上接回此会话';
-    if (snap.warning || (snap.sid && snap.sid !== card.sid)) return '请先在 Mac 上核对会话';
+    if (onShelf(card)) return tr('Archived. Restore to the canvas to reply.');
+    if (!session.device.reply) return tr('This device has read-only access');
+    if (attached(card)) return tr('Terminal in use on your Mac. Return to the canvas first.');
+    if (!card.sid) return statusOf(card) === 'waiting' ? tr('Complete the initial confirmation on your Mac') :
+      snap?.dead ? tr('Startup failed. Check your Mac.') : tr('Waiting for your Mac to link the new session');
+    if (!snap?.exists || snap.dead) return tr('Resume this session on your Mac');
+    if (snap.warning || (snap.sid && snap.sid !== card.sid)) return tr('Check the session on your Mac first');
     const status = statusOf(card);
-    if (status === 'waiting') return '此请求需要在 Mac 上处理';
+    if (status === 'waiting') return tr('Handle this request on your Mac');
     if (status === 'error' && connectionFailed(card, snap))
-      return 'Grok 连接失败。请检查 Mac 网络或代理，在原终端核对输入并重试。收到回复后可在手机继续。';
+      return tr('Grok couldn’t connect. Check the network or proxy on your Mac, verify input in the terminal and retry. Continue here after a reply arrives.');
     if (card.agent === 'grok' && (status === 'error' || status === 'interrupted'))
-      return '请先在 Mac 上核对 Grok 输入，完成一轮对话后可继续回复';
-    if (!ready.has(status)) return '等待本轮回复完成';
-    if (busy.has(card.id)) return '正在提交';
+      return tr('Check Grok input on your Mac. You can reply after the first turn.');
+    if (!ready.has(status)) return tr('Waiting for this reply to finish');
+    if (busy.has(card.id)) return tr('Submitting');
     return '';
   };
   const permission = (s, card) => s.device.approve && !onShelf(card) && !attached(card)
@@ -239,17 +240,17 @@ export function host(context, config, changed, dial = link) {
       if (s.download?.op === op) apks.cancel(s);
       if (s.upload?.op === op) uploads.cancel(s);
       const text = String(err?.message ?? err);
-      ack({ error: /\/|\\/.test(text) ? '请在 Mac 端核对原会话' : text.slice(0, 140), uncertain: !!err?.uncertain });
+      ack({ error: /\/|\\/.test(text) ? tr('Verify the original session on your Mac') : text.slice(0, 140), uncertain: !!err?.uncertain });
     };
     if (['folders', 'addProject', 'switchProject'].includes(type)) {
-      if (!message.project || stale) return fail('请重新选择项目');
-      if (s.switching || s.creating || s.upload || busy.has(s.selection?.id)) return fail('请等待当前操作完成');
+      if (!message.project || stale) return fail(tr('Choose a project again'));
+      if (s.switching || s.creating || s.upload || busy.has(s.selection?.id)) return fail(tr('Wait for the current operation to finish'));
       if (type === 'folders') {
         try { ack({ ok: true, page: await browseFolders(context, s, message, () => online(s)) }); }
         catch (err) { fail(err); }
         return;
       }
-      if (s.seen.has(op)) return fail('请求已处理，请核对当前项目');
+      if (s.seen.has(op)) return fail(tr('Request processed. Check the current project.'));
       s.seen.add(op);
       if (s.seen.size > 256) s.seen.delete(s.seen.values().next().value);
       s.switching = op;
@@ -264,7 +265,7 @@ export function host(context, config, changed, dial = link) {
       finally { if (s.switching === op) s.switching = null; }
       return;
     }
-    if (stale || s.switching) return fail('项目已变化，请重新打开会话');
+    if (stale || s.switching) return fail(tr('Project changed. Reopen the session.'));
     if (type === 'cancelDownload') {
       if (s.download?.op === op) apks.cancel(s);
       return;
@@ -280,20 +281,20 @@ export function host(context, config, changed, dial = link) {
     }
     if (type === 'beginUpload' || type === 'chunk') {
       try {
-        if (s.seen.has(op)) throw Error('操作已处理');
+        if (s.seen.has(op)) throw Error(tr('Operation completed'));
         await uploads.receive(s, message);
         post(s, { type: 'received', op, id, index: message.index, offset: message.offset });
       } catch (err) { fail(err); }
       return;
     }
     if (!['reply', 'decide', 'create'].includes(type) && !management.has(type)) return;
-    if (s.seen.has(op)) return ack({ error: '请求已处理，请核对会话', uncertain: true });
+    if (s.seen.has(op)) return ack({ error: tr('Request processed. Check the session.'), uncertain: true });
     s.seen.add(op);
     if (s.seen.size > 256) s.seen.delete(s.seen.values().next().value);
     if (type === 'create') {
       if (id !== NEW || typeof message.text !== 'string' || !message.text.trim() && !message.upload)
-        return fail('请填写第一条消息或选择附件');
-      if (s.creating) return fail('上一张卡片正在创建');
+        return fail(tr('Enter a first message or select an attachment'));
+      if (s.creating) return fail(tr('The previous card is still being created'));
       s.creating = true;
       let upload;
       try {
@@ -311,8 +312,8 @@ export function host(context, config, changed, dial = link) {
     }
     const selection = s.selection;
     const card = selected(s, selection);
-    if (!card || card.id !== id) return fail('请重新打开当前会话');
-    if (busy.has(id)) return fail('另一台设备正在操作，请稍候');
+    if (!card || card.id !== id) return fail(tr('Reopen this session'));
+    if (busy.has(id)) return fail(tr('Another device is busy. Try again shortly.'));
     if (management.has(type)) {
       busy.add(id);
       try {
@@ -329,7 +330,7 @@ export function host(context, config, changed, dial = link) {
       if (reason) return fail(reason);
       if (!s.selection.revision || message.revision !== s.selection.revision ||
           sent.get(id) === message.revision || typeof message.text !== 'string' || !message.text.trim() && !message.upload) {
-        return fail('对话已变化或尚未同步，请核对后再发送');
+        return fail(tr('Conversation changed or hasn’t synced. Check before sending.'));
       }
       try { args = { item: asItem(card), revision: message.revision, text: message.text, upload: uploads.take(s, message) }; }
       catch (err) { return fail(err); }
@@ -337,7 +338,7 @@ export function host(context, config, changed, dial = link) {
     } else {
       const request = permission(s, card);
       if (!request || request.token !== message.token || typeof message.allow !== 'boolean') {
-        return ack({ error: '此请求已处理或已过期' });
+        return ack({ error: tr('Request already handled or expired') });
       }
       args = { item: asItem(card), token: request.token, allow: message.allow };
       approvals = approvals.filter(p => p !== request);
@@ -376,7 +377,7 @@ export function host(context, config, changed, dial = link) {
           if (warning) { warning = ''; changed(); }
         } catch {
           approvals = [];
-          warning = '移动审批不可用，请在 Mac 上处理';
+          warning = tr('Mobile approval unavailable. Use your Mac.');
           changed();
         }
       }

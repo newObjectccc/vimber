@@ -15,8 +15,14 @@ use tauri::State;
 pub(super) const CHUNK: usize = 192 * 1024;
 pub(super) const TOTAL: usize = 256 * 1024 * 1024;
 const MAX_FILES: usize = 20;
-const EXPIRED: &str = "附件传输已过期，请重新发送";
-const FAILED: &str = "无法保存附件，请检查 Mac 的可用空间";
+fn msg_expired() -> &'static str {
+    crate::language::text("Attachment transfer expired. Send again.", "附件传输已过期，请重新发送")
+}
+fn msg_failed() -> &'static str {
+    crate::language::text("Can’t save attachments. Check free space on your Mac.", "无法保存附件，请检查 Mac 的可用空间")
+}
+const PREFIX_EN: &str = "Read the mobile attachments: ";
+const DIRECTORY_EN: &str = "Read the mobile attachments in this folder: ";
 const PREFIX: &str = "请读取手机附件：";
 const DIRECTORY: &str = "请读取目录中的手机附件：";
 
@@ -59,7 +65,7 @@ fn safe_name(input: &str) -> Result<String, String> {
         || input.chars().any(char::is_control)
         || matches!(input, "." | "..")
     {
-        return Err("附件名称无效，请重命名后再试".into());
+        return Err(crate::language::text("Invalid attachment name. Rename and try again.", "附件名称无效，请重命名后再试").into());
     }
     let name: String = input
         .trim()
@@ -91,12 +97,12 @@ fn directory(home: &Path) -> Result<PathBuf, String> {
     match DirBuilder::new().mode(0o700).create(&base) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            let meta = base.symlink_metadata().map_err(|_| FAILED)?;
+            let meta = base.symlink_metadata().map_err(|_| msg_failed())?;
             if !meta.is_dir() || meta.mode() & 0o077 != 0 {
-                return Err("Mac 的附件目录不可用，请核对权限".into());
+                return Err(crate::language::text("Mac attachment folder unavailable. Check permissions.", "Mac 的附件目录不可用，请核对权限").into());
             }
         }
-        Err(_) => return Err(FAILED.into()),
+        Err(_) => return Err(msg_failed().into()),
     }
     Ok(base)
 }
@@ -112,8 +118,8 @@ impl Transfer {
             || files.iter().any(|p| p.size == 0 || p.size > TOTAL)
             || files.iter().map(|p| p.size).sum::<usize>() > TOTAL
         {
-            return Err(format!(
-                "一次可发送 1 至 {MAX_FILES} 个非空附件，合计最多 {} MiB",
+            return Err(crate::tr_format!(
+                "Send 1 to {MAX_FILES} nonempty attachments totaling up to {} MiB", "一次可发送 1 至 {MAX_FILES} 个非空附件，合计最多 {} MiB",
                 TOTAL / (1024 * 1024)
             ));
         }
@@ -122,7 +128,7 @@ impl Transfer {
         DirBuilder::new()
             .mode(0o700)
             .create(&dir)
-            .map_err(|_| FAILED)?;
+            .map_err(|_| msg_failed())?;
         let mut batch = Self {
             dir,
             files: vec![],
@@ -139,7 +145,7 @@ impl Transfer {
                 .read(true)
                 .mode(0o600)
                 .open(batch.dir.join(&name))
-                .map_err(|_| FAILED)?;
+                .map_err(|_| msg_failed())?;
             batch.files.push(Entry {
                 name,
                 size: part.size,
@@ -151,17 +157,17 @@ impl Transfer {
 
     fn append(&mut self, index: usize, offset: usize, data: &str) -> Result<(), String> {
         if index != self.index || offset != self.offset || data.len() > CHUNK / 3 * 4 {
-            return Err("附件分片顺序或大小不正确".into());
+            return Err(crate::language::text("Attachment chunks out of order or incorrectly sized", "附件分片顺序或大小不正确").into());
         }
-        let file = self.files.get_mut(index).ok_or(EXPIRED)?;
-        let bytes = STANDARD.decode(data).map_err(|_| "无法读取附件分片")?;
+        let file = self.files.get_mut(index).ok_or(msg_expired())?;
+        let bytes = STANDARD.decode(data).map_err(|_| crate::language::text("Can’t read attachment chunk", "无法读取附件分片"))?;
         if bytes.len() != (file.size - offset).min(CHUNK) {
-            return Err("附件大小已变化".into());
+            return Err(crate::language::text("Attachment size changed", "附件大小已变化").into());
         }
-        file.handle.write_all(&bytes).map_err(|_| FAILED)?;
+        file.handle.write_all(&bytes).map_err(|_| msg_failed())?;
         self.offset += bytes.len();
         if self.offset == file.size {
-            file.handle.sync_all().map_err(|_| FAILED)?;
+            file.handle.sync_all().map_err(|_| msg_failed())?;
             self.index += 1;
             self.offset = 0;
         }
@@ -171,13 +177,13 @@ impl Transfer {
 
     fn complete(&mut self, id: &str) -> Result<(), String> {
         if self.index != self.files.len() {
-            return Err("附件尚未传完".into());
+            return Err(crate::language::text("Attachments still uploading", "附件尚未传完").into());
         }
         let final_dir = self.dir.with_file_name(id);
         if final_dir.try_exists().unwrap_or(true) {
-            return Err(FAILED.into());
+            return Err(msg_failed().into());
         }
-        fs::rename(&self.dir, &final_dir).map_err(|_| FAILED)?;
+        fs::rename(&self.dir, &final_dir).map_err(|_| msg_failed())?;
         self.dir = final_dir;
         Ok(())
     }
@@ -188,11 +194,11 @@ impl Transfer {
         }
         if self.files.len() == 1 {
             text.push_str(&format!(
-                "{PREFIX}{}",
+                "{}{}", crate::language::text(PREFIX_EN, PREFIX),
                 self.dir.join(&self.files[0].name).display()
             ));
         } else {
-            text.push_str(&format!("{DIRECTORY}{}", self.dir.display()));
+            text.push_str(&format!("{}{}", crate::language::text(DIRECTORY_EN, DIRECTORY), self.dir.display()));
         }
         self.files
             .iter()
@@ -216,12 +222,12 @@ impl Transfer {
 
 impl Uploads {
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, HashMap<String, Transfer>>, String> {
-        let mut uploads = self.0.lock().map_err(|_| FAILED)?;
+        let mut uploads = self.0.lock().map_err(|_| msg_failed())?;
         uploads.retain(|_, v| v.updated.elapsed() < Duration::from_secs(90));
         Ok(uploads)
     }
     pub fn take(&self, id: &str) -> Result<Transfer, String> {
-        let mut upload = self.lock()?.remove(id).ok_or(EXPIRED)?;
+        let mut upload = self.lock()?.remove(id).ok_or(msg_expired())?;
         upload.complete(id)?;
         Ok(upload)
     }
@@ -231,7 +237,7 @@ impl Uploads {
 pub fn pocket_begin(app: State<'_, App>, files: Vec<Part>) -> Result<String, String> {
     let mut uploads = app.uploads.lock()?;
     if uploads.len() >= 12 {
-        return Err("正在接收其他附件，请稍后重试".into());
+        return Err(crate::language::text("Receiving other attachments. Try again shortly.", "正在接收其他附件，请稍后重试").into());
     }
     let id = uuid::Uuid::new_v4().simple().to_string()[..24].to_owned();
     let batch = Transfer::start(&app.core()?.home, files, &id)?;
@@ -250,7 +256,7 @@ pub fn pocket_chunk(
     let mut uploads = app.uploads.lock()?;
     let result = uploads
         .get_mut(&handle)
-        .ok_or(EXPIRED)?
+        .ok_or(msg_expired())?
         .append(index, offset, &data);
     if result.is_err() {
         uploads.remove(&handle);
@@ -272,8 +278,8 @@ pub fn display(home: &Path, body: &str) -> Option<(String, Vec<serde_json::Value
         .rsplit_once('\n')
         .unwrap_or(("", body.trim_end()));
     let path = Path::new(
-        line.strip_prefix(PREFIX)
-            .or_else(|| line.strip_prefix(DIRECTORY))?,
+        line.strip_prefix(PREFIX).or_else(|| line.strip_prefix(PREFIX_EN))
+            .or_else(|| line.strip_prefix(DIRECTORY)).or_else(|| line.strip_prefix(DIRECTORY_EN))?,
     );
     let root = home.join("uploads");
     let mut components = path.strip_prefix(&root).ok()?.iter();
@@ -286,7 +292,7 @@ pub fn display(home: &Path, body: &str) -> Option<(String, Vec<serde_json::Value
         return None;
     }
     let single = components.next();
-    if single.is_some() != line.starts_with(PREFIX) || components.next().is_some() {
+    if single.is_some() != (line.starts_with(PREFIX) || line.starts_with(PREFIX_EN)) || components.next().is_some() {
         return None;
     }
     let mut entries = fs::read_dir(dir)

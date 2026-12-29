@@ -1,3 +1,4 @@
+import './fixtures/zh-CN.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { matches, resolveChoice, sessionIndex } from '../src/session-switcher.js';

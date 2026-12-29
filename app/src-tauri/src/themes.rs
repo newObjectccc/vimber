@@ -19,7 +19,7 @@ fn read_local(dir: &Path) -> Result<Vec<LocalTheme>, String> {
     let files = match fs::read_dir(dir) {
         Ok(files) => files,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(e) => return Err(format!("无法读取主题目录：{e}")),
+        Err(e) => return Err(crate::tr_format!("Can’t read themes folder · {e}", "无法读取主题目录：{e}")),
     };
     let mut catalog = vec![];
     for entry in files.flatten() {

@@ -70,6 +70,8 @@ const fit = async () => {
   await press('z'); await press('a');
 };
 try {
+  // The established agent workflows verify the Simplified Chinese UI.
+  if (state.language !== 'zh-CN') await cmd('language zh-CN');
   await run();
   await cmd('w');
   await wait(350);

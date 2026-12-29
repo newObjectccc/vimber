@@ -17,7 +17,7 @@ pub fn editor(home: &Path, file: &str) -> Result<(PathBuf, String), String> {
         KEYS => "vc-config-keys-nvim",
         // A live pre-upgrade editor can still be attached to the old file.
         LEGACY => "vc-config-nvim",
-        _ => return Err("未知配置文件".into()),
+        _ => return Err(crate::language::text("Unknown configuration file", "未知配置文件").into()),
     };
     Ok((home.join(file), target.into()))
 }
@@ -51,7 +51,7 @@ pub fn create(path: &Path, text: &str) -> Result<(), String> {
     match fs::OpenOptions::new().write(true).create_new(true).open(path) {
         Ok(mut file) => file.write_all(text.as_bytes()).map_err(|e| e.to_string()),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
-        Err(e) => Err(format!("无法写入 {}：{e}", path.display())),
+        Err(e) => Err(crate::tr_format!("Can’t write {} · {e}", "无法写入 {}：{e}", path.display())),
     }
 }
 
@@ -73,7 +73,7 @@ pub fn read_all(home: &Path) -> Vec<Line> {
             Ok(text) => expand(&path, &text, 0, &mut out),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => out.push(Line { file: file.into(), line: 0, text: String::new(),
-                included: false, error: Some(format!("无法读取 {file}，{e}")) }),
+                included: false, error: Some(crate::tr_format!("Can’t read {file} · {e}", "无法读取 {file}，{e}")) }),
         }
     }
     out
@@ -86,7 +86,7 @@ pub fn supplement(path: &Path, extra: &str) -> Result<Option<usize>, String> {
     use std::io::Write;
     if extra.is_empty() { return Ok(None); }
     if extra.lines().any(|s| !s.is_empty() && !s.starts_with('#')) {
-        return Err("补充说明只允许注释".into());
+        return Err(crate::language::text("Additional notes must be comments", "补充说明只允许注释").into());
     }
     let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     if !metadata.file_type().is_file() { return Ok(None); }
@@ -118,11 +118,11 @@ fn expand(path: &Path, text: &str, depth: usize, out: &mut Vec<Line>) {
         match fs::read_to_string(&target) {
             Ok(included) if depth < 4 => expand(&target, &included, depth + 1, out),
             Ok(_) => {
-                line.error = Some("include 嵌套太深".into());
+                line.error = Some(crate::language::text("Too many nested includes", "include 嵌套太深").into());
                 out.push(line);
             }
             Err(e) => {
-                line.error = Some(format!("读不到 {}：{e}", target.display()));
+                line.error = Some(crate::tr_format!("Can’t read {} · {e}", "读不到 {}：{e}", target.display()));
                 out.push(line);
             }
         }

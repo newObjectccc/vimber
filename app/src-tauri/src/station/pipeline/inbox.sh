@@ -5,9 +5,12 @@ set -eu
 umask 077
 cd -P "$(dirname "$0")"
 role='__ROLE__'
+message() {
+  if [ '__LANGUAGE__' = 'zh-CN' ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+}
 case "${VC_SESSION:-}" in
   '__CARD__-'*) ;;
-  *) echo "此命令仅供原 Vimber 会话使用。请检查 CLI 是否保留 VC_SESSION。" >&2; exit 1 ;;
+  *) message 'Use this command in the original Vimber session. Check that the CLI preserves VC_SESSION.' '此命令仅供原 Vimber 会话使用。请检查 CLI 是否保留 VC_SESSION。'  >&2; exit 1 ;;
 esac
 valid() {
   case "$1" in ''|*[!a-f0-9]*) exit 2 ;; esac
@@ -31,7 +34,7 @@ case "$1" in
       n=$((n+1))
       sleep 1
     done
-    echo 'WAIT · 继续使用相同的 wait 命令等待'
+    message 'WAIT · Repeat the same wait command' 'WAIT · 继续使用相同的 wait 命令等待'
     ;;
   report)
     valid "$2"
@@ -44,10 +47,10 @@ case "$1" in
       cat
       printf '\nVIMBER %s %s\n' "$2" "$3"
     } > "$tmp"
-    [ "$(wc -c < "$tmp")" -le 131072 ] || { echo "请缩短报告至 128 KiB 以内"; exit 5; }
+    [ "$(wc -c < "$tmp")" -le 131072 ] || { message 'Shorten the report to 128 KiB or less' '请缩短报告至 128 KiB 以内'; exit 5; }
     # Publish once, only after the entire body is on disk.
     ln "$tmp" "mail-$2"
-    echo '已交接。继续用 wait 等待下一条消息或结束通知。'
+    message 'Handoff complete. Use wait for the next message or end notice.' '已交接。继续用 wait 等待下一条消息或结束通知。'
     ;;
   *) exit 2 ;;
 esac

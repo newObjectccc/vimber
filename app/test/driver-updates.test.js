@@ -1,3 +1,4 @@
+import './fixtures/zh-CN.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkUpdates, compareVersions, driverBusy, updateTick } from '../src/plugins/official/updates.js';

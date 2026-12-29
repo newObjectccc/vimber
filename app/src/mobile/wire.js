@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import nacl from 'tweetnacl';
 
 const encode = new TextEncoder(), decode = new TextDecoder('utf-8', { fatal: true });
@@ -27,7 +28,7 @@ export function endpoint(input, local = false) {
   const url = new URL(input);
   const test = local && url.protocol === 'ws:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if ((!test && url.protocol !== 'wss:') || url.username || url.password || url.search || url.hash ||
-      !['/', '/v1'].includes(url.pathname)) throw Error('中继地址应为 wss://域名/v1');
+      !['/', '/v1'].includes(url.pathname)) throw Error(tr('Use wss://example.com/v1 for the relay URL'));
   return url.origin + '/v1';
 }
 
@@ -45,8 +46,8 @@ export function readInvitation(text, local = false) {
     offer = parse(un64(text.slice(4)));
     if (offer.v !== 1 || !token(offer.room) || !token(offer.challenge) || !token(offer.key)
       || !Number.isSafeInteger(offer.until) || offer.relay !== endpoint(offer.relay, local)) throw Error();
-  } catch { throw Error('请扫描 Vimber 桌面端显示的配对码'); }
-  if (offer.until < Date.now() || offer.until > Date.now() + PAIR_TTL + 30000) throw Error('配对码已过期或设备时间不一致，请在 Mac 上重新生成');
+  } catch { throw Error(tr('Scan the pairing code shown in Vimber on your Mac')); }
+  if (offer.until < Date.now() || offer.until > Date.now() + PAIR_TTL + 30000) throw Error(tr('Pairing code expired or device clocks differ. Generate another code on your Mac.'));
   return offer;
 }
 
@@ -56,11 +57,11 @@ function box(body, publicKey, secretKey) {
 }
 function unbox(packet, publicKey, secretKey) {
   const plaintext = nacl.box.open(packet.subarray(24), packet.subarray(0, 24), publicKey, secretKey);
-  if (!plaintext) throw Error('配对校验失败');
+  if (!plaintext) throw Error(tr('Pairing verification failed'));
   return parse(plaintext);
 }
 function checkClock(offer) {
-  if (Date.now() >= offer.until) throw Error('配对码已过期，请重新扫码');
+  if (Date.now() >= offer.until) throw Error(tr('Pairing code expired. Scan again.'));
 }
 export function mobileRequest(offer, device) {
   const keys = nacl.box.keyPair();
@@ -73,9 +74,9 @@ export function mobileRequest(offer, device) {
   function receive(packet) {
     checkClock(offer);
     const result = unbox(packet, un64(offer.key), keys.secretKey);
-    if (result.code !== code || result.challenge !== offer.challenge) throw Error('配对校验失败');
-    if (result.denied) throw Error('Mac 已取消配对');
-    if (!token(result.room) || !token(result.secret)) throw Error('配对信息不完整');
+    if (result.code !== code || result.challenge !== offer.challenge) throw Error(tr('Pairing verification failed'));
+    if (result.denied) throw Error(tr('Your Mac canceled pairing'));
+    if (!token(result.room) || !token(result.secret)) throw Error(tr('Incomplete pairing information'));
     return { room: result.room, secret: result.secret, relay: offer.relay };
   }
   return { request, code, receive };
@@ -83,18 +84,18 @@ export function mobileRequest(offer, device) {
 
 export function desktopRequest({ offer, keys }, packet) {
   checkClock(offer);
-  if (packet.length > 1024 || packet.length < 73) throw Error('无效请求');
+  if (packet.length > 1024 || packet.length < 73) throw Error(tr('Invalid request'));
   const publicKey = packet.slice(0, 32);
   const req = unbox(packet.subarray(32), publicKey, keys.secretKey);
   if (req.challenge !== offer.challenge || req.room !== offer.room || !/^\d{6}$/.test(req.code)
     || typeof req.code !== 'string' || !['iPhone', 'iPad', 'Android 手机', 'Android 平板', '测试设备'].includes(req.name))
-    throw Error('配对信息无效');
+    throw Error(tr('Invalid pairing information'));
   let completed = false;
   return {
     code: req.code, name: req.name,
     answer(device) {
       checkClock(offer);
-      if (completed) throw Error('已处理');
+      if (completed) throw Error(tr('Already processed'));
       completed = true;
       const answer = device ? { room: device.room, secret: device.secret } : { denied: true };
       return box({ ...answer, challenge: offer.challenge, code: req.code }, publicKey, keys.secretKey);
@@ -111,27 +112,27 @@ export function channel(device, role, send, ready, receive) {
   function write(type, body) {
     const nonce = random(nacl.secretbox.nonceLength);
     const plain = bytes({ type, room: device.room, role, self, other, seq: sent + 1, body });
-    if (plain.length + 40 > MAX_PACKET) throw Error('同步内容过大');
+    if (plain.length + 40 > MAX_PACKET) throw Error(tr('Sync payload too large'));
     send(join(nonce, nacl.secretbox(plain, nonce, key)));
     sent++;
   }
   return {
     start() { if (host) write('challenge'); },
     post(body) {
-      if (!active) throw Error('连接已断开');
+      if (!active) throw Error(tr('Disconnected'));
       write('data', body);
     },
     receive(packet) {
-      if (packet.length > MAX_PACKET) throw Error('同步内容过大');
+      if (packet.length > MAX_PACKET) throw Error(tr('Sync payload too large'));
       const data = nacl.secretbox.open(packet.subarray(24), packet.subarray(0, 24), key);
-      if (!data) throw Error('连接验证失败');
+      if (!data) throw Error(tr('Connection verification failed'));
       const msg = parse(data);
       if (!token(msg.self) || msg.room !== device.room || msg.role !== (host ? 'phone' : 'host')
-        || (other && msg.self !== other) || msg.seq !== received + 1) throw Error('连接已变更');
+        || (other && msg.self !== other) || msg.seq !== received + 1) throw Error(tr('Connection changed'));
       if (!host && !other && msg.type === 'challenge' && msg.other === undefined) {
         received++; other = msg.self; write('reply'); return;
       }
-      if (msg.other !== self) throw Error('连接已过期');
+      if (msg.other !== self) throw Error(tr('Connection expired'));
       received++;
       if (!active && (host ? msg.type === 'reply' : other && msg.type === 'ready')) {
         other = msg.self;
@@ -139,7 +140,7 @@ export function channel(device, role, send, ready, receive) {
         active = true;
         ready();
       } else if (active && msg.type === 'data') receive(msg.body);
-      else throw Error('连接状态异常');
+      else throw Error(tr('Unexpected connection state'));
     },
   };
 }

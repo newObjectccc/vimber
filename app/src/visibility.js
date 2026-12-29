@@ -1,10 +1,11 @@
+import { tr } from './i18n.js';
 // Project paths identify canvas layers. A missing filter follows the single
 // current workspace, so opening an older layout never exposes another project.
 import { W, H, bbox } from './model.js';
 
 export const shownPaths = (s) => s.shownWorkspaces ?? (s.ws ? [s.ws] : []);
 export const workspaceHint = (s) =>
-  s.workspaces.length ? '项目已全部隐藏 · 点击左栏眼睛或用 :showall 恢复' : '先用 :add 添加一个项目目录';
+  s.workspaces.length ? tr('All projects hidden · Click the eye in the sidebar or use :showall') : tr('Use :add to add a project folder first');
 export function restoreFilter(s) {
   const paths = s.workspaces.map((w) => w.path);
   if (Array.isArray(s.shownWorkspaces)) {
@@ -77,6 +78,6 @@ const eye = '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle
 const off =
   '<path d="m3 3 18 18M9.8 5.3Q10.9 5 12 5c6.4 0 10 7 10 7s-.8 1.5-2.3 3.2M6 7C3.5 9 2 12 2 12s3.6 7 10 7c1.8 0 3.3-.5 4.7-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
 export function eyeButton(label, on) {
-  const what = (on ? '隐藏' : '显示') + '项目 ' + label;
-  return `<button type="button" class="vc-eye" aria-label="${what}" aria-pressed="${on}" title="${what} · 侧栏 x · ⌥ 点击只看此项目"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">${on ? eye : off}</svg></button>`;
+  const what = (on ? tr('Hide') : tr('Show')) + `${tr('Projects')} ` + label;
+  return `<button type="button" class="vc-eye" aria-label="${what}" aria-pressed="${on}" title="${tr('{0} · x in sidebar · ⌥-click to isolate', what)}"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">${on ? eye : off}</svg></button>`;
 }

@@ -1,3 +1,4 @@
+import { tr, localize } from './i18n.js';
 // Agent events describe the turn. Process existence, pending decisions and
 // the ability to resume are independent. Screen matching is only a fallback.
 const ASKING_TOOLS = /^(AskUser|AskUserQuestion|ExitPlanMode|ExitSpecMode)$/i;
@@ -19,10 +20,10 @@ const result = (status, detail = '') => ({ status, detail });
 function terminalStart(agent, screen) {
   if ((agent === 'devin' && /How would you like to log in\?/i.test(screen) && /Log in with browser/i.test(screen)) ||
       (agent === 'cursor-agent' && /Press any key to log in/i.test(screen))) {
-    return result('waiting', '等待登录');
+    return result('waiting', tr('Sign-in required'));
   }
   if (agent === 'crush' && /Choose a Model/i.test(screen) && /enter accept/i.test(screen)) {
-    return result('waiting', '选择模型');
+    return result('waiting', tr('Select a model'));
   }
   if (agent === 'mimo' && /Xiaomi/i.test(screen) && /输入消息|Type a message|Ask anything/i.test(screen)) {
     return result('idle');
@@ -30,11 +31,11 @@ function terminalStart(agent, screen) {
 }
 
 function failure(reason) {
-  if (reason === 'network_error') return result('error', '连接失败，请检查 Mac 网络或代理');
-  if (/authenticat|unauthorized|invalid api key|401|403|登录/i.test(reason)) return result('error', '请检查登录或密钥');
-  if (/rate_limit|quota|429|limit reached/i.test(reason)) return result('error', '已限流');
-  if (/billing|credit|account_on_hold/i.test(reason)) return result('error', '账户或额度异常');
-  return result('error', '本轮请求失败');
+  if (reason === 'network_error') return result('error', tr('Connection failed. Check your Mac’s network or proxy.'));
+  if (/authenticat|unauthorized|invalid api key|401|403|登录/i.test(reason)) return result('error', tr('Check your sign-in or API key'));
+  if (/rate_limit|quota|429|limit reached/i.test(reason)) return result('error', tr('Rate limited'));
+  if (/billing|credit|account_on_hold/i.test(reason)) return result('error', tr('Check your account or quota'));
+  return result('error', tr('Request failed'));
 }
 
 export function grokRetry(snap) {
@@ -45,13 +46,13 @@ export function grokRetry(snap) {
 function fromEvent(event, hook) {
   switch (event) {
     case 'Working': case 'UserPromptSubmit': case 'PostToolUse': case 'task_started': return result('working');
-    case 'PreToolUse': return ASKING_TOOLS.test(hook.tool_name || '') ? result('waiting', '等你回答') : result('working');
-    case 'UiPrompt': return result('waiting', '等你回答');
-    case 'PermissionRequest': return result('waiting', ASKING_TOOLS.test(hook.tool_name || '') ? '等你回答' : '等你批准');
+    case 'PreToolUse': return ASKING_TOOLS.test(hook.tool_name || '') ? result('waiting', tr('Needs your answer')) : result('working');
+    case 'UiPrompt': return result('waiting', tr('Needs your answer'));
+    case 'PermissionRequest': return result('waiting', ASKING_TOOLS.test(hook.tool_name || '') ? tr('Needs your answer') : tr('Needs your approval'));
     case 'Notification': {
       const why = hook.notification_type || hook.message || '';
-      if (/elicitation/i.test(why)) return result('waiting', '等你回答');
-      if (/permission|approval/i.test(why)) return result('waiting', '等你批准');
+      if (/elicitation/i.test(why)) return result('waiting', tr('Needs your answer'));
+      if (/permission|approval/i.test(why)) return result('waiting', tr('Needs your approval'));
       return result('idle');
     }
     case 'SessionStart': return result(hook.source === 'compact' ? 'working' : 'idle');
@@ -64,7 +65,7 @@ function fromEvent(event, hook) {
 
 export function agentState(card, snap, now, screenText, typed = {}) {
   if (!snap?.exists) return result('saved');
-  if (snap.dead) return result('exited', snap.exitCode ? '退出码 ' + snap.exitCode : '');
+  if (snap.dead) return result('exited', snap.exitCode ? `${tr('Exit code')} ` + snap.exitCode : '');
   const quiet = now - snap.activity;
   const tail = (screenText || '').trimEnd().split('\n').slice(-18).join('\n');
   const { event, hook, eventAt } = snap;
@@ -80,33 +81,33 @@ export function agentState(card, snap, now, screenText, typed = {}) {
     // Only the live controls can override the outcome of the previous turn.
     const footer = tail.split('\n').slice(-4).join('\n');
     if (startup && /^\s*Sign in with Grok[ \t]+l[ \t]*$/im.test(screenText || ''))
-      return { status:'waiting', detail:'等待登录', inputMode:'login' };
+      return { status:'waiting', detail:tr('Sign-in required'), inputMode:'login' };
     if (/Tab:next answer|Shift\+x:dismiss/i.test(footer) && /Enter:submit|Waiting for answers/i.test(tail))
-      return { status:'waiting', detail:'等你回答', inputMode:'question' };
+      return { status:'waiting', detail:tr('Needs your answer'), inputMode:'question' };
     // The permission dialog itself advertises Ctrl+C and shows [stop].
     if (/Tab:next option|Enter:(?:confirm|allow|approve)/i.test(footer))
-      return { status:'waiting', detail:'等你批准', inputMode:'permission' };
+      return { status:'waiting', detail:tr('Needs your approval'), inputMode:'permission' };
     const retry = grokRetry(snap);
     const active = /Ctrl\+c:cancel/i.test(footer) || (/Esc:cancel/i.test(footer) && /\[stop\]/i.test(tail));
     if (!active && current.status === 'working' && typed.interruptedAt > eventAt && /Enter:send|Ctrl\+[x.]:shortcuts/i.test(footer))
       return result('interrupted');
-    if (retry) return result('working', `正在重连 · 第 ${retry} 次`);
+    if (retry) return result('working', tr('Reconnecting · attempt {0}', retry));
     if (active) return result('working');
     if (!event && /Ctrl\+[x.]:shortcuts/i.test(footer)) return result('idle');
   }
-  if (codex && /Hooks need review/i.test(tail)) return result('waiting', '请核对 Hook');
+  if (codex && /Hooks need review/i.test(tail)) return result('waiting', tr('Check the hook'));
   if (current.status === 'error') return current;
-  if (UPDATES.test(tail) && (menu || /Update now|立即更新/i.test(tail))) return result('waiting', '版本提示');
-  if (startup && LOGIN.test(tail)) return result('waiting', '等待登录');
-  if (startup && TRUST.test(tail)) return result('waiting', '目录信任');
-  if (startup && (SETUP.test(tail) || (card.agent === 'claude' && /Syntax theme:.*ctrl\+t to disable/i.test(tail)))) return result('waiting', '等你确认');
-  if (codex && menu) return result('waiting', '等你选择');
+  if (UPDATES.test(tail) && (menu || /Update now|立即更新/i.test(tail))) return result('waiting', tr('Version notice'));
+  if (startup && LOGIN.test(tail)) return result('waiting', tr('Sign-in required'));
+  if (startup && TRUST.test(tail)) return result('waiting', tr('Trust this folder'));
+  if (startup && (SETUP.test(tail) || (card.agent === 'claude' && /Syntax theme:.*ctrl\+t to disable/i.test(tail)))) return result('waiting', tr('Needs confirmation'));
+  if (codex && menu) return result('waiting', tr('Waiting for selection'));
   if (current.status === 'waiting' && /Enter to select · .*Esc to cancel/i.test(tail)) return current;
 
   // Keypresses aren't acknowledgements. If a live prompt is still visible
   // (or an identical prompt has reappeared), it remains actionable.
   if ((current.status !== 'done' || menu) && APPROVAL.test(tail) && !busy) {
-    return result('waiting', '等你确认');
+    return result('waiting', tr('Needs confirmation'));
   }
   if (current.status === 'interrupted') return current;
   if ((busy || RETRY.test(tail)) && !['waiting','done'].includes(current.status)) return result('working');
@@ -140,11 +141,14 @@ export const deriveStatus = (...args) => agentState(...args).status;
 export const needsAttention = (s, exitCode) => ['waiting', 'error', 'blocked'].includes(s) || (s === 'exited' && !!exitCode);
 export const isRunning = s => s === 'starting' || s === 'working';
 export const unstarted = c => !!c.stationRun && !c.sid && !c.startedAt;
-export const sessionLabels = {
-  done: '本轮结束',
-  waiting: '等待回应', error: '请求失败', blocked: '无法启动', working: '执行中', starting: '启动中',
-  planned: '待启动', saved: '休眠', idle: '空闲', interrupted: '已中断', exited: '已退出',
-};
+export let sessionLabels;
+localize(() => {
+  sessionLabels = {
+    done: tr('Turn complete'),
+    waiting: tr('Awaiting input'), error: tr('Failed'), blocked: tr('Failed to start'), working: tr('Working'), starting: tr('Starting'),
+    planned: tr('Not started'), saved: tr('Suspended'), idle: tr('Idle'), interrupted: tr('Interrupted'), exited: tr('Exited'),
+  };
+});
 export const resumeCandidate = s => ['saved', 'exited', 'blocked'].includes(s);
 
 export function asItem(c) {

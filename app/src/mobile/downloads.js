@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { asItem } from '../agent-status.js';
 import { CHUNK, LIMIT } from './attachments.js';
 import { access } from './settings.js';
@@ -19,8 +20,8 @@ export function downloads(ctx, selected, post) {
     const selection = s.selection;
     const card = selected(s, selection);
     const file = selection?.apks?.get(key);
-    const changed = '安装包或会话已变化，请刷新会话后重试';
-    if (!access(s.device).download) throw Error('请在 Mac 上允许下载 Agent 回复中的 APK');
+    const changed = tr('The APK or session changed. Refresh the session and try again.');
+    if (!access(s.device).download) throw Error(tr('Allow APK downloads from agent replies on your Mac'));
     if (!card || card.id !== id || conversationTag(card) !== tag || !selection.revision ||
         !file || !Number.isSafeInteger(file.size) || file.size < 4 || file.size > LIMIT) throw Error(changed);
     if (!s.download) {
@@ -31,7 +32,7 @@ export function downloads(ctx, selected, post) {
     const current = () => s.download === d && access(s.device).download && selected(s, selection) &&
       selection.revision && selection.apks?.has(key);
     if (d.reading || d.selection !== selection || d.op !== op || d.key !== key || d.offset !== offset)
-      throw Error('下载已中断或正在下载其他安装包');
+      throw Error(tr('Download interrupted or another APK is downloading'));
     clearTimeout(d.expiry);
     d.reading = true;
     const item = asItem(card);

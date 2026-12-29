@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { EditorState, EditorSelection } from '@codemirror/state';
 import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
@@ -234,14 +235,14 @@ export function createDialog(renderGuide) {
       cm,
       mode = 'normal';
     const at = Math.max(0, Math.min(cursor ?? value.length, value.length));
-    const action = multi ? '分到各草稿' : '保存并返回';
+    const action = multi ? tr('Split into drafts') : tr('Save and return');
     const keyIds = { external:'nvim', check:'send' };
     const btn = (k, label, key) => `<button type="button" data-k="${k}">${label}<kbd>${esc(keyHint('editor.' + (keyIds[k] || k), key))}</kbd></button>`;
     function checkLine() {
       const line = editor.state.doc.lineAt(editor.state.selection.main.head);
       const edit = taskChange(editor.state.doc.toString(), line.number);
       if (!edit) {
-        setSaved('代码块中的示例保持原样');
+        setSaved(tr('Leave examples in code blocks unchanged'));
         editor.focus();
         return;
       }
@@ -304,19 +305,19 @@ export function createDialog(renderGuide) {
       title,
       `<section class="kb-paper">
       <header><span class="kb-type">${note ? 'MARKDOWN' : multi ? 'BATCH' : 'DRAFT'}</span>
-        <strong>${esc(title)}</strong><span id="kb-agent-status"></span><button data-k="back" aria-label="收起编辑器">${inCard ? '收起 ' + esc(shortcut('app.back')) : esc(shortcut('editor.close'))}</button></header>
+        <strong>${esc(title)}</strong><span id="kb-agent-status"></span><button data-k="back" aria-label="${tr('Collapse editor')}">${inCard ? `${tr('Collapse')} ` + esc(shortcut('app.back')) : esc(shortcut('editor.close'))}</button></header>
       <div class="kb-sub">${esc(subtitle)}</div>
       <div id="kb-editor"></div>
       <div class="kb-status"><b id="kb-mode"></b><span id="kb-count"></span><span id="kb-saved"></span></div>
-      <footer>${btn('external', 'Neovim', '⌘E')}${btn('file', '路径', '⌘P')}${btn('template', '模板', '⌘T')}${btn('saveTemplate', '存为模板', '⇧⌘T')}
-      <i></i>${btn('save', action, '⌘S')}${note ? btn('check', '切换待办', '⌘↵') : btn('send', '预览发送', '⌘↵')}</footer>
+      <footer>${btn('external', 'Neovim', '⌘E')}${btn('file', tr('Path'), '⌘P')}${btn('template', tr('Template'), '⌘T')}${btn('saveTemplate', tr('Save template'), '⇧⌘T')}
+      <i></i>${btn('save', action, '⌘S')}${note ? btn('check', tr('Toggle to-do'), '⌘↵') : btn('send', tr('Preview send'), '⌘↵')}</footer>
     </section>`,
       key,
       inCard ? 'composer card-editor' : 'composer'
     );
     const count = () => {
       const doc = editor.state.doc;
-      host.querySelector('#kb-count').textContent = `${doc.lines} 行 · ${doc.length} 字符`;
+      host.querySelector('#kb-count').textContent = tr('Lines {0} · Characters {1}', doc.lines, doc.length);
     };
     const writeMode = (evt) => {
       mode = evt.mode;

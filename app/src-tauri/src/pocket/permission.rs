@@ -178,7 +178,7 @@ pub fn pocket_requests(app: State<'_, App>, items: Vec<Item>) -> Result<Vec<Requ
         return Ok(vec![]);
     }
     if slot.is_none() {
-        *slot = Some(Broker::open(core).map_err(|_| "无法启用移动审批")?);
+        *slot = Some(Broker::open(core).map_err(|_| crate::language::text("Can’t enable mobile approval", "无法启用移动审批"))?);
     }
     let broker = slot.as_mut().unwrap();
     for _ in 0..8 {
@@ -212,7 +212,7 @@ pub fn pocket_decide(
 ) -> Result<(), String> {
     let core = app.core()?;
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
-    let stale = "请求已处理或已过期，请在 Mac 上核对";
+    let stale = crate::language::text("Request already handled or expired. Check on your Mac.", "请求已处理或已过期，请在 Mac 上核对");
     let mut slot = app.approvals.lock().map_err(|e| e.to_string())?;
     let broker = slot.as_mut().ok_or(stale)?;
     let pos = broker

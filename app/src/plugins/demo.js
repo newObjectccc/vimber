@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // In-memory tutorial only. Never receives the app's IPC, workspace or terminal.
 import { emptyData, newId, closed } from './inbox.js';
 import { dayKey } from './deadlines.js';
@@ -10,24 +11,24 @@ export function sandbox(spec) {
     workspaces: ['checkout', 'storefront'].map(name => ({ name, path: 'demo/' + name })),
     ws: 'demo/checkout',
     cards: [
-      { id: 'demo-original', ws: 'demo/checkout', title: 'PAY-248 · 退款接口幂等性', agent: 'codex', status: 'idle' },
-      { id: 'demo-busy', ws: 'demo/checkout', title: '支付回调测试', agent: 'claude', status: 'working' },
-      { id: 'demo-ask', ws: 'demo/storefront', title: '结算页灰度切换', agent: 'claude', status: 'waiting',
-        question: '新版结算页上线后，还保留旧版入口吗？' },
-      { id: 'demo-web', ws: 'demo/storefront', title: '购物车组件', agent: 'codex', status: 'idle' },
+      { id: 'demo-original', ws: 'demo/checkout', title: tr('PAY-248 · Idempotent refunds'), agent: 'codex', status: 'idle' },
+      { id: 'demo-busy', ws: 'demo/checkout', title: tr('Payment callback tests'), agent: 'claude', status: 'working' },
+      { id: 'demo-ask', ws: 'demo/storefront', title: tr('Checkout rollout'), agent: 'claude', status: 'waiting',
+        question: tr('Should the old checkout remain available when the new page goes live?') },
+      { id: 'demo-web', ws: 'demo/storefront', title: tr('Cart component'), agent: 'codex', status: 'idle' },
     ],
   };
   const item = (source, code, title, body, project, priority, version) => ({
     id: 'sample-' + priority, source, code, title, body, project, priority, version: 'v' + version, url: '',
   });
   const items = [
-    { ...item('linear.mine', 'PAY-248', '修复重试导致的重复退款', '退款请求超时后重试，同一订单只退款一次。补充并发回归测试，记录验证命令。', 'PAY', 1, 3), due:dayKey(now) },
-    { ...item('outlook.flagged', 'Outlook', '回复支付组，确认是否继续放量', '灰度期间已出现 2 笔重复退款。请在 11:00 放量前确认是否可以继续。涉及 PAY-248。', '', 2, 1), due:at(11), received:at(8,42) },
-    { ...item('feishu.my_tasks', '483', '空购物车增加返回入口', '购物车为空时提供返回商品列表的入口，并保留之前的筛选。', 'WEB', 3, 2), due:String(+new Date(at(16,30))) },
-    item('linear.mine', 'WEB-316', '保留切换分类前的筛选项', '从详情返回后仍能看到原先的筛选条件。', 'WEB', 4, 1),
-    { ...item('outlook.flagged', 'Outlook', '确认对账报表的时区', '请确认下周上线的对账报表按北京时间还是 UTC 导出，财务需要先统一口径。', '', 2, 1),
+    { ...item('linear.mine', 'PAY-248', tr('Fix duplicate refunds on retry'), tr('After a refund timeout, ensure retries refund each order only once. Add a concurrency regression test and record the verification command.'), 'PAY', 1, 3), due:dayKey(now) },
+    { ...item('outlook.flagged', 'Outlook', tr('Tell Payments whether to expand the rollout'), tr('We saw two duplicate refunds during the rollout. Please confirm whether to proceed before 11:00. Related to PAY-248.'), '', 2, 1), due:at(11), received:at(8,42) },
+    { ...item('feishu.my_tasks', '483', tr('Add a way back from an empty cart'), tr('Link the empty cart to the product list and keep previous filters.'), 'WEB', 3, 2), due:String(+new Date(at(16,30))) },
+    item('linear.mine', 'WEB-316', tr('Preserve filters when switching categories'), tr('Returning from details should restore the previous filters.'), 'WEB', 4, 1),
+    { ...item('outlook.flagged', 'Outlook', tr('Confirm the reconciliation report time zone'), tr('Should next week’s reconciliation report export use Beijing time or UTC? Finance needs one consistent setting.'), '', 2, 1),
       id:'sample-finance', due:at(13,30), received:at(9,5) },
-    { ...item('linear.mine','WEB-351','补充商品页的空状态文案','设计稿更新后再核对。','WEB',4,1), id:'sample-later' },
+    { ...item('linear.mine','WEB-351',tr('Write empty-state copy for the product page'),tr('Check again after the design update.'),'WEB',4,1), id:'sample-later' },
   ].filter(i => spec.opts.sources.includes(i.source));
   const data = { ...emptyData(), items };
   const event = (r, phase, message) => {
@@ -52,42 +53,42 @@ export function sandbox(spec) {
       evidence: {}, changed: [], reviewInputs: [], before, sid: busy ? null : newId(), auto: plan.agent === 'codex' && !plan.card };
     if (!plan.card) state.cards.push({ id:r.card, ws:r.workspace, title:inputs[0].title, agent:r.agent, stationRun:r.id });
     data.runs.unshift(r);
-    return busy ? event(r, 'draft', '原会话正忙，已保留草稿。完成本轮后由你确认发送。')
-      : event(r, 'doing', '开发中，等待本次任务的交付记录。');
+    return busy ? event(r, 'draft', tr('The original session is busy. Draft kept. Confirm sending after this turn.'))
+      : event(r, 'doing', tr('Development in progress. Waiting for the delivery record.'));
   }
   function next(r, action) {
     if (closed(r)) return r;
     switch (action) {
-      case 'cancel': return event(r, 'cancelled', '已停止示例流程，任务回到待派发。');
-      case 'sent': r.sid = newId(); return event(r, 'doing', '你已确认发送到原会话。');
+      case 'cancel': return event(r, 'cancelled', tr('Demo workflow stopped. Task returned to the queue.'));
+      case 'sent': r.sid = newId(); return event(r, 'doing', tr('You confirmed delivery to the original session.'));
       case 'turn': {
-        event(r, 'doing', '只收到本轮结束通知，没有交付证据。复审仍在等待。');
+        event(r, 'doing', tr('Turn ended without delivery evidence. Review is still waiting.'));
         const card = state.cards.find(c => c.id === r.card);
         if (card) card.status = 'done';
         return r;
       }
       case 'change':
       case 'deliver':
-        r.delivery = '已完成修改并补充回归测试。';
-        r.verification = '示例测试通过 · 12 项';
+        r.delivery = tr('Changes complete with new regression tests.');
+        r.verification = tr('12 demo tests passed');
         r.evidence = { files: ['src/service.ts', 'tests/service.test.ts'], digest: 'demo-42', base: '7ae22bd' };
-        if (!r.review) return event(r, 'verdict', '开发已交付，请验收。');
+        if (!r.review) return event(r, 'verdict', tr('Implementation delivered. Ready for acceptance.'));
         if (action === 'change') {
-          r.changed = r.inputs.map((i, n) => n ? i : { ...i, version: 'v' + (+i.version.slice(1) + 1), body: i.body + ' 新增要求：还要覆盖离线重试。' });
-          return event(r, 'paused', '原任务的验收条件有变化。复审未启动，请核对新增要求。');
+          r.changed = r.inputs.map((i, n) => n ? i : { ...i, version: 'v' + (+i.version.slice(1) + 1), body: i.body + ` ${tr('New requirement · Cover offline retries too.')}` });
+          return event(r, 'paused', tr('Acceptance criteria changed. Review hasn’t started. Check the new requirements.'));
         }
         break;
       case 'useNew': r.reviewInputs = r.changed; r.changed = []; break;
       case 'reviewed':
-        r.verdict = '示例复审通过，已逐项对照需求和变更。';
-        return event(r, 'verdict', '独立复审已完成，请验收。');
+        r.verdict = tr('Demo review passed. Each requirement was checked against the changes.');
+        return event(r, 'verdict', tr('Independent review complete. Ready for acceptance.'));
       case 'accept':
         data.items = data.items.filter(i => !r.inputs.some(t => t.id === i.id));
-        return event(r, 'accepted', '验收完成，记录已放入示例归档。');
+        return event(r, 'accepted', tr('Accepted. The record is in the demo archive.'));
       default: return r;
     }
     r.reviewCard = newId(); r.reviewSid = newId();
-    return event(r, 'reviewing', '已重读原文，新的独立会话正在核对本次差异和验证结果。');
+    return event(r, 'reviewing', tr('Source reread. A new independent session is checking the diff and results.'));
   }
   const web = items.find(i => i.code === 'WEB-316');
   if (web) dispatch({ id: newId(), items: [web], plugin: spec.id, workspace: 'demo/storefront', agent: 'codex', review: true });
@@ -99,17 +100,17 @@ export function sandbox(spec) {
       order, action, why, quote, draft, source: sources.find(i => i.body.includes(quote)).id,
     });
   };
-  suggested(['sample-1','sample-2'], '先查清为什么重复退款', '已有 2 笔重复退款。11:00 前，你要回复支付组能否继续放量。',
-    '灰度期间已出现 2 笔重复退款', '请先复现超时重试导致的重复退款，验证并发重试时同一订单只退款一次。附上回归结果和仍可能影响放量的风险。', 'first');
-  suggested(['sample-finance'], '回复财务，敲定报表时区', '财务需要在报表上线前统一导出口径。', '财务需要先统一口径',
-    '建议导出时明确标注时区，并与后台筛选保持一致。你们现在对账使用的是北京时间还是 UTC？确认后我再同步给开发。');
-  suggested(['sample-3'], '给空购物车补一个返回入口', '可以交给 storefront 的新会话，保留筛选条件是验收重点。', '保留之前的筛选',
-    '请补上空购物车返回商品列表的入口，并验证返回后之前的筛选仍在。');
+  suggested(['sample-1','sample-2'], tr('Investigate duplicate refunds first'), tr('Two duplicate refunds occurred. Tell Payments whether to expand the rollout before 11:00.'),
+    tr('Two duplicate refunds during the rollout'), tr('Reproduce duplicate refunds after a timeout. Verify concurrent retries refund each order once. Include regression results and remaining rollout risks.'), 'first');
+  suggested(['sample-finance'], tr('Reply to Finance to settle the report time zone'), tr('Finance needs consistent exports before launch.'), tr('Finance needs a consistent setting'),
+    tr('I suggest labeling the export time zone and matching the admin filters. Does Finance currently use Beijing time or UTC? I’ll tell Engineering once confirmed.'));
+  suggested(['sample-3'], tr('Add a link back from the empty cart'), tr('Assign this to a new storefront session. Check that filters are preserved.'), tr('Keep previous filters'),
+    tr('Add a link from the empty cart to the product list. Verify that returning restores the previous filters.'));
   const quick = new Map(insights);
   for (const [key,s] of quick) if (s.order === 'first') {
-    quick.set(key, { ...s, intent:'reply', action:'先回支付组，建议暂缓放量',
-      why:'只有 15 分钟，先把已知风险告知支付组。修复和并发回归可以随后交给原会话。',
-      draft:'灰度期间已出现两笔重复退款。我建议先暂停扩大流量，等超时重试和并发回归都验证通过后再决定。可以先按这个方案评估吗？' });
+    quick.set(key, { ...s, intent:'reply', action:tr('Reply to Payments first and recommend a pause'),
+      why:tr('With only 15 minutes, warn Payments of the risk first. Send the fix and concurrency regression back to the original session later.'),
+      draft:tr('We saw two duplicate refunds during the rollout. I recommend pausing expansion until timeout retries and concurrent refunds both pass verification. Can we assess that plan first?') });
   }
   return { state, data, dispatch, next, now, insights, mode:'release', modes:{release:insights,quick,local:new Map()} };
 }

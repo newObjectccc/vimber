@@ -8,9 +8,15 @@ use std::collections::BTreeMap;
 
 const OFFICIAL: &str = "source-linear";
 const DEFAULT: &str = include_str!("../../../plugins/sources/source-linear.vimber");
-const BAD: &str = "来源包格式无效，请检查接口版本和权限";
-const SIGNATURE: &str = "官方来源签名无效，已保留当前版本";
-const UNAVAILABLE: &str = "来源已停用、更新或卸载，请重新打开工作台";
+fn msg_bad() -> &'static str {
+    crate::language::text("Invalid source package. Check API version and permissions.", "来源包格式无效，请检查接口版本和权限")
+}
+fn msg_signature() -> &'static str {
+    crate::language::text("Invalid official source signature. Current version kept.", "官方来源签名无效，已保留当前版本")
+}
+fn msg_unavailable() -> &'static str {
+    crate::language::text("Source disabled, updated or removed. Reopen Work Station.", "来源已停用、更新或卸载，请重新打开工作台")
+}
 const DOMAIN: &str = "Vimber source v1\n";
 
 #[derive(Clone, Deserialize, PartialEq, Debug)]
@@ -65,8 +71,18 @@ struct Manifest {
     version: String,
     name: String,
     description: String,
+    #[serde(default)]
+    locales: BTreeMap<String, SourceLabels>,
     dependencies: BTreeMap<String, String>,
     contributes: BTreeMap<String, Point>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SourceLabels {
+    name: String,
+    description: String,
+    noun: String,
 }
 
 #[derive(Deserialize)]
@@ -105,18 +121,18 @@ fn label(s: &str, max: usize) -> bool {
 
 fn verify(raw: &str) -> Result<Payload, String> {
     if raw.len() > MAX_PACKAGE {
-        return Err(BAD.into());
+        return Err(msg_bad().into());
     }
-    let envelope: Envelope = serde_json::from_str(raw).map_err(|_| BAD)?;
-    let p: Payload = serde_json::from_str(&envelope.payload).map_err(|_| BAD)?;
-    let m: Manifest = serde_json::from_value(p.manifest.clone()).map_err(|_| BAD)?;
-    let point = m.contributes.get("workstation.source").ok_or(BAD)?;
+    let envelope: Envelope = serde_json::from_str(raw).map_err(|_| msg_bad())?;
+    let p: Payload = serde_json::from_str(&envelope.payload).map_err(|_| msg_bad())?;
+    let m: Manifest = serde_json::from_value(p.manifest.clone()).map_err(|_| msg_bad())?;
+    let point = m.contributes.get("workstation.source").ok_or(msg_bad())?;
     let min = m
         .dependencies
         .get("work-station")
         .and_then(|s| s.strip_prefix('^'))
         .and_then(version)
-        .ok_or(BAD)?;
+        .ok_or(msg_bad())?;
     if envelope.format != "vimber-source/1"
         || m.api != 1
         || m.id.len() > 40
@@ -128,53 +144,68 @@ fn verify(raw: &str) -> Result<Payload, String> {
         || p.code.trim().is_empty()
         || !label(&m.name, 36)
         || !label(&m.description, 200)
+        || (p.manifest.get("locales").is_some() && m.locales.len() != 1)
+        || m.locales.iter().any(|(lang, labels)| {
+            lang != "zh-CN"
+                || !label(&labels.name, 36)
+                || !label(&labels.description, 200)
+                || !label(&labels.noun, 10)
+        })
         || m.dependencies.len() != 1
         || min[0] == 0
         || m.contributes.len() != 1
         || point.api != 1
         || !label(&point.noun, 10)
         || point.capabilities.iter().enumerate().any(|(i, c)| {
-            !matches!(c.as_str(), "comments" | "projects" | "attachments") || point.capabilities[..i].contains(c)
+            !matches!(c.as_str(), "comments" | "projects" | "attachments")
+                || point.capabilities[..i].contains(c)
         })
     {
-        return Err(BAD.into());
+        return Err(msg_bad().into());
     }
     let services = [
         (OFFICIAL, "Linear", "linear.mcp"),
         ("source-outlook", "Outlook", "outlook.flagged"),
-        ("source-feishu", "飞书", "feishu.my_tasks"),
+        ("source-feishu", "Feishu", "feishu.my_tasks"),
     ];
+    let mut names =
+        std::iter::once(m.name.as_str()).chain(m.locales.values().map(|l| l.name.as_str()));
     if let Some((_, name, input)) = services.iter().find(|(id, _, _)| *id == m.id) {
-        if point.input != *input || m.name != *name {
-            return Err(BAD.into());
+        if point.input != *input
+            || names.any(|n| n != *name && !(m.id == "source-feishu" && n == "飞书"))
+        {
+            return Err(msg_bad().into());
         }
         let keys: Value = serde_json::from_str(include_str!("../../../plugins/official-keys.json"))
-            .map_err(|_| SIGNATURE)?;
+            .map_err(|_| msg_signature())?;
         let bytes: [u8; 32] = STANDARD
             .decode(
                 keys["work-station"]["publicKey"]
                     .as_str()
-                    .ok_or(SIGNATURE)?,
+                    .ok_or(msg_signature())?,
             )
-            .map_err(|_| SIGNATURE)?
+            .map_err(|_| msg_signature())?
             .try_into()
-            .map_err(|_| SIGNATURE)?;
-        let key = VerifyingKey::from_bytes(&bytes).map_err(|_| SIGNATURE)?;
+            .map_err(|_| msg_signature())?;
+        let key = VerifyingKey::from_bytes(&bytes).map_err(|_| msg_signature())?;
         let sig = STANDARD
-            .decode(envelope.signature.ok_or(SIGNATURE)?)
-            .map_err(|_| SIGNATURE)?;
+            .decode(envelope.signature.ok_or(msg_signature())?)
+            .map_err(|_| msg_signature())?;
         key.verify_strict(
             format!("{DOMAIN}{}", envelope.payload).as_bytes(),
-            &Signature::from_slice(&sig).map_err(|_| SIGNATURE)?,
+            &Signature::from_slice(&sig).map_err(|_| msg_signature())?,
         )
-        .map_err(|_| SIGNATURE)?;
+        .map_err(|_| msg_signature())?;
     } else if !matches!(point.input.as_str(), "embedded" | "snapshot")
         || envelope.signature.is_some()
-        || services
-            .iter()
-            .any(|(_, name, _)| m.name.eq_ignore_ascii_case(name))
+        || names.any(|n| {
+            n == "飞书"
+                || services
+                    .iter()
+                    .any(|(_, name, _)| n.eq_ignore_ascii_case(name))
+        })
     {
-        return Err(BAD.into());
+        return Err(msg_bad().into());
     }
     Ok(p)
 }
@@ -193,12 +224,12 @@ impl Row {
         self.content
             .as_deref()
             .or_else(|| (self.binding.id == OFFICIAL).then_some(DEFAULT))
-            .ok_or_else(|| CHANGED.into())
+            .ok_or_else(|| msg_changed().into())
     }
     fn payload(&self) -> Result<Payload, String> {
         let p = verify(self.raw()?)?;
         if p.manifest["id"] != self.binding.id {
-            return Err(BAD.into());
+            return Err(msg_bad().into());
         }
         Ok(p)
     }
@@ -245,7 +276,7 @@ fn row(c: &Connection, id: &str) -> Result<Option<Row>, String> {
 
 pub(super) fn check_panel(c: &Connection, id: &str) -> Result<(), String> {
     if row(c, id)?.is_some() {
-        return Err("此标识已由来源包使用".into());
+        return Err(crate::language::text("A source package already uses this ID", "此标识已由来源包使用").into());
     }
     Ok(())
 }
@@ -260,7 +291,7 @@ pub(super) fn catalog(c: &Connection) -> Result<Value, String> {
         .map_err(sql)?;
     for id in std::iter::once(Ok(OFFICIAL.to_owned())).chain(ids) {
         let id = id.map_err(sql)?;
-        let r = row(c, &id)?.ok_or(CHANGED)?;
+        let r = row(c, &id)?.ok_or(msg_changed())?;
         let mut info = json!({"id":id,"revision":r.binding.revision,"enabled":r.enabled,"removed":r.removed,
             "bundled":id==OFFICIAL,"overridden":r.content.is_some()});
         match r.payload() {
@@ -281,13 +312,13 @@ pub(super) fn catalog(c: &Connection) -> Result<Value, String> {
 fn current(c: &Connection, b: &Binding) -> Result<Row, String> {
     row(c, &b.id)?
         .filter(|r| r.binding == *b)
-        .ok_or_else(|| CHANGED.into())
+        .ok_or_else(|| msg_changed().into())
 }
 
 pub(super) fn load(c: &Connection, b: &Binding) -> Result<Value, String> {
     let r = current(c, b)?;
     if !r.enabled || r.removed {
-        return Err(UNAVAILABLE.into());
+        return Err(msg_unavailable().into());
     }
     r.payload()?;
     Ok(json!({"raw":r.raw()?}))
@@ -298,7 +329,7 @@ pub(super) fn apply(c: &Connection, change: Change) -> Result<(), String> {
     let mut state = match change {
         Install { raw, expected } => {
             let p = verify(&raw)?;
-            let id = p.manifest["id"].as_str().ok_or(BAD)?;
+            let id = p.manifest["id"].as_str().ok_or(msg_bad())?;
             if c.query_row(
                 "SELECT EXISTS(SELECT 1 FROM packages WHERE id=?1)",
                 [id],
@@ -306,11 +337,11 @@ pub(super) fn apply(c: &Connection, change: Change) -> Result<(), String> {
             )
             .map_err(sql)?
             {
-                return Err("该标识已被面板使用".into());
+                return Err(crate::language::text("A panel already uses this ID", "该标识已被面板使用").into());
             }
             let old = row(c, id)?;
             if old.as_ref().map(|r| r.binding.revision.as_str()) != expected.as_deref() {
-                return Err(CHANGED.into());
+                return Err(msg_changed().into());
             }
             if old.is_none()
                 && c.query_row("SELECT count(*) FROM extensions", [], |r| {
@@ -319,7 +350,7 @@ pub(super) fn apply(c: &Connection, change: Change) -> Result<(), String> {
                 .map_err(sql)?
                     >= MAX_INSTALLED as i64
             {
-                return Err("最多可安装 32 个来源包".into());
+                return Err(crate::language::text("You can install up to 32 source packages", "最多可安装 32 个来源包").into());
             }
             Row {
                 binding: Binding {
@@ -341,7 +372,7 @@ pub(super) fn apply(c: &Connection, change: Change) -> Result<(), String> {
         Enable { binding, enabled } => {
             let mut r = current(c, &binding)?;
             if r.removed {
-                return Err(CHANGED.into());
+                return Err(msg_changed().into());
             }
             if enabled {
                 r.payload()?;
@@ -365,7 +396,7 @@ pub(super) fn apply(c: &Connection, change: Change) -> Result<(), String> {
         Restore { binding } => {
             let mut r = current(c, &binding)?;
             if binding.id != OFFICIAL {
-                return Err(CHANGED.into());
+                return Err(msg_changed().into());
             }
             r.enabled = r.removed || r.enabled;
             r.removed = false;
@@ -374,9 +405,9 @@ pub(super) fn apply(c: &Connection, change: Change) -> Result<(), String> {
         }
         Rollback { binding } => {
             let mut r = current(c, &binding)?;
-            let prev = r.previous.take().ok_or(CHANGED)?;
+            let prev = r.previous.take().ok_or(msg_changed())?;
             if verify(&prev)?.manifest["id"] != binding.id {
-                return Err(BAD.into());
+                return Err(msg_bad().into());
             }
             r.previous = Some(r.raw()?.into());
             r.content = Some(prev);
@@ -411,13 +442,13 @@ pub(crate) fn id(source: &str) -> Option<&str> {
 fn active(c: &Connection, id: &str, expected: Option<&Binding>) -> Result<Active, String> {
     let r = row(c, id)?
         .filter(|r| r.enabled && !r.removed && expected.is_none_or(|b| r.binding == *b))
-        .ok_or(UNAVAILABLE)?;
-    let m: Manifest = serde_json::from_value(r.payload()?.manifest).map_err(|_| BAD)?;
-    let point = m.contributes.into_values().next().ok_or(BAD)?;
+        .ok_or(msg_unavailable())?;
+    let m: Manifest = serde_json::from_value(r.payload()?.manifest).map_err(|_| msg_bad())?;
+    let point = m.contributes.into_values().next().ok_or(msg_bad())?;
     let minimum = m.dependencies["work-station"]
         .strip_prefix('^')
         .and_then(version)
-        .ok_or(BAD)?;
+        .ok_or(msg_bad())?;
     Ok(Active {
         binding: r.binding,
         instance: r.instance,
@@ -437,14 +468,14 @@ pub(crate) fn require(home: &Path, binding: &Binding) -> Result<Active, String> 
 }
 
 pub(crate) fn for_source(home: &Path, source: &str) -> Result<Active, String> {
-    active(&open(home)?, id(source).ok_or(UNAVAILABLE)?, None)
+    active(&open(home)?, id(source).ok_or(msg_unavailable())?, None)
 }
 
 impl Active {
     pub fn check(&self, home: &Path) -> Result<(), String> {
         current(&open(home)?, &self.binding)
             .map(|_| ())
-            .map_err(|_| UNAVAILABLE.into())
+            .map_err(|_| msg_unavailable().into())
     }
     // Linearize the final journal write against concurrent installs and removals.
     pub fn commit<T>(
@@ -456,7 +487,7 @@ impl Active {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(sql)?;
-        current(&tx, &self.binding).map_err(|_| UNAVAILABLE)?;
+        current(&tx, &self.binding).map_err(|_| msg_unavailable())?;
         let out = write()?;
         tx.commit().map_err(sql)?;
         Ok(out)
@@ -566,4 +597,30 @@ mod tests {
         drop(c);
         std::fs::remove_dir_all(&d).unwrap();
     }
+}
+
+#[test]
+fn source_label_translations_cannot_change_permissions_or_claim_an_official_name() {
+    let labels = json!({"name":"测试","description":"说明","noun":"任务"});
+    let mut manifest = json!({
+        "id":"source-example","api":1,"version":"1.1.0","name":"Example","description":"Sample tasks",
+        "dependencies":{"work-station":"^1.4.0"},
+        "contributes":{"workstation.source":{"api":1,"input":"snapshot","noun":"Tasks","capabilities":[]}},
+    });
+    let valid = |m: &Value| {
+        let payload = json!({"manifest":m,"code":"function* sync() {}"}).to_string();
+        verify(&json!({"format":"vimber-source/1","payload":payload}).to_string()).is_ok()
+    };
+    assert!(valid(&manifest)); // Legacy packages still work.
+    manifest["locales"] = json!({"zh-CN":labels});
+    assert!(valid(&manifest));
+    for key in ["Feishu","飞书","LINEAR","outlook",""] {
+        manifest["locales"]["zh-CN"]["name"] = json!(key);
+        assert!(!valid(&manifest));
+    }
+    manifest["locales"]["zh-CN"] = labels;
+    manifest["locales"]["zh-CN"]["input"] = json!("linear.mcp");
+    assert!(!valid(&manifest));
+    manifest["locales"] = json!({"fr":{}});
+    assert!(!valid(&manifest));
 }

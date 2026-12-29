@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { dialogue } from './fork-model.js';
 import { asItem, builtinAgents } from './agent-status.js';
 import { ansiToHtml, esc, plain } from './ansi.js';
@@ -33,8 +34,8 @@ export function highlight(text, hits, length, active) {
 function contentHtml(raw, source) {
   if (source === 'markdown') return esc(raw);
   if (source !== 'log') return ansiToHtml(raw);
-  return esc(raw).replace(/^── (你|codex|claude|droid|pi|grok) ──$/gm,
-    (line, speaker) => '<b class="speaker' + (speaker === '你' ? ' user' : '') + '">' + line + '</b>');
+  return esc(raw).replace(/^── (You|你|codex|claude|droid|pi|grok) ──$/gm,
+    (line, speaker) => '<b class="speaker' + (['You', '你'].includes(speaker) ? ' user' : '') + '">' + line + '</b>');
 }
 
 // This view has no dependency on a terminal or PTY. It can only read snapshots.
@@ -143,14 +144,14 @@ export class ReadView {
     if (markdown && result) {
       this.partial = result.partial;
       this.setText(result.text, 'markdown');
-      if (!result.text.trim()) this.note = '空文件 · i 编辑';
+      if (!result.text.trim()) this.note = tr('Empty file · i to edit');
     } else if (result?.text?.trim()) {
       if (this.source === 'preview' || (this.follow && !this.finding && !this.query)) {
         this.partial = result.partial;
         this.setText(result.text, log ? 'log' : 'pane');
       } else this.pending = true;
     } else {
-      this.note ||= log ? '暂无可读对话' : '未取得滚动记录';
+      this.note ||= log ? tr('No conversation to read') : tr('No scrollback available');
       if (this.source === 'preview' && this.follow) this.setText(this.fallback(), 'preview');
     }
     for (const [key, count] of this.earlyMoves.splice(0)) this.scroll(key, count);
@@ -177,7 +178,7 @@ export class ReadView {
 
   paint() {
     if (!this.text.trim()) {
-      this.output.textContent = this.loading ? '读取中…' : '暂无可预览的内容';
+      this.output.textContent = this.loading ? tr('Loading…') : tr('No preview available');
     } else {
       this.output.innerHTML = this.hits.length
         ? highlight(this.text, this.hits, this.query.length, this.index)
@@ -292,18 +293,18 @@ export class ReadView {
     if (!this.card) return;
     const end = this.end, top = this.body.scrollTop, atEnd = top >= end - 1;
     const live = this.snap?.exists && !this.snap.dead;
-    const source = this.card.kind === 'markdown' ? '共识 · 已保存的 Markdown' : this.card.kind === 'note' ? 'Markdown 便签' : this.card.planned ? (this.card.fork && this.log ? '分叉快照' : '计划草稿')
-      : this.source === 'log' ? '本地对话'
-      : this.source === 'pane' ? (this.snap?.exists ? '终端记录' : '最后记录')
-      : this.showingSummary ? '任务快照'
-      : this.snap?.exists && this.snap.screen?.trim() ? '当前屏幕' : '上次快照';
-    const state = this.loading ? '读取中…' : this.note || (this.pending ? '有更新 · G 刷新'
-      : this.follow && live && !this.log ? '跟随输出'
-      : !atEnd ? 'G 到底部' : '');
-    setText(this.meta, [source, this.partial && (this.card.kind === 'markdown' ? '仅显示开头' : '仅最近内容'), state].filter(Boolean).join(' · '));
+    const source = this.card.kind === 'markdown' ? tr('Shared context · Saved Markdown') : this.card.kind === 'note' ? tr('Markdown note') : this.card.planned ? (this.card.fork && this.log ? tr('Fork snapshot') : tr('Planned draft'))
+      : this.source === 'log' ? tr('Local conversation')
+      : this.source === 'pane' ? (this.snap?.exists ? tr('Terminal log') : tr('Last record'))
+      : this.showingSummary ? tr('Task snapshot')
+      : this.snap?.exists && this.snap.screen?.trim() ? tr('Current screen') : tr('Previous snapshot');
+    const state = this.loading ? tr('Loading…') : this.note || (this.pending ? tr('Updated · G to refresh')
+      : this.follow && live && !this.log ? tr('Following output')
+      : !atEnd ? tr('G for bottom') : '');
+    setText(this.meta, [source, this.partial && (this.card.kind === 'markdown' ? tr('Start only') : tr('Recent content only')), state].filter(Boolean).join(' · '));
     this.pos.classList.toggle('miss', !!this.query && !this.hits.length);
     setText(this.pattern, this.query ? '/' + this.query : '');
-    setText(this.pos, this.query ? (this.hits.length ? (this.index + 1) + ' / ' + this.hits.length : '无匹配')
-      : !end ? '全部' : atEnd ? '底部' : Math.max(0, Math.floor(100 * top / end)) + '%');
+    setText(this.pos, this.query ? (this.hits.length ? (this.index + 1) + ' / ' + this.hits.length : tr('No match'))
+      : !end ? tr('All') : atEnd ? tr('Bottom') : Math.max(0, Math.floor(100 * top / end)) + '%');
   }
 }

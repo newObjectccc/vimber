@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // Each launch owns its labels, role(s) and optional relationship. The canvas only
 // receives ordinary card metadata. Existing links survive disabling the entry.
 import { brief } from './inbox.js';
@@ -6,16 +7,16 @@ import { station as contribution } from './contributions.js';
 // The canvas remains available even when the signed workflow view is absent.
 function connection(launch) {
   const f = launch.flow;
-  if (!f || !launch.check.startedAt) return { relation:'监听' };
+  if (!f || !launch.check.startedAt) return { relation:tr('Monitoring') };
   const work = f.role === 'work';
-  const role = work ? '执行' : '验收';
-  const active = f.round === 1 ? role : work ? '修复' : '复验';
+  const role = work ? tr('Implementation') : tr('Review session');
+  const active = f.round === 1 ? role : work ? tr('Fix') : tr('Retest');
   const pickup = f.stage === 'waiting' && f.recovery?.role;
-  const label = pickup ? '等待' + (pickup === 'work' ? '执行' : '验收') + '接入' : ({
-    queued:'待交给' + role, sending:'交接中', uncertain:'核对终端',
-    blocked:role + '受阻', missing:'待补充', passed:'验收通过',
-    exhausted:'未通过 · 已达上限', stopped:'已停止交接',
-  })[f.stage] || (f.note ? '等待' + role : active + '中');
+  const label = pickup ? tr('Waiting for {0} to connect', pickup === 'work' ? tr('Implementation') : tr('Review session')) : ({
+    queued:tr('Queued for {0}', role), sending:tr('Handing off'), uncertain:tr('Check terminal'),
+    blocked:tr('{0} blocked', role), missing:tr('Needs details'), passed:tr('Review passed'),
+    exhausted:tr('Failed · Limit reached'), stopped:tr('Handoff stopped'),
+  })[f.stage] || (f.note ? tr('Waiting for {0}', role) : tr('{0} in progress', active));
   const terminal = ['passed','exhausted','stopped'].includes(f.stage);
   const alert = f.note || ['uncertain','blocked','missing','exhausted'].includes(f.stage);
   return {
@@ -31,16 +32,16 @@ export function sessionPairs(launches = [], delegations = []) {
     const role = (session, label, detail) => ({
       agent:session.agent, startedAt:session.startedAt,
       title:label + ' · ' + brief(input), badge:label + ' · ' + l.code + ' ↗',
-      destination:'返回 ' + contribution.title, preview:l.title, detail,
+      destination:`${tr('Back')} ` + contribution.title, preview:l.title, detail,
     });
     return {
       id:l.id, plugin:contribution.id, workspace:l.workspace, agent:l.work.agent,
       card:l.work.card, sid:l.work.sid, review:!!l.check?.startedAt,
       reviewCard:l.check?.startedAt ? l.check.card : null, reviewSid:l.check?.sid,
       inputs:[input], phase:'linked', ...(l.check ? connection(l) : {}),
-      roles:!l.check ? [role(l.work,'跟进','由一个 Agent 直接跟进任务')] : [
-        role(l.work,'执行','按共识和验收文档执行'),
-        role(l.check,'验收','监听执行会话，合入主分支后按用例验收'),
+      roles:!l.check ? [role(l.work,tr('Follow up'),tr('One agent follows the task directly'))] : [
+        role(l.work,tr('Implementation'),tr('Implement using shared context and acceptance documents')),
+        role(l.check,tr('Review session'),tr('Monitor the implementation session and verify test cases after merging to main')),
       ],
     };
   });

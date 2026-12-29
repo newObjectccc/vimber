@@ -118,7 +118,7 @@ fn compare_only_commits_from_merge_base_including_renames_and_protected_files() 
         .contains("rename from lines.txt"));
     assert!(f.run(json!({"kind":"stage","scope":"compare","token":f.list()["token"],"path":"feature.txt","stamp":p["stamp"],"undo":false})).is_err());
     git(&f.repo, &["commit", "--allow-empty", "-qm", "moved again"]);
-    assert_eq!(patch("feature.txt").unwrap_err(), STALE);
+    assert_eq!(patch("feature.txt").unwrap_err(), msg_stale());
     assert_eq!(f.run(req).unwrap()["comparison"]["count"], 1);
 }
 
@@ -158,6 +158,7 @@ fn branch_and_worktree_creation_preserve_session_and_exclude_pending_files() {
 
 #[test]
 fn switch_is_directory_specific_guarded_and_preview_bound() {
+    crate::language::set(Some("zh-CN"));
     let f = Fixture::new();
     f.seed();
     let other = f.tree("parallel");
@@ -271,6 +272,7 @@ fn detached_missing_locked_unborn_and_no_main_remain_explicit() {
 
 #[test]
 fn switch_never_overwrites_an_ignored_local_file_and_checks_operation_state() {
+    crate::language::set(Some("zh-CN"));
     let f = Fixture::new();
     f.seed();
     fs::write(f.repo.join(".gitignore"), "cache.txt\n").unwrap();
@@ -328,7 +330,7 @@ fn an_unchecked_branch_is_comparable_only_by_its_own_repository_and_tip() {
     assert_eq!(
         f.run(json!({"kind":"patch","target":key,"scope":"compare","token":old["token"],"path":"lines.txt"}))
             .unwrap_err(),
-        STALE
+        msg_stale()
     );
     let new = f.run(compare.clone()).unwrap();
     assert_eq!(new["comparison"]["count"], 0);

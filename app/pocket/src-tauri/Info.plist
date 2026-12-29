@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>NSCameraUsageDescription</key>
-  <string>扫描 Mac 端 Vimber 显示的配对二维码，用于连接你的会话。</string>
+  <string>Scan the pairing QR code in Vimber on your Mac to connect to your sessions.</string>
   <key>CFBundleDisplayName</key><string>Vimber Pocket</string>
   <key>UISupportedInterfaceOrientations~ipad</key>
   <array>

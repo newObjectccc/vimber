@@ -1,4 +1,6 @@
 /** @jsxImportSource preact */
+import { LanguagePicker } from './language.jsx';
+import { tr, feedback } from './i18n.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ArrowLeft, ArrowRight, ScanLine, LockKeyhole, ShieldCheck, X, LoaderCircle, KeyRound, Copy } from 'lucide-preact';
 import { native, settings, cameraAllowed, scanCode, stopScan, backListener } from './native.js';
@@ -64,7 +66,7 @@ export function Start({ client, s, demo }) {
   async function camera() {
     if (scanning.current) return;
     setError('');
-    if (!native) { setStep('paste'); setError('请在手机 App 中使用相机。'); return; }
+    if (!native) { setStep('paste'); setError(tr('Use the mobile app to access the camera.')); return; }
     const attempt = ++trying.current;
     try {
       const granted = await cameraAllowed();
@@ -77,61 +79,61 @@ export function Start({ client, s, demo }) {
       if (attempt === trying.current && scanning.current) submit(code);
     } catch {
       if (attempt !== trying.current) return;
-      if (scanning.current) { stop(); setError('没有读到二维码，请重试或粘贴配对码。'); }
-      else if (!step) setError('无法使用相机，请检查权限或粘贴配对码。');
+      if (scanning.current) { stop(); setError(tr('Couldn’t read the QR code. Try again or paste the pairing code.')); }
+      else if (!step) setError(tr('Can’t use the camera. Check permissions or paste the pairing code.'));
     }
   }
   if (step === 'scan') return <div class="scanView">
-    <button class="round" onClick={stop} aria-label="取消扫码"><X/></button>
-    <div class="reticle"/><b>对准 Mac 上的配对码</b>
+    <button class="round" onClick={stop} aria-label={tr('Cancel scan')}><X/></button>
+    <div class="reticle"/><b>{tr('Point at the pairing code on your Mac')}</b>
   </div>;
   const primary = !step && !busy && s.stage === 'start';
-  const pasteError = s.error?.startsWith('请扫描') ? '配对码格式不对，请从 Mac 重新复制。' : s.error;
+  const pasteError = feedback(s.error)?.startsWith(tr('Scan')) ? tr('Invalid pairing code. Copy it again from your Mac.') : s.error;
   return <main class={step === 'paste' ? 'start paste' : 'start'}>
-    <div class="startTop"><span>Vimber Pocket</span>{primary && <button class="textButton" onClick={demo}>体验示例<ArrowRight size={15}/></button>}</div>
+    <div class="startTop"><span>Vimber Pocket</span>{primary && <LanguagePicker compact/>}{primary && <button class="textButton" onClick={demo}>{tr('Try demo')}<ArrowRight size={15}/></button>}</div>
     <div class="startBody">
       {primary && <>
         <Devices/>
-        <h1>连接你的 Mac</h1>
-        <p>在 Mac 上打开「移动端」，<br/>选择「配对新设备」后扫码。</p>
+        <h1>{tr('Connect your Mac')}</h1>
+        <p>{tr('Open Mobile on your Mac.')}<br/>{tr('Select “Pair new device” and scan the code.')}</p>
         <div class="startActions">
-          <button class="primary" onClick={camera}><ScanLine size={21}/>扫描配对码</button>
-          <button class="soft" onClick={() => { stop(); setStep('paste'); }}><Copy size={18}/>粘贴配对码</button>
+          <button class="primary" onClick={camera}><ScanLine size={21}/>{tr('Scan pairing code')}</button>
+          <button class="soft" onClick={() => { stop(); setStep('paste'); }}><Copy size={18}/>{tr('Paste pairing code')}</button>
         </div>
       </>}
       {step === 'paste' && <>
-        <div class="halo"><KeyRound size={32}/></div><h1>粘贴配对码</h1>
-        <p>在 Mac 上选择「复制配对码」，将完整内容粘贴到下方。配对码两分钟内有效。</p>
+        <div class="halo"><KeyRound size={32}/></div><h1>{tr('Paste pairing code')}</h1>
+        <p>{tr('Choose “Copy pairing code” on your Mac and paste the full code below. It’s valid for two minutes.')}</p>
         <form class="startActions" onSubmit={e => { e.preventDefault(); submit(text); }}>
-          <textarea autoFocus autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} rows="3" maxLength={2048} aria-label="配对码" placeholder="vc1:…" value={text} onInput={e => { setText(e.currentTarget.value); if (s.error) client.dismiss(); }}/>
-          <button class="primary" disabled={!text.trim()}>连接 Mac</button>
+          <textarea autoFocus autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} rows="3" maxLength={2048} aria-label={tr('Pairing code')} placeholder="vc1:…" value={text} onInput={e => { setText(e.currentTarget.value); if (s.error) client.dismiss(); }}/>
+          <button class="primary" disabled={!text.trim()}>{tr('Connect to Mac')}</button>
         </form>
-        {(error || pasteError) && <p class="warn" role="alert">{error || pasteError}</p>}
-        <button class="textButton" onClick={stop}><ArrowLeft size={16}/>返回</button>
+        {(error || pasteError) && <p class="warn" role="alert">{feedback(error || pasteError)}</p>}
+        <button class="textButton" onClick={stop}><ArrowLeft size={16}/>{tr('Back')}</button>
       </>}
       {step === 'permission' && <>
-        <div class="halo"><ScanLine size={32}/></div><h1>需要相机权限</h1>
-        <p>允许使用相机即可扫描二维码，也可以直接粘贴配对码。</p>
-        <div class="startActions"><button class="primary" onClick={() => settings().then(stop).catch(stop)}>前往系统设置</button>
-        <button class="soft" onClick={() => setStep('paste')}>粘贴配对码</button></div>
-        <button class="textButton" onClick={stop}>返回</button>
+        <div class="halo"><ScanLine size={32}/></div><h1>{tr('Camera access needed')}</h1>
+        <p>{tr('Allow camera access to scan a QR code, or paste the pairing code.')}</p>
+        <div class="startActions"><button class="primary" onClick={() => settings().then(stop).catch(stop)}>{tr('Open system settings')}</button>
+        <button class="soft" onClick={() => setStep('paste')}>{tr('Paste pairing code')}</button></div>
+        <button class="textButton" onClick={stop}>{tr('Back')}</button>
       </>}
       {busy && <>
-        <div class="halo"><ShieldCheck size={36}/></div><h1>在 Mac 上确认配对</h1>
-        <p>核对两端的六位数字。只有完全一致时，<br class="wideOnly"/>才在 Mac 上选择「允许配对」。</p>
+        <div class="halo"><ShieldCheck size={36}/></div><h1>{tr('Confirm on your Mac')}</h1>
+        <p>{tr('Check the six digits on both devices.')}<br class="wideOnly"/>{" "}{tr('Only allow pairing on your Mac if they match.')}</p>
         <strong class="code" aria-live="polite">{s.code.slice(0,3)} {s.code.slice(3)}</strong>
-        <p aria-live="polite">{s.network === 'online' ? '等待 Mac 确认' : '正在连接 Mac…'} · {Math.max(0, Math.ceil((s.until - now)/1000))} 秒</p>
+        <p aria-live="polite">{s.network === 'online' ? tr('Waiting for Mac confirmation') : tr('Connecting to your Mac…')} · {Math.max(0, Math.ceil((s.until - now)/1000))}{` ${tr('s')}`}</p>
         <small>{s.relayName}</small>
-        <button class="soft" onClick={() => client.cancel()}>取消配对</button>
+        <button class="soft" onClick={() => client.cancel()}>{tr('Cancel pairing')}</button>
       </>}
       {s.stage === 'locked' && <>
-        <div class="halo"><LockKeyhole size={36}/></div><h1>设备尚未解锁</h1>
-        <div class="startActions"><button class="primary" onClick={client.start}>重试</button>
-          <button class="soft" onClick={() => client.remove()}>移除此配对</button></div>
+        <div class="halo"><LockKeyhole size={36}/></div><h1>{tr('Device locked')}</h1>
+        <div class="startActions"><button class="primary" onClick={client.start}>{tr('Retry')}</button>
+          <button class="soft" onClick={() => client.remove()}>{tr('Remove pairing')}</button></div>
       </>}
-      {['loading', 'saving'].includes(s.stage) && <LoaderCircle class="spin" aria-label="请稍候"/>}
-      {step !== "paste" && (error || s.error) && <p class="warn" role="alert">{error || s.error}</p>}
+      {['loading', 'saving'].includes(s.stage) && <LoaderCircle class="spin" aria-label={tr('Please wait')}/>}
+      {step !== "paste" && (error || s.error) && <p class="warn" role="alert">{feedback(error || s.error)}</p>}
     </div>
-    <div class="startFoot"><LockKeyhole size={14}/>会话采用端到端加密</div>
+    <div class="startFoot"><LockKeyhole size={14}/>{tr('End-to-end encrypted sessions')}</div>
   </main>;
 }

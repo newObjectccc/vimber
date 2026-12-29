@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { fullCatalog } from './official/catalog.js';
 import { manageDriver } from './official/manager.js';
 import { managePackage } from './packages/manager.js';
@@ -21,9 +22,9 @@ async function pasteTask(h) {
   let text = '', hint = '';
   try {
     text = await h.host.invoke('clipboard_read');
-    if (!text?.trim()) hint = '剪贴板里没有文字，可以直接在这里写。';
-    else if (text.length > 16000) hint = '文字超过 16000 个字符，请选取重点后重新粘贴。';
-  } catch { hint = '无法读取剪贴板，请在下面粘贴或输入文字。'; }
+    if (!text?.trim()) hint = tr('The clipboard has no text. Type here instead.');
+    else if (text.length > 16000) hint = tr('Text exceeds 16,000 characters. Copy a shorter excerpt.');
+  } catch { hint = tr('Can’t read the clipboard. Paste or type below.'); }
   if (h.panel !== 'today' || h.demo || h.spec !== spec || h.dialog.open) return;
   manual(h,null,hint);
   if (!hint) h.dialog.querySelector('[name=body]').value = text;
@@ -31,17 +32,17 @@ async function pasteTask(h) {
 
 function manual(h, old, hint = '') {
   const quick = h.panel === 'today' && !old;
-  const fields = quick ? `${hint ? explain(hint) : ''}<label>有什么事要跟进？
-      <textarea required name="body" rows="5" maxlength="16000" placeholder="直接贴一段邮件、对话或需求。第一行会作为标题。"></textarea></label>
-      <details class="vc-block"><summary>补充标题、项目或原文链接</summary>
-        <label>自定标题<input name="title" maxlength="300"></label>
-        <label>项目代号<input name="project" maxlength="100" placeholder="如 PAY"></label>
-        <label>原文链接<input name="url" type="url" maxlength="4096" placeholder="https://"></label>
-      </details><p class="vc-sub">${h.demo ? '将切换到你的工作。' : ''}只保存到本机，不会调用 Agent。</p>` : manualFields(old);
-  h.ask(old ? '编辑本地任务' : quick ? '加入今天' : '添加任务', fields, old ? '保存修改' : quick ? '加入今天' : '保存到我的任务', async values => {
+  const fields = quick ? `${hint ? explain(hint) : ''}<label>${tr('What needs follow-up?')}
+      <textarea required name="body" rows="5" maxlength="16000" placeholder="${tr('Paste an email, conversation or request. The first line becomes the title.')}"></textarea></label>
+      <details class="vc-block"><summary>${tr('Add a title, project or source link')}</summary>
+        <label>${tr('Custom title')}<input name="title" maxlength="300"></label>
+        <label>${tr('Project code')}<input name="project" maxlength="100" placeholder="${tr('For example PAY')}"></label>
+        <label>${tr('Source link')}<input name="url" type="url" maxlength="4096" placeholder="https://"></label>
+      </details><p class="vc-sub">${tr('{0}Saved locally. No agent will be called.', h.demo ? tr('Switching to your work. ') : '')}</p>` : manualFields(old);
+  h.ask(old ? tr('Edit local task') : quick ? tr('Add to Today') : tr('Add task'), fields, old ? tr('Save changes') : quick ? tr('Add to Today') : tr('Save to My Tasks'), async values => {
     const data = Object.fromEntries(values);
     if (quick && !data.title.trim()) data.title = [...data.body.trim().split('\n')[0]].slice(0,80).join('');
-    if (!data.title.trim()) throw new Error('请粘贴要跟进的内容。');
+    if (!data.title.trim()) throw new Error(tr('Paste the material to follow up.'));
     const item = await h.rpc('manual', { ...data, previous: old ? ref(old) : null });
     await h.refresh();
     if (h.demo) h.setEnvironment(false);
@@ -52,7 +53,7 @@ function manual(h, old, hint = '') {
 }
 
 function derive(h) {
-  h.ask('创建派生插件', deriveFields(h), '创建并加载', async v => {
+  h.ask(tr('Create a plugin variant'), deriveFields(h), tr('Create and load'), async v => {
     const draft = { parent:v.get('parent'), id:v.get('id').trim(), title:v.get('title').trim(), key:v.get('key').trim() };
     if (v.has('custom')) {
       const feeds = v.get('feed').split(/[\s,，]+/).filter(Boolean);
@@ -60,27 +61,27 @@ function derive(h) {
     }
     const candidate = await h.rpc('derive', { draft, save:false });
     const { files, switches, offline } = await fullCatalog(h);
-    if (offline) throw Error('请重新加载插件后再试');
-    if (files.filter(f => !f.builtin && !f.package && f.file.endsWith('.json')).length >= 64) throw new Error('插件目录已满，请先整理配置文件');
-    if (files.some(f => f.file === candidate.file)) throw new Error('已有同名文件，请更换插件标识');
+    if (offline) throw Error(tr('Reload plugins and try again'));
+    if (files.filter(f => !f.builtin && !f.package && f.file.endsWith('.json')).length >= 64) throw new Error(tr('Plugin directory full. Review your configuration files first.'));
+    if (files.some(f => f.file === candidate.file)) throw new Error(tr('A file with this name exists. Choose another plugin ID.'));
     const preview = resolvePlugins([...files, candidate], switches);
     const issue = preview.issues.find(i => i.file === candidate.file);
     if (issue) throw new Error(issue.message);
     const before = resolvePlugins(files, switches);
     if (preview.issues.length > before.issues.length || before.plugins.some(p =>
-      !preview.plugins.some(q => q.id === p.id && q.file === p.file))) throw new Error('与其他插件的配置冲突，请更换标识或快捷键');
+      !preview.plugins.some(q => q.id === p.id && q.file === p.file))) throw new Error(tr('Conflict with another plugin. Change the ID or shortcut.'));
     await h.rpc('derive', { draft, save:true });
     await h.reload();
     const p = h.registry.plugins.find(q => q.id === draft.id);
-    h.notice(p?.enabled ? '已创建 ' + p.view.title + ' · :' + p.command + (p.keys.open ? ' · ' + keyHint('plugin.' + p.id,menuTitle(keymap) + ' ' + draft.key) : '') : '文件已保存，请在插件管理检查启用状态');
+    h.notice(p?.enabled ? `${tr('Created')} ` + p.view.title + ' · :' + p.command + (p.keys.open ? ' · ' + keyHint('plugin.' + p.id,menuTitle(keymap) + ' ' + draft.key) : '') : tr('File saved. Check its status in the plugin manager.'));
   });
   previewDerived(h.dialog.querySelector('form'),h.registry);
 }
 
 async function commitPlan(h, p, proposal) {
-  if (p.auto && !p.isolated && hasOtherWriter(h, p.workspace)) throw new Error('目录当前有其他活动，请先核对工作区。');
+  if (p.auto && !p.isolated && hasOtherWriter(h, p.workspace)) throw new Error(tr('Another task is active in this directory. Check the workspace first.'));
   await h.host.flush();
-  if (proposal && !validProposal(h,proposal)) throw new Error('内容或目标有变化，请返回今天重新确认。');
+  if (proposal && !validProposal(h,proposal)) throw new Error(tr('The content or target changed. Return to Today and confirm again.'));
   const r = await h.rpc('dispatch', { plan: p });
   h.forms.delete([p.plugin, false, p.items[0].id].join('/'));
   h.proposal = null;
@@ -109,11 +110,11 @@ async function dispatch(h, quickAuto = false) {
     const proposal = h.proposal;
     if (!validProposal(h,proposal) || !proposal.prompt || proposal.error) {
       await previewProposal(h);
-      throw new Error('内容有变化，请看清当前安排再确认。');
+      throw new Error(tr('Content changed. Check the current plan before confirming.'));
     }
     if (!quickAuto && !p.auto) return commitPlan(h,p,proposal);
     if (quickAuto) {
-      if (!proposal.quick || p.card || p.agent !== 'codex') throw new Error('自动执行需要新建 Codex 会话。');
+      if (!proposal.quick || p.card || p.agent !== 'codex') throw new Error(tr('Automatic execution requires a new Codex session.'));
       p.auto = true;
       p.isolated = true;
     }
@@ -122,9 +123,9 @@ async function dispatch(h, quickAuto = false) {
   const base = p.auto ? await h.rpc('preflight', { workspace: p.workspace, id: p.id, isolated: p.isolated }) : null;
   if (base) Object.assign(p, { expectedBase: base.base, expectedBranch: base.branch });
   if (p.auto && !p.isolated && hasOtherWriter(h, p.workspace)) {
-    throw new Error('同一目录还有活跃会话或流程。请先完成当前任务，或者勾选独立 Git 工作树。');
+    throw new Error(tr('Another session or workflow is active in this directory. Finish it first or choose a separate Git worktree.'));
   }
-  h.ask('确认派发内容', previewFields(h, p, prompt, base), p.auto ? '授权并开始执行' : '保存草稿并关联',
+  h.ask(tr('Review assignment'), previewFields(h, p, prompt, base), p.auto ? tr('Authorize and start') : tr('Save and link draft'),
     () => commitPlan(h,p));
 }
 
@@ -136,9 +137,9 @@ function hasOtherWriter(h, path) {
 function related(h, f) {
   const others = inbox(h.data, h.spec).pending.filter(r => r.id !== f.item.id);
   const fields = others.map(({ item }) => `<label class="vc-check vc-related"><input name="related" type="checkbox" value="${esc(item.id)}"${check(f.related.some(i => i.id === item.id))}>${provider(item.source)} ${esc(item.title)}</label>`).join('');
-  h.ask('关联资料', explain('只合并你选中的任务，一次最多附加 5 条。派发期间这些任务不会再单独派发。') + fields, '应用', values => {
+  h.ask(tr('Related material'), explain(tr('Only tasks you select are combined. Attach up to five. They won’t be dispatched separately while this assignment runs.')) + fields, tr('Apply'), values => {
     const ids = values.getAll('related');
-    if (ids.length > 5) throw new Error('最多附加 5 条资料');
+    if (ids.length > 5) throw new Error(tr('Attach up to five items'));
     f.related = others.filter(r => ids.includes(r.id)).map(r => ref(r.item)); h.paint();
   });
 }
@@ -168,7 +169,7 @@ async function saveRoute(h, row, f, forget) {
   }
   f.mapped = route.mapped && route.path === f.workspace;
   h.paint();
-  h.notice(forget ? '已清除本机选择，后续任务按插件配置匹配。' : '已记住 ' + project + ' 的工作区，仅在此插件生效。');
+  h.notice(forget ? tr('Local choice cleared. Future tasks will use plugin matching rules.') : `${tr('Remembered the workspace for')} ` + project + ` ${tr('in this plugin only.')}`);
 }
 
 async function changeRun(h, run, kind, values = {}) {
@@ -184,37 +185,37 @@ async function flow(h, op) {
   const r = h.run;
   if (!r) return;
   if (op === 'cancel') {
-    return h.ask('停止这条流程？', explain(h.demo ? '示例任务会回到待派发。' :
-      (worker(r) ? '会请求终止本次自动执行。' : '会停止后续步骤，手动启动的终端仍会继续运行。') +
-      '已有会话、代码改动和记录会保留。请先检查实际进度再重新派发。'), '停止流程', () => changeRun(h, r, 'cancel'), true);
+    return h.ask(tr('Stop this workflow?'), explain(h.demo ? tr('The sample task will return to the queue.') :
+      (worker(r) ? tr('Vimber will request that this automatic run stop.') : tr('Later steps will stop. Manually started terminals will keep running.')) +
+      ' ' + tr('Existing sessions, changes and records will remain. Check progress before assigning again.')), tr('Stop workflow'), () => changeRun(h, r, 'cancel'), true);
   }
   if (h.demo) return changeRun(h, r, op);
   const review = reviewing(r), card = review ? r.reviewCard : r.card;
   switch (op) {
     case 'canvas':
-      if (!h.host.byId(r.card)) throw new Error('开发会话已收起，请从侧栏历史恢复原卡片。');
+      if (!h.host.byId(r.card)) throw new Error(tr('Development session archived. Restore the original card from sidebar history.'));
       h.exit(); h.host.canvas(r); return;
     case 'draft': {
       const prompt = await h.rpc('prompt', { id: r.id, review });
-      h.ask(review ? '独立复审材料' : '开发草稿', `<pre class="vc-code">${esc(prompt)}</pre>`, '复制内容', async () => {
+      h.ask(review ? tr('Independent review material') : tr('Implementation draft'), `<pre class="vc-code">${esc(prompt)}</pre>`, tr('Copy content'), async () => {
         await h.rpc('copyPrompt', { id: r.id, review });
-        h.notice('内容已复制。请先检查会话，再粘贴发送。');
+        h.notice(tr('Copied. Check the session before pasting and sending.'));
       });
       return;
     }
     case 'reveal': await h.rpc('revealWorktree', { id: r.id }); return;
     case 'patch': {
       const patch = await h.rpc('patch', { id: r.id });
-      h.ask('交付时冻结的差异', `<pre class="vc-code">${esc(patch)}</pre>`); return;
+      h.ask(tr('Diff captured at handoff'), `<pre class="vc-code">${esc(patch)}</pre>`); return;
     }
     case 'handoff': case 'open-session': {
       const target = h.host.byId(card);
-      if (!target || target.ws !== r.workspace || target.agent !== r.agent || (target.cwd || target.ws) !== (r.worktree || r.workspace)) throw new Error('目标已收起或改变，草稿已保留。请从侧栏恢复原会话。');
+      if (!target || target.ws !== r.workspace || target.agent !== r.agent || (target.cwd || target.ws) !== (r.worktree || r.workspace)) throw new Error(tr('Target archived or changed. Draft kept. Restore the original session from the sidebar.'));
       const rule = h.session(target);
       if (rule.blocked) throw new Error(rule.blocked);
       if (op === 'handoff') {
-        if (target.deliveryPending) throw new Error('发送结果不明，请先打开会话核对。');
-        if (['working', 'waiting', 'starting'].includes(h.status(target))) throw new Error('目标会话正忙或等待授权。请先到画布处理，草稿会保留。');
+        if (target.deliveryPending) throw new Error(tr('Delivery uncertain. Check the original session first.'));
+        if (['working', 'waiting', 'starting'].includes(h.status(target))) throw new Error(tr('The target is busy or waiting for authorization. Check the canvas. Your draft will be kept.'));
         await h.rpc('copyPrompt', { id: r.id, review });
       }
       h.exit(); await h.host.terminal(card, op === 'handoff');
@@ -222,13 +223,13 @@ async function flow(h, op) {
     }
     case 'confirm-receipt': {
       const target = h.host.byId(card);
-      if (!target?.deliveryPending) throw new Error('发送状态已变化，请重新查看。');
-      h.ask('原会话里发生了什么？',
-        '<label>核对结果<select name="receipt" required><option value="" disabled selected>请选择</option>' +
-        '<option value="sent">已经发出，继续跟进</option><option value="draft">没有发出，保留草稿</option></select></label>' +
-        explain('只更新本机记录。未确认时请先取消，不会重新发送。'), '记录结果', async values => {
+      if (!target?.deliveryPending) throw new Error(tr('Send status changed. Check again.'));
+      h.ask(tr('What happened in the original session?'),
+        `<label>${tr('Verify outcome')}<select name="receipt" required><option value="" disabled selected>${tr('Choose an option')}</option>` +
+        `<option value="sent">${tr('Sent, continue tracking')}</option><option value="draft">${tr('Unsent, keep draft')}</option></select></label>` +
+        explain(tr('Updates the local record only. Cancel if unsure. Nothing will be resent.')), tr('Record outcome'), async values => {
           if (!target.deliveryPending || h.host.byId(card)!==target || h.run?.seq !== r.seq ||
-              h.run?.id !== r.id || h.session(target).blocked) throw new Error('会话已变化，请重新核对。');
+              h.run?.id !== r.id || h.session(target).blocked) throw new Error(tr('Session changed. Check again.'));
           if (values.get('receipt') === 'sent') await changeRun(h,r,'sent');
           delete target.deliveryPending;
           try { await h.host.flush(); }
@@ -238,44 +239,44 @@ async function flow(h, op) {
       return;
     }
     case 'sent':
-      h.ask('确认已在终端发送？', explain('这是对实际发送的手动确认。此操作不会再向会话发送内容。'), '我已发送', () => changeRun(h, r, op)); return;
+      h.ask(tr('Confirm it was sent in the terminal?'), explain(tr('This records your confirmation. Nothing else will be sent to the session.')), tr('I sent it'), () => changeRun(h, r, op)); return;
     case 'deliver':
-      h.ask('确认本次开发交付', textField('实际完成了什么', 'summary', 4, 8000, '列出修改的文件、处理方式或提交 ID') +
-        textField('验证证据', 'verification', 4, 4000, '填写命令、结果、未覆盖范围。无可用 Git 基线时请附上改动范围。') +
-        explain(r.review ? '确认后重读所有来源，核对版本并为新会话准备独立复审材料。' : '确认后进入验收。'),
-      '确认交付', v => changeRun(h, r, op, Object.fromEntries(v))); return;
+      h.ask(tr('Confirm implementation handoff'), textField(tr('Work completed'), 'summary', 4, 8000, tr('List files changed, approach or commit IDs')) +
+        textField(tr('Verification evidence'), 'verification', 4, 4000, tr('Include commands, results and gaps. Describe the changes if there’s no Git baseline.')) +
+        explain(r.review ? tr('Confirmation rereads all sources, checks versions and prepares an independent review in a new session.') : tr('Confirm to proceed to acceptance.')),
+      tr('Confirm handoff'), v => changeRun(h, r, op, Object.fromEntries(v))); return;
     case 'reviewed':
-      h.ask('记录独立复审结论', `<label>复审结果<select name="reviewStatus" required><option value="" disabled selected>选择结论</option>
-          <option value="pass">通过</option><option value="changes">需修改</option><option value="blocked">受阻</option></select></label>` +
-        textField('复审结论', 'summary', 6, 8000, '逐条核对验收条件和实际改动，标明需修改的地方与遗漏。'),
-        '保存结论', v => changeRun(h, r, op, Object.fromEntries(v))); return;
+      h.ask(tr('Record independent review'), `<label>${tr('Review result')}<select name="reviewStatus" required><option value="" disabled selected>${tr('Choose a result')}</option>
+          <option value="pass">${tr('Passed')}</option><option value="changes">${tr('Changes needed')}</option><option value="blocked">${tr('Blocked')}</option></select></label>` +
+        textField(tr('Review conclusion'), 'summary', 6, 8000, tr('Check each acceptance criterion against the changes. Describe gaps and required fixes.')),
+        tr('Save review'), v => changeRun(h, r, op, Object.fromEntries(v))); return;
     case 'previous': h.showRun(r.origin, h.fromCanvas, h.fromManager); return;
     case 'sendBack':
-      h.ask('退回原会话修改？', explain('本轮记录会保留。把复审意见和原任务放到原开发会话的下一份草稿里，由你确认发送。交付后另开复审会话，后续步骤由你手动确认。'),
-        '生成修改草稿', async () => {
+      h.ask(tr('Return to the original session for changes?'), explain(tr('This round stays on record. Review notes and the original task become a draft in the original development session. Confirm before sending. After delivery, start a separate review session and confirm each remaining step manually.')),
+        tr('Draft revisions'), async () => {
           await h.host.flush();
           const draft = await h.rpc('action', { action: { id:r.id, seq:r.seq, kind:op } });
           await h.refresh(); h.showRun(draft.id,h.fromCanvas,h.fromManager);
         }); return;
     case 'reopen':
       await h.rpc('hide', { ...ref(reviewBasis(r)[0]), hidden:false });
-      await h.refresh(); h.notice('已把主任务移回待派发，原验收记录保留。'); return;
+      await h.refresh(); h.notice(tr('Main task returned to the queue. Previous acceptance records kept.')); return;
     case 'takeOver':
-      h.ask('转为人工处理？', explain('请先确认原进程已停止，检查已有改动和会话。此后不会自动重发，交付与复审由你确认。'),
-        '转为人工', () => changeRun(h, r, op)); return;
+      h.ask(tr('Switch to manual handling?'), explain(tr('Confirm the original process has stopped. Check existing changes and sessions. There will be no automatic retries. You will confirm delivery and review.')),
+        tr('Switch to manual'), () => changeRun(h, r, op)); return;
     case 'accept': {
       const concern = reviewConcern(r);
       const remaining = reminders(r,h.state).filter(m => !m.done).length;
-      h.ask(concern ? '复审未通过，仍要验收？' : '确认验收？',
-        explain(hasNewerInput(r, h.data) ? '任务或关联资料已有新版本。本次仅验收已核对的版本，新内容会回到待派发。'
-          : '确认已核对修改和验证结果。关联任务的当前版本将一起在本地归档，不会向外部来源回写。') +
-        (remaining ? explain('还有 ' + remaining + ' 件需要你回复或决定，验收后会留在「今天」。') : '') +
-        (concern ? textField('人工验收依据', 'summary', 4, 500, '请说明如何核实并解决复审中的问题。') : ''),
-        remaining ? '验收，保留提醒' : '验收并归档', v => changeRun(h, r, op, Object.fromEntries(v)), concern); return;
+      h.ask(concern ? tr('Accept despite failed review?') : tr('Accept this delivery?'),
+        explain(hasNewerInput(r, h.data) ? tr('The task or attached material changed. Only the reviewed version will be accepted. New content returns to the queue.')
+          : tr('Confirm you checked the changes and evidence. Current versions of linked tasks will be archived locally without updating external sources.')) +
+        (remaining ? explain(`${tr('You still have')} ` + remaining + ` ${tr('items to reply to or decide on. They will stay in Today after acceptance.')}`) : '') +
+        (concern ? textField(tr('Reason for manual acceptance'), 'summary', 4, 500, tr('Describe how you verified and resolved the review findings.')) : ''),
+        remaining ? tr('Accept and keep reminder') : tr('Accept and archive'), v => changeRun(h, r, op, Object.fromEntries(v)), concern); return;
     }
     case 'useNew':
-      h.ask('按更新后的原文复审？', explain('首次派发的原文仍会保留。复审使用刚才核对的版本，若再次发生变动会继续暂停。'),
-        '继续复审', () => changeRun(h, r, op)); return;
+      h.ask(tr('Review the updated source?'), explain(tr('The original assignment will be kept. Review will use the verified version and pause again if it changes.')),
+        tr('Continue review'), () => changeRun(h, r, op)); return;
     case 'recheck': return changeRun(h, r, op);
   }
 }
@@ -303,11 +304,11 @@ export async function operate(h, op, { id, version, tab, source, folder, example
     case 'sync': void h.syncAll().catch(e => h.notice(e,true)); return;
     case 'sync-full': case 'sync-one': return h.syncSource(source, { full: op === 'sync-full' });
     case 'connect':
-      h.ask('连接 ' + sourceName(source), connectionFields(source, h.feeds.find(x => x.source === source)), '连接并同步',
+      h.ask(`${tr('Connect')} ` + sourceName(source), connectionFields(source, h.feeds.find(x => x.source === source)), tr('Connect and sync'),
         v => h.syncSource(source, { token: v.get('token').trim(), remember: v.has('remember'), folder: v.get('folder') })); return;
     case 'disconnect':
-      h.ask('断开 ' + sourceName(source) + '？', explain('连接信息与同步缓存会清除。已派任务的原始快照会保留，依赖此来源的复审将暂停。'),
-        '确认断开', async () => {
+      h.ask(`${tr('Disconnect')} ` + sourceName(source) + tr('?'), explain(tr('Connection details and sync cache will be cleared. Snapshots of assigned tasks will remain. Reviews that depend on this source will pause.')),
+        tr('Confirm disconnect'), async () => {
           await h.rpc('disconnect', { source }); h.syncErrors.delete(source); await h.refresh();
         }, true); return;
     case 'folder': await h.rpc('openFolder', { folder }); return;
@@ -319,17 +320,17 @@ export async function operate(h, op, { id, version, tab, source, folder, example
     }
     case 'open-plugin': h.open(h.registry.active.find(p => p.id === id)); return;
     case 'reload':
-      h.forms.clear(); await h.reload(); h.notice(h.registry.issues.length ? '已加载可用插件，请检查配置提示' : '配置已重新加载'); return;
+      h.forms.clear(); await h.reload(); h.notice(h.registry.issues.length ? tr('Available plugins loaded. Check configuration warnings.') : tr('Configuration reloaded')); return;
     case 'install':
       await h.rpc('install', { example }); await h.reload();
-      h.notice(example === 'personal' ? '已生成 plugins/personal.json，可在插件目录中修改。' : 'Team Triage 已安装 · ' + menuTitle(keymap) + ' r 打开');
+      h.notice(example === 'personal' ? tr('Created plugins/personal.json. Edit it in the plugins folder.') : `${tr('Team Triage installed ·')} ` + menuTitle(keymap) + ` ${tr('r to open')}`);
       return;
     case 'choose-project': return chooseWorkspace(h,f,await h.host.invoke('choose_project'));
     case 'new-workspace':
-      h.ask('添加工作区', `<label>本机项目目录<input name="path" placeholder="~/Projects/my-app" required></label>` +
-        explain('选择已有目录。此操作只把它添加到画布，不改动目录里的文件。'), '添加并选择', async v => {
+      h.ask(tr('Add workspace'), `<label>${tr('Local project directory')}<input name="path" placeholder="~/Projects/my-app" required></label>` +
+        explain(tr('Choose an existing directory to add to the canvas. Files inside stay unchanged.')), tr('Add and select'), async v => {
         const path = v.get('path').trim();
-        if (!path) throw new Error('请输入项目目录。');
+        if (!path) throw new Error(tr('Enter a project directory.'));
         return chooseWorkspace(h,f,path);
       }); return;
     case 'all': case 'clear-search': h.resetFilter(); break;
@@ -346,7 +347,7 @@ export async function operate(h, op, { id, version, tab, source, folder, example
     case 'add': manual(h); return;
     case 'edit': manual(h, row.item); return;
     case 'compare-accepted':
-      if (row?.prior) h.ask('对照任务版本', h.views.versionDiff(row.prior, row.item));
+      if (row?.prior) h.ask(tr('Compare task versions'), h.views.versionDiff(row.prior, row.item));
       return;
     case 'hide': case 'restore':
       if (h.demo) {
@@ -357,12 +358,12 @@ export async function operate(h, op, { id, version, tab, source, folder, example
         return;
       }
       await h.rpc('hide', { ...ref(row.item), hidden: op === 'hide' });
-      await h.refresh(); h.notice(op === 'hide' ? '已归档，可从归档恢复。' : '已移回待派发'); return;
+      await h.refresh(); h.notice(op === 'hide' ? tr('Archived. Restore it from the archive.') : tr('Back in the queue')); return;
     case 'original': await h.rpc('original', { id, version }); return;
     case 'related': related(h, f); return;
     case 'adopt': case 'notes':
-      h.ask(op === 'adopt' ? '核对 AI 建议' : '补充验收条件', `<label>只用于这次派发<textarea rows="7" name="notes" maxlength="4000" placeholder="例如，回归并发退款并附上测试结果。">${esc(op === 'adopt' ? f.suggestion : f.notes)}</textarea></label>`,
-        op === 'adopt' ? '加入派发说明' : '保存', v => {
+      h.ask(op === 'adopt' ? tr('Review AI suggestion') : tr('Additional acceptance criteria'), `<label>${tr('For this assignment only')}<textarea rows="7" name="notes" maxlength="4000" placeholder="${tr('For example, test concurrent refunds and attach the results.')}">${esc(op === 'adopt' ? f.suggestion : f.notes)}</textarea></label>`,
+        op === 'adopt' ? tr('Add to instructions') : tr('Save'), v => {
           f.notes = v.get('notes').trim(); h.proposal = null; h.paint();
           if (h.panel === 'handoff') return previewProposal(h);
         }); return;
@@ -378,16 +379,16 @@ export async function operate(h, op, { id, version, tab, source, folder, example
     case 'preview-plan': {
       if (h.demo) {
         const originals = [f.item,...f.related].map(r=>h.data.items.find(i=>i.id===r.id)).filter(Boolean);
-        h.ask('示例 · 完整原文',originals.map(i=>`<h3>${esc(i.title)}</h3><p class="vc-copyable">${esc(i.body)}</p>`).join('')+
+        h.ask(tr('Demo · Full source'),originals.map(i=>`<h3>${esc(i.title)}</h3><p class="vc-copyable">${esc(i.body)}</p>`).join('')+
           (f.notes ? explain(f.notes) : ''));
         return;
       }
       if (f.auto) return dispatch(h);
       const proposal = h.proposal;
-      if (!validProposal(h,proposal) || !proposal.prompt) return h.notice('请检查项目和资料，再预览内容。',true);
+      if (!validProposal(h,proposal) || !proposal.prompt) return h.notice(tr('Check the project and material, then preview the content.'),true);
       const { plan:p,prompt,delivery } = proposal;
-      h.ask('确认派发内容',previewFields(h,p,prompt,null,!!delivery),
-        delivery ? '确认并发送' : '保存草稿',() => commitPlan(h,p,proposal)); return;
+      h.ask(tr('Review assignment'),previewFields(h,p,prompt,null,!!delivery),
+        delivery ? tr('Confirm and send') : tr('Save draft'),() => commitPlan(h,p,proposal)); return;
     }
     case 'quick-auto': await dispatch(h,true); return;
     case 'dispatch': await dispatch(h); return;

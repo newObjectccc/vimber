@@ -1,4 +1,6 @@
 /** @jsxImportSource preact */
+import { LanguagePicker } from './language.jsx';
+import { tr, feedback } from './i18n.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Check, Laptop, MessageSquareText, WifiOff } from 'lucide-preact';
 import { backListener } from './native.js';
@@ -12,32 +14,33 @@ import { AddProject } from './projects.jsx';
 function Settings({ client, s, close }) {
   const [forget, setForget] = useState(false);
   const online = s.network === 'online';
-  return <Sheet title="连接与权限" close={close}>
+  return <Sheet title={tr('Connection and permissions')} close={close}>
     <div class="deviceRow"><Laptop size={26}/><div>
-      <b>{s.name || '我的 Mac'}</b>
-      <small>{s.workspace || '等待同步'} · {s.demo ? '离线示例' : online ? '已连接' : '暂时离线'}</small>
+      <b>{s.name || tr('My Mac')}</b>
+      <small>{s.workspace || tr('Waiting for sync')} · {s.demo ? tr('Offline demo') : online ? tr('Connected') : tr('Temporarily offline')}</small>
     </div></div>
+    <LanguagePicker/>
     <div class="facts">
-      <div>查看对话 <Check size={17}/></div>
-      <div>添加项目 <span>{s.projectRoot || '未允许'}</span></div>
-      <div>发送回复 <span>{s.permissions.reply ? '已允许' : '未允许'}</span></div>
-      <div>Claude 单次审批 <span>{s.permissions.approve ? '已允许' : '未允许'}</span></div>
-      <div>发送图片和文件 <span>{s.permissions.upload ? '已允许' : '未允许'}</span></div>
-      <div>下载 Agent 回复中的 APK <span>{s.permissions.download ? '已允许' :
-        s.permissions.download === false ? '未允许' : s.features ? '需更新 Mac' : '等待同步'}</span></div>
-      <div>新建、收起和恢复 <span>{s.permissions.manage ? '已允许' : '未允许'}</span></div>
-      <div>删除卡片 <span>{s.permissions.erase ? '需二次确认' : '未允许'}</span></div>
+      <div>{`${tr('View conversations')} `}<Check size={17}/></div>
+      <div>{`${tr('Add project')} `}<span>{s.projectRoot || tr('Not allowed')}</span></div>
+      <div>{`${tr('Send replies')} `}<span>{s.permissions.reply ? tr('Allowed') : tr('Not allowed')}</span></div>
+      <div>{`${tr('One-time Claude approval')} `}<span>{s.permissions.approve ? tr('Allowed') : tr('Not allowed')}</span></div>
+      <div>{`${tr('Send images and files')} `}<span>{s.permissions.upload ? tr('Allowed') : tr('Not allowed')}</span></div>
+      <div>{`${tr('Download APKs from agent replies')} `}<span>{s.permissions.download ? tr('Allowed') :
+        s.permissions.download === false ? tr('Not allowed') : s.features ? tr('Update Mac app') : tr('Waiting for sync')}</span></div>
+      <div>{`${tr('Create, archive and restore')} `}<span>{s.permissions.manage ? tr('Allowed') : tr('Not allowed')}</span></div>
+      <div>{`${tr('Delete card')} `}<span>{s.permissions.erase ? tr('Confirmation required') : tr('Not allowed')}</span></div>
     </div>
-    <p>{s.demo ? '示例内容只在本机显示，不会发送给电脑。退出示例将清空本次体验的内容。' :
-      '在 Mac 右下角打开「移动端」，点设备旁的「权限」可调整授权。对话和附件采用端到端加密。草稿只在本次使用期间保留。'}</p>
-    {s.demo ? <button class="primary block" onClick={() => client.remove()}>退出示例</button> :
+    <p>{s.demo ? tr('Demo data stays on this device and is cleared when you exit the demo.') :
+      tr('Open Mobile at the bottom right on your Mac, then Permissions beside this device. Conversations and attachments are end-to-end encrypted. Drafts last for this run only.')}</p>
+    {s.demo ? <button class="primary block" onClick={() => client.remove()}>{tr('Exit demo')}</button> :
       forget ? <>
-        <p class="warn">将清除此设备的配对信息和未发送草稿。要彻底撤销授权，请在 Mac 上移除设备。</p>
+        <p class="warn">{tr('Removes pairing details and unsent drafts from this device. Remove the device on your Mac to revoke access completely.')}</p>
         <div class="buttons">
-          <button class="soft" onClick={() => setForget(false)}>取消</button>
-          <button class="danger" onClick={() => client.remove()}>确认移除</button>
+          <button class="soft" onClick={() => setForget(false)}>{tr('Cancel')}</button>
+          <button class="danger" onClick={() => client.remove()}>{tr('Confirm removal')}</button>
         </div></> :
-        <button class="soft block" onClick={() => setForget(true)}>移除此 Mac</button>}
+        <button class="soft block" onClick={() => setForget(true)}>{tr('Remove this Mac')}</button>}
   </Sheet>;
 }
 
@@ -119,37 +122,37 @@ export function Sessions({ client, s }) {
 
   return <main class={'sessions' + (card ? ' detail' : '') + (collapsed && wide && card ? ' collapsed' : '')}>
     {!online && <div class="offline" role="status"><WifiOff size={17}/>
-      <span>{s.error || (s.network === 'connecting' ? '正在连接 Mac…' : '连接已断开。请保持 Mac 唤醒并打开应用。')}</span>
-      <button onClick={client.retry}>重连</button>
+      <span>{feedback(s.error) || (s.network === 'connecting' ? tr('Connecting to your Mac…') : tr('Disconnected. Keep your Mac awake with Vimber open.'))}</span>
+      <button onClick={client.retry}>{tr('Reconnect')}</button>
     </div>}
     {s.notice && <button class="notice" onClick={() => { client.dismiss(); if (s.notice.id) choose(s.notice.id); }}>
-      {s.notice.text}
+      {feedback(s.notice.text)}
     </button>}
     <div class="split">
       <Sidebar key={s.project} s={s} client={client} choose={choose} search={search} setSearch={setSearch} panel={panel} setPanel={setPanel}/>
       {card ? <Thread key={card.id} s={s} client={client} card={card} panel={panel} setPanel={setPanel}
         review={setReview} back={() => choose(null)} wide={wide} collapsed={collapsed} toggle={() => setCollapsed(!collapsed)}/> :
-        <div class="emptyDetail placeholder"><MessageSquareText size={34}/><b>选择一个会话</b><p>从左侧打开 Mac 上的对话。</p></div>}
+        <div class="emptyDetail placeholder"><MessageSquareText size={34}/><b>{tr('Choose a session')}</b><p>{tr('Open a conversation from your Mac on the left.')}</p></div>}
     </div>
     {review && review.token === s.request?.token && online &&
-      <Sheet title={review.allow ? '只允许本次运行？' : '拒绝这次请求？'} close={() => setReview(null)}>
+      <Sheet title={review.allow ? tr('Allow this run only?') : tr('Reject this request?')} close={() => setReview(null)}>
         <p>{s.workspace} · {card?.title}</p>
         <pre class="confirmCommand" dir="ltr">{s.request.command}</pre>
-        <p>{s.demo ? '这是离线示例，不会执行任何命令。' : review.allow ? 'Claude 将在你的 Mac 上运行上方命令。请仔细核对完整内容。' : 'Claude 会收到拒绝结果。'}</p>
-        <div class="buttons"><button class="soft" onClick={() => setReview(null)}>取消</button>
+        <p>{s.demo ? tr('This is an offline demo. No commands will run.') : review.allow ? tr('Claude will run the command above on your Mac. Check the full command carefully.') : tr('Claude will receive a rejection.')}</p>
+        <div class="buttons"><button class="soft" onClick={() => setReview(null)}>{tr('Cancel')}</button>
           <button class={review.allow ? 'primary' : 'danger'} disabled={!!s.pending}
-            onClick={() => { client.decide(review.token, review.allow); setReview(null); }}>{review.allow ? '允许一次' : '确认拒绝'}</button>
+            onClick={() => { client.decide(review.token, review.allow); setReview(null); }}>{review.allow ? tr('Allow once') : tr('Confirm rejection')}</button>
         </div>
       </Sheet>}
     {panel === 'settings' && <Settings client={client} s={s} close={close}/>}
-    {panel?.leave !== undefined && inFlight && <Sheet title="离开当前会话？" close={close}>
-      {s.transfer && <p>离开会停止发送，草稿和已选附件会保留。</p>}
-      {unsaved ? <p>安装包还没保存。离开会丢弃临时文件，下次需要重新下载。</p> :
-        s.download?.stage === 'receiving' && <p>离开会停止下载，下次需要从头开始。</p>}
-      {s.download?.stage === 'saving' && <p>请先完成保存。</p>}
-      <div class="buttons"><button class="soft" onClick={close}>留在会话</button>
+    {panel?.leave !== undefined && inFlight && <Sheet title={tr('Leave this session?')} close={close}>
+      {s.transfer && <p>{tr('Leaving stops the send and keeps your draft and attachments.')}</p>}
+      {unsaved ? <p>{tr('This APK hasn’t been saved. Leaving discards the temporary file. You’ll need to download it again.')}</p> :
+        s.download?.stage === 'receiving' && <p>{tr('Leaving stops the download. You’ll have to start again.')}</p>}
+      {s.download?.stage === 'saving' && <p>{tr('Finish saving first.')}</p>}
+      <div class="buttons"><button class="soft" onClick={close}>{tr('Stay here')}</button>
         <button class="danger" disabled={s.download?.stage === 'saving'} onClick={() => choose(panel.leave, true)}>
-          {unsaved ? '丢弃并离开' : '停止并离开'}
+          {unsaved ? tr('Discard and leave') : tr('Stop and leave')}
         </button>
       </div>
     </Sheet>}

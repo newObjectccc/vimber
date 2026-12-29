@@ -1,3 +1,4 @@
+import { tr, localize } from '../i18n.js';
 import { DEFAULT_PALETTE, esc } from '../ansi.js';
 import { icon } from '../plugins/ui.js';
 import { shortcut } from '../bindings/runtime.js';
@@ -5,7 +6,10 @@ import { activeTheme, appearance, catalogFor, editorTheme, findTheme, localTheme
   matchesTheme, preferences, withoutColors } from './model.js';
 import './picker.css';
 
-const modes = { dark: '深色', light: '浅色' };
+let modes;
+localize(() => {
+  modes = { dark: tr('Dark'), light: tr('Light') };
+});
 const rowId = i => 'theme-option-' + i;
 function swatch({ values: v, roles }) {
   const colors = [roles?.blue || v.color6 || '#78dce8', v.color5 || '#ab9df2',
@@ -24,34 +28,53 @@ export function createThemes(dialog, button, host) {
   const selected = () => catalog.find(t => t.id === draft?.[slot]) || current();
   const $ = sel => dialog.querySelector(sel);
 
-  dialog.innerHTML = `
-    <header><h2 id="th-title">主题</h2>
-      <label class="th-system"><input type="checkbox" id="th-auto">跟随系统</label>
-      <button type="button" data-close aria-label="取消主题预览" title="取消 · Esc">${icon('x',18)}</button>
-    </header>
-    <div class="th-slots" hidden>
-      <button type="button" data-slot="light"></button><button type="button" data-slot="dark"></button>
-    </div>
-    <label class="th-find">${icon('search')}<input id="th-query" type="text" spellcheck="false" autocomplete="off"
-      aria-label="搜索主题" placeholder="搜索主题" aria-controls="th-list"><kbd>/</kbd></label>
-    <div id="th-list" role="listbox" aria-label="配色方案" tabindex="0"></div>
-    <div class="th-room">
-      <section class="th-palette" aria-label="终端配色">
-        <div class="th-codes"></div>
-        <div class="th-ansi"></div>
-        <small>终端 16 色</small>
-      </section>
-    </div>
-    <div class="th-no-results" hidden>没找到匹配的主题</div>
-    <div class="th-error" role="alert" hidden></div>
-    <label class="th-sync"><input type="checkbox" id="th-nvim">
-      <span>新开的 Neovim 跟随主题<small id="th-nvim-info"></small></span>
-    </label>
-    <footer><span><kbd>j k</kbd> 预览　<kbd>Esc</kbd> 取消</span>
-      <button type="button" data-apply>应用 <kbd>↵</kbd></button>
-    </footer>`;
-  const list = $('#th-list'), query = $('#th-query'), auto = $('#th-auto'), nvim = $('#th-nvim');
-  const apply = $('[data-apply]'), error = $('.th-error');
+  let list, query, auto, nvim, apply, error;
+  localize(() => {
+    dialog.innerHTML = `
+      <header><h2 id="th-title">${tr('Theme')}</h2>
+        <label class="th-system"><input type="checkbox" id="th-auto">${tr('Follow system')}</label>
+        <button type="button" data-close aria-label="${tr('Cancel theme preview')}" title="${tr('Cancel · Esc')}">${icon('x',18)}</button>
+      </header>
+      <div class="th-slots" hidden>
+        <button type="button" data-slot="light"></button><button type="button" data-slot="dark"></button>
+      </div>
+      <label class="th-find">${icon('search')}<input id="th-query" type="text" spellcheck="false" autocomplete="off"
+        aria-label="${tr('Search themes')}" placeholder="${tr('Search themes')}" aria-controls="th-list"><kbd>/</kbd></label>
+      <div id="th-list" role="listbox" aria-label="${tr('Color scheme')}" tabindex="0"></div>
+      <div class="th-room">
+        <section class="th-palette" aria-label="${tr('Terminal colors')}">
+          <div class="th-codes"></div>
+          <div class="th-ansi"></div>
+          <small>${tr('16 terminal colors')}</small>
+        </section>
+      </div>
+      <div class="th-no-results" hidden>${tr('No matching themes')}</div>
+      <div class="th-error" role="alert" hidden></div>
+      <label class="th-sync"><input type="checkbox" id="th-nvim">
+        <span>${tr('Match theme in new Neovim windows')}<small id="th-nvim-info"></small></span>
+      </label>
+      <footer><span><kbd>j k</kbd> ${tr('Preview')}　<kbd>Esc</kbd> ${tr('Cancel')}</span>
+        <button type="button" data-apply>${tr('Apply')} <kbd>↵</kbd></button>
+      </footer>`;
+    list = $('#th-list');
+    query = $('#th-query');
+    auto = $('#th-auto');
+    nvim = $('#th-nvim');
+    apply = $('[data-apply]');
+    error = $('.th-error');
+    $('[data-close]').onclick = close;
+    apply.onclick = confirm;
+    query.oninput = () => { if (!saving) populate(); };
+    auto.onchange = () => {
+      draft.system = auto.checked;
+      // The system pair is a separate preference. Switching back to it
+      // should not replace either saved choice with the last fixed scheme.
+      if (!draft.system) draft.fixed = draft[slot];
+      showSlot(draft.system ? systemMode() : 'fixed');
+    };
+    nvim.onchange = () => { draft.nvim = nvim.checked; };
+    for (const btn of dialog.querySelectorAll('[data-slot]')) btn.onclick = () => showSlot(btn.dataset.slot);
+  });
   const focusList = () => list.focus({ preventScroll: true });
   function alert(message = '') {
     error.hidden = !message;
@@ -76,17 +99,17 @@ export function createThemes(dialog, button, host) {
       const mode = btn.dataset.slot;
       btn.setAttribute('aria-pressed', String(mode === slot));
       const name = catalog.find(t => t.id === draft[mode]).name;
-      btn.innerHTML = `${modes[mode]}${mode === systemMode() ? ' · 当前' : ''}<small>${esc(name)}</small>`;
+      btn.innerHTML = `${modes[mode]}${mode === systemMode() ? ` ${tr('· Current')}` : ''}<small>${esc(name)}</small>`;
       btn.title = name;
     }
-    $('#th-nvim-info').textContent = item.nvim ? '未安装同款主题时沿用原配色' : '此配色保留 Neovim 原主题';
-    $('.th-sync').title = item.nvim ? ':colorscheme ' + item.nvim + ' · ' + modes[item.mode] : '仅内置 Neovim 配色可联动';
+    $('#th-nvim-info').textContent = item.nvim ? tr('Keeps current colors if the theme isn’t installed') : tr('This palette keeps the original Neovim theme');
+    $('.th-sync').title = item.nvim ? ':colorscheme ' + item.nvim + ' · ' + modes[item.mode] : tr('Only built-in Neovim themes can sync');
     // Filtering the same selection should not resize xterm or repaint a
     // long conversation on every keystroke.
     if (item === previewed) return;
     previewed = item;
     const v = item.values;
-    $('.th-codes').innerHTML = `<span>前景 ${v.foreground || '默认'}</span><span>背景 ${v.background || '默认'}</span>`;
+    $('.th-codes').innerHTML = `<span>${tr('Foreground {0}', v.foreground || tr('Default'))}</span><span>${tr('Background {0}', v.background || tr('Default'))}</span>`;
     $('.th-ansi').innerHTML = DEFAULT_PALETTE.map((fallback, i) => {
       const hex = v['color' + i] || fallback;
       return `<i style="background:${hex}" title="color${i} ${hex}"></i>`;
@@ -107,7 +130,7 @@ export function createThemes(dialog, button, host) {
         const id = rowId(rows.length);
         rows.push(t);
         html += `<div id="${id}" role="option" data-id="${esc(t.id)}" title="${esc(t.name)} · :colorscheme ${esc(t.id)}">
-          ${swatch(t)}<span class="th-name">${esc(t.name)}</span>${t.local ? '<small>本地</small>' : ''}${icon('check')}</div>`;
+          ${swatch(t)}<span class="th-name">${esc(t.name)}</span>${t.local ? `<small>${tr('Local')}</small>` : ''}${icon('check')}</div>`;
       }
     }
     list.innerHTML = html;
@@ -156,7 +179,7 @@ export function createThemes(dialog, button, host) {
     const [next, cancel] = dialog.querySelectorAll('footer span kbd');
     next.textContent = shortcut(scope + 'down') + ' ' + shortcut(scope + 'up');
     cancel.textContent = shortcut(scope + 'cancel');
-    $('[data-close]').title = '取消 · ' + cancel.textContent;
+    $('[data-close]').title = `${tr('Cancel ·')} ` + cancel.textContent;
     $('.th-find kbd').textContent = shortcut('theme.search');
     $('[data-apply] kbd').textContent = shortcut(scope + 'apply');
   }
@@ -195,17 +218,17 @@ export function createThemes(dialog, button, host) {
     if (!ok) {
       state.appearance = before;
       if (dialog.open) {
-        rt.msg = '主题未保存';
-        alert('保存失败，请检查磁盘后重试。' + shortcut('theme.cancel') + ' 可取消。');
+        rt.msg = tr('Theme not saved');
+        alert(tr('Save failed. Check disk space and retry.') + shortcut('theme.cancel') + ` ${tr('You can cancel.')}`);
         focusList();
-      } else host.notice('主题保存失败，已还原配色', true);
+      } else host.notice(tr('Couldn’t save the theme. Previous colors restored.'), true);
       host.repaint();
       return;
     }
     rt.overrides = withoutColors(rt.overrides);
     if (dialog.open) close();
     else host.repaint();
-    host.notice(prefs.system ? '主题已跟随系统' : '已应用 ' + current().name);
+    host.notice(prefs.system ? tr('Theme follows system') : `${tr('Applied')} ` + current().name);
   }
 
   function command(input) {
@@ -214,7 +237,7 @@ export function createThemes(dialog, button, host) {
     if (!m[1]) open();
     else {
       const theme = findTheme(catalog, m[1]);
-      if (m[1] !== 'config' && !theme) host.notice('找不到该主题，输入 :colorscheme 查看列表', true);
+      if (m[1] !== 'config' && !theme) host.notice(tr('Theme not found. Enter :colorscheme to list themes.'), true);
       else if (!saving) save({ ...preferences(state.appearance,catalog), fixed: theme?.id || 'config', system: false });
     }
     return true;
@@ -261,18 +284,6 @@ export function createThemes(dialog, button, host) {
       if (e.detail === 2) confirm();
     }
   });
-  $('[data-close]').onclick = close;
-  apply.onclick = confirm;
-  query.oninput = () => { if (!saving) populate(); };
-  auto.onchange = () => {
-    draft.system = auto.checked;
-    // The system pair is a separate preference. Switching back to it
-    // should not replace either saved choice with the last fixed scheme.
-    if (!draft.system) draft.fixed = draft[slot];
-    showSlot(draft.system ? systemMode() : 'fixed');
-  };
-  nvim.onchange = () => { draft.nvim = nvim.checked; };
-  for (const btn of dialog.querySelectorAll('[data-slot]')) btn.onclick = () => showSlot(btn.dataset.slot);
   media.addEventListener('change', () => {
     if (draft?.system) preview();
     else if (state.appearance?.system) host.repaint();

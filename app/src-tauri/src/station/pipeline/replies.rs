@@ -17,7 +17,7 @@ pub(super) fn mail(dir: &Path, ticket: &str, key: &str) -> Result<Option<String>
     let reply = body
         .strip_prefix(key)
         .and_then(|s| s.strip_prefix('\n'))
-        .ok_or("交接来自不同的终端，已跳过")?;
+        .ok_or(crate::language::text("Handoff came from a different terminal. Skipped.", "交接来自不同的终端，已跳过"))?;
     Ok(Some(reply.into()))
 }
 

@@ -145,9 +145,9 @@ fn open(path: &str) -> Result<(), String> {
     let status = std::process::Command::new("/usr/bin/open")
         .arg(path)
         .status()
-        .map_err(|_| "无法打开，请手动打开")?;
+        .map_err(|_| crate::language::text("Couldn’t open automatically. Open manually.", "无法打开，请手动打开"))?;
     if !status.success() {
-        return Err("找不到合适的应用打开该内容".into());
+        return Err(crate::language::text("No application found to open this content", "找不到合适的应用打开该内容").into());
     }
     Ok(())
 }
@@ -156,7 +156,7 @@ fn open(path: &str) -> Result<(), String> {
 fn require_driver(core: &crate::Core, conn: &rusqlite::Connection, id: &str) -> Result<(), String> {
     core.drivers.require(&core.home, id)?;
     if db::switches(conn)?[id] == false {
-        return Err("请先在插件管理中安装并启用对应的官方插件".into());
+        return Err(crate::language::text("Install and enable the official plugin in the plugin manager first", "请先在插件管理中安装并启用对应的官方插件").into());
     }
     Ok(())
 }
@@ -164,7 +164,7 @@ fn require_driver(core: &crate::Core, conn: &rusqlite::Connection, id: &str) -> 
 pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, String> {
     let home = &core.home;
     if request.api != 1 {
-        return Err("工作台接口不兼容，请更新应用".into());
+        return Err(crate::language::text("Incompatible Work Station API. Update the app.", "工作台接口不兼容，请更新应用").into());
     }
     use Operation::*;
     let mut conn = db::open(home)?;
@@ -193,7 +193,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         Derive { draft, save } => return files::derive(home, draft, save),
         OpenFolder { folder } => {
             if !matches!(folder.as_str(), "plugins" | "feeds" | "plugin-updates") {
-                return Err("未知目录".into());
+                return Err(crate::language::text("Unknown directory", "未知目录").into());
             }
             open(&files::dir(home, &folder)?.to_string_lossy())?;
         }
@@ -272,12 +272,12 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         } => {
             return db::write(&mut conn, |c| {
                 if title.trim().chars().count() > 300 || body.chars().count() > 16000 || project.chars().count() > 100 {
-                    return Err("请精简标题、任务正文或项目代号".into());
+                    return Err(crate::language::text("Shorten the title, task description or project code", "请精简标题、任务正文或项目代号").into());
                 }
                 let external = if let Some(reference) = previous {
                     let old = db::item(c, &reference.id)?;
                     if old.version != reference.version || old.source != "manual" {
-                        return Err("仅可编辑最新版本的手动任务".into());
+                        return Err(crate::language::text("Only the latest version of a manual task is editable", "仅可编辑最新版本的手动任务").into());
                     }
                     old.external
                 } else {
@@ -290,13 +290,13 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
                     project,
                     url: url.trim().to_string(),
                     external,
-                    code: "手动".into(),
+                    code: crate::language::text("Manual", "手动").into(),
                     updated: crate::poll::now_ms().to_string(),
                     ..Item::default()
                 }
                 .finish("manual", "local")?;
                 if has_url && item.url.is_empty() {
-                    return Err("原文地址需要有效的 HTTPS 链接".into());
+                    return Err(crate::language::text("Source URL must be a valid HTTPS link", "原文地址需要有效的 HTTPS 链接").into());
                 }
                 db::put(c, &item, true)?;
                 Ok(json!(item))
@@ -307,7 +307,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         Original { id, version } => {
             let item = db::original(&conn, &id, version.as_deref())?;
             if !item.url.starts_with("https://") {
-                return Err("此任务缺少可打开的原文地址".into());
+                return Err(crate::language::text("This task has no source URL to open", "此任务缺少可打开的原文地址").into());
             }
             open(&item.url)?;
         }
@@ -320,7 +320,7 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
             use std::io::Write;
             use std::process::{Command, Stdio};
             let text = workflow::prompt(&conn, &id, review)?;
-            let err = "无法复制，请查看草稿并手动复制";
+            let err = crate::language::text("Couldn’t copy. Open the draft and copy it manually.", "无法复制，请查看草稿并手动复制");
             let mut child = Command::new("/usr/bin/pbcopy")
                 .env("LC_CTYPE", "UTF-8")
                 .stdin(Stdio::piped())
@@ -347,9 +347,9 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         RevealWorktree { id } => {
             let path = db::find(&conn, &id)?
                 .and_then(|r| r.worktree)
-                .ok_or("没有关联的工作树")?;
+                .ok_or(crate::language::text("No linked worktree", "没有关联的工作树"))?;
             if crate::store::resolve_dir(&path).as_deref() != Ok(path.as_str()) {
-                return Err("工作树已移除，请核对原目录".into());
+                return Err(crate::language::text("Worktree removed. Check the original folder.", "工作树已移除，请核对原目录").into());
             }
             open(&path)?;
         }

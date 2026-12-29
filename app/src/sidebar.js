@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { order } from './model.js';
 import { isRunning, needsAttention, unstarted } from './agent-status.js';
 import { html } from './canvas-dom.js';
@@ -79,7 +80,7 @@ export function createSidebar(side, renderHeader, renderRow) {
   intro.className = 'side-intro';
   filters.className = 'side-filters';
   filters.setAttribute('role', 'group');
-  filters.setAttribute('aria-label', '筛选项目栏会话');
+  filters.setAttribute('aria-label', tr('Filter sidebar sessions'));
   empty.className = 'side-filter-empty';
   projects.className = 'side-projects';
   side.append(intro, filters, projects, empty);

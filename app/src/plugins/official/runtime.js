@@ -1,3 +1,4 @@
+import { tr } from '../../i18n.js';
 import { keyHint } from '../../bindings/runtime.js';
 import { builtinAgents } from '../../agent-status.js';
 import { markdownField } from '../../composer.js';
@@ -14,7 +15,7 @@ async function load(pack) {
     const { default: def } = await import(/* @vite-ignore */ url);
     if (def?.kind !== slot.kind || def.panel !== slot.panel ||
         def.editorScope !== slot.editorScope || def.dialogScope !== slot.dialogScope ||
-        typeof def.create !== 'function') throw Error('插件未实现约定的视图接口');
+        typeof def.create !== 'function') throw Error(tr('Plugin does not implement the expected view interface'));
     return def;
   } finally { URL.revokeObjectURL(url); }
 }
@@ -24,12 +25,12 @@ function prepare(h, pack, def) {
   const { context, revoke } = driverContext(h,slot,pack.service,{keyHint,builtinAgents,markdownField});
   try {
     const view = def.create(context);
-    if (typeof view?.open !== 'function' || typeof view.close !== 'function') throw Error('缺少插件生命周期方法');
+    if (typeof view?.open !== 'function' || typeof view.close !== 'function') throw Error(tr('Missing plugin lifecycle methods'));
     const style = document.createElement('style');
     style.dataset.driver = pack.id;
     style.textContent = pack.css;
     return {
-      pack, style, driver:{ ...view, panel:slot.panel, editorScope:slot.editorScope, dialogScope:slot.dialogScope },
+      pack, style, driver:{ ...view, get helpTitle() { return view.helpTitle; }, panel:slot.panel, editorScope:slot.editorScope, dialogScope:slot.dialogScope },
       dispose() {
         try { view.dispose?.(); }
         finally { revoke(); style.remove(); }
@@ -67,7 +68,7 @@ export async function syncDrivers(h, catalog, files, switches) {
       mounted.set(id,instance);
       h.drivers.set(slot.kind,instance.driver);
     } catch (error) {
-      state.error = '界面加载失败 · ' + String(error);
+      state.error = `${tr('View load failed ·')} ` + String(error);
       const item = files.find(f => f.builtin && f.file === id+'.vimber');
       if (item) item.error = state.error;
     }

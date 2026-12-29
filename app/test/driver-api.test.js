@@ -1,3 +1,4 @@
+import './fixtures/zh-CN.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -143,10 +144,10 @@ test('distribution preparation rejects unverified input without creating a Plugi
     writeFileSync(input,fake(review.id));
     const r = spawnSync(process.execPath,['plugins/seed.mjs',out,input],{encoding:'utf8'});
     assert.equal(r.status,1);
-    assert.match(r.stderr,/签名/);
+    assert.match(r.stderr,/signature/);
     assert.equal(existsSync(out),false);
     const offline = spawnSync(process.execPath,['plugins/check.mjs',input],{encoding:'utf8'});
     assert.equal(offline.status,1);
-    assert.match(offline.stderr,/签名/);
+    assert.match(offline.stderr,/signature/);
   } finally { rmSync(root,{recursive:true,force:true}); }
 });

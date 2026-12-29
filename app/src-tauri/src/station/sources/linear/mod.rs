@@ -39,15 +39,15 @@ impl Http {
 
 fn http_error(code: u16, fallback: &str) -> String {
     match code {
-        401 | 403 => mcp::AUTH.to_string(),
-        429 => "Linear 暂时限流，请稍后刷新".into(),
-        500..=599 => "Linear 服务暂不可用，请稍后重试".into(),
+        401 | 403 => mcp::msg_auth().to_string(),
+        429 => crate::language::text("Linear rate limit reached. Refresh later.", "Linear 暂时限流，请稍后刷新").into(),
+        500..=599 => crate::language::text("Linear temporarily unavailable. Try again later.", "Linear 服务暂不可用，请稍后重试").into(),
         _ => format!("{fallback}（HTTP {code}）"),
     }
 }
 
 fn save(home: &Path, grant: &Grant, remembered: bool) -> Result<(), String> {
-    let encoded = serde_json::to_string(grant).map_err(|_| "无法保存 Linear 授权")?;
+    let encoded = serde_json::to_string(grant).map_err(|_| crate::language::text("Can’t save Linear authorization", "无法保存 Linear 授权"))?;
     auth::save(home, KEY, &encoded, remembered, false)
 }
 
@@ -58,14 +58,14 @@ fn authorized<T>(
 ) -> Result<T, String> {
     let http = Http::new();
     let grant = auth::read(home, KEY, state.remembered)?;
-    let mut grant: Grant = serde_json::from_str(&grant).map_err(|_| mcp::AUTH)?;
+    let mut grant: Grant = serde_json::from_str(&grant).map_err(|_| mcp::msg_auth())?;
     let expired = grant.expired();
     if expired {
         grant.refresh(&http)?;
         save(home, &grant, state.remembered)?;
     }
     match request(&http, &grant.access_token) {
-        Err(e) if !expired && e == mcp::AUTH && grant.refresh_token.is_some() => {
+        Err(e) if !expired && mcp::is_auth_error(&e) && grant.refresh_token.is_some() => {
             grant.refresh(&http)?;
             save(home, &grant, state.remembered)?;
             request(&http, &grant.access_token)
@@ -77,7 +77,7 @@ fn authorized<T>(
 fn read(home: &Path, state: &FeedState) -> Result<Batch, String> {
     let (account, items) = authorized(home, state, issues::read)?;
     if account != state.account {
-        return Err("Linear 账号已变化，请先断开再重新授权".into());
+        return Err(crate::language::text("Linear account changed. Disconnect and authorize again.", "Linear 账号已变化，请先断开再重新授权").into());
     }
     Ok(items)
 }
@@ -87,9 +87,9 @@ fn read(home: &Path, state: &FeedState) -> Result<Batch, String> {
 pub fn comments(home: &Path, conn: &Connection, id: &str, version: &str) -> Result<Value, String> {
     let _lock = files::lock(home, LINEAR)?;
     let item = db::original(conn, id, Some(version))?;
-    let state = db::feed(conn, LINEAR)?.ok_or("请先连接 Linear")?;
+    let state = db::feed(conn, LINEAR)?.ok_or(crate::language::text("Connect Linear first", "请先连接 Linear"))?;
     if item.source != LINEAR || item.account != state.account {
-        return Err("Linear 账号或任务已变化，请刷新列表".into());
+        return Err(crate::language::text("Linear account or task changed. Refresh the list.", "Linear 账号或任务已变化，请刷新列表").into());
     }
     let rows = if state.oauth {
         authorized(home, &state, |http, token| {
@@ -131,14 +131,14 @@ fn connect_with(
     let (account, items) = query(&http, &grant.access_token)?;
     attempt.check()?;
     if old.as_ref().is_some_and(|f| f.account != account) {
-        return Err("授权账号与本地记录不同，请先断开原账号再连接".into());
+        return Err(crate::language::text("Authorized account differs from local records. Disconnect the original account first.", "授权账号与本地记录不同，请先断开原账号再连接").into());
     }
     let publish = || {
         attempt.check()?;
         let remembered = save(home, &grant, true).is_ok();
         if !remembered {
             if old.as_ref().is_some_and(|f| f.oauth && f.remembered) {
-                return Err("无法更新钥匙串，原授权保留".into());
+                return Err(crate::language::text("Can’t update Keychain. Previous authorization kept.", "无法更新钥匙串，原授权保留").into());
             }
             save(home, &grant, false)?;
         }
@@ -176,7 +176,7 @@ pub(super) fn reread(home: &Path, state: &FeedState, old: &Item) -> Result<Item,
         .into_iter()
         .find(|(i, _)| i.id == old.id)
         .map(|(i, _)| i)
-        .ok_or_else(|| "该 Issue 已关闭或改派，请刷新列表".into())
+        .ok_or_else(|| crate::language::text("Issue closed or reassigned. Refresh the list.", "该 Issue 已关闭或改派，请刷新列表").into())
 }
 
 #[cfg(test)]

@@ -231,7 +231,7 @@ async function drive(pass,bundled,[first,latest]) {
 
 mkdirSync(home+'/atlas');
 mkdirSync(home+'/plugins');
-write('state.json',board(home+'/atlas',3));
+write('state.json',{...board(home+'/atlas',3),language:'zh-CN'});
 write('plugins/key.json',{extends:'work-station@0.1',keys:{open:'<Space>v'}});
 write('plugins/focus.json',{extends:'work-station@0.1',id:'focus',command:'focus',version:'1.0',view:{title:'My Focus'}});
 write('.zshenv','export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');

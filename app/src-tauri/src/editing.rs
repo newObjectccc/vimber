@@ -16,7 +16,7 @@ fn draft_path(home: &Path, target: &str) -> Result<PathBuf, String> {
     let id = target
         .strip_prefix("vc-draft-")
         .and_then(|s| uuid::Uuid::parse_str(s).ok())
-        .ok_or("无效的草稿编号")?;
+        .ok_or(crate::language::text("Invalid draft ID", "无效的草稿编号"))?;
     Ok(home.join("drafts").join(format!("{id}.md")))
 }
 
@@ -24,9 +24,9 @@ fn draft_path(home: &Path, target: &str) -> Result<PathBuf, String> {
 pub fn begin_draft(app: State<'_, App>, cwd: String, text: String, theme: Option<String>) -> Result<String, String> {
     let core = app.core()?;
     let cwd = store::resolve_dir(&cwd)?;
-    let nvim = env::which("nvim").ok_or("没有找到 nvim，草稿已留在编辑器")?;
+    let nvim = env::which("nvim").ok_or(crate::language::text("nvim not found. Draft kept in the editor.", "没有找到 nvim，草稿已留在编辑器"))?;
     if text.len() > MAX_TEXT {
-        return Err("草稿超过 2 MiB".into());
+        return Err(crate::language::text("Draft exceeds 2 MiB", "草稿超过 2 MiB").into());
     }
     let target = format!("vc-draft-{}", uuid::Uuid::new_v4());
     let path = draft_path(&core.home, &target)?;
@@ -69,7 +69,7 @@ pub fn read_draft(app: State<'_, App>, target: String) -> Result<Option<String>,
     }
     let meta = path.symlink_metadata().map_err(|e| e.to_string())?;
     if !meta.is_file() || meta.len() > MAX_TEXT as u64 {
-        return Err("草稿文件无效或超过 2 MiB".into());
+        return Err(crate::language::text("Draft file invalid or over 2 MiB", "草稿文件无效或超过 2 MiB").into());
     }
     fs::read_to_string(path).map(Some).map_err(|e| e.to_string())
 }
@@ -79,7 +79,7 @@ pub fn forget_draft(app: State<'_, App>, target: String) -> Result<(), String> {
     let core = app.core()?;
     let path = draft_path(&core.home, &target)?;
     if core.tmux.state(&target)? != crate::tmux::PaneState::Missing {
-        return Err("Neovim 仍在编辑，请先退出".into());
+        return Err(crate::language::text("Finish editing and quit Neovim first", "Neovim 仍在编辑，请先退出").into());
     }
     match fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -92,11 +92,11 @@ pub fn project_paths(root: String, input: String) -> Result<Vec<String>, String>
     let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
     let (base, query) = input.rsplit_once('/').map_or(("", input.as_str()), |(p, n)| (p, n));
     if input.starts_with('/') || base.split('/').any(|p| p == "..") {
-        return Err("请使用项目内的相对路径".into());
+        return Err(crate::language::text("Use a relative path inside this project", "请使用项目内的相对路径").into());
     }
     let dir = root.join(base).canonicalize().map_err(|e| e.to_string())?;
     if !dir.starts_with(&root) {
-        return Err("目录在项目之外".into());
+        return Err(crate::language::text("Folder outside project", "目录在项目之外").into());
     }
     let query = query.to_lowercase();
     let mut items = vec![];
@@ -136,7 +136,7 @@ pub fn clipboard_read() -> Result<String, String> {
         .output()
         .map_err(|e| e.to_string())?;
     if !out.status.success() || out.stdout.len() > MAX_TEXT {
-        return Err("无法读取文本或超过 2 MiB".into());
+        return Err(crate::language::text("Text unreadable or over 2 MiB", "无法读取文本或超过 2 MiB").into());
     }
     String::from_utf8(out.stdout).map_err(|e| e.to_string())
 }
@@ -148,13 +148,13 @@ pub fn clipboard_write(text: String) -> Result<(), String> {
         .stdin(Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
-    let written = child.stdin.take().ok_or("剪贴板不可用")?.write_all(text.as_bytes());
+    let written = child.stdin.take().ok_or(crate::language::text("Clipboard unavailable", "剪贴板不可用"))?.write_all(text.as_bytes());
     let status = child.wait().map_err(|e| e.to_string())?;
     written.map_err(|e| e.to_string())?;
     if status.success() {
         Ok(())
     } else {
-        Err("写入剪贴板失败".into())
+        Err(crate::language::text("Couldn’t write to clipboard", "写入剪贴板失败").into())
     }
 }
 

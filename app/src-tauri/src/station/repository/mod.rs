@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-const STALE: &str = "会话、分支或改动已变化。本次未执行，请按 r 刷新后核对";
+fn msg_stale() -> &'static str {
+    crate::language::text("Session, branch or changes updated. Nothing run. Press r to refresh and check.", "会话、分支或改动已变化。本次未执行，请按 r 刷新后核对")
+}
 
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -109,31 +111,31 @@ struct Target {
 impl Target {
     fn resolve(home: &Path, conn: &Connection, id: &str) -> Result<Self, String> {
         if db::switches(conn)?["codediff"] == false {
-            return Err("Codediff 已停用".into());
+            return Err(crate::language::text("Codediff disabled", "Codediff 已停用").into());
         }
         if !history::valid_card(id) {
-            return Err("请选择一个会话".into());
+            return Err(crate::language::text("Choose a session", "请选择一个会话").into());
         }
-        let state = store::load(home)?.ok_or("画布还未保存，请稍后重试")?;
+        let state = store::load(home)?.ok_or(crate::language::text("Canvas hasn’t been saved yet. Try again shortly.", "画布还未保存，请稍后重试"))?;
         let mut cards = ["cards", "archive"]
             .into_iter()
             .flat_map(|k| state[k].as_array().into_iter().flatten())
             .filter(|c| c["id"] == id);
-        let card = cards.next().ok_or("找不到这个会话，请返回画布重新选择")?;
+        let card = cards.next().ok_or(crate::language::text("Session not found. Return to the canvas and choose again.", "找不到这个会话，请返回画布重新选择"))?;
         if cards.next().is_some() || !card["kind"].is_null() {
-            return Err("请选择一张 Agent 会话卡".into());
+            return Err(crate::language::text("Select an agent session card", "请选择一张 Agent 会话卡").into());
         }
-        let agent = card["agent"].as_str().ok_or("没有关联的 Agent")?;
-        let ws = card["ws"].as_str().ok_or("没有关联的项目")?;
+        let agent = card["agent"].as_str().ok_or(crate::language::text("No linked agent", "没有关联的 Agent"))?;
+        let ws = card["ws"].as_str().ok_or(crate::language::text("No linked project", "没有关联的项目"))?;
         if !state["workspaces"]
             .as_array()
             .is_some_and(|all| all.iter().any(|w| w["path"] == ws))
         {
-            return Err("该会话的项目已从画布移除".into());
+            return Err(crate::language::text("This session’s project was removed from the canvas", "该会话的项目已从画布移除").into());
         }
         let cwd = card["cwd"].as_str().unwrap_or(ws);
         if !Path::new(cwd).is_absolute() || store::resolve_dir(cwd)? != cwd {
-            return Err("会话目录已变化，请在画布核对原工作树".into());
+            return Err(crate::language::text("Session folder changed. Check the original worktree on the canvas.", "会话目录已变化，请在画布核对原工作树").into());
         }
         let mut sid = card["sid"].as_str().map(String::from);
         let mut base = None;
@@ -142,7 +144,7 @@ impl Target {
                 || run.agent != agent
                 || run.sid.as_ref().zip(sid.as_ref()).is_some_and(|(a, b)| a != b)
             {
-                return Err("会话和实际工作目录不匹配，请重新选择".into());
+                return Err(crate::language::text("Session and working folder don’t match. Choose again.", "会话和实际工作目录不匹配，请重新选择").into());
             }
             sid = sid.or(run.sid);
             base = run.code_base;
@@ -158,7 +160,7 @@ impl Target {
         if let Some(key) = card["stationRun"].as_str() {
             if let Some(r) = db::find(conn, key)? {
                 if r.cwd() != cwd || !(r.card == id || r.review_card.as_deref() == Some(id)) {
-                    return Err(STALE.into());
+                    return Err(msg_stale().into());
                 }
                 if oid(&r.evidence.base) {
                     base = Some(r.evidence.base);
@@ -204,9 +206,9 @@ impl Target {
                 .iter()
                 .any(|p| !p.is_absolute() || !p.is_dir())
         {
-            return Err("无法确认会话的 Git 根目录".into());
+            return Err(crate::language::text("Can’t identify the session’s Git root", "无法确认会话的 Git 根目录").into());
         }
-        Ok((root, git_dir, common.canonicalize().map_err(|_| STALE)?))
+        Ok((root, git_dir, common.canonicalize().map_err(|_| msg_stale())?))
     }
 }
 
@@ -249,10 +251,10 @@ pub(super) fn handle(
     };
     let status = review::Status::read(&target)?;
     if *token != status.token {
-        return Err(STALE.into());
+        return Err(msg_stale().into());
     }
     if status.busy {
-        return Err("仓库有冲突或其他 Git 操作尚未完成。请先在终端处理，再按 r 刷新".into());
+        return Err(crate::language::text("Resolve conflicts or finish the current Git operation in the terminal, then press r to refresh", "仓库有冲突或其他 Git 操作尚未完成。请先在终端处理，再按 r 刷新").into());
     }
     match action {
         Stage {

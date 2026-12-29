@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import MarkdownIt from 'markdown-it';
 
 // Build a non-interactive label for rows, dialogs and notifications. Do this
@@ -26,7 +27,7 @@ export function mobileTitle(text) {
     .replace(/^[[<](https?:\/\/[^\s\]]+(?:…|\.{3}))$/i, '$1');
   const tokens = inline.parseInline(clean, {})[0].children;
   return tokens.map(token => {
-    if (token.type === 'image') return token.content || '图片';
+    if (token.type === 'image') return token.content || tr('Image');
     if (token.type === 'text' && /^https?:\/\//i.test(token.content)) {
       try {
         const url = new URL(token.content);

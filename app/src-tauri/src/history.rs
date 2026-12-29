@@ -123,22 +123,22 @@ pub fn verify_source(path: &Path, agent: &str, sid: &str, cwd: &Path, bound: boo
 
 pub fn unique(root: &Path, agent: &str, sid: &str) -> Result<PathBuf, String> {
     if !valid_id(sid) {
-        return Err(format!("{agent} 会话 ID 无效，保留原卡片。可按 o 另开"));
+        return Err(crate::tr_format!("Invalid {agent} session ID. Original card kept. Press o to start another.", "{agent} 会话 ID 无效，保留原卡片。可按 o 另开"));
     }
     let mut found = vec![];
     search(root, if agent == "codex" { 3 } else { 1 }, agent, sid, &mut found);
     let why = match found.as_slice() {
-        [] => "找不到原始记录",
-        [path] if agent == "grok" && !crate::grok::verified(path, sid, None) => "找不到完整的 Grok 原始记录",
+        [] => crate::language::text("Original record not found", "找不到原始记录"),
+        [path] if agent == "grok" && !crate::grok::verified(path, sid, None) => crate::language::text("Complete Grok history not found", "找不到完整的 Grok 原始记录"),
         [path] => return Ok(path.clone()),
-        _ => "找到多份同名记录",
+        _ => crate::language::text("Multiple records with the same name", "找到多份同名记录"),
     };
     Err(problem(agent, sid, why))
 }
 
 fn problem(agent: &str, sid: &str, why: &str) -> String {
-    format!(
-        "{agent} {}… {why}，未新建对话。检查记录后按 i 重试，或按 o 另开",
+    crate::tr_format!(
+        "{agent} {}… {why}. No new conversation started. Check the records and press i to retry or o to start another.", "{agent} {}… {why}，未新建对话。检查记录后按 i 重试，或按 o 另开",
         sid.chars().take(8).collect::<String>()
     )
 }
@@ -148,7 +148,7 @@ pub fn locate(root: &Path, agent: &str, sid: &str, cwd: &Path) -> Result<PathBuf
     if verify_source(&path, agent, sid, cwd, true) {
         Ok(path)
     } else {
-        Err(problem(agent, sid, "记录不完整或项目不匹配"))
+        Err(problem(agent, sid, crate::language::text("Incomplete record or project mismatch", "记录不完整或项目不匹配")))
     }
 }
 
@@ -179,6 +179,7 @@ mod tests {
 
     #[test]
     fn duplicates_and_links_never_pick_a_convenient_record() {
+        crate::language::set(Some("zh-CN"));
         use std::os::unix::fs::symlink;
 
         let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());

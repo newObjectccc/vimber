@@ -22,14 +22,14 @@ pub struct Run {
 impl Run {
     pub fn load(dir: &Path, card: &str) -> Result<Option<Self>, String> {
         if !history::valid_card(card) {
-            return Err("卡片 ID 无效".into());
+            return Err(crate::language::text("Invalid card ID", "卡片 ID 无效").into());
         }
         let data = match fs::read(dir.join(format!("{card}.run"))) {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.to_string()),
         };
-        let invalid = || "无法核对会话记录，原卡片已保留".to_string();
+        let invalid = || crate::language::text("Can’t verify session history. Original card kept.", "无法核对会话记录，原卡片已保留").to_string();
         let run = serde_json::from_slice::<Run>(&data).map_err(|_| invalid())?;
         if !run.key.strip_prefix(&format!("{card}-")).is_some_and(history::valid_id)
             || run.sid.as_deref().is_some_and(|id| !history::valid_id(id))
@@ -51,7 +51,7 @@ impl Run {
             .mode(0o600)
             .open(&tmp)
             .and_then(|mut f| f.write_all(&data))
-            .map_err(|e| format!("无法写入会话关联：{e}"))?;
+            .map_err(|e| crate::tr_format!("Can’t write session link · {e}", "无法写入会话关联：{e}"))?;
         Ok(tmp)
     }
 
@@ -101,7 +101,7 @@ pub fn spawn(
     let dir = home.join("status");
     let previous = Run::load(&dir, &item.id)?;
     if previous.as_ref().is_some_and(|r| !r.agrees(item)) {
-        return Err("会话 ID 或工作目录与卡片不符，已取消操作。按 o 另开".into());
+        return Err(crate::language::text("Session ID or working folder differs from the card. Action canceled. Press o to start another.", "会话 ID 或工作目录与卡片不符，已取消操作。按 o 另开").into());
     }
     let name = format!("vc-{}", item.id);
     let sid = item
@@ -111,7 +111,7 @@ pub fn spawn(
     let state = tmux.state(&name)?;
     let exists = state != PaneState::Missing;
     if prompt.is_some() && (exists || previous.is_some() || sid.is_some() || item.started_at != 0) {
-        return Err("卡片已有会话，未提交新草稿".into());
+        return Err(crate::language::text("Card already has a session. New draft not submitted.", "卡片已有会话，未提交新草稿").into());
     }
     if state == PaneState::Live && !restart {
         return Ok(Spawned {
@@ -128,26 +128,26 @@ pub fn spawn(
     let cwd = store::resolve_dir(&item.cwd)?;
     // Pocket and pipeline launches expect the original canonical project path.
     if prompt.as_ref().is_some_and(|p| p.source != PromptSource::Draft) && cwd != item.cwd {
-        return Err("项目目录已变化，请在 Mac 上核对后重新选择".into());
+        return Err(crate::language::text("Project folder changed. Check on your Mac and choose again.", "项目目录已变化，请在 Mac 上核对后重新选择").into());
     }
     if sid.is_none() && (strict || previous.is_some() || item.started_at > 0 || restart || exists) {
         if def.detected.is_some() && state == PaneState::Live {
-            return Err(format!("{} 不支持重启恢复。原进程仍在运行，按 i 接回", item.agent));
+            return Err(crate::tr_format!("{} cannot resume after restart. Original process still running. Press i to reconnect.", "{} 不支持重启恢复。原进程仍在运行，按 i 接回", item.agent));
         }
         let reason = if def.detected.is_some() {
-            "仅支持接回运行中的终端，进程已退出"
+            crate::language::text("Only running terminals can reconnect. This process exited.", "仅支持接回运行中的终端，进程已退出")
         } else if !def.command.is_empty() && def.resume.is_empty() {
-            "未配置恢复命令"
+            crate::language::text("No resume command configured", "未配置恢复命令")
         } else {
-            "没有可核实的会话 ID"
+            crate::language::text("No verifiable session ID", "没有可核实的会话 ID")
         };
-        return Err(format!("{} {reason}，未启动新对话。原卡片保留，按 o 另开", item.agent));
+        return Err(crate::tr_format!("{} {reason}. No conversation started. Original card kept. Press o to start another.", "{} {reason}，未启动新对话。原卡片保留，按 o 另开", item.agent));
     }
     // Only an unlaunched fork may bind a preloaded CLI session. Never
     // accept a caller-supplied substitute or turn a failed import into a
     // fresh conversation. Subsequent starts use the normal durable Run.
     let sid = if previous.is_none() && item.id.starts_with("fork-") {
-        if sid.is_some() { return Err("分叉会话尚未绑定，不能指定其他会话".into()); }
+        if sid.is_some() { return Err(crate::language::text("Fork session not linked yet. You cannot select another session.", "分叉会话尚未绑定，不能指定其他会话").into()); }
         crate::fork::first_sid(core, item)?
     } else {
         sid
@@ -161,7 +161,7 @@ pub fn spawn(
     } else {
         agents::launch_with_context(&def, None, Path::new(&cwd), hooks, variant, false)?
     };
-    let program = env::which(&argv[0]).ok_or_else(|| format!("找不到可执行的 {}，请检查 PATH", argv[0]))?;
+    let program = env::which(&argv[0]).ok_or_else(|| crate::tr_format!("Executable {} not found. Check PATH.", "找不到可执行的 {}，请检查 PATH", argv[0]))?;
     argv[0] = program.display().to_string();
 
     if let Some(initial) = prompt {
@@ -176,7 +176,7 @@ pub fn spawn(
             "--"
         } else {
             def.station_prompt.filter(|_| initial.source == PromptSource::Station && def.detected.is_some())
-                .ok_or("此终端不支持自动发送首条提示")?
+                .ok_or(crate::language::text("This terminal cannot send the initial prompt automatically", "此终端不支持自动发送首条提示"))?
         };
         if flag != agents::MANUAL_PICKUP {
             argv.push(flag.into());
@@ -218,7 +218,7 @@ pub fn spawn(
     }
     if let Err(e) = fs::rename(&tmp, dir.join(format!("{}.run", item.id))) {
         let _ = tmux.kill(&name);
-        return Err(format!("无法保存会话关联：{e}"));
+        return Err(crate::tr_format!("Can’t save session link · {e}", "无法保存会话关联：{e}"));
     }
     crate::consensus::reset_delivery(home, &item.id);
     let old = previous.as_ref().map_or(item.id.as_str(), |r| &r.key);

@@ -36,9 +36,9 @@ fn client(input: &str, token: &str) -> Result<Client, String> {
     if let Ok(port) = std::env::var("VIMBER_TEST_ACCOUNT_PORT") {
         // An E2E run with fake credentials can talk only to its own loopback
         // fixture. There is no endpoint override in the shipping binary.
-        let port: u16 = port.parse().map_err(|_| "无效的测试端口")?;
+        let port: u16 = port.parse().map_err(|_| crate::language::text("Invalid test port", "无效的测试端口"))?;
         if token != "test-token" {
-            return Err("测试模式仅接受模拟授权".into());
+            return Err(crate::language::text("Test mode accepts mock authorization only", "测试模式仅接受模拟授权").into());
         }
         return Ok(Client::local(input, &format!("http://127.0.0.1:{port}/")));
     }
@@ -60,7 +60,7 @@ pub(in crate::station) fn sync(
         .is_some_and(|p| p.source_instance != source.instance);
     let existing = previous.filter(|p| p.source_instance == source.instance);
     if existing.is_none() && credentials.is_none() {
-        return Err("请先连接该来源".into());
+        return Err(crate::language::text("Connect this source first", "请先连接该来源").into());
     }
     let mut state = existing.unwrap_or_default();
     let token = match credentials.as_ref() {

@@ -1,3 +1,4 @@
+import { tr } from './driver-sdk/i18n.js';
 // Node-only tooling. Compile for syntax checking, never evaluate package code.
 import { lstatSync, readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
@@ -12,7 +13,7 @@ import { packageEntry, unpack } from '../src/plugins/packages/manifest.js';
 
 export function read(path, bytes) {
   const info = lstatSync(path);
-  if (!info.isFile() || info.size > bytes) throw new Error('需要大小限制内的普通文件');
+  if (!info.isFile() || info.size > bytes) throw new Error(tr('Expected a regular file within the size limit', '需要大小限制内的普通文件'));
   return new TextDecoder('utf-8', {fatal:true}).decode(readFileSync(path));
 }
 
@@ -33,16 +34,16 @@ export function inspect(file, text = read(file,LIMIT)) {
   if (typeof envelope?.format === 'string' && envelope.format.startsWith('vimber-driver/')) {
     const { id } = JSON.parse(envelope.payload);
     const slot = slotFor(id);
-    if (!slot || !Object.hasOwn(publishers,id)) throw Error('未知官方插件');
+    if (!slot || !Object.hasOwn(publishers,id)) throw Error(tr('Unknown official plugin', '未知官方插件'));
     const {publicKey,service} = publishers[id];
     const pack = verifyRelease(text,publicKey,{id,service,entry:{version:'0.1'}});
     const candidate = {file,builtin:true,content:JSON.stringify(pack.entry),release:pack.version};
     const reg = resolvePlugins([candidate]);
-    if (reg.issues.length || reg.plugins[0]?.view.kind !== slot.kind) throw Error('官方插件入口不兼容');
+    if (reg.issues.length || reg.plugins[0]?.view.kind !== slot.kind) throw Error(tr('Incompatible official plugin entry', '官方插件入口不兼容'));
     return candidate;
   }
   const bundle = unpack(text);
   try { new Script('"use strict";\n' + bundle.code, { filename:'main.js', lineOffset:-1 }); }
-  catch (e) { throw Error('main.js 语法错误 · ' + e.message); }
+  catch (e) { throw Error(tr('Syntax error in main.js · ', 'main.js 语法错误 · ') + e.message); }
   return packageEntry(file, bundle);
 }

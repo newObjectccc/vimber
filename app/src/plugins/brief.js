@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { inbox, isSessionCard, closed, hasNewerInput, reviewBasis, reviewing, reviewConcern, worker, statusLabel } from './inbox.js';
 import { targetFor } from './registry.js';
 import { dayKey, clock, deadline } from './deadlines.js';
@@ -15,7 +16,7 @@ const isBusy = s => ['working', 'starting'].includes(s);
 const interrupted = (s, note) => ['interrupted', 'error', 'blocked'].includes(s) || (s === 'exited' && !!note);
 const isWaiting = (s, note) => s === 'waiting' || interrupted(s,note);
 function sessionPrompt(state, note) {
-  if (state === 'interrupted') return '核对中断原因';
+  if (state === 'interrupted') return tr('Check why it stopped');
   if (state === 'blocked') return statusLabel[state];
   return note || statusLabel[state];
 }
@@ -59,10 +60,10 @@ function groupSources(pending, active) {
 }
 
 function riskFor(items, date, now) {
-  if (date?.overdue) return '已逾期';
-  if (items.some(i => riskStage.test(i.stage))) return '进度受阻';
-  if (items.some(i => i.priority === 1)) return '紧急';
-  if (date?.today && !date.dayOnly && date.at - now <= 3600000) return '即将截止';
+  if (date?.overdue) return tr('Overdue');
+  if (items.some(i => riskStage.test(i.stage))) return tr('Progress blocked');
+  if (items.some(i => i.priority === 1)) return tr('Urgent');
+  if (date?.today && !date.dayOnly && date.at - now <= 3600000) return tr('Due soon');
   return '';
 }
 
@@ -77,21 +78,21 @@ function runSignal(run, cards, status, detail, related, data, now) {
   const state = card?.deliveryPending ? 'verify' : card && status(card), newer = hasNewerInput(run, data);
   const note = card && detail(card);
   const attention = {
-    draft: '确认开发草稿', reviewDraft: '确认复审草稿', paused: '核对变更', uncertain: '核对运行结果',
-    verdict: reviewConcern(run) ? '处理复审意见' : '验收交付',
+    draft: tr('Confirm implementation draft'), reviewDraft: tr('Confirm review draft'), paused: tr('Check changes'), uncertain: tr('Check run result'),
+    verdict: reviewConcern(run) ? tr('Address review feedback') : tr('Accept delivery'),
   }[run.phase];
   const guided = run.phase === 'doing' || run.phase === 'reviewLive';
   const finished = guided && ['done', 'exited', 'idle', 'saved'].includes(state);
   const missing = guided && !card;
   const prompt = state === 'verify' ? statusLabel.verify : attention || (guided && isWaiting(state,note) ? sessionPrompt(state,note) :
-    missing ? '找回原会话' : finished ? '核对本轮结果' : newer ? '原文有变化' : related.length ? '有新增资料' : '');
+    missing ? tr('Recover original session') : finished ? tr('Check this turn') : newer ? tr('Source changed') : related.length ? tr('New material') : '');
   const current = run.reviewInputs?.length ? run.reviewInputs : run.inputs;
   // A separate reminder owns the user's deadline. Don't count that same
   // deadline as another risk in the background progress column.
   const signal = facts([...current.filter(i => !personalRequest(i)), ...related], now);
   const blocked = state === 'verify' || ['paused', 'uncertain'].includes(run.phase) || (run.phase === 'verdict' && reviewConcern(run)) ||
     (guided && interrupted(state,note));
-  const risk = blocked ? prompt : newer ? '原文有变化' : signal.risk;
+  const risk = blocked ? prompt : newer ? tr('Source changed') : signal.risk;
   return { ...signal, id: run.id, run, card, related, agent: run.agent, ws: run.workspace, newer, risk, prompt,
     waiting: !!prompt, running: worker(run) || (guided && isBusy(state)), title: run.inputs[0].title, state };
 }
@@ -120,7 +121,7 @@ function topic(items, index, spec, state, status, detail, memory, insights, now,
   const reply = intent === 'reply', personal = intent === 'personal';
   const cardState = match && status(match);
   const busy = isBusy(cardState) || isWaiting(cardState,match && detail(match));
-  const risk = signal.risk || (suggestion?.risk ? 'AI 提醒' : '');
+  const risk = signal.risk || (suggestion?.risk ? tr('AI reminder') : '');
   // "Please confirm today" is a hint only for mail received on this local
   // day. A modification date or an old forwarded "today" is not a deadline.
   const requested = items.find(i => isMail(i) && i.received && dayKey(Date.parse(i.received)) === dayKey(now) &&
@@ -142,7 +143,7 @@ const order = (a,b) => a.rank - b.rank || Number(b.suggestion?.order === 'first'
 function attentionRank(entry) {
   if (entry.state === 'verify') return 0;
   if (entry.date?.overdue) return 1;
-  if (entry.risk && entry.risk !== 'AI 提醒') return 2;
+  if (entry.risk && entry.risk !== tr('AI reminder')) return 2;
   if (entry.intent || (entry.run && entry.waiting)) return 3;
   if (entry.pinned || entry.suggestion?.order === 'first') return 4;
   if (entry.waiting) return 5;
@@ -236,7 +237,7 @@ export function chooseDay(view, topic, choice) {
   if (!choice) delete marks[topic.id];
   else {
     const until = revisit(topic,view.now);
-    if (choice === 'later' && (topic.date?.overdue || until <= view.now)) throw new Error('这件事已经逾期，请先核对截止时间。');
+    if (choice === 'later' && (topic.date?.overdue || until <= view.now)) throw new Error(tr('This item is overdue. Check the deadline first.'));
     marks[topic.id] = { stamp: topic.stamp, choice, until };
   }
   return { ...state.pluginDay, [spec.id]: { day: view.day, marks } };
@@ -247,10 +248,10 @@ export function revisit(t,now) {
 }
 
 export function dueText(t) {
-  if (t.until) return clock(t.until) + ' 再看';
+  if (t.until) return clock(t.until) + ` ${tr('Review again')}`;
   if (t.date) return t.date.label;
-  if (t.updated) return '原文已更新';
-  if (t.requested) return '来信提到今天';
-  if (t.pinned) return '我选的今天';
-  return '未设期限';
+  if (t.updated) return tr('Source updated');
+  if (t.requested) return tr('Email mentions today');
+  if (t.pinned) return tr('My picks for today');
+  return tr('No deadline');
 }

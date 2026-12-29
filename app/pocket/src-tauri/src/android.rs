@@ -11,7 +11,7 @@ struct Stored {
     value: Option<String>,
 }
 
-const FAILED: &str = "无法访问 Android 安全存储，请解锁设备后重试";
+const FAILED: &str = "Can’t access Android secure storage. Unlock your device and retry.";
 
 #[tauri::command]
 pub async fn transfer_active(vault: State<'_, Vault>, active: bool) -> Result<(), String> {
@@ -19,7 +19,7 @@ pub async fn transfer_active(vault: State<'_, Vault>, active: bool) -> Result<()
         .0
         .run_mobile_plugin_async("transferActive", serde_json::json!({ "active": active }))
         .await
-        .map_err(|_| "无法设置屏幕常亮".into())
+        .map_err(|_| "Can’t keep the screen on.".into())
 }
 
 #[tauri::command]
@@ -33,16 +33,21 @@ pub async fn save_apk(
         .0
         .run_mobile_plugin_async("saveApk", serde_json::json!({ "path": package.0 }))
         .await
-        .map_err(|_| "无法保存安装包，请检查空间或更换保存位置".into())
+        .map_err(|_| {
+            "Can’t save the APK. Check available space or choose a different location.".into()
+        })
 }
 
 #[tauri::command(async)]
-pub fn open_web_page(vault: State<'_, Vault>, url: String) -> Result<(), String> {
+pub fn open_web_page(vault: State<'_, Vault>, url: String, language: String) -> Result<(), String> {
     let url = crate::page_url(&url)?;
     vault
         .0
-        .run_mobile_plugin::<()>("openWebPage", serde_json::json!({ "url": url }))
-        .map_err(|_| "无法打开网页".into())
+        .run_mobile_plugin::<()>(
+            "openWebPage",
+            serde_json::json!({ "url": url, "language": language }),
+        )
+        .map_err(|_| "Can’t open the web page.".into())
 }
 
 pub fn init() -> TauriPlugin<Wry> {
@@ -68,7 +73,7 @@ pub fn load_pairing(vault: State<'_, Vault>) -> Result<Option<String>, String> {
 #[tauri::command(async)]
 pub fn save_pairing(vault: State<'_, Vault>, value: Option<String>) -> Result<(), String> {
     if value.as_ref().is_some_and(|v| v.len() > 4096) {
-        return Err("配对信息过长".into());
+        return Err("Pairing data is too long.".into());
     }
     vault
         .0

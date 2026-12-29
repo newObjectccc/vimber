@@ -1,3 +1,4 @@
+import { tr, language } from './i18n.js';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { onBackButtonPress } from '@tauri-apps/api/app';
 import { webURL } from './markdown.js';
@@ -54,10 +55,11 @@ export async function openWebPage(value) {
   const url = webURL(value);
   if (!url || !native) return false;
   try {
-    await invoke('open_web_page', { url });
+    await invoke('open_web_page', { url, language });
     return true;
   } catch { return false; }
 }
+// Keep the v1 device identifiers for compatibility with existing Macs.
 const android = /Android/i.test(navigator.userAgent);
 export const deviceName = !native ? '测试设备' : android
   ? (Math.min(screen.width, screen.height) >= 600 ? 'Android 平板' : 'Android 手机')
@@ -68,7 +70,7 @@ export const vault = {
   load: async () => native ? invoke('load_pairing') : testKey,
   async save(value) {
     if (native) return invoke('save_pairing', { value });
-    if (!__TEST_RELAY__) throw Error('需要使用手机 App');
+    if (!__TEST_RELAY__) throw Error(tr('Use the mobile app'));
     testKey = value;
   },
 };

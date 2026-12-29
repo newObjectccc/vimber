@@ -1,3 +1,4 @@
+import { tr, localize } from './i18n.js';
 import { asItem, builtinAgents } from '../agent-status.js';
 import { fixFocus, makeCard, removeCardRecord, shelve, unshelve } from '../canvas.js';
 import { titleFrom } from '../model.js';
@@ -19,10 +20,13 @@ export function sharedCards(ctx, device, archived = false) {
     builtins.has(c.agent) && (c.sid || manage && c.pocketOrigin) && c.startedAt);
 }
 
-const failed = '画布保存失败，请检查 Mac 上的磁盘空间';
-const changed = '会话已变化，请重新打开后再试';
-const inUse = 'Mac 正在使用这张卡片，请先回到画布';
-const launching = '等待 Mac 启动会话';
+let failed, changed, inUse, launching;
+localize(() => {
+  failed = tr('Couldn’t save the canvas. Check disk space on your Mac.');
+  changed = tr('This session changed. Reopen it and try again.');
+  inUse = tr('This card is in use on your Mac. Return to the canvas first.');
+  launching = tr('Waiting for your Mac to start the session');
+});
 export function version(card, archived) {
   return conversationTag({ id: card.id, agent: card.agent, sid: [
     card.sid, card.startedAt, card.title, archived, card.archivedAt, card.linkVersion, card.consensus,
@@ -32,9 +36,9 @@ export function blocked(ctx, card, erase = false) {
   const { rt, state } = ctx;
   if (rt.view?.id === card.id || rt.view?.card?.id === card.id || ctx.locked?.(card) ||
       state.external?.ids?.includes(card.id)) return inUse;
-  if (ctx.snaps.get(card.id)?.warning) return '请先在 Mac 上核对会话';
+  if (ctx.snaps.get(card.id)?.warning) return tr('Check the session on your Mac first');
   if (!card.sid) return launching;
-  if (erase && ['working', 'waiting', 'starting'].includes(ctx.statusOf(card))) return '请等本轮结束后再删除';
+  if (erase && ['working', 'waiting', 'starting'].includes(ctx.statusOf(card))) return tr('Wait for this turn to finish before deleting');
   return '';
 }
 
@@ -51,7 +55,7 @@ export async function manageCard(ctx, s, msg, resolve) {
   const card = resolve();
   function check() {
     const permission = access(s.device);
-    if (!permission.manage || erase && !permission.erase) throw Error('请先在 Mac 的移动端设置中开启相应权限');
+    if (!permission.manage || erase && !permission.erase) throw Error(tr('Enable this permission in Mobile on your Mac first'));
     if (!card || card !== resolve() || !sharedCards(ctx, s.device, archived).includes(card) ||
         msg.version !== version(card, archived) || msg.tag !== conversationTag(card) ||
         type === 'archive' && archived) throw Error(changed);
@@ -80,7 +84,7 @@ export async function manageCard(ctx, s, msg, resolve) {
     if (type === 'delete') {
       if (!review || review.id !== id || review.version !== msg.version || msg.token !== review.token ||
           review.expires < Date.now() || review.signature !== signature(ctx, card))
-        throw Error('删除确认已失效，请重新核对卡片');
+        throw Error(tr('Deletion confirmation expired. Review the card again.'));
       await ctx.invoke('pocket_stop', { item: asItem(card) });
       ctx.statuses.delete(id);
       ctx.snaps.delete(id);
@@ -88,7 +92,7 @@ export async function manageCard(ctx, s, msg, resolve) {
       if (ctx.rt.sideKey === id) ctx.rt.sideKey = null;
     } else if (type === 'archive') {
       if (linked) {
-        if (!msg.disconnect) throw Error('请先确认断开共识连线');
+        if (!msg.disconnect) throw Error(tr('Confirm unlinking shared context first'));
         card.consensus = [];
         card.linkVersion = crypto.randomUUID();
       }
@@ -96,21 +100,21 @@ export async function manageCard(ctx, s, msg, resolve) {
     } else if (type === 'restore') {
       unshelve(state, card);
       state.cur = saved.cur;
-    } else throw Error('不支持的操作');
+    } else throw Error(tr('Unsupported action'));
     fixFocus(state);
     if (!await ctx.persist()) {
       Object.assign(state, saved);
       for (const key of Object.keys(card)) if (!(key in original)) delete card[key];
       Object.assign(card, original);
-      throw Error(type === 'delete' ? '进程已停止，但卡片未删除。请检查 Mac 磁盘空间' : failed);
+      throw Error(type === 'delete' ? tr('The process stopped, but the card remains. Check disk space on your Mac.') : failed);
     }
     if (type === 'delete') {
       edits.clear();
       if (card.fork) {
         try { await ctx.invoke('forget_fork', { id }); }
-        catch { return { warning: '卡片已删除，分叉快照未能清理' }; }
+        catch { return { warning: tr('Card deleted. Couldn’t remove the fork snapshot.') }; }
       }
-    } else edits.commit(state, type === 'archive' ? '手机收起会话' : '手机恢复会话', before, { linked });
+    } else edits.commit(state, type === 'archive' ? tr('Archive from mobile') : tr('Restore from mobile'), before, { linked });
     return {};
   });
 }
@@ -125,7 +129,7 @@ export async function startCard(ctx, s, msg, online, upload) {
   const ws = s.device.scope;
   const check = () => {
     if (!online() || s.device.scope !== ws || !canCreate(ctx, s.device, msg.agent) || upload && !access(s.device).upload)
-      throw Error('请检查 Mac 上的项目、设备权限和 Agent 安装状态');
+      throw Error(tr('Check the project, device permissions and agent installation on your Mac'));
   };
   check();
   return ctx.edit(async () => {
@@ -135,7 +139,7 @@ export async function startCard(ctx, s, msg, online, upload) {
     // different project. Do not switch its terminal, project, or focus.
     const local = { ...state, ws, cur: state.ws === ws ? state.cur : state.curByWs[ws] };
     const camera = (state.ws === ws ? rt.cam : state.cams[ws]) || { x: 0, y: 0 };
-    const title = titleFrom(mobileTitle(msg.text)) || '查看手机附件';
+    const title = titleFrom(mobileTitle(msg.text)) || tr('View mobile attachments');
     const c = makeCard(local, camera, msg.agent, title, undefined,
       { planned: true, pocketOrigin: true, draft: msg.text });
     try {
@@ -157,8 +161,8 @@ export async function startCard(ctx, s, msg, online, upload) {
       throw e;
     }
     fixFocus(state);
-    edits.commit(state, '手机新建会话', before);
-    if (!await ctx.persist()) throw { message: '会话已启动，但布局保存失败，请在 Mac 核对', uncertain: true };
+    edits.commit(state, tr('New session from mobile'), before);
+    if (!await ctx.persist()) throw { message: tr('Session started, but the layout couldn’t be saved. Check your Mac.'), uncertain: true };
     return { created: c.id };
   });
 }

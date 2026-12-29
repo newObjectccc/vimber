@@ -12,14 +12,14 @@ pub fn load(home: &Path) -> Result<Option<Value>, String> {
     let data = match fs::read(&file) {
         Ok(data) => data,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("无法读取画布，已暂停自动保存：{e}")),
+        Err(e) => return Err(crate::tr_format!("Can’t read canvas. Autosave paused · {e}", "无法读取画布，已暂停自动保存：{e}")),
     };
     match serde_json::from_slice::<Value>(&data) {
         Ok(v) if v.is_object() => Ok(Some(v)),
         _ => {
             // A read failure or a failed backup must never become a blank autosave.
             let backup = home.join(format!("state.broken-{}.json", uuid::Uuid::new_v4()));
-            fs::rename(&file, backup).map_err(|e| format!("无法保留损坏的画布，已暂停自动保存：{e}"))?;
+            fs::rename(&file, backup).map_err(|e| crate::tr_format!("Can’t preserve damaged canvas. Autosave paused · {e}", "无法保留损坏的画布，已暂停自动保存：{e}"))?;
             Ok(None)
         }
     }
@@ -95,9 +95,9 @@ pub fn complete_dir(input: &str) -> Vec<String> {
 }
 
 pub fn resolve_dir(input: &str) -> Result<String, String> {
-    let path = fs::canonicalize(expand(input.trim())).map_err(|_| format!("目录不存在：{input}"))?;
+    let path = fs::canonicalize(expand(input.trim())).map_err(|_| crate::tr_format!("Folder not found · {input}", "目录不存在：{input}"))?;
     if !path.is_dir() {
-        return Err(format!("不是目录：{input}"));
+        return Err(crate::tr_format!("Not a directory · {input}", "不是目录：{input}"));
     }
     Ok(path.display().to_string())
 }

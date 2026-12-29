@@ -1,3 +1,4 @@
+import { tr, localize } from '../i18n.js';
 import { optionalBinding, pluginEditors } from '../plugins/contributions.js';
 import { catalog, notes } from './catalog.js';
 import { display, displayStroke, sequence } from './notation.js';
@@ -9,19 +10,13 @@ const typing = new Set(['command','readFind','linkFind','helpFind','prompt','fil
 const terminal = new Set(['agent','tool','external','config']);
 const canRegister = new Set(['canvas.yank','canvas.preview','canvas.copyDraft','canvas.paste',
   'canvas.copyCard','canvas.copyGroup','canvas.copyProject']);
-const title = '# 快捷键 · keymaps.conf';
-const leaderDefault = '# mapleader <Space>                  # 默认 <Space> · 菜单前缀，改成 , 可用 ,, 打开配置';
-const intro = `${title}
-# 在 Neovim 用 / 搜索操作，删掉行首的 # 后改键，:w 保存，重新注释恢复默认。
-# 例  map canvas.draft <Leader>j    # 先按前缀，再按 j 打开草稿
-# 例  map canvas.left h <Left>      # 两个键都能向左
-# 例  map canvas.flash none         # 取消绑定
-# <C-x> Ctrl   <D-x> Command   <A-x> Option   <D-S-t> Command+Shift+T
-# <CR> 回车   <Esc> 退出   <Tab> 制表   <Space> 空格   <lt> 小于号   <Hash> 井号
-# 大小写不同，连续按键写在一起。交换键位可同时修改两行，再保存一次。
-# 同模式的重复键和前缀冲突会报告行号，保留上次可用的整套键位。外观见 appearance.conf。
-${leaderDefault}
-`;
+let title, leaderDefault, intro;
+localize(() => {
+  title = tr('# Shortcuts · keymaps.conf');
+  leaderDefault = tr('# mapleader <Space>                  # Default <Space> · Set this to , to open settings with ,,');
+  intro = `${tr('{0}\n# Search actions in Neovim with /. Remove the leading # to rebind, use :w to save, or comment again to reset.\n# Example  map canvas.draft <Leader>j    # Press the leader, then j to open a draft\n# Example  map canvas.left h <Left>      # Both keys move left\n# Example  map canvas.flash none         # Unbind\n# <C-x> Ctrl   <D-x> Command   <A-x> Option   <D-S-t> Command+Shift+T\n# <CR> Enter   <Esc> Escape   <Tab> Tab   <Space> Space   <lt> Less than   <Hash> Number sign\n# Case matters. Join consecutive keys. To swap bindings, edit both lines before saving.\n# Duplicate keys and prefix conflicts in a mode show line numbers and preserve the last working keymap. See appearance.conf for appearance.\n{1}', title, leaderDefault)}
+  `;
+});
 
 // Default comments are actual editable declarations. The same registry drives
 // dispatch, hints, documentation, and the search dialog.
@@ -32,9 +27,9 @@ export function mapTemplate(rows, missingOnly = null) {
   for (const row of rows) {
     if (missingOnly && !missingOnly.has(row.id)) continue;
     if (section !== row.section) lines.push('', '# ── ' + (section = row.section));
-    lines.push(('# map ' + row.id.padEnd(23) + ' ' + row.value).padEnd(46) + ' # 默认 ' + row.value.padEnd(12) + ' · ' + row.label.replace(/[\r\n]/g, ' '));
+    lines.push(('# map ' + row.id.padEnd(23) + ' ' + row.value).padEnd(46) + ` ${tr('# Default')} ` + row.value.padEnd(12) + ' · ' + row.label.replace(/[\r\n]/g, ' '));
   }
-  if (!missingOnly) lines.push('', '# ── 输入与外部工具', ...notes.map(s => '# ' + s));
+  if (!missingOnly) lines.push('', tr('# ── Input and external tools'), ...notes.map(s => '# ' + s));
   return lines.length ? lines.join('\n') + '\n' : '';
 }
 
@@ -47,7 +42,7 @@ export function parseMaps(lines) {
     if (!text) continue;
     const m = /^(#\s*)?(?:map\s+([^\s]+)|(mapleader))\s+(.+?)\s*$/.exec(text);
     if (!m) {
-      if (text[0] !== '#') errors.push(at(line) + '请用 map 操作名 键位 或 mapleader 前缀');
+      if (text[0] !== '#') errors.push(at(line) + tr('Use map action keys or mapleader key'));
       continue;
     }
     const id = m[2] || m[3];
@@ -55,14 +50,14 @@ export function parseMaps(lines) {
       if (!positions.has(id)) positions.set(id, line.line);
       continue;
     }
-    if (inputs.has(id)) { errors.push(at(line) + id + ' 重复，已在第 ' + positions.get(id) + ' 行设置'); continue; }
+    if (inputs.has(id)) { errors.push(at(line) + id + ` ${tr('Duplicate, already set on line')} ` + positions.get(id) + ` ${tr('in this file')}`); continue; }
     inputs.set(id, { ...line, value: m[4].replace(/\s+#(?:\s.*)?$/, '').trim() });
     positions.set(id, line.line);
   }
   return { inputs, positions, errors };
 }
 
-const at = line => keyFile + (line?.line ? ' 第 ' + line.line + ' 行' : '') + ' · ';
+const at = line => (line?.line ? tr('{0} line {1}', keyFile, line.line) : keyFile) + ' · ';
 const alternatives = (text, leader) => text === 'none' ? [] : text.split(/\s+/).map(t => sequence(t, leader));
 const node = () => ({ next:new Map(), rows:[] });
 const before = (entries, strokes) => {
@@ -75,19 +70,19 @@ const spec = (row, keys) => ({ row, keys });
 function check(row, keys) {
   const first = keys[0];
   if (keys.includes('Escape') && (keys.length > 1 || !row.defaults.some(d => d[0] === 'Escape')))
-    throw Error('Esc 用于取消，不能分配给此操作');
+    throw Error(tr('Esc is reserved for canceling this action'));
   if (row.scopes.some(m => countModes.has(m)) && (/^[1-9]$/.test(first) || first === '0' && row.scopes.includes('visual')))
-    throw Error('首位数字是次数，请换一个起始键');
+    throw Error(tr('A leading digit is a count. Start with another key.'));
   if (row.scopes.some(m => terminal.has(m) || typing.has(m))) {
     const original = row.defaults.some(d => d.length === keys.length && d.every((k,i) => k === keys[i]));
     if (!original && !/^(C-|D-|A-|F\d+$|S-(?:Tab|Enter)|Escape$|Arrow|Page|Home$|End$)/.test(first))
-      throw Error('输入区请用组合键或功能键，保留正常打字');
+      throw Error(tr('Use a chord or function key to keep text input available'));
     if (keys.length > 1 && keys.some(k => !/^(C-|A-|D-|F\d+$)/.test(k)))
-      throw Error('输入区的每一步都要用组合键或功能键');
+      throw Error(tr('Use a chord or function key for each step in an input field'));
   }
-  if (keys.some(k => /^(D-(?:q|h|m|w|tab)|C-D-[qf])$/i.test(k))) throw Error('系统或窗口已占用，换一个组合键');
+  if (keys.some(k => /^(D-(?:q|h|m|w|tab)|C-D-[qf])$/i.test(k))) throw Error(tr('The system or window already uses this shortcut. Choose another.'));
   if (row.id === 'confirm.yes' && keys.some(k => k === 'Enter' || k === ' '))
-    throw Error('请使用独立确认键，避免误触确认');
+    throw Error(tr('Choose a dedicated key to avoid accidental confirmation'));
 }
 
 export function compile(rows, parsed = parseMaps([])) {
@@ -98,7 +93,7 @@ export function compile(rows, parsed = parseMaps([])) {
   try {
     if (custom) {
       const seq = sequence(custom.value, null);
-      if (seq.length !== 1 || seq[0] === 'Escape') throw Error('菜单前缀需要单个非 Esc 按键');
+      if (seq.length !== 1 || seq[0] === 'Escape') throw Error(tr('Use a single key other than Esc for the leader'));
       leader = seq[0];
     }
   } catch (e) { errors.push(at(custom) + e.message); }
@@ -115,7 +110,7 @@ export function compile(rows, parsed = parseMaps([])) {
   });
   for (const [id, line] of inputs) {
     // Optional plugins or discovered CLIs can disappear and return later.
-    if (id !== 'mapleader' && !byId.has(id) && !/^(?:plugin|agent)\.\S+$/.test(id) && !optionalBinding(id)) errors.push(at(line) + '未知操作 ' + id);
+    if (id !== 'mapleader' && !byId.has(id) && !/^(?:plugin|agent)\.\S+$/.test(id) && !optionalBinding(id)) errors.push(at(line) + `${tr('Unknown action')} ` + id);
   }
   const conflicts = new Set();
   for (const row of definitions) {
@@ -134,15 +129,15 @@ export function compile(rows, parsed = parseMaps([])) {
         const other = branch.entry || branch.rows[0];
         if (other) {
           const a = row.input ? row : other.row, b = row.input ? other.row : row;
-          const reason = other.keys.length === keys.length ? '重复' : '前缀冲突';
-          conflicts.add(at(a.input || custom) + a.id + ' 与 ' + b.label + '（' + b.id + '）' + reason +
+          const reason = other.keys.length === keys.length ? tr('Duplicate') : tr('Prefix conflict');
+          conflicts.add(at(a.input || custom) + a.id + ` ${tr('with')} ` + b.label + tr('(') + b.id + tr(')') + reason +
             ' · ' + display(keys) + ' / ' + display(other.keys));
         } else branch.entry = entry;
       }
     }
   }
   const lookup = (mode, keys) => before(modes.get(mode), keys);
-  const label = (id, all = false, empty = '未绑定') => {
+  const label = (id, all = false, empty = tr('Unbound')) => {
     const row = byId.get(id);
     return row?.keys.length ? (all ? row.keys : row.keys.slice(0,1)).map(display).join(' / ') : empty;
   };
@@ -195,9 +190,9 @@ export function resolve(map, mode, buffer, recording = false) {
 export function suggestions(result, buffer) {
   const title = display(buffer);
   if (result.arg) return { title, rows:result.arg === 'register'
-    ? [['a-z','命名寄存器'],['+','系统剪贴板']]
-    : result.arg === 'mark' ? [['a-z','当前项目标记'],['A-Z','跨项目标记']]
-    : result.arg === 'record' ? [['a-z','录制宏']] : [['a-z','运行宏'],[display(result.keys),'回放上次宏']] };
+    ? [['a-z',tr('Named register')],['+',tr('System clipboard')]]
+    : result.arg === 'mark' ? [['a-z',tr('Project mark')],['A-Z',tr('Cross-project mark')]]
+    : result.arg === 'record' ? [['a-z',tr('Record macro')]] : [['a-z',tr('Run macro')],[display(result.keys),tr('Replay previous macro')]] };
   if (!result.options) return null;
   const rows = [];
   const seen = new Set();

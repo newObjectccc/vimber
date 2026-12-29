@@ -27,7 +27,7 @@ mkdirSync(ws.path);
 write('.zshenv','export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
 write('config',legacy);
 write('colors.conf','color4 #abc123\n');
-write('state.json',JSON.stringify({workspaces:[ws],ws:ws.path,cur:'k0',cards}));
+write('state.json',JSON.stringify({language:'zh-CN',workspaces:[ws],ws:ws.path,cur:'k0',cards}));
 
 async function drive(phase) {
   const $ = selector => document.querySelector(selector);
@@ -103,8 +103,8 @@ async function drive(phase) {
       await cmd('set opacity?'); ok(rt.msg.includes('0.65'),'query');
       await cmd('set opacity=1.2'); ok(alpha() === .65 && rt.msg.includes('0 到 1'),'bad trial rejected');
       await cmd('set opacity&'); ok(alpha() === .82,'restore config');
-      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 34 && $('#pop').innerText.includes('默认值') && $('#pop').innerText.includes('colorscheme') &&
-        $('#pop').innerText.includes('canvas.motion'),'27 appearance entries + 5 theme preferences + motion style');
+      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 35 && $('#pop').innerText.includes('language') && $('#pop').innerText.includes('默认值') && $('#pop').innerText.includes('colorscheme') &&
+        $('#pop').innerText.includes('canvas.motion'),'27 appearance entries + 5 theme preferences + language and motion style');
       key('Escape');
       await log('PASS legacy include, temporary opacity, bounds, query, restore and :set defaults');
       key(' '); key(',');

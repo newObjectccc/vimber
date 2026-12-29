@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { access } from './settings.js';
 import { filesIssue, NEW, CHUNK } from './attachments.js';
 import { canCreate } from './cards.js';
@@ -24,12 +25,12 @@ export function receiver(ctx, online, recipient) {
     if (m.type === 'beginUpload') {
       const problem = filesIssue(m.files);
       if (problem) throw Error(problem);
-      if (s.upload) throw Error('另一组附件正在传输');
+      if (s.upload) throw Error(tr('Another batch of attachments is transferring'));
       const u = { id: m.id, tag: m.tag, revision: m.revision, op: m.op, agent: m.agent, writing: true };
       s.upload = u;
-      if (!stillValid(s, u)) throw Error('请检查附件权限，或重新打开会话');
+      if (!stillValid(s, u)) throw Error(tr('Check file permissions or reopen the session'));
       u.handle = await ctx.invoke('pocket_begin', { files: m.files.map(({ name, size }) => ({ name, size })) });
-      if (!stillValid(s, u)) { discard(u.handle); throw Error('附件传输已取消'); }
+      if (!stillValid(s, u)) { discard(u.handle); throw Error(tr('Attachment transfer canceled')); }
       u.writing = false;
       keepAlive(s, u);
       return;
@@ -38,10 +39,10 @@ export function receiver(ctx, online, recipient) {
     if (!u || u.writing || u.op !== m.op || u.id !== m.id || !stillValid(s, u) ||
         !Number.isSafeInteger(m.index) || !Number.isSafeInteger(m.offset) ||
         typeof m.data !== 'string' || !m.data.length || m.data.length > CHUNK / 3 * 4)
-      throw Error('会话已变化或附件传输已中断');
+      throw Error(tr('Session changed or attachment transfer interrupted'));
     u.writing = true;
     await ctx.invoke('pocket_chunk', { handle: u.handle, index: m.index, offset: m.offset, data: m.data });
-    if (!stillValid(s, u)) throw Error('传输已取消');
+    if (!stillValid(s, u)) throw Error(tr('Transfer canceled'));
     u.writing = false;
     keepAlive(s, u);
   }
@@ -50,7 +51,7 @@ export function receiver(ctx, online, recipient) {
     const u = s.upload;
     if (!u || u.writing || u.op !== msg.op || u.id !== msg.id || u.agent !== msg.agent ||
         u.tag !== msg.tag || u.revision !== msg.revision || !stillValid(s, u))
-      throw Error('附件传输失效，请重新发送');
+      throw Error(tr('Transfer expired. Send the attachments again.'));
     clearTimeout(u.expiry);
     s.upload = null;
     return u.handle;

@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { tr, localize } from './i18n.js';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import QRCode from 'qrcode';
@@ -9,8 +10,15 @@ import { host, sharedCards } from './host.js';
 import { access, emptySettings, readSettings, validProjectRoot } from './settings.js';
 import './desktop.css';
 
-const labels = { online: '在线', connecting: '连接中', waiting: '等待设备上线', offline: '中继离线', unauthorized: '接入密钥无效' };
-const nameOf = (state, scope) => state.workspaces.find(w => w.path === scope)?.name || '项目未打开';
+// These legacy device identifiers are validated verbatim by the v1 peer.
+const deviceLabel = name => name === 'Android 手机' ? tr('Android phone') :
+  name === 'Android 平板' ? tr('Android tablet') : name === '测试设备' ? tr('Test device') : name;
+
+let labels;
+localize(() => {
+  labels = { online: tr('Online'), connecting: tr('Connecting…'), waiting: tr('Waiting for device'), offline: tr('Relay offline'), unauthorized: tr('Invalid access key') };
+});
+const nameOf = (state, scope) => state.workspaces.find(w => w.path === scope)?.name || tr('Project closed');
 
 function Setup({ api, cancel, done }) {
   const { config } = api;
@@ -23,32 +31,32 @@ function Setup({ api, cancel, done }) {
     try {
       let relay;
       try { relay = endpoint(data.get('relay').trim(), api.ctx.local); }
-      catch { throw Error('请填写完整的中继地址，如 wss://relay.example.com/v1'); }
+      catch { throw Error(tr('Enter the full relay URL, such as wss://relay.example.com/v1')); }
       const hostKey = data.get('hostKey').trim() || (relay === config.relay ? config.hostKey : '');
-      if (!validHostKey(hostKey)) throw Error('请输入部署中继时生成的 43 位接入密钥');
-      await api.save({ ...config, name: data.get('name').trim() || '我的 Mac', relay, hostKey });
+      if (!validHostKey(hostKey)) throw Error(tr('Enter the 43-character access key generated during relay setup'));
+      await api.save({ ...config, name: data.get('name').trim() || tr('My Mac'), relay, hostKey });
       done();
     } catch (e) { setError(String(e.message || e)); }
     finally { setSaving(false); }
   }
   return <form onSubmit={submit}>
-    <h3>设置专用中继</h3>
-    <p>中继负责在不同网络间转发加密消息。请先准备好中继服务，再在这台 Mac 上设置一次。手机扫码时会自动取得连接地址。</p>
-    <label>电脑名称<input name="name" maxLength="32" defaultValue={config.name} required/></label>
-    <label>中继地址<input name="relay" defaultValue={config.relay} placeholder="wss://relay.example.com/v1" autoComplete="off" spellCheck={false} required/></label>
-    <label>接入密钥<input name="hostKey" type="password" autoComplete="off" placeholder={config.hostKey ? '已保存，留空继续使用' : '部署时生成，保存在 Mac 钥匙串'} /></label>
-    <p>接入密钥由中继服务生成，保存到 Mac 钥匙串。请勿填写模型 API Key 或服务器密码。</p>
+    <h3>{tr('Set up a private relay')}</h3>
+    <p>{tr('The relay forwards encrypted messages across networks. Deploy it first, then configure it once on this Mac. Scanning the QR code gives your phone the address automatically.')}</p>
+    <label>{tr('Computer name')}<input name="name" maxLength="32" defaultValue={config.name} required/></label>
+    <label>{tr('Relay URL')}<input name="relay" defaultValue={config.relay} placeholder="wss://relay.example.com/v1" autoComplete="off" spellCheck={false} required/></label>
+    <label>{tr('Access key')}<input name="hostKey" type="password" autoComplete="off" placeholder={config.hostKey ? tr('Saved. Leave blank to keep it.') : tr('Generated on deployment and saved in Mac Keychain')} /></label>
+    <p>{tr('Use the relay-generated access key. It will be saved in Mac Keychain. Never enter a model API key or server password.')}</p>
     {error && <p role="alert">{error}</p>}
-    <footer><button type="button" onClick={cancel}>取消</button><button disabled={saving} class="primary">保存设置</button></footer>
+    <footer><button type="button" onClick={cancel}>{tr('Cancel')}</button><button disabled={saving} class="primary">{tr('Save settings')}</button></footer>
   </form>;
 }
 
 async function grantsForSave(ctx, value) {
   if (value.projectRoot === undefined) return value;
   const input = value.projectRoot.trim();
-  if (!input) throw Error('请先选择允许添加项目的文件夹');
+  if (!input) throw Error(tr('Choose a folder for adding projects first'));
   const projectRoot = await ctx.invoke('resolve_dir', { input });
-  if (!validProjectRoot(projectRoot)) throw Error('请选择具体的项目文件夹，不能共享整个磁盘');
+  if (!validProjectRoot(projectRoot)) throw Error(tr('Choose a specific project folder. Sharing an entire disk is not allowed.'));
   return { ...value, projectRoot };
 }
 
@@ -60,32 +68,31 @@ function Grants({ ctx, value, change }) {
       const path = await ctx.invoke('choose_project');
       if (path) change({ ...value, projectRoot: path });
       setError('');
-    } catch { setError('无法打开选择器，请直接输入文件夹路径。'); }
+    } catch { setError(tr('Can’t open the picker. Type the folder path instead.')); }
   }
   const flag = (key, label, enabled = true) => <label class="check">
     <input type="checkbox" checked={value[key]} disabled={!enabled}
       onChange={e => change({ ...value, ...access({ ...value, [key]: e.currentTarget.checked }) })}/>{label}
   </label>;
   return <div class="grants">
-    {flag('reply', '允许在原会话回复')}
-    {flag('approve', '允许单次审批 Claude 命令')}
-    {flag('upload', '发送图片和文件到 Mac', value.reply)}
-    {flag('download', '下载 Agent 回复中的 APK')}
-    {value.download && <small>仅限共享项目内的 APK，每个最多 256 MiB。手机点下载后才开始传输。</small>}
-    {flag('manage', '新建、收起、查看和恢复已收起的会话', value.reply)}
-    {flag('erase', '删除卡片（需在手机确认）', value.manage)}
-    {value.erase && <small>删除会停止相关进程并清除卡片和草稿，保留 CLI 历史。</small>}
+    {flag('reply', tr('Reply in existing sessions'))}
+    {flag('approve', tr('Approve individual Claude commands'))}
+    {flag('upload', tr('Send images and files to Mac'), value.reply)}
+    {flag('download', tr('Download APKs from agent replies'))}
+    {value.download && <small>{tr('Only APKs in the shared project, up to 256 MiB each. Transfers start when you tap Download on your phone.')}</small>}
+    {flag('manage', tr('Create, archive, view and restore sessions'), value.reply)}
+    {flag('erase', tr('Delete cards (confirm on phone)'), value.manage)}
+    {value.erase && <small>{tr('Deletion stops related processes and removes the card and draft. CLI history is kept.')}</small>}
     <label class="check"><input type="checkbox" checked={enabled}
-      onChange={e => change({ ...value, projectRoot: e.currentTarget.checked ? '' : undefined })}/>
-      允许添加项目</label>
+      onChange={e => change({ ...value, projectRoot: e.currentTarget.checked ? '' : undefined })}/>{tr('Allow adding projects')}</label>
     {enabled && <>
       <div class="project-access">
-        <input aria-label="允许添加项目的文件夹" placeholder="如 ~/Projects" value={value.projectRoot} title={value.projectRoot}
+        <input aria-label={tr('Folder for new projects')} placeholder={tr('For example ~/Projects')} value={value.projectRoot} title={value.projectRoot}
           spellCheck={false} autoComplete="off" onInput={e => change({ ...value, projectRoot: e.currentTarget.value })}/>
-        <button type="button" onClick={choose}>选择文件夹</button>
+        <button type="button" onClick={choose}>{tr('Choose folder')}</button>
       </div>
       {value.projectRoot.length > 24 && <small class="project-location" dir="ltr">{value.projectRoot}</small>}
-      <small>此设备可浏览该目录和普通子文件夹，添加或切换其中的项目。以上权限也适用于这些项目的已有和新增会话。</small>
+      <small>{tr('This device can browse the folder and its regular subfolders to add or switch projects. These permissions also apply to existing and new sessions in those projects.')}</small>
       {error && <p role="alert">{error}</p>}
     </>}
   </div>;
@@ -103,17 +110,17 @@ function DeviceSettings({ api, device, cancel, done }) {
       const devices = api.config.devices.map(d => d.room === device.room ? updated : d);
       await api.save({ ...api.config, devices });
       api.hub.update(updated);
-      done('已更新 ' + device.name + ' 的权限，无需重新配对。');
+      done(tr('Permissions updated for {0}. No need to pair again.', deviceLabel(device.name)));
     } catch (e) { setError(String(e.message || e)); }
     finally { setSaving(false); }
   }
   return <div>
-    <h3>{device.name} · {nameOf(api.ctx.state, device.scope)}</h3>
-    <p>默认只共享配对项目。关闭回复权限也将关闭文件发送和会话管理。</p>
+    <h3>{deviceLabel(device.name)} · {nameOf(api.ctx.state, device.scope)}</h3>
+    <p>{tr('Only the paired project is shared by default. Turning off replies also disables file uploads and session management.')}</p>
     <Grants ctx={api.ctx} value={permissions} change={set}/>
     {error && <p role="alert">{error}</p>}
-    <footer><button disabled={saving} onClick={cancel}>取消</button>
-      <button class="primary" onClick={save} disabled={saving}>保存权限</button></footer>
+    <footer><button disabled={saving} onClick={cancel}>{tr('Cancel')}</button>
+      <button class="primary" onClick={save} disabled={saving}>{tr('Save permissions')}</button></footer>
   </div>;
 }
 
@@ -151,7 +158,7 @@ function Pair({ api, cancel, done }) {
     const value = { socket, invite, isCurrent: req => live && current === req && socket.status === 'online' };
     setSession(value);
     QRCode.toDataURL(invite.text, { margin: 4, width: 540, errorCorrectionLevel: 'M' })
-      .then(data => { if (live) setCode(data); }).catch(() => setError('无法生成二维码，请重试'));
+      .then(data => { if (live) setCode(data); }).catch(() => setError(tr('Couldn’t generate a QR code. Try again.')));
     const id = setInterval(() => {
       const left = Math.max(0, Math.ceil((invite.offer.until - Date.now()) / 1000));
       setSeconds(left);
@@ -168,12 +175,12 @@ function Pair({ api, cancel, done }) {
         session.socket.post(request.answer(null));
         return cancel();
       }
-      if (!ctx.state.workspaces.some(w => w.path === scope)) throw Error('项目已移除，请重新选择');
+      if (!ctx.state.workspaces.some(w => w.path === scope)) throw Error(tr('Project removed. Choose another.'));
       const device = { room: newId(), secret: newId(), name: request.name, scope,
         ...await grantsForSave(ctx, permissions), at: Date.now() };
       await api.save({ ...config, devices: [...config.devices, device] });
       try {
-        if (!session.isCurrent(request) || session.invite.offer.until <= Date.now()) throw Error('设备已离线，请重新扫码');
+        if (!session.isCurrent(request) || session.invite.offer.until <= Date.now()) throw Error(tr('Device offline. Scan again.'));
         api.hub.add(device);
         session.socket.post(request.answer(device));
       } catch (sendError) {
@@ -181,7 +188,7 @@ function Pair({ api, cancel, done }) {
         await api.save({ ...config, devices: config.devices.filter(d => d.room !== device.room) });
         throw sendError;
       }
-      done('已允许 ' + device.name + ' 访问 ' + nameOf(ctx.state, scope));
+      done(tr('Allowed {0} to access {1}', deviceLabel(device.name), nameOf(ctx.state, scope)));
     } catch (err) { setError(String(err.message || err)); }
     finally { setSaving(false); }
   }
@@ -189,33 +196,33 @@ function Pair({ api, cancel, done }) {
     try {
       await ctx.invoke('clipboard_write', { text: session.invite.text });
       setCopied(true);
-    } catch { setError('复制失败，请直接扫码'); }
+    } catch { setError(tr('Copy failed. Scan the QR code instead.')); }
   }
   const ok = status === 'waiting' || status === 'online';
   return <div>
-    <button class="link" onClick={cancel} disabled={saving}><ChevronLeft size={16}/>返回设备</button>
+    <button class="link" onClick={cancel} disabled={saving}><ChevronLeft size={16}/>{tr('Back to devices')}</button>
     <div class="pair-body">
       <div class="qr-pane">
-        {request ? <div class="pair-code"><ShieldCheck size={36}/><strong>{request.code}</strong><span>{request.name} 请求连接</span></div>
-        : ok && code ? <img class="qr" alt="两分钟有效的配对二维码" src={code}/>
-        : <div class="pair-code"><ScanLine size={32}/>{!seconds ? '配对码已过期' : labels[status] || '正在准备'}</div>}
-        <small>{seconds ? `${seconds} 秒后失效` : '此码已失效'}</small>
-        {ok && !request && <button class="link" onClick={copy}>{copied ? <Check size={14}/> : <Copy size={14}/>}{copied ? '已复制配对码' : '复制配对码'}</button>}
+        {request ? <div class="pair-code"><ShieldCheck size={36}/><strong>{request.code}</strong><span>{tr('{0} wants to connect', deviceLabel(request.name))}</span></div>
+        : ok && code ? <img class="qr" alt={tr('Pairing QR code, valid for two minutes')} src={code}/>
+        : <div class="pair-code"><ScanLine size={32}/>{!seconds ? tr('Pairing code expired') : labels[status] || tr('Preparing')}</div>}
+        <small>{seconds ? tr('Expires in {0}s', seconds) : tr('This code has expired')}</small>
+        {ok && !request && <button class="link" onClick={copy}>{copied ? <Check size={14}/> : <Copy size={14}/>}{copied ? tr('Pairing code copied') : tr('Copy pairing code')}</button>}
         {(!seconds || status === 'unauthorized' || status === 'offline') &&
-          <button onClick={() => setVersion(v => v + 1)}>重新生成</button>}
+          <button onClick={() => setVersion(v => v + 1)}>{tr('Regenerate')}</button>}
       </div>
       <div class="scope">
-        <h3>{request ? '核对六位数字' : '用手机或平板扫码'}</h3>
-        <p>{request ? '确认两端的数字完全一致，再允许配对。' : '打开 Vimber Pocket，轻点「扫描配对码」。请勿将二维码发给他人。'}</p>
-        <label>共享项目<select value={scope} onChange={e => setScope(e.currentTarget.value)}>{ctx.state.workspaces.map(ws => <option value={ws.path}>{ws.name}</option>)}</select></label>
+        <h3>{request ? tr('Verify all six digits') : tr('Scan with your phone or tablet')}</h3>
+        <p>{request ? tr('Allow pairing only if the numbers match on both devices.') : tr('Open Vimber Pocket and tap “Scan pairing code”. Keep the QR code private.')}</p>
+        <label>{tr('Shared project')}<select value={scope} onChange={e => setScope(e.currentTarget.value)}>{ctx.state.workspaces.map(ws => <option value={ws.path}>{ws.name}</option>)}</select></label>
         <small>{ctx.tilde(scope || '')}</small>
         <Grants ctx={ctx} value={permissions} change={setPermissions}/>
-        <small>共享项目根目录已有和新增的普通会话，当前 {sharedCards(ctx, { scope }).length} 个。随时可以撤销。</small>
+        <small>{`${tr('Share existing and new regular sessions in the project root. Current total')} `}{sharedCards(ctx, { scope }).length}{` ${tr('. Revoke access at any time.')}`}</small>
       </div>
     </div>
     {error && <p role="alert">{error}</p>}
-    <footer>{request ? <><button disabled={saving} onClick={() => decide(false)}>拒绝</button><button class="primary" disabled={saving || !seconds} onClick={() => decide(true)}>数字一致，允许配对</button></> :
-      <p>配对后请保持 Mac 唤醒并打开 Vimber。</p>}</footer>
+    <footer>{request ? <><button disabled={saving} onClick={() => decide(false)}>{tr('Reject')}</button><button class="primary" disabled={saving || !seconds} onClick={() => decide(true)}>{tr('Numbers match, allow pairing')}</button></> :
+      <p>{tr('After pairing, keep your Mac awake with Vimber open.')}</p>}</footer>
   </div>;
 }
 
@@ -231,39 +238,39 @@ function Panel({ api, dialog }) {
       await api.save({ ...config, devices: config.devices.filter(d => d.room !== device.room) });
       hub.remove(device);
       setRemoving(null);
-      setMessage('已撤销访问。再次连接需要重新扫码。');
+      setMessage(tr('Access revoked. Scan a new code to connect again.'));
     } catch (err) { setFailed(String(err)); }
   }
   const needsWorkspace = !ctx.state.workspaces.length;
   return <div class="panel-content">
-    <header><Smartphone size={19}/>移动设备<button aria-label="关闭" onClick={() => dialog.close()}><X size={18}/></button></header>
-    {api.failure ? <div><p role="alert">{api.failure}</p><button onClick={api.load}>重试</button></div>
-    : page === 'setup' ? <Setup api={api} cancel={back} done={() => { back(); setMessage('已保存中继设置'); }}/>
+    <header><Smartphone size={19}/>{tr('Mobile devices')}<button aria-label={tr('Close')} onClick={() => dialog.close()}><X size={18}/></button></header>
+    {api.failure ? <div><p role="alert">{api.failure}</p><button onClick={api.load}>{tr('Retry')}</button></div>
+    : page === 'setup' ? <Setup api={api} cancel={back} done={() => { back(); setMessage(tr('Relay settings saved')); }}/>
     : page === 'pair' ? <Pair api={api} cancel={back} done={msg => { back(); setMessage(msg); }}/>
     : page?.room ? <DeviceSettings api={api} device={page} cancel={back} done={msg => { back(); setMessage(msg); }}/>
     : <div>
       <div class="connection"><Monitor size={27}/><div><h3>{config.name}</h3>
-        <p>{config.relay ? new URL(config.relay).host : '首次连接需要设置中继'}</p></div>
-        {!config.devices.length && <button class="link" onClick={() => setPage('setup')}>{config.relay ? '更改设置' : '设置中继'}</button>}
+        <p>{config.relay ? new URL(config.relay).host : tr('Set up a relay to connect for the first time')}</p></div>
+        {!config.devices.length && <button class="link" onClick={() => setPage('setup')}>{config.relay ? tr('Edit settings') : tr('Set up relay')}</button>}
       </div>
       {config.devices.length ? <div class="paired">{config.devices.map(d => {
         const state = hub.connections.get(d.room)?.conn.status;
         return <div class="device" key={d.room}><Smartphone size={20}/>
-          <div><b>{d.name}</b> <span class={state}>{labels[state] || '尚未连接'}</span>
-            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? '可回复' : '只读'}{d.approve ? ' · 可审批' : ''}{d.upload ? ' · 上传' : ''}{d.download ? ' · APK 下载' : ''}{d.manage ? ' · 管理' : ''}{d.erase ? ' · 可删除' : ''}</p>
-            {d.projectRoot && <p>可添加项目 · {ctx.tilde(d.projectRoot)}</p>}
+          <div><b>{deviceLabel(d.name)}</b> <span class={state}>{labels[state] || tr('Not connected')}</span>
+            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? tr('Can reply') : tr('Read only')}{d.approve ? ` ${tr('· Approve')}` : ''}{d.upload ? ` ${tr('· Upload')}` : ''}{d.download ? ` ${tr('· APK download')}` : ''}{d.manage ? ` ${tr('· Manage')}` : ''}{d.erase ? ` ${tr('· Delete')}` : ''}</p>
+            {d.projectRoot && <p>{`${tr('Can add projects ·')} `}{ctx.tilde(d.projectRoot)}</p>}
           </div>
-          {removing === d.room ? <><button onClick={() => setRemoving(null)}>取消</button><button class="danger" onClick={() => revoke(d)}>确认撤销</button></> :
-            <><button onClick={() => setPage(d)}>权限</button><button onClick={() => setRemoving(d.room)}>撤销访问</button></>}
+          {removing === d.room ? <><button onClick={() => setRemoving(null)}>{tr('Cancel')}</button><button class="danger" onClick={() => revoke(d)}>{tr('Confirm revocation')}</button></> :
+            <><button onClick={() => setPage(d)}>{tr('Permissions')}</button><button onClick={() => setRemoving(d.room)}>{tr('Revoke access')}</button></>}
         </div>;
-      })}</div> : <div class="explainer"><h3>把对话带到手机和平板上</h3>
-        <p>扫码后可查看项目会话、接收进度并继续对话。Agent 仍在这台 Mac 上运行。</p></div>}
-      {config.devices.length >= 12 && <p>已配对 12 台设备。请先撤销一台再继续。</p>}
-      <p class="safety"><ShieldCheck size={17}/>会话内容端到端加密，模型密钥留在电脑上。</p>
+      })}</div> : <div class="explainer"><h3>{tr('Continue on your phone or tablet')}</h3>
+        <p>{tr('Scan to see project sessions, track progress and reply. Agents keep running on this Mac.')}</p></div>}
+      {config.devices.length >= 12 && <p>{tr('12 devices already paired. Revoke access for one to add another.')}</p>}
+      <p class="safety"><ShieldCheck size={17}/>{tr('Conversations are end-to-end encrypted. Model keys stay on your Mac.')}</p>
       {message && <p role="status">{message}</p>}
       {(failed || hub.warning) && <p role="alert">{failed || hub.warning}</p>}
-      {needsWorkspace && <p>请先用 :add 添加项目，再进行配对。</p>}
-      <footer><button onClick={() => dialog.close()}>完成</button><button class="primary" disabled={needsWorkspace || config.devices.length >= 12} onClick={() => setPage(config.relay ? 'pair' : 'setup')}><Plus size={16}/>{config.relay ? '配对新设备' : '开始设置'}</button></footer>
+      {needsWorkspace && <p>{tr('Add a project with :add before pairing.')}</p>}
+      <footer><button onClick={() => dialog.close()}>{tr('Done')}</button><button class="primary" disabled={needsWorkspace || config.devices.length >= 12} onClick={() => setPage(config.relay ? 'pair' : 'setup')}><Plus size={16}/>{config.relay ? tr('Pair new device') : tr('Get started')}</button></footer>
     </div>}
   </div>;
 }
@@ -273,14 +280,14 @@ export function attachMobile(ctx) {
   const button = document.getElementById('mobile-button');
   function changed() {
     const count = [...(api.hub?.connections.values() || [])].filter(s => s.conn.status === 'online').length;
-    button.textContent = count ? `移动端 · ${count}` : '移动端';
+    button.textContent = count ? tr('Mobile · {0}', count) : tr('Mobile');
     button.classList.toggle('connected', !!count);
     if (dialog.open) render(<Panel api={api} dialog={dialog}/>, dialog);
   }
   const api = {
     ctx, config: emptySettings(), failure: '', hub: null, writing: false,
     async save(config) {
-      if (api.writing) throw Error('正在保存设置，请稍后重试');
+      if (api.writing) throw Error(tr('Saving settings. Try again shortly.'));
       api.writing = true;
       try {
         const value = JSON.stringify(config);
@@ -305,6 +312,7 @@ export function attachMobile(ctx) {
   const ready = api.load();
   setInterval(() => api.hub?.stream(), 320);
   const open = async () => { await ready; if (!dialog.open) { dialog.showModal(); changed(); } };
+  localize(changed);
   button.onclick = open;
   return { open, tick: () => api.hub?.tick(), ready };
 }

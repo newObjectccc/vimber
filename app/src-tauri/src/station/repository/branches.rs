@@ -6,7 +6,7 @@ use super::{
     db, digest, files, oid,
     repository::{Entry, Inventory},
     review::Status,
-    store, Connection, Target, Tmux, STALE,
+    store, Connection, Target, Tmux, msg_stale,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -34,7 +34,7 @@ pub enum Change {
 }
 
 fn branch_name(t: &Target, name: &str) -> Result<(), String> {
-    let invalid = "分支名无效，可使用 feature/search 这样的名称";
+    let invalid = crate::language::text("Invalid branch name. Try a name like feature/search.", "分支名无效，可使用 feature/search 这样的名称");
     if name.len() > 240
         || name.starts_with('-')
         || matches!(name, "@" | "HEAD" | "")
@@ -50,7 +50,7 @@ fn branch_name(t: &Target, name: &str) -> Result<(), String> {
 }
 
 fn destination(home: &Path, t: &Target, repo: &Inventory, name: &str) -> Result<PathBuf, String> {
-    let parent = home.canonicalize().map_err(|_| STALE)?.join("worktrees");
+    let parent = home.canonicalize().map_err(|_| msg_stale())?.join("worktrees");
     if parent.is_symlink()
         || parent.starts_with(&t.common)
         || repo
@@ -59,20 +59,20 @@ fn destination(home: &Path, t: &Target, repo: &Inventory, name: &str) -> Result<
             .filter_map(|e| e.root.as_ref())
             .any(|root| parent.starts_with(root))
     {
-        return Err("工作树必须位于仓库之外的本地普通目录".into());
+        return Err(crate::language::text("Worktree must be a regular local folder outside the repository", "工作树必须位于仓库之外的本地普通目录").into());
     }
     let slug: String = name
         .chars()
         .take(36)
         .map(|c| if c.is_alphanumeric() || c == '-' { c } else { '-' })
         .collect();
-    let suffix = digest(serde_json::to_vec(&(&t.common, name)).map_err(|_| STALE)?);
+    let suffix = digest(serde_json::to_vec(&(&t.common, name)).map_err(|_| msg_stale())?);
     let dest = parent.join(format!("{slug}-{}", &suffix[..10]));
     if dest.try_exists().unwrap_or(true)
         || dest.is_symlink()
         || repo.entries.iter().any(|e| e.root.as_ref() == Some(&dest))
     {
-        return Err("目标工作树目录已存在或尚未清理，请核对后再试".into());
+        return Err(crate::language::text("Target worktree folder already exists or hasn’t been cleaned up. Check it and retry.", "目标工作树目录已存在或尚未清理，请核对后再试").into());
     }
     Ok(dest)
 }
@@ -80,12 +80,12 @@ fn destination(home: &Path, t: &Target, repo: &Inventory, name: &str) -> Result<
 // Check live Vimber panes (including archived cards) as well as workflows
 // which can write again without an interactive pane. Never read pane content.
 fn check_users(home: &Path, conn: &Connection, tmux: &Tmux, root: &Path) -> Result<usize, String> {
-    let active = "有 Agent 或编辑器正在使用这个目录。请先停止对应进程，或另建独立工作树";
+    let active = crate::language::text("An agent or editor is using this folder. Stop the process first or create a separate worktree.", "有 Agent 或编辑器正在使用这个目录。请先停止对应进程，或另建独立工作树");
     if db::runs(conn)?
         .iter()
         .any(|r| !r.phase.closed() && r.auto && Path::new(r.cwd()).starts_with(root))
     {
-        return Err("工作台自动流程正在使用这个目录，请另建独立工作树".into());
+        return Err(crate::language::text("A Work Station workflow is using this folder. Create a separate worktree.", "工作台自动流程正在使用这个目录，请另建独立工作树").into());
     }
     let panes = tmux
         .if_running(&[
@@ -94,7 +94,7 @@ fn check_users(home: &Path, conn: &Connection, tmux: &Tmux, root: &Path) -> Resu
             "-F",
             "#{pane_dead}\t#{session_name}\t#{pane_current_path}",
         ])
-        .map_err(|_| "无法核对正在运行的会话，请检查 tmux 或另建独立工作树")?;
+        .map_err(|_| crate::language::text("Can’t verify running sessions. Check tmux or create a separate worktree.", "无法核对正在运行的会话，请检查 tmux 或另建独立工作树"))?;
     let mut live = HashSet::new();
     for line in panes.lines() {
         if let Some((name, path)) = line.strip_prefix("0\tvc-").and_then(|s| s.split_once('\t')) {
@@ -104,7 +104,7 @@ fn check_users(home: &Path, conn: &Connection, tmux: &Tmux, root: &Path) -> Resu
             live.insert(name);
         }
     }
-    let state = store::load(home)?.ok_or(STALE)?;
+    let state = store::load(home)?.ok_or(msg_stale())?;
     let mut count = 0;
     for card in ["cards", "archive"]
         .into_iter()
@@ -127,7 +127,7 @@ fn check_users(home: &Path, conn: &Connection, tmux: &Tmux, root: &Path) -> Resu
             return Err(active.into());
         }
         if card["fork"]["branch"].is_string() && card["cwd"] != card["ws"] {
-            return Err("这是分叉会话的独立目录，请保留原分支或另建工作树".into());
+            return Err(crate::language::text("This folder belongs to a forked session. Keep its original branch or create another worktree.", "这是分叉会话的独立目录，请保留原分支或另建工作树").into());
         }
         count += 1;
     }
@@ -157,7 +157,7 @@ impl Change {
             Self::Switch { branch, .. } | Self::Attach { branch } => branch,
         }))?;
         if !oid(&source.head) {
-            return Err("请先完成首次提交，再创建分支或工作树".into());
+            return Err(crate::language::text("Make the first commit before creating a branch or worktree", "请先完成首次提交，再创建分支或工作树").into());
         }
         let name = if let Self::Create { name, .. } = self {
             branch_name(t, name)?;
@@ -166,12 +166,12 @@ impl Change {
                     || e.name.starts_with(&format!("{name}/"))
                     || name.starts_with(&format!("{}/", e.name))
             }) {
-                return Err("分支名已存在或与现有分支冲突，请换一个名称".into());
+                return Err(crate::language::text("Branch name already in use or conflicting with an existing branch. Choose another name.", "分支名已存在或与现有分支冲突，请换一个名称").into());
             }
             name
         } else {
             if source.root.is_some() {
-                return Err("该分支已在工作树中检出，请按 w 直接查看对应目录".into());
+                return Err(crate::language::text("Branch already checked out in a worktree. Press w to view it.", "该分支已在工作树中检出，请按 w 直接查看对应目录").into());
             }
             branch_name(t, &source.name)?;
             &source.name
@@ -186,10 +186,10 @@ impl Change {
             Self::Switch { tree, .. } => {
                 let entry = repo.find(Some(tree))?;
                 if entry.locked {
-                    return Err("工作树已锁定，不能切换分支".into());
+                    return Err(crate::language::text("Worktree locked. Cannot switch branches.", "工作树已锁定，不能切换分支").into());
                 }
                 if entry.name.is_empty() || entry.head.is_empty() {
-                    return Err("目录处于分离 HEAD 或尚无提交，请先在终端确认分支".into());
+                    return Err(crate::language::text("Detached HEAD or no commits yet. Check the branch in the terminal first.", "目录处于分离 HEAD 或尚无提交，请先在终端确认分支").into());
                 }
                 let target = entry.checkout(t)?;
                 if proof.is_some() {
@@ -198,11 +198,11 @@ impl Change {
                 let status = Status::read(&target)?;
                 entry.check(&status)?;
                 if status.busy || target.git_dir.join("index.lock").exists() {
-                    return Err("目标目录存在冲突或 Git 操作未完成，请先处理后再切换".into());
+                    return Err(crate::language::text("Resolve conflicts or finish Git operations in the target folder before switching", "目标目录存在冲突或 Git 操作未完成，请先处理后再切换").into());
                 }
                 if !status.files.is_empty() {
-                    return Err(format!(
-                        "该目录有 {} 个未提交文件，已阻止切换。可先查看改动，或另建独立工作树",
+                    return Err(crate::tr_format!(
+                        "Switch blocked. This folder has {} uncommitted files. Check changes first or create a separate worktree.", "该目录有 {} 个未提交文件，已阻止切换。可先查看改动，或另建独立工作树",
                         status.files.len()
                     ));
                 }
@@ -217,7 +217,7 @@ impl Change {
             _ => Some(destination(home, t, &repo, name)?),
         };
         plan["path"] = json!(destination);
-        let meta = t.common.metadata().map_err(|_| STALE)?;
+        let meta = t.common.metadata().map_err(|_| msg_stale())?;
         let seal = digest(
             serde_json::to_vec(&(
                 self,
@@ -230,23 +230,23 @@ impl Change {
                 meta.ino(),
                 switch_token,
             ))
-            .map_err(|_| STALE)?,
+            .map_err(|_| msg_stale())?,
         );
         let Some(confirm) = proof else {
             plan["confirm"] = json!(seal);
             return Ok(plan);
         };
         if seal != confirm {
-            return Err("会话、分支或目标目录已变化，本次未执行。请点「重新核对」确认最新目标".into());
+            return Err(crate::language::text("Session, branch or target folder changed. Nothing run. Choose Check again to confirm the latest target.", "会话、分支或目标目录已变化，本次未执行。请点「重新核对」确认最新目标").into());
         }
         let path = destination.as_deref().and_then(Path::to_str);
         let message = match self {
             Self::Create { worktree: false, .. } => {
                 write(&t.root, &["branch", "--no-track", "--", name, &source.head], "")?;
-                format!("已新建本地分支 {name}，会话目录保持不变")
+                crate::tr_format!("Created local branch {name}. Session folder unchanged.", "已新建本地分支 {name}，会话目录保持不变")
             }
             Self::Switch { .. } => {
-                let root = destination.as_deref().ok_or(STALE)?;
+                let root = destination.as_deref().ok_or(msg_stale())?;
                 write(
                     root,
                     &[
@@ -259,20 +259,20 @@ impl Change {
                     ],
                     "",
                 )
-                .map_err(|e| format!("{e}。请先刷新并检查目标目录的分支及文件，再决定是否重试"))?;
-                format!("已在 {} 切换到 {name}", root.display())
+                .map_err(|e| crate::tr_format!("{e}. Refresh, then check the branch and files in the target folder before retrying.", "{e}。请先刷新并检查目标目录的分支及文件，再决定是否重试"))?;
+                crate::tr_format!("Switched {} to {name}", "已在 {} 切换到 {name}", root.display())
             }
             _ => {
                 files::dir(home, "worktrees")?;
-                let path = path.ok_or(STALE)?;
+                let path = path.ok_or(msg_stale())?;
                 let mut args = vec!["worktree", "add", "--no-guess-remote"];
                 if matches!(self, Self::Create { .. }) {
                     args.extend(["--no-track", "-b", name, "--", path, &source.head]);
                 } else {
                     args.extend(["--", path, name]);
                 }
-                write(&t.root, &args, "").map_err(|e| format!("{e}。请刷新后核对分支和工作树是否已创建"))?;
-                format!("已为 {name} 创建独立工作树")
+                write(&t.root, &args, "").map_err(|e| crate::tr_format!("{e}. Refresh and check whether the branch and worktree were created.", "{e}。请刷新后核对分支和工作树是否已创建"))?;
+                crate::tr_format!("Created a separate worktree for {name}", "已为 {name} 创建独立工作树")
             }
         };
         // A post-checkout hook may fail after Git has updated the target.
@@ -283,7 +283,7 @@ impl Change {
                 .find(|e| e.name == *name && e.root == destination && e.head == source.head)
         });
         Ok(json!({"message": if entry.is_some() { message } else {
-            "Git 已执行，无法确认最新位置。请按 r 刷新后核对".into()
+            crate::language::text("Git ran but the latest location is unknown. Press r to refresh and check.", "Git 已执行，无法确认最新位置。请按 r 刷新后核对").into()
         }, "entry":entry}))
     }
 }

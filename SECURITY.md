@@ -1,9 +1,11 @@
-# 安全问题
+# Reporting a security issue
 
-请勿在公开 Issue 或 PR 中公布仍可利用的问题、凭据、真实任务、终端记录或未脱敏截图。
+[简体中文](SECURITY.zh-CN.md)
 
-仓库启用私密漏洞报告后，请用 [Report a vulnerability](https://github.com/newObjectccc/vimber/security/advisories/new) 联系维护者。若入口未启用，可在公开 Issue 中仅请求开通私密渠道，等渠道可用后再提交细节。
+Keep exploit details, credentials, real tasks, terminal logs and unredacted screenshots out of public issues and pull requests.
 
-请提供受影响的版本和平台、预期与实际行为、使用合成数据的最小复现步骤和可能的影响。若涉及多个组件，请同时注明宿主、驱动和来源的版本。没有发布过的分支请附提交 ID。不要发送真实访问令牌、签名密钥、个人目录、工单内容或完整数据库。
+Use [Report a vulnerability](https://github.com/newObjectccc/vimber/security/advisories/new) when private vulnerability reporting is available. If the link is inactive, open a public issue asking for a private channel and wait for it before sharing details.
 
-如果已经泄露凭据，请先在签发方撤销或轮换，再通知维护者。插件发布密钥泄露时应暂停签发和分发，并联系宿主维护者处理信任更新。请等维护者确认修复和披露安排后再公开细节。
+Include the affected version and platform, what you expected, what happened, a minimal reproduction with synthetic data and the potential impact. For a cross-component issue, include the host, driver and source versions. Use the commit ID for an unreleased branch. Omit real access tokens, signing keys, personal paths, ticket contents and complete databases.
+
+If credentials have been exposed, revoke or rotate them with the issuer before notifying maintainers. If a plugin signing key is exposed, pause signing and distribution and coordinate a trust update with the host maintainers. Agree on a fix and disclosure plan before publishing details.

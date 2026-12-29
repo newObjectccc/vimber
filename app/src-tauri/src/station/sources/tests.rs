@@ -95,6 +95,7 @@ fn linear_pages_exact_id_reread_and_graphql_errors() {
 
 #[test]
 fn outlook_preserves_opaque_links_flags_account_and_cursor_transaction() {
+    crate::language::set(Some("zh-CN"));
     let me = json!({"id":"my-mailbox"});
     let msg = json!({"id":"i/1","subject":"修复回调","bodyPreview":"检查防重","conversationId":"t",
         "receivedDateTime":"2026-12-26T00:45:00Z",
@@ -193,6 +194,7 @@ fn feishu_user_tasks_pagination_and_changed_requirement() {
 
 #[test]
 fn transport_does_not_follow_redirects_or_report_tokens() {
+    crate::language::set(Some("zh-CN"));
     let (http, calls) = serve(
         OUTLOOK,
         vec![

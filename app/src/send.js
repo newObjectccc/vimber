@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
 import { keyHint, shortcut } from './bindings/runtime.js';
@@ -10,14 +11,14 @@ export function recipient(c, common = '') {
 }
 
 export function blockReason(c, status, text = c.draft) {
-  if (c.kind === 'markdown') return '共识不接收消息';
-  if (isNote(c)) return '便签不接收消息';
-  if (!text?.trim()) return '无草稿';
-  if (c.deliveryPending) return '上次提交结果待核对，:checked 解除';
-  if (status === 'blocked') return '请先在原终端核对会话';
-  if (status === 'waiting') return '等待确认，请在原终端回应';
-  if (status === 'starting' || status === 'working') return '正在工作，已保留草稿';
-  if (['saved', 'exited'].includes(status) && (c.startedAt || c.sid)) return '先按 i 接回原会话';
+  if (c.kind === 'markdown') return tr('Context cards can’t receive messages');
+  if (isNote(c)) return tr('Notes can’t receive messages');
+  if (!text?.trim()) return tr('No draft');
+  if (c.deliveryPending) return tr('Verify previous submission · :checked to clear');
+  if (status === 'blocked') return tr('Check the session in the original terminal first');
+  if (status === 'waiting') return tr('Confirmation needed. Respond in the terminal.');
+  if (status === 'starting' || status === 'working') return tr('Working. Draft kept.');
+  if (['saved', 'exited'].includes(status) && (c.startedAt || c.sid)) return tr('Press i to reattach the original session first');
   return '';
 }
 
@@ -37,12 +38,12 @@ export function reviewSender({
 }) {
   return async function send(cards, { common = '', pause } = {}) {
     cards = cards.filter(c => c.kind !== 'markdown');
-    if (!cards.length) return report('请选择会话');
-    if (cards.some((c) => !state.cards.includes(c))) return report('请先从侧栏放回卡片');
-    if (cards.some((c) => c.ws !== state.ws)) return report('一次只向当前工作区分发');
+    if (!cards.length) return report(tr('Choose a session'));
+    if (cards.some((c) => !state.cards.includes(c))) return report(tr('Restore the card from the sidebar first'));
+    if (cards.some((c) => c.ws !== state.ws)) return report(tr('Only send within the current workspace'));
     if (state.external && cards.some((c) => state.external.ids.includes(c.id)))
-      return report('请先退出 Neovim 草稿编辑');
-    if (rt.recording) return report('录制宏时禁止发送，请先按 q');
+      return report(tr('Close the Neovim draft editor first'));
+    if (rt.recording) return report(tr('Sending is disabled during recording. Press q first.'));
     const resume = pause?.();
     backToCanvas();
     const { modal, enter, close } = dialogs;
@@ -51,22 +52,22 @@ export function reviewSender({
       busy = false,
       done = false,
       index = 0;
-    const rows = cards.map((c) => ({ c, target: recipient(c, common), selected: false, note: '检查中…', token: null }));
+    const rows = cards.map((c) => ({ c, target: recipient(c, common), selected: false, note: tr('Checking…'), token: null }));
     const titleOf = cardTitles(state.cards);
     const label = () => rows.filter((x) => x.selected).length;
     const cancel = () => {
       if (busy) return;
-      close(done ? '分发结束 · 已跳过的草稿仍保留' : '已取消发送，草稿仍保留');
+      close(done ? tr('Distribution finished · Skipped drafts kept') : tr('Send canceled. Drafts kept.'));
       if (!done) resume?.();
     };
     modal.open(
-      '分发预览',
+      tr('Distribution preview'),
       `<section class="kb-paper kb-review"><header><span class="kb-type">REVIEW</span>
-      <strong>分发预览 · ${cards.length} 个目标</strong><button id="kb-cancel">${esc(shortcut('review.cancel'))}</button></header>
+      <strong>${tr('Distribution preview · {0} targets', cards.length)}</strong><button id="kb-cancel">${esc(shortcut('review.cancel'))}</button></header>
       <div class="kb-sub">${esc(state.ws)}</div>
       <div class="kb-notice" hidden></div>
       <div class="kb-review-body"><div class="kb-targets"></div><pre></pre></div>
-      <footer><span role="status"></span><i></i><button id="kb-copy">复制本条 <kbd>${esc(keyHint('review.copy','⌘Y'))}</kbd></button><button id="kb-confirm" disabled>正在检查</button></footer></section>`,
+      <footer><span role="status"></span><i></i><button id="kb-copy">${tr('Copy this item')} <kbd>${esc(keyHint('review.copy','⌘Y'))}</kbd></button><button id="kb-confirm" disabled>${tr('Checking')}</button></footer></section>`,
       (e) => {
         if (e.key === 'Escape') cancel();
         else if (e.key === 'j' || e.key === 'ArrowDown') {
@@ -99,7 +100,7 @@ export function reviewSender({
       if (text && !busy) {
         try {
           await invoke('clipboard_write', { text });
-          tip.textContent = done ? '已复制到系统剪贴板' : '已复制到系统剪贴板 · 未发送';
+          tip.textContent = done ? tr('Copied to clipboard') : tr('Copied to clipboard · Unsent');
         } catch (err) {
           tip.textContent = String(err);
         }
@@ -146,32 +147,32 @@ export function reviewSender({
       const active = rows[index];
       const origin = active.c.fork;
       const sub = root.querySelector('.kb-sub');
-      sub.textContent = (origin ? forkLabel(origin) + ' · ' + origin.messages + ' 条历史 · ' : '') + active.target.cwd;
+      sub.textContent = (origin ? forkLabel(origin) + ' · ' + origin.messages + ` ${tr('history entries ·')} ` : '') + active.target.cwd;
       sub.title = sub.textContent;
-      const text = active.target.text || '（草稿为空）';
+      const text = active.target.text || tr('(empty draft)');
       if (body.textContent !== text) {
         body.textContent = text;
         body.scrollTop = 0;
       }
       copyButton.disabled = busy || !rows[index].target.text;
       action.disabled = !done && (!ready || busy || !label());
-      action.textContent = done ? '完成 ↵' : busy ? '正在提交…' : !ready ? '检查中…'
-        : !eligible ? '不可自动发送' : `确认发送 ${label()} 份  ${keyHint('review.submit','⌘↵')}`;
+      action.textContent = done ? tr('Done ↵') : busy ? tr('Submitting…') : !ready ? tr('Checking…')
+        : !eligible ? tr('Can’t send automatically') : tr('Confirm send · {0}  {1}', label(), keyHint('review.submit','⌘↵'));
       exit.disabled = busy;
       tip.textContent = done
-        ? `已提交 ${rows.filter((r) => r.ok).length} 份` +
-          (rows.some((r) => !r.ok && r.c.draft) ? ' · 其余草稿保留' : '')
+        ? tr('Submitted {0}', rows.filter((r) => r.ok).length) +
+          (rows.some((r) => !r.ok && r.c.draft) ? ` ${tr('· Other drafts kept')}` : '')
         : busy
-          ? '按顺序提交，请勿关闭窗口'
-          : (ready && !eligible ? `无可提交目标 · ${keyHint('review.copy','⌘Y')} 复制 · ${shortcut('review.cancel')} `
-            : `${shortcut('review.down')} ${shortcut('review.up')} 查看 · ${shortcut('review.toggle')} 勾选 · ${shortcut('review.cancel')} `) +
-            (resume ? '返回编辑' : '取消');
+          ? tr('Submitting in order. Keep the window open.')
+          : (ready && !eligible ? `${tr('No eligible targets · {0} to copy · {1}', keyHint('review.copy','⌘Y'), shortcut('review.cancel'))} `
+            : `${tr('{0} {1} inspect · {2} toggle · {3}', shortcut('review.down'), shortcut('review.up'), shortcut('review.toggle'), shortcut('review.cancel'))} `) +
+            (resume ? tr('Back to editor') : tr('Cancel'));
     }
     paint();
     const checkTarget = (card, text) => {
       const rule = sessionRule(card);
       if (rule.blocked) return rule.blocked;
-      if (rule.strict && !card.startedAt && !card.sid) return '请在工作台核对原会话';
+      if (rule.strict && !card.startedAt && !card.sid) return tr('Check the original session in Work Station');
       return blockReason(card, statusOf(card), text);
     };
     const check = async (r) => {
@@ -183,7 +184,7 @@ export function reviewSender({
       try {
         r.token = await invoke('review_delivery', { target: r.target });
         r.selected = true;
-        r.note = !r.target.fresh ? '原会话 · 输入为空' : r.c.fork ? forkLabel(r.c.fork) : '启动新会话';
+        r.note = !r.target.fresh ? tr('Original session · Empty input') : r.c.fork ? forkLabel(r.c.fork) : tr('Start new session');
       } catch (err) {
         r.note = String(err);
       }
@@ -191,12 +192,12 @@ export function reviewSender({
     const refreshed = await refresh();
     if (!root.isConnected) return;
     if (refreshed) await Promise.all(rows.map(check));
-    else for (const r of rows) r.note = '无法刷新会话状态，已跳过';
+    else for (const r of rows) r.note = tr('Can’t refresh session status. Skipped.');
     // Only an approved fresh launch can carry a draft in argv. Terminal-only
     // targets retain a copyable draft and never see a misleading send warning.
     noticeBox.textContent = [
-      rows.some(r => r.token && r.target.fresh) && '新会话首条内容会出现在进程启动参数中。',
-      common && rows.some(r => r.token) && '确认后，跳过的内容会保留在各自草稿。',
+      rows.some(r => r.token && r.target.fresh) && tr('The first message of a new session will appear in process arguments.'),
+      common && rows.some(r => r.token) && tr('After confirmation, skipped content stays in each draft.'),
     ].filter(Boolean).join(' ');
     noticeBox.hidden = !noticeBox.textContent;
     ready = true;
@@ -217,35 +218,35 @@ export function reviewSender({
           ) {
             for (const r of rows) {
               r.selected = false;
-              r.note = '内容有变化，请重新预览';
+              r.note = tr('Content changed. Preview again.');
             }
             return;
           }
-          edits.edit(state, '分配共同草稿', () => {
+          edits.edit(state, tr('Distribute shared draft'), () => {
             for (const r of rows) r.c.draft = r.target.text;
             delete state.batches[key];
           });
         }
         for (const r of rows) {
           if (!r.selected) {
-            if (r.token) r.note = '未勾选';
+            if (r.token) r.note = tr('Unchecked');
             continue;
           }
           const c = r.c;
           if (!(await refresh())) {
-            r.note = '无法刷新会话状态，已跳过';
+            r.note = tr('Can’t refresh session status. Skipped.');
             r.selected = false;
             continue;
           }
           const reason = checkTarget(c, c.draft);
           if (reason || !state.cards.includes(c) || JSON.stringify(r.target) !== JSON.stringify(recipient(c))) {
-            r.note = reason || '目标或草稿已变化，已跳过';
+            r.note = reason || tr('Target or draft changed. Skipped.');
             r.selected = false;
             continue;
           }
           c.deliveryPending = true;
           if (!(await persist())) {
-            r.note = '保存失败，未提交';
+            r.note = tr('Save failed. Nothing submitted.');
             delete c.deliveryPending;
             r.selected = false;
             continue;
@@ -260,7 +261,7 @@ export function reviewSender({
             c.draft = '';
             delete c.deliveryPending;
             r.ok = true;
-            r.note = res.launched ? '已交给新进程，请查看启动状态' : '已提交到原终端';
+            r.note = res.launched ? tr('Passed to a new process. Check startup status.') : tr('Submitted to original terminal');
             edits.submitted(c.id);
           } catch (err) {
             // Keep the on-disk pending flag on transport failures, too. Only a
@@ -269,22 +270,22 @@ export function reviewSender({
             if (err?.uncertain === false) delete c.deliveryPending;
             else {
               edits.submitted(c.id);
-              r.note += ' · 待核对';
+              r.note += ` ${tr('· Verify')}`;
             }
           }
           r.selected = false;
-          if (!(await persist())) r.note += ' · 回执保存失败，请用 :w 重试';
+          if (!(await persist())) r.note += ` ${tr('· Receipt save failed. Retry with :w')}`;
           paint();
           render();
         }
       } finally {
         busy = false;
         done = true;
-        modal.host.setAttribute('aria-label', '分发结果');
+        modal.host.setAttribute('aria-label', tr('Distribution results'));
         root.querySelector('.kb-type').textContent = 'RESULT';
-        root.querySelector('header strong').textContent = `分发结果 · ${cards.length} 个目标`;
+        root.querySelector('header strong').textContent = tr('Distribution results · {0} targets', cards.length);
         noticeBox.hidden = !rows.some((r) => r.c.deliveryPending);
-        noticeBox.textContent = '存在待核对的提交。用 i 查看原终端，核对后用 :checked 解除标记。';
+        noticeBox.textContent = tr('Some submissions need verification. Use i to check the terminal, then :checked to clear the flag.');
         paint();
         render();
       }

@@ -1,48 +1,55 @@
+import { tr, localize } from './i18n.js';
 // Explicitly opt-in, offline example data. No WebSocket, permissions or storage.
 import { blank } from './client.js';
 import { NEW, filesIssue } from '../../src/mobile/attachments.js';
 import { mobileTitle } from '../../src/mobile/title.js';
 const minutesAgo = n => Date.now() - n * 60000;
-const folders = [
-  ['root', '开发项目', null], ['diary', '漫游日记', 'root'], ['photos', '旅行相册', 'root'],
-  ['lab', '实验室', 'root'], ['weather', '山野天气', 'lab'], ['atlas', '手绘地图', 'lab'],
-].map(([id, name, parent]) => ({ id, name, parent }));
+let folders;
+localize(() => {
+  folders = [
+    ['root', tr('Development'), null], ['diary', tr('Travel Journal'), 'root'], ['photos', tr('Trip Photos'), 'root'],
+    ['lab', tr('Lab'), 'root'], ['weather', tr('Trail Weather'), 'lab'], ['atlas', tr('Sketch Maps'), 'lab'],
+  ].map(([id, name, parent]) => ({ id, name, parent }));
+});
 function demoFolder(id) {
   const folder = folders.find(f => f.id === id);
-  if (!folder) throw Error('请选择示例文件夹');
+  if (!folder) throw Error(tr('Choose a sample folder'));
   return { ...folder, location: folder.parent ? demoFolder(folder.parent).location + '/' + folder.name : folder.name };
 }
-const sample = [
-  ['claude', '修复日历跨时区显示', 'waiting', 'fix/calendar', 0, '日期换算已更新，请确认是否运行回归测试。'],
-  ['codex', '优化首页图片加载', 'working', 'perf/home', 2, '正在检查小屏设备的首屏渲染。'],
-  ['pi', '整理发布说明', 'done', 'release/v1.8', 8, '整理了 3 项新功能和 2 项修复。'],
-  ['droid', '离线地图缓存策略', 'done', 'feat/offline', 23, '已补上缓存过期后的降级方案。'],
-  ['codex', '搜索框的键盘快捷键', 'idle', 'main', 64, '可以继续讨论键盘操作。'],
-  ['claude', '同步收藏夹排序', 'saved', 'feat/sync', 142, '本轮已保存，请在 Mac 上接回。'],
-];
-const conversations = [
-  ['从东京飞回上海，跨过午夜的行程在日历里提前了一天。帮我检查一下。', '找到了。日历先把时间转成了 UTC，再截取日期。东京时间凌晨 1 点会被算到前一天。\n\n我改成用**目的地所在时区**确定日期，并补了两个用例。\n\n- 抵达时间刚好是当地午夜\n- 夏令时切换当天的跨城行程', '再跑一次日历相关的测试。', '我会只运行日历模块的测试。需要你确认下面的命令。'],
-  ['检查一下首页封面图，地铁上打开有点慢。', '我把列表缩略图和详情页大图分开了。首屏会先取小图，滑动时只加载即将进入屏幕的内容。\n\n正在检查小屏设备的首屏渲染。'],
-  ['给用户写一份简短的更新说明。', '## 1.8 更新说明\n\n- 行程支持按当地时间查看。\n- 离线地图新增剩余空间提示。\n- 现在可以拖动收藏来调整顺序。\n\n还修复了跨天日期显示和小屏键盘遮挡问题。'],
-  ['断网后，还能查看地图吗？', '已经下载的地区仍然可看。我把缓存读取拆成了三步。\n\n1. 优先读取本地瓦片\n2. 过期时保留上次内容\n3. 恢复网络后再更新\n\n```ts\nconst tile = await cache.read(id)\nreturn tile ?? placeholder\n```'],
-  ['搜索能支持外接键盘吗？', '可以。建议用 `⌘ K` 进入搜索，按 `Esc` 回到列表，方向键选择结果。\n\n也可以参考 [键盘操作指南](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)。'],
-  ['收藏夹多端同步有冲突时怎么处理？', '已保存一份按变更时间合并顺序的方案。可以从这里继续。'],
-];
+let sample, conversations;
+localize(() => {
+  sample = [
+    ['claude', tr('Fix calendar dates across time zones'), 'waiting', 'fix/calendar', 0, tr('Date conversion updated. Confirm to run regression tests.')],
+    ['codex', tr('Load homepage images faster'), 'working', 'perf/home', 2, tr('Checking initial rendering on small screens.')],
+    ['pi', tr('Prepare release notes'), 'done', 'release/v1.8', 8, tr('Summarized three features and two fixes.')],
+    ['droid', tr('Offline map cache strategy'), 'done', 'feat/offline', 23, tr('Added a fallback for expired cache entries.')],
+    ['codex', tr('Keyboard shortcuts for search'), 'idle', 'main', 64, tr('We can continue discussing keyboard controls.')],
+    ['claude', tr('Sync bookmark order'), 'saved', 'feat/sync', 142, tr('Turn saved. Resume on your Mac.')],
+  ];
+  conversations = [
+    [tr('My overnight flight from Tokyo to Shanghai appears a day early in the calendar. Can you check?'), tr('The calendar converted times to UTC before taking the date, so 1 am in Tokyo counted as the previous day.\n\nI now use the **destination time zone** and added two tests.\n\n- Arrival at local midnight\n- A trip between cities on the day daylight saving time changes'), tr('Run the calendar tests again.'), tr('I’ll run only the calendar module tests. Please confirm the command below.')],
+    [tr('The homepage cover image loads slowly on the subway. Can you check?'), tr('I separated list thumbnails from full-size images. The first screen loads smaller images, then fetches items just before they scroll into view.\n\nChecking initial rendering on small screens.')],
+    [tr('Write a short update for our users.'), tr('## Release notes for 1.8\n\n- View trips in local time.\n- See remaining storage for offline maps.\n- Drag bookmarks to reorder them.\n\nWe also fixed overnight dates and keyboard overlap on small screens.')],
+    [tr('Can I still see maps offline?'), tr('Downloaded areas are available offline. The cache works in three steps.\n\n1. Read local tiles first.\n2. Keep the last version after expiry.\n3. Refresh after reconnecting.\n\n```ts\nconst tile = await cache.read(id)\nreturn tile ?? placeholder\n```')],
+    [tr('Can I search with an external keyboard?'), tr('Yes. Use `⌘ K` to search, `Esc` to go back and the arrow keys to choose a result.\n\nSee the [keyboard guide](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).')],
+    [tr('How should we resolve conflicts when syncing bookmarks across devices?'), tr('I saved a proposal to merge the order by modification time. We can continue here.')],
+  ];
+});
 export function demoClient(update, exit) {
   const cards = sample.map(([agent, title, status, branch, age, preview], i) => ({
     id: 'demo-' + i, agent, title, status, branch, at: minutesAgo(age), approval: i === 0,
-    reason: i === 0 ? '等待处理' : i === 1 ? '等待本轮回复完成' : i === 5 ? '请在 Mac 上接回此会话' : '', preview,
+    reason: i === 0 ? tr('Waiting') : i === 1 ? tr('Waiting for this reply to finish') : i === 5 ? tr('Resume this session on your Mac') : '', preview,
   }));
   const history = new Map(cards.map((card, i) => [card.id, conversations[i].map((text, j, a) =>
     ({ user: j % 2 === 0, text, time: new Date(card.at - (a.length - j - 1) * 60000).toISOString() }))]));
   let s = { ...blank(), demo: true, stage: 'sessions', network: 'online', name: 'MacBook Pro',
-    workspace: '漫游日记', permissions: { reply: true, approve: true, manage: true, upload: true, download: true, erase: true },
-    features: 3, project: 'diary', projectRoot: '开发项目', projects: [demoFolder('diary')],
+    workspace: tr('Travel Journal'), permissions: { reply: true, approve: true, manage: true, upload: true, download: true, erase: true },
+    features: 3, project: 'diary', projectRoot: tr('Development'), projects: [demoFolder('diary')],
     agents: ['codex', 'claude', 'pi', 'droid'], cards, total: cards.length,
     previews: Object.fromEntries(cards.map(c => [c.id, c.preview])) };
   const timers = new Set(), streams = new Map(), parked = new Map();
   let seq = 0;
-  for (const card of cards) if (['working', 'waiting'].includes(card.status)) card.eraseReason = '请等本轮结束后再删除';
+  for (const card of cards) if (['working', 'waiting'].includes(card.status)) card.eraseReason = tr('Wait for this turn to finish before deleting');
   function delay(fn, ms) {
     const id = setTimeout(() => { timers.delete(id); fn(); }, ms);
     timers.add(id);
@@ -69,8 +76,8 @@ export function demoClient(update, exit) {
   }
   function reply(id, answer, apks) {
     const status = (state, reason = '') => changeCard(id, view => ({ cards: view.cards.map(c => c.id !== id ? c :
-      { ...c, status: state, at: Date.now(), reason, approval: false, eraseReason: reason && '请等本轮结束后再删除' }) }));
-    status('working', '等待本轮回复完成');
+      { ...c, status: state, at: Date.now(), reason, approval: false, eraseReason: reason && tr('Wait for this turn to finish before deleting') }) }));
+    status('working', tr('Waiting for this reply to finish'));
     for (let n = 1; n < 9; n++) delay(() => {
       const stream = answer.slice(0, Math.ceil(answer.length * n / 9));
       streams.set(id, stream);
@@ -81,12 +88,32 @@ export function demoClient(update, exit) {
       if (s.id === id) change({ stream: '' });
       add(id, false, answer, [], apks);
       status('done');
-      if (s.id !== id && s.cards.some(c => c.id === id)) change({ notice: { id, text: '示例会话已回复' } });
+      if (s.id !== id && s.cards.some(c => c.id === id)) change({ notice: { id, text: tr('Demo reply received') } });
     }, 2160);
   }
+  // Localize the built-in examples by ID. Keep the active project, user
+  // messages, drafts, new cards and transfers intact across language changes.
+  function refreshExamples() {
+    for (const view of [s, ...parked.values()]) {
+      view.previews = { ...view.previews };
+      view.cards = view.cards.map(card => {
+        if (!card.id.startsWith('demo-')) return card;
+        const i = Number(card.id.slice(5));
+        const initial = conversations[i];
+        const messages = history.get(card.id);
+        history.set(card.id, messages.map((m, j) => j < initial.length ? { ...m, text: initial[j] } : m));
+        const preview = sample[i][5];
+        if (messages.length === initial.length) view.previews[card.id] = preview;
+        return { ...card, preview, title: sample[i][1] };
+      });
+    }
+    change({ workspace: demoFolder(s.project).name, projects: s.projects.map(p => demoFolder(p.id)),
+      projectRoot: demoFolder('root').name, messages: history.get(s.id) || [] });
+  }
+  let unsubscribe;
   return {
-    get state() { return s; }, start() { change({}); }, select,
-    close() { for (const id of timers) clearTimeout(id); },
+    get state() { return s; }, start() { unsubscribe ??= localize(refreshExamples); }, select,
+    close() { unsubscribe?.(); unsubscribe = null; for (const id of timers) clearTimeout(id); },
     remove() { this.close(); exit(); },
     dismiss() { change({ notice: null }); }, refresh() { select(s.id); },
     retry() { change({ network: 'online' }); },
@@ -104,7 +131,7 @@ export function demoClient(update, exit) {
       parked.delete(project.id);
       change({ ...view, id: null, request: null, messages: [], revision: null, stream: '', deleteReview: null,
         workspace: project.name, project: project.id, projects: added ? [...s.projects, project] : s.projects,
-        notice: { text: (added ? '已添加 ' : '已打开 ') + project.name } });
+        notice: { text: (added ? `${tr('Added')} ` : `${tr('Opened')} `) + project.name } });
     },
     begin(agent) {
       if (!s.agents.includes(agent)) return;
@@ -112,7 +139,7 @@ export function demoClient(update, exit) {
       select(NEW);
     },
     attach(files, id) {
-      if (id !== s.id) return '请选择当前会话';
+      if (id !== s.id) return tr('Choose the current session');
       const error = files.length && filesIssue(files);
       if (error) return error;
       change({ attachments: { ...s.attachments, [id]: files } });
@@ -140,7 +167,7 @@ export function demoClient(update, exit) {
       const archivedTotal = cards.filter(c => c.archived).length;
       change({ cards, drafts, attachments, archivedTotal, total: cards.length - archivedTotal, deleteReview: null });
       select(type === 'restore' ? id : null);
-      change({ notice: { text: { archive: '示例会话已收起', restore: '示例会话已恢复', delete: '示例卡片已删除' }[type] } });
+      change({ notice: { text: { archive: tr('Demo session archived'), restore: tr('Demo session restored'), delete: tr('Demo card deleted') }[type] } });
       return true;
     },
     draft(text) { change({ drafts: { ...s.drafts, [s.id]: text } }); },
@@ -160,20 +187,20 @@ export function demoClient(update, exit) {
       add(s.id, true, text, files);
       change({ drafts: { ...s.drafts, [key]: '' }, attachments: { ...s.attachments, [key]: [] } });
       if (/安装包|\bapk\b/i.test(text)) {
-        reply(s.id, '连接 Mac 并开启下载权限后，Agent 提供的 APK 会像这样显示在回复下方。', [
-          { name: '漫游日记-1.8.0.apk', size: 13677284, issue: '离线示例，不含真实安装包' },
+        reply(s.id, tr('Once you connect a Mac and allow downloads, APKs shared by agents appear below their replies.'), [
+          { name: tr('Travel-Journal-1.8.0.apk'), size: 13677284, issue: tr('Offline demo. No APK is included.') },
         ]);
         return true;
       }
-      reply(s.id, files.length ? `已在示例中显示 **${files.length} 个附件**。文件内容没有上传。\n\n连接 Mac 后，可以请 Agent 阅读文件或分析图片。` :
-        '这是一条**离线示例**回复。连接 Mac 后，你可以继续同一个会话。\n\n试试打开 [键盘操作指南](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)。');
+      reply(s.id, files.length ? tr('Attachments in this demo · **{0}**. File contents stayed on this device.\n\nConnect your Mac to ask an agent to read files or analyze images.', files.length) :
+        tr('This is an **offline demo** reply. Connect your Mac to continue the same session.\n\nTry opening the [keyboard guide](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).'));
       return true;
     },
     decide(token, allow) {
       if (!s.request || s.request.token !== token) return false;
       const id = s.id;
       change({ request: null });
-      reply(id, allow ? '示例测试已完成，两个日期用例都通过了。' : '已取消这次请求，没有运行命令。');
+      reply(id, allow ? tr('Demo complete. Both date tests passed.') : tr('Request canceled. No command was run.'));
       return true;
     },
   };

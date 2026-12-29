@@ -313,7 +313,7 @@ mkdirSync(home+'/feeds');
 mkdirSync(home+'/atlas');
 const seed = board(home+'/atlas',2);
 for (const c of seed.cards) Object.assign(c,{agent:'codex',title:'核对退款入口',sid:randomUUID()});
-write('state.json',{...seed,alpha:0});
+write('state.json',{...seed,alpha:0,language:'zh-CN'});
 // Exercise the v1 dailyBrief view's modal editing and theme changes.
 write('plugins/classic.json',{extends:'work-station@0.1',view:{kind:'dailyBrief'}});
 for (const name of ['focus','triage']) write('plugins/'+name+'.json',readFileSync(base+'/../../plugins/examples/'+name+'.json','utf8'));

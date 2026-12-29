@@ -5,7 +5,7 @@ use security_framework::passwords::{
 
 const SERVICE: &str = "dev.peterpeng.vimcanvas.pocket";
 const ACCOUNT: &str = "paired-mac";
-const FAILED: &str = "无法访问钥匙串，请解锁设备后重试";
+const FAILED: &str = "Can’t access Keychain. Unlock your device and retry.";
 
 #[link(name = "SafariServices", kind = "framework")]
 extern "C" {}
@@ -24,7 +24,7 @@ pub fn transfer_active(app: tauri::AppHandle, active: bool) -> Result<(), String
             UIApplication::sharedApplication(main).setIdleTimerDisabled(active);
         }
     })
-    .map_err(|_| "无法设置屏幕常亮".into())
+    .map_err(|_| "Can’t keep the screen on.".into())
 }
 
 // UIDocumentPicker holds a weak delegate. Retain it on the main thread until
@@ -62,7 +62,7 @@ pub async fn save_apk(
     inbox: tauri::State<'_, crate::download::Inbox>,
     op: String,
 ) -> Result<bool, String> {
-    const ERROR: &str = "无法打开文件保存窗口，请重试";
+    const ERROR: &str = "Can’t open the file picker. Try again.";
     let package = inbox.verified(&op)?;
     let path = package.0.to_str().ok_or(ERROR)?.to_owned();
     let (sender, mut result) = tauri::async_runtime::channel(1);
@@ -116,7 +116,7 @@ pub fn open_web_page(webview: tauri::Webview, url: String) -> Result<(), String>
                 host.presentViewController_animated_completion(&browser, true, None);
             }
         })
-        .map_err(|_| "无法打开网页".into())
+        .map_err(|_| "Can’t open the web page.".into())
 }
 
 #[tauri::command(async)]
@@ -132,7 +132,7 @@ pub fn load_pairing() -> Result<Option<String>, String> {
 pub fn save_pairing(value: Option<String>) -> Result<(), String> {
     if let Some(value) = value {
         if value.len() > 4096 {
-            return Err("配对信息过长".into());
+            return Err("Pairing data is too long.".into());
         }
         // Pairing authority must not migrate to another device after a backup restore.
         let mut options = PasswordOptions::new_generic_password(SERVICE, ACCOUNT);

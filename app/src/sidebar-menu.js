@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { esc } from './ansi.js';
 import { keymap, shortcut } from './bindings/runtime.js';
 import { ariaKeys } from './bindings/notation.js';
@@ -10,16 +11,16 @@ export function rowActions(row, snap) {
   const { c } = row;
   if (c.kind && c.kind !== 'note') return [];
   const actions = [
-    { key: 'r', command: 'rename', label: '重命名', icon: 'edit' },
-    { key: 'c', command: 'copy', label: c.kind ? '复制便签' : '复制对话…', icon: c.kind ? 'copy' : 'branch' },
+    { key: 'r', command: 'rename', label: tr('Rename'), icon: 'edit' },
+    { key: 'c', command: 'copy', label: c.kind ? tr('Copy note') : tr('Copy conversation…'), icon: c.kind ? 'copy' : 'branch' },
   ];
   actions.push(row.type === 'old'
-    ? { key: 'l', command: 'restore', label: '放回画布', icon: 'back' }
-    : { key: 'a', command: 'archive', label: '收起卡片', icon: 'archive' });
+    ? { key: 'l', command: 'restore', label: tr('Restore to canvas'), icon: 'back' }
+    : { key: 'a', command: 'archive', label: tr('Archive card'), icon: 'archive' });
   if (!c.kind && (c.toolOpened || (snap?.exists && !snap.dead))) {
-    actions.push({ key: 's', command: 'stop', label: '停止进程…', icon: 'stop' });
+    actions.push({ key: 's', command: 'stop', label: tr('Stop process…'), icon: 'stop' });
   }
-  actions.push({ key: 'd', command: 'delete', label: '删除本地卡片…', icon: 'trash' });
+  actions.push({ key: 'd', command: 'delete', label: tr('Delete local card…'), icon: 'trash' });
   return actions;
 }
 
@@ -37,7 +38,7 @@ export function neighborAfterDelete(rows, card) {
 }
 
 export function menuButton(title) {
-  return `<button type="button" class="side-more" aria-label="${esc(title)} 的操作" aria-haspopup="menu" aria-controls="side-menu" title="更多操作 · ${esc(shortcut('side.menu'))}">
+  return `<button type="button" class="side-more" aria-label="${tr('Actions for {0}', esc(title))}" aria-haspopup="menu" aria-controls="side-menu" title="${tr('More actions · {0}', esc(shortcut('side.menu')))}">
     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="13" cy="8" r="1.25"/></svg></button>`;
 }
 

@@ -3,7 +3,9 @@
 use std::fs;
 use std::path::{Component, Path};
 
-const UNAVAILABLE: &str = "无法打开文件夹，请检查 Mac 上的目录或访问权限";
+fn msg_unavailable() -> &'static str {
+    crate::language::text("Can’t open the folder. Check the folder and access permissions on your Mac.", "无法打开文件夹，请检查 Mac 上的目录或访问权限")
+}
 
 fn visible(name: &str) -> bool {
     !name.starts_with('.')
@@ -30,17 +32,17 @@ pub fn pocket_folders(root: String, path: String) -> Result<Vec<String>, String>
     let root = Path::new(&root);
     let path = Path::new(&path);
     if !checked(root, path) {
-        return Err(UNAVAILABLE.into());
+        return Err(msg_unavailable().into());
     }
     let names = fs::read_dir(path)
-        .map_err(|_| UNAVAILABLE)?
+        .map_err(|_| msg_unavailable())?
         .flatten()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .filter_map(|entry| entry.file_name().into_string().ok())
         .filter(|name| visible(name))
         .collect();
     if !checked(root, path) {
-        return Err(UNAVAILABLE.into());
+        return Err(msg_unavailable().into());
     }
     Ok(names)
 }
@@ -77,7 +79,7 @@ mod tests {
             &root.join(".private"),
             &root.join("gone"),
         ] {
-            assert_eq!(list(path).unwrap_err(), UNAVAILABLE);
+            assert_eq!(list(path).unwrap_err(), msg_unavailable());
         }
         assert!(!checked(Path::new("/"), &root));
         fs::remove_dir(&project).unwrap();

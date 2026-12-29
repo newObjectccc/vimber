@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // A date-only commitment lasts through that calendar day. An instant, in
 // contrast, can already be late this morning. Keep those facts separate.
 const pad = n => String(n).padStart(2, '0');
@@ -60,11 +61,11 @@ export function deadline(item, now) {
   if (!item.due || item.due === '0') return null;
   const parsed = dueTime(item);
   const dayOnly = typeof parsed === 'string';
-  if (!dayOnly && !Number.isFinite(parsed)) return { item, unknown: true, at: Infinity, label: '截止时间待核对' };
+  if (!dayOnly && !Number.isFinite(parsed)) return { item, unknown: true, at: Infinity, label: tr('Check due date', '截止时间待核对') };
   const day = dayOnly ? parsed : dayKey(parsed), current = dayKey(now);
   const at = dayOnly ? new Date(day + 'T23:59:59.999').getTime() : parsed;
   const today = day === current, overdue = at < now;
   const date = day.slice(0,4) === current.slice(0,4) ? day.slice(5).replace('-', '/') : day;
-  const label = today ? dayOnly ? '今天截止' : clock(at) : date + (dayOnly ? '' : ' ' + clock(at));
-  return { item, day, at, dayOnly, overdue, today, label: (overdue ? '已逾期 · ' : '') + label };
+  const label = today ? dayOnly ? tr('Due today', '今天截止') : clock(at) : date + (dayOnly ? '' : ' ' + clock(at));
+  return { item, day, at, dayOnly, overdue, today, label: (overdue ? `${tr('Overdue ·', '已逾期 ·')} ` : '') + label };
 }

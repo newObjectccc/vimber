@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { tr, feedback } from './i18n.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Check, ChevronDown, ChevronUp, Download, FileText, Image, Package, X } from 'lucide-preact';
 import { fileSize, isImage } from '../../src/mobile/attachments.js';
@@ -48,19 +49,19 @@ export function Files({ files, remove, disabled }) {
     if (expanded) strip.current?.scrollIntoView({ block: 'start' });
   }, [expanded]);
   if (!files?.length) return null;
-  const summary = files.length + ' 个附件 · ' + fileSize(files.reduce((n, f) => n + f.size, 0));
+  const summary = files.length + ` ${tr('attachments ·')} ` + fileSize(files.reduce((n, f) => n + f.size, 0));
   const fold = !remove && files.length > 4;
   return <>
     {remove && files.length > 1 && <small class="fileCount">{summary}</small>}
     <section ref={strip} class={remove ? 'fileStrip' : fold ? 'sentFiles grouped' : 'sentFiles'}
-      aria-label={remove ? '待发送附件' : '已发送附件'}>
+      aria-label={remove ? tr('Unsent attachments') : tr('Sent attachments')}>
       {fold && <button class="fileSummary soft" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         <FileText size={18}/>{summary}{expanded ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}
       </button>}
       {(!fold || expanded) && files.map((file, i) => <div class="fileItem" key={file.name + '/' + i}>
         <Thumbnail file={file}/>
         <div><span dir="auto">{file.name}</span><small>{fileSize(file.size)}</small></div>
-        {remove && <button class="icon" disabled={disabled} onClick={() => remove(i)} aria-label={'移除 ' + file.name}><X size={16}/></button>}
+        {remove && <button class="icon" disabled={disabled} onClick={() => remove(i)} aria-label={`${tr('Remove')} ` + file.name}><X size={16}/></button>}
       </div>)}
     </section>
   </>;
@@ -69,12 +70,12 @@ export function Files({ files, remove, disabled }) {
 export function Transfer({ transfer, cancel }) {
   const { total, sent, name, index, count } = transfer;
   return <section class="transferring" role="status">
-    <div><span>正在发送 {count > 1 && `${index + 1}/${count} · `}{name}</span>
-      <progress aria-label="附件进度" max={total} value={sent} aria-valuetext={fileSize(sent) + ' / ' + fileSize(total)}/>
+    <div><span>{`${tr('Sending')} `}{count > 1 && `${index + 1}/${count} · `}{name}</span>
+      <progress aria-label={tr('Upload progress')} max={total} value={sent} aria-valuetext={fileSize(sent) + ' / ' + fileSize(total)}/>
       <small>{fileSize(sent)} / {fileSize(total)}</small>
-      {total > 3 * 1024 * 1024 && <small class="keepOpen">请保持 Pocket 在前台</small>}</div>
+      {total > 3 * 1024 * 1024 && <small class="keepOpen">{tr('Keep Pocket open')}</small>}</div>
     <small>{Math.floor(sent * 100 / total)}%</small>
-    <button class="textButton" onClick={cancel}>取消发送</button>
+    <button class="textButton" onClick={cancel}>{tr('Cancel send')}</button>
   </section>;
 }
 
@@ -85,30 +86,30 @@ export function PackageFile({ file, s, client }) {
   const fetching = stage === 'receiving', saving = stage === 'saving', saved = stage === 'saved', ready = stage === 'ready';
   const disabled = busy || s.network !== 'online' || !s.revision;
   const label = fetching ? `${Math.floor(100 * received / file.size)}% · ${fileSize(received)} / ${fileSize(file.size)}` :
-    saving ? '请选择保存位置' : ready ? '已校验，等待保存' : saved ? '已保存到所选位置' :
-      file.size ? 'Android 安装包 · ' + fileSize(file.size) : 'Android 安装包';
-  return <section class="apk" aria-label={'安装包 ' + file.name}>
+    saving ? tr('Choose a save location') : ready ? tr('Verified. Ready to save') : saved ? tr('Saved to the selected location') :
+      file.size ? `${tr('Android APK ·')} ` + fileSize(file.size) : tr('Android APK');
+  return <section class="apk" aria-label={`${tr('APK')} ` + file.name}>
     <div class="apkRow">
       <div class={'apkIcon' + (saved ? ' saved' : '')}>{saved ? <Check size={21}/> : <Package size={21}/>}</div>
       <div class="apkInfo">
         <b dir="auto">{file.name}</b>
         <small role="status">{label}</small>
       </div>
-      {fetching ? <button class="textButton" aria-label="取消下载" onClick={client.cancelDownload}>取消</button> :
-        ready ? <button class="textButton" onClick={client.saveDownload}>保存</button> :
+      {fetching ? <button class="textButton" aria-label={tr('Cancel download')} onClick={client.cancelDownload}>{tr('Cancel')}</button> :
+        ready ? <button class="textButton" onClick={client.saveDownload}>{tr('Save')}</button> :
         !saving && file.key && <button class="apkButton" disabled={disabled}
-          aria-label={(saved || error ? '重新下载 ' : '下载 ') + file.name} onClick={() => client.download(file)}>
-          {saved ? '再下载' : error ? '重试' : <><Download size={15}/>下载</>}
+          aria-label={(saved || error ? `${tr('Download again')} ` : `${tr('Download')} `) + file.name} onClick={() => client.download(file)}>
+          {saved ? tr('Redownload') : error ? tr('Retry') : <><Download size={15}/>{tr('Download')}</>}
         </button>}
     </div>
     {fetching && <>
-      <progress aria-label="下载进度" max={file.size} value={received} aria-valuetext={label}/>
-      <small>请保持 Pocket 在前台</small>
+      <progress aria-label={tr('Download progress')} max={file.size} value={received} aria-valuetext={label}/>
+      <small>{tr('Keep Pocket open')}</small>
     </>}
     {(file.issue || error || ready) && <div class="apkNote">
-      <small role={error ? 'alert' : undefined}>{file.issue || error || '可重新选择位置，无需再次下载'}</small>
-      {ready ? <button class="textButton" onClick={client.cancelDownload}>丢弃</button> :
-        !s.demo && <button class="textButton" disabled={!!s.pending || busy || s.network !== 'online'} onClick={client.refresh}>刷新会话</button>}
+      <small role={error ? 'alert' : undefined}>{feedback(file.issue || error) || tr('Choose another location without downloading again')}</small>
+      {ready ? <button class="textButton" onClick={client.cancelDownload}>{tr('Discard')}</button> :
+        !s.demo && <button class="textButton" disabled={!!s.pending || busy || s.network !== 'online'} onClick={client.refresh}>{tr('Refresh session')}</button>}
     </div>}
   </section>;
 }

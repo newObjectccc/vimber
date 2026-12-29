@@ -282,7 +282,7 @@ const titles = ['修正侧栏的筛选状态','核对导出权限','验证插件
 seed.cards.forEach((c,i) => Object.assign(c,{title:titles[i], agent:['codex','claude','pi','droid'][i],startedAt:Date.now()-i*3600000}));
 seed.workspaces.push({name:'orbit',path:home+'/orbit',color:'#a9dc76'});
 seed.cards.push({ ...seed.cards[0], id:'private', ws:home+'/orbit', title:'私有项目会话' });
-write('state.json',seed);
+write('state.json',{...seed,language:'zh-CN'});
 write('.zshenv','export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
 const env = { PATH:process.env.PATH, HOME:home, USER:process.env.USER, LANG:'en_US.UTF-8', SHELL:'/bin/zsh',TERM:'xterm-256color',
   VIM_CANVAS_HOME:home, VIM_CANVAS_SOCKET:'packages-'+randomUUID(),VIM_CANVAS_E2E:home+'/test.js' };

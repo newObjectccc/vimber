@@ -38,16 +38,16 @@ pub fn pocket_load(app: State<'_, App>) -> Result<Option<String>, String> {
     return Ok(TEST_STORE.lock().unwrap().clone());
     #[cfg(not(feature = "e2e"))]
     match security_framework::passwords::get_generic_password(&service(_core), "paired-devices") {
-        Ok(v) => Ok(Some(String::from_utf8(v).map_err(|_| "配对记录不可读")?)),
+        Ok(v) => Ok(Some(String::from_utf8(v).map_err(|_| crate::language::text("Unreadable pairing record", "配对记录不可读"))?)),
         Err(e) if e.code() == -25300 => Ok(None),
-        Err(_) => Err("无法读取配对信息，请解锁 Mac 钥匙串后重试".into()),
+        Err(_) => Err(crate::language::text("Can’t read pairing details. Unlock Mac Keychain and retry.", "无法读取配对信息，请解锁 Mac 钥匙串后重试").into()),
     }
 }
 
 #[tauri::command(async)]
 pub fn pocket_save(app: State<'_, App>, value: String) -> Result<(), String> {
     if value.len() > 65536 {
-        return Err("配对记录过大，请先移除不用的设备".into());
+        return Err(crate::language::text("Pairing record too large. Remove unused devices first.", "配对记录过大，请先移除不用的设备").into());
     }
     let _core = app.core()?;
     #[cfg(feature = "e2e")]
@@ -61,29 +61,29 @@ pub fn pocket_save(app: State<'_, App>, value: String) -> Result<(), String> {
         "paired-devices",
         value.as_bytes(),
     )
-    .map_err(|_| "钥匙串写入失败，请先解锁 Mac 钥匙串".into())
+    .map_err(|_| crate::language::text("Couldn’t write to Keychain. Unlock Mac Keychain first.", "钥匙串写入失败，请先解锁 Mac 钥匙串").into())
 }
 
 pub(super) fn binding(core: &Core, item: &Item) -> Result<Run, String> {
-    let run = Run::load(&core.status_dir(), &item.id)?.ok_or("请先在 Mac 上接回原会话")?;
+    let run = Run::load(&core.status_dir(), &item.id)?.ok_or(crate::language::text("Reconnect to the original session on your Mac first", "请先在 Mac 上接回原会话"))?;
     if !run.agrees(item)
         || item.sid.is_none()
         || item.sid != run.sid
         || item.started_at != run.started_at
     {
-        return Err("会话已变化，请重新打开".into());
+        return Err(crate::language::text("Session changed. Reopen it.", "会话已变化，请重新打开").into());
     }
     Ok(run)
 }
 
 pub(super) fn source(core: &Core, item: &Item) -> Result<(File, String), String> {
     let run = binding(core, item)?;
-    let id = item.sid.as_deref().ok_or("会话尚未启动")?;
-    let root = history::root(&item.agent).ok_or("不支持此 Agent")?;
+    let id = item.sid.as_deref().ok_or(crate::language::text("Session hasn’t started yet", "会话尚未启动"))?;
+    let root = history::root(&item.agent).ok_or(crate::language::text("Unsupported agent", "不支持此 Agent"))?;
     let path = history::locate(&root, &item.agent, id, Path::new(&item.cwd))
-        .map_err(|_| "找不到唯一匹配的对话记录，请在 Mac 上核对")?;
-    let file = File::open(&path).map_err(|_| "无法读取对话记录")?;
-    let meta = file.metadata().map_err(|_| "无法读取对话记录")?;
+        .map_err(|_| crate::language::text("No unique matching conversation. Check on your Mac.", "找不到唯一匹配的对话记录，请在 Mac 上核对"))?;
+    let file = File::open(&path).map_err(|_| crate::language::text("Can’t read conversation history", "无法读取对话记录"))?;
+    let meta = file.metadata().map_err(|_| crate::language::text("Can’t read conversation history", "无法读取对话记录"))?;
     let tag = format!(
         "{}|{}|{}|{}|{}|{}",
         run.key,
@@ -113,7 +113,7 @@ fn messages(
     home: &Path,
     apk_root: Option<&Path>,
 ) -> Result<Messages, String> {
-    let (data, mut partial) = reader::read_tail(file).ok_or("对话暂时不可用")?;
+    let (data, mut partial) = reader::read_tail(file).ok_or(crate::language::text("Conversation temporarily unavailable", "对话暂时不可用"))?;
     let mut remaining = 180 * 1024;
     let mut messages = vec![];
     let mut packages = apks::Catalog::default();
@@ -137,7 +137,7 @@ fn messages(
             let tail = body.ceil_char_boundary(size - 24000);
             body.replace_range(
                 body.floor_char_boundary(6000)..tail,
-                "\n… 中间内容已折叠，请在 Mac 查看全文 …\n",
+                crate::language::text("\n… Middle section collapsed. See the full text on your Mac. …\n", "\n… 中间内容已折叠，请在 Mac 查看全文 …\n"),
             );
             partial = true;
         }
@@ -162,7 +162,7 @@ fn messages(
             }
         }
         let len = serde_json::to_vec(&message)
-            .map_err(|_| "对话格式不支持")?
+            .map_err(|_| crate::language::text("Unsupported conversation format", "对话格式不支持"))?
             .len();
         if messages.len() >= 80 || len > remaining {
             partial = true;
@@ -186,12 +186,12 @@ pub fn pocket_stop(app: State<'_, App>, item: Item) -> Result<(), String> {
     let core = app.core()?;
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
     if !history::valid_card(&item.id) || item.sid.is_none() {
-        return Err("无法核实卡片身份".into());
+        return Err(crate::language::text("Can’t verify card identity", "无法核实卡片身份").into());
     }
     let name = format!("vc-{}", item.id);
     for tool in ["nvim", "yazi"] {
         if core.tmux.state(&format!("{name}-{tool}"))? == PaneState::Live {
-            return Err(format!("请先在 Mac 退出这张卡片的 {tool}"));
+            return Err(crate::tr_format!("Close {tool} on this card on your Mac first", "请先在 Mac 退出这张卡片的 {tool}"));
         }
     }
     match core.tmux.state(&name)? {
@@ -210,7 +210,7 @@ pub fn pocket_stop(app: State<'_, App>, item: Item) -> Result<(), String> {
                 "#{session_attached}",
             ])?;
             if env.trim() != format!("VC_SESSION={}", run.key) || attached.trim() != "0" {
-                return Err("Mac 正在使用此会话，或会话已变化".into());
+                return Err(crate::language::text("Session in use on your Mac or session changed", "Mac 正在使用此会话，或会话已变化").into());
             }
         }
         PaneState::Dead => {}
@@ -280,7 +280,7 @@ pub fn pocket_frame(app: State<'_, App>, item: Item) -> Result<serde_json::Value
         &pane,
     ])?;
     let prefix = format!("VC_SESSION={}\n", run.key);
-    let screen = captured.strip_prefix(&prefix).ok_or("会话已变化")?;
+    let screen = captured.strip_prefix(&prefix).ok_or(crate::language::text("Session changed", "会话已变化"))?;
     if item.agent == "pi" {
         if let Some(text) = pi_frame(&core.status_dir(), &run) {
             return Ok(serde_json::json!({ "text": text }));
@@ -304,7 +304,7 @@ pub fn pocket_history(
     if known.as_ref() == Some(&version) {
         return Ok(None);
     }
-    let sid = item.sid.as_deref().ok_or("会话尚未启动")?;
+    let sid = item.sid.as_deref().ok_or(crate::language::text("Session hasn’t started yet", "会话尚未启动"))?;
     let root = (download == Some(true)).then(|| Path::new(&item.cwd));
     let result = messages(file, &item.agent, sid, version, &core.home, root)?;
     binding(core, &item)?;

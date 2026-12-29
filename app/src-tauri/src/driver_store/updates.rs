@@ -56,20 +56,20 @@ pub(super) fn configure(
     automatic: bool,
     pinned: bool,
 ) -> Result<Value, String> {
-    let publisher = trust.get(id).ok_or("未知官方插件")?;
+    let publisher = trust.get(id).ok_or(crate::language::text("Unknown official plugin", "未知官方插件"))?;
     let repo = repo.trim().trim_end_matches('/').trim_end_matches(".git");
     let repo = repo.strip_prefix("https://github.com/").unwrap_or(repo);
     if !repo.is_empty() && !valid_repo(repo) {
-        return Err("请填写 GitHub 的 作者/仓库，或留空使用本机更新目录".into());
+        return Err(crate::language::text("Enter the GitHub owner/repository or leave blank for the local update folder", "请填写 GitHub 的 作者/仓库，或留空使用本机更新目录").into());
     }
     let tx = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(sql)?;
     let old = choice(&tx, id)?;
     if old.revision != expected {
-        return Err(CHANGED.into());
+        return Err(msg_changed().into());
     }
-    let raw = current(&old, dir, id, publisher).ok_or(CHANGED)?;
+    let raw = current(&old, dir, id, publisher).ok_or(msg_changed())?;
     let revision = Uuid::new_v4().to_string();
     // A pinned bundled release must survive a subsequent app upgrade.
     let content = if pinned { Some(raw) } else { old.content };
@@ -103,12 +103,12 @@ fn version(text: &str) -> Option<Version> {
 }
 
 pub(super) fn package_version(raw: &str) -> Result<Version, String> {
-    let env: Envelope = serde_json::from_str(raw).map_err(|_| BAD_SIGNATURE)?;
-    let pack: Value = serde_json::from_str(&env.payload).map_err(|_| BAD_SIGNATURE)?;
+    let env: Envelope = serde_json::from_str(raw).map_err(|_| msg_bad_signature())?;
+    let pack: Value = serde_json::from_str(&env.payload).map_err(|_| msg_bad_signature())?;
     pack["version"]
         .as_str()
         .and_then(version)
-        .ok_or_else(|| "升级包版本无效".into())
+        .ok_or_else(|| crate::language::text("Invalid update package version", "升级包版本无效").into())
 }
 
 pub(super) fn queue(
@@ -119,19 +119,19 @@ pub(super) fn queue(
     expected: Option<String>,
     content: Option<String>,
 ) -> Result<Value, String> {
-    let publisher = trust.get(id).ok_or("未知官方插件")?;
+    let publisher = trust.get(id).ok_or(crate::language::text("Unknown official plugin", "未知官方插件"))?;
     let tx = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(sql)?;
     let old = choice(&tx, id)?;
     if old.revision != expected || settings(&tx, id)?["pinned"] == true {
-        return Err(CHANGED.into());
+        return Err(msg_changed().into());
     }
     if let Some(raw) = &content {
         verify(id, publisher, raw)?;
-        let installed = current(&old, dir, id, publisher).ok_or(CHANGED)?;
+        let installed = current(&old, dir, id, publisher).ok_or(msg_changed())?;
         if package_version(raw)? <= package_version(&installed)? {
-            return Err("只能延后安装更高的版本".into());
+            return Err(crate::language::text("Only newer versions can be queued", "只能延后安装更高的版本").into());
         }
     }
     tx.execute(
@@ -188,7 +188,7 @@ fn get(url: &str, asset: bool) -> Result<String, String> {
                 },
             )
             .call()
-            .map_err(|_| "无法连接 GitHub，请检查网络后重试")
+            .map_err(|_| crate::language::text("Can’t connect to GitHub. Check your network and retry.", "无法连接 GitHub，请检查网络后重试"))
     };
     let mut response = call(url)?;
     if asset && response.status().as_u16() == 302 {
@@ -197,7 +197,7 @@ fn get(url: &str, asset: bool) -> Result<String, String> {
             .get("Location")
             .and_then(|h| h.to_str().ok())
             .filter(|s| safe_asset(s))
-            .ok_or("已拦截未知的下载地址")?;
+            .ok_or(crate::language::text("Unknown download URL blocked", "已拦截未知的下载地址"))?;
         response = call(location)?;
     }
     match response.status().as_u16() {
@@ -206,10 +206,10 @@ fn get(url: &str, asset: bool) -> Result<String, String> {
             .with_config()
             .limit(LIMIT as u64)
             .read_to_string()
-            .map_err(|_| "下载失败或文件过大".into()),
-        403 | 429 => Err("GitHub 限流或拒绝访问，请稍后再试".into()),
-        404 => Err("未找到公开的稳定发行版，请检查更新源".into()),
-        _ => Err("GitHub 返回异常，当前版本保持不变".into()),
+            .map_err(|_| crate::language::text("Download failed or file too large", "下载失败或文件过大").into()),
+        403 | 429 => Err(crate::language::text("GitHub rate limit or access denied. Try again later.", "GitHub 限流或拒绝访问，请稍后再试").into()),
+        404 => Err(crate::language::text("No public stable release found. Check the update source.", "未找到公开的稳定发行版，请检查更新源").into()),
+        _ => Err(crate::language::text("Unexpected GitHub response. Current version kept.", "GitHub 返回异常，当前版本保持不变").into()),
     }
 }
 
@@ -222,16 +222,16 @@ fn github(
     fetch: impl Fn(&str, bool) -> Result<String, String>,
 ) -> Result<Option<String>, String> {
     if !valid_repo(repo) {
-        return Err("更新源无效".into());
+        return Err(crate::language::text("Invalid update source", "更新源无效").into());
     }
     let base = format!("https://api.github.com/repos/{repo}/releases");
     let meta: Value = serde_json::from_str(&fetch(&format!("{base}/latest"), false)?)
-        .map_err(|_| "发行信息无效")?;
-    let tag = meta["tag_name"].as_str().ok_or("缺少发行版本")?;
+        .map_err(|_| crate::language::text("Invalid release details", "发行信息无效"))?;
+    let tag = meta["tag_name"].as_str().ok_or(crate::language::text("Missing release version", "缺少发行版本"))?;
     let label = tag.strip_prefix('v').unwrap_or(tag);
-    let release = version(label).ok_or("发行标签应使用 v1.2.3 格式")?;
+    let release = version(label).ok_or(crate::language::text("Use a release tag such as v1.2.3", "发行标签应使用 v1.2.3 格式"))?;
     if meta["draft"] != false || meta["prerelease"] != false {
-        return Err("仅支持正式发行版".into());
+        return Err(crate::language::text("Only stable releases are supported", "仅支持正式发行版").into());
     }
     if release <= installed {
         return Ok(None);
@@ -243,31 +243,31 @@ fn github(
                 v["name"] == format!("{id}-{label}.vimber") || v["name"] == format!("{id}.vimber")
             })
         })
-        .ok_or("发行版中没有匹配的 .vimber 文件")?;
-    let key = asset["id"].as_u64().ok_or("发行文件信息不完整")?;
+        .ok_or(crate::language::text("No matching .vimber file in the release", "发行版中没有匹配的 .vimber 文件"))?;
+    let key = asset["id"].as_u64().ok_or(crate::language::text("Incomplete release file details", "发行文件信息不完整"))?;
     if !asset["size"]
         .as_u64()
         .is_some_and(|n| n > 0 && n <= LIMIT as u64)
     {
-        return Err("发行包过大或为空".into());
+        return Err(crate::language::text("Release package empty or too large", "发行包过大或为空").into());
     }
     let raw = fetch(&format!("{base}/assets/{key}"), true)?;
     if package_version(&raw)? != release {
-        return Err("插件版本与发行标签不一致".into());
+        return Err(crate::language::text("Plugin version doesn’t match the release tag", "插件版本与发行标签不一致").into());
     }
     Ok(Some(raw))
 }
 
 fn local(home: &Path, id: &str) -> Result<Option<String>, String> {
     let dir = home.join("plugin-updates");
-    if !dir.try_exists().map_err(|_| "无法检查本机更新目录")? {
+    if !dir.try_exists().map_err(|_| crate::language::text("Can’t check local update folder", "无法检查本机更新目录"))? {
         return Ok(None);
     }
     if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
-        return Err("本机更新目录无效".into());
+        return Err(crate::language::text("Invalid local update folder", "本机更新目录无效").into());
     }
     let prefix = format!("{id}-");
-    let files = std::fs::read_dir(&dir).map_err(|_| "无法读取本机更新目录")?;
+    let files = std::fs::read_dir(&dir).map_err(|_| crate::language::text("Can’t read local update folder", "无法读取本机更新目录"))?;
     let latest = files
         .flatten()
         .filter_map(|entry| {
@@ -277,7 +277,7 @@ fn local(home: &Path, id: &str) -> Result<Option<String>, String> {
         })
         .max_by_key(|(v, _)| *v);
     let path = dir.join(format!("{id}.vimber"));
-    let mut best = if path.try_exists().map_err(|_| "无法检查本机更新包")? {
+    let mut best = if path.try_exists().map_err(|_| crate::language::text("Can’t check local update package", "无法检查本机更新包"))? {
         Some(read(&path, LIMIT as u64)?)
     } else {
         None
@@ -291,7 +291,7 @@ fn local(home: &Path, id: &str) -> Result<Option<String>, String> {
         {
             let raw = read(&file, LIMIT as u64)?;
             if package_version(&raw)? != v {
-                return Err("本机更新包版本与文件名不一致".into());
+                return Err(crate::language::text("Local package version doesn’t match the filename", "本机更新包版本与文件名不一致").into());
             }
             best = Some(raw)
         }
@@ -306,17 +306,17 @@ pub(super) fn check(
     id: &str,
     expected: Option<String>,
 ) -> Result<Value, String> {
-    let publisher = trust.get(id).ok_or("未知官方插件")?;
+    let publisher = trust.get(id).ok_or(crate::language::text("Unknown official plugin", "未知官方插件"))?;
     let conn = open(home)?;
     let row = choice(&conn, id)?;
     if row.revision != expected {
-        return Err(CHANGED.into());
+        return Err(msg_changed().into());
     }
     let opts = settings(&conn, id)?;
     if opts["pinned"] == true || opts["queued"].is_string() {
         return Ok(Value::Null);
     }
-    let installed = package_version(&current(&row, dir, id, publisher).ok_or(CHANGED)?)?;
+    let installed = package_version(&current(&row, dir, id, publisher).ok_or(msg_changed())?)?;
     let mut max = installed;
     let mut result = Value::Null;
     let mut warnings = Vec::new();
@@ -341,13 +341,13 @@ pub(super) fn check(
         }
     };
     let repo = opts["repo"].as_str().unwrap_or_default();
-    offer(bundled(dir, id, publisher), "Vimber 随附版");
-    offer(local(home, id), "本机更新目录");
+    offer(bundled(dir, id, publisher), crate::language::text("Bundled with Vimber", "Vimber 随附版"));
+    offer(local(home, id), crate::language::text("Local update folder", "本机更新目录"));
     if !repo.is_empty() {
         offer(github(repo, id, installed, get), repo);
     }
     if choice(&conn, id)?.revision != expected {
-        return Err(CHANGED.into());
+        return Err(msg_changed().into());
     }
     Ok(json!({"offer":result,"warnings":warnings}))
 }

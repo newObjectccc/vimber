@@ -29,7 +29,7 @@ impl Pipe {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|_| format!("无法启动 {agent} 历史接口，请检查安装"))?;
+            .map_err(|_| crate::tr_format!("Can’t start the {agent} history interface. Check the installation.", "无法启动 {agent} 历史接口，请检查安装"))?;
         let mut input = child.stdin.take().expect("piped");
         let mut output = BufReader::new(child.stdout.take().expect("piped"));
         let (tx, jobs) = mpsc::sync_channel::<WriteJob>(1);
@@ -58,7 +58,7 @@ impl Pipe {
             tx: Some(tx),
             rx,
             end: Instant::now() + Duration::from_secs(90),
-            problem: format!("{agent} 历史接口超时或退出，请检查 CLI 版本与本地会话记录"),
+            problem: crate::tr_format!("The {agent} history interface timed out or exited. Check the CLI version and local session records.", "{agent} 历史接口超时或退出，请检查 CLI 版本与本地会话记录"),
         })
     }
     fn remaining(&self) -> Duration {

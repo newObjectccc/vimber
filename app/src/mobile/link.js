@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { channel, endpoint } from './wire.js';
 
 // The relay counts all encrypted frames per sender (6 MiB and 160 frames
@@ -43,12 +44,12 @@ export function link({ relay, room, hostKey, secret, local = false, onState, onM
     }
   }
   const send = frame => {
-    if (ws?.readyState !== 1 || ws.bufferedAmount > 768 * 1024) throw Error('连接已断开或繁忙');
+    if (ws?.readyState !== 1 || ws.bufferedAmount > 768 * 1024) throw Error(tr('Disconnected or busy'));
     ws.send(frame);
     if (secret && frame.byteLength) budget.record(frame.byteLength);
   };
   const post = payload => {
-    if (status !== 'online' || stopped) throw Error('连接已断开');
+    if (status !== 'online' || stopped) throw Error(tr('Disconnected'));
     if (active) active.post(payload);
     else send(payload);
   };
@@ -106,7 +107,7 @@ export function link({ relay, room, hostKey, secret, local = false, onState, onM
         if (e.data === 'joined') { clearTimeout(timeout); state('waiting'); }
         else if (e.data === 'left') { reset(); state('waiting'); }
         else if (e.data === 'peer') {
-          if (status !== 'waiting') throw Error('连接已变更');
+          if (status !== 'waiting') throw Error(tr('Connection changed'));
           if (!secret) return connected();
           arm();
           active = channel({ room, secret }, role, send, connected, message);
@@ -114,8 +115,8 @@ export function link({ relay, room, hostKey, secret, local = false, onState, onM
         } else if (e.data instanceof ArrayBuffer) {
           if (active) active.receive(new Uint8Array(e.data));
           else if (!secret && status === 'online') onMessage?.(new Uint8Array(e.data));
-          else throw Error('连接未验证');
-        } else throw Error('中继返回格式错误');
+          else throw Error(tr('Unverified connection'));
+        } else throw Error(tr('Invalid relay response'));
       } catch (err) {
         reconnect();
         onError?.(err);
@@ -127,7 +128,7 @@ export function link({ relay, room, hostKey, secret, local = false, onState, onM
       if (e.code === 4003 || e.code === 4000) {
         leave();
         state('unauthorized');
-        onError?.(Error('请在 Mac 上核对中继地址和接入密钥'));
+        onError?.(Error(tr('Check the relay URL and access key on your Mac')));
       } else reconnect();
     };
   }

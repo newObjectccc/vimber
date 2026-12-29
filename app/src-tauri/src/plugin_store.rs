@@ -12,7 +12,9 @@ pub(crate) mod extensions;
 const MAX_PACKAGE: usize = 256 * 1024;
 const MAX_STORAGE: usize = 64 * 1024;
 const MAX_INSTALLED: usize = 32;
-const CHANGED: &str = "插件已更改，请重新加载后重试";
+fn msg_changed() -> &'static str {
+    crate::language::text("Plugin changed. Reload and retry.", "插件已更改，请重新加载后重试")
+}
 const CAPABILITIES: &[&str] = &[
     "projects.read",
     "agents.read",
@@ -59,7 +61,7 @@ pub(crate) enum Request {
 }
 
 fn sql(e: rusqlite::Error) -> String {
-    format!("插件存储错误：{e}")
+    crate::tr_format!("Plugin storage error · {e}", "插件存储错误：{e}")
 }
 
 fn open(home: &Path) -> Result<Connection, String> {
@@ -77,20 +79,20 @@ fn open(home: &Path) -> Result<Connection, String> {
 }
 
 fn check_grants(manifest: &Value, granted: &[String]) -> Result<(), String> {
-    let requested = manifest["permissions"].as_array().ok_or("缺少插件权限声明")?;
+    let requested = manifest["permissions"].as_array().ok_or(crate::language::text("Missing plugin permission declarations", "缺少插件权限声明"))?;
     for (i, p) in requested.iter().enumerate() {
         if !p.as_str().is_some_and(|k| CAPABILITIES.contains(&k)) || requested[..i].contains(p) {
-            return Err("权限声明无效".into());
+            return Err(crate::language::text("Invalid permission declarations", "权限声明无效").into());
         }
     }
     for (i, g) in granted.iter().enumerate() {
         if !requested.iter().any(|p| p == g) || granted[..i].contains(g) {
-            return Err("未声明的权限或重复授权".into());
+            return Err(crate::language::text("Undeclared or duplicate permission", "未声明的权限或重复授权").into());
         }
         if matches!(g.as_str(), "sessions.open" | "terminal.open" | "canvas.read")
             && !granted.iter().any(|p| p == "sessions.read")
         {
-            return Err("该权限需要同时允许读取会话".into());
+            return Err(crate::language::text("This permission also requires session read access", "该权限需要同时允许读取会话").into());
         }
     }
     Ok(())
@@ -122,8 +124,8 @@ fn install(
     expected: Option<String>,
 ) -> Result<(), String> {
     let m = &bundle["manifest"];
-    let code = bundle["code"].as_str().ok_or("缺少插件代码")?;
-    let id = m["id"].as_str().ok_or("缺少插件标识")?;
+    let code = bundle["code"].as_str().ok_or(crate::language::text("Missing plugin code", "缺少插件代码"))?;
+    let id = m["id"].as_str().ok_or(crate::language::text("Missing plugin ID", "缺少插件标识"))?;
     if bundle.to_string().len() > MAX_PACKAGE
         || code.trim().is_empty()
         || m["api"] != 2
@@ -137,7 +139,7 @@ fn install(
         || !m["command"].as_str().is_some_and(crate::plugin_catalog::name)
         || crate::plugin_catalog::reserved(id)
     {
-        return Err("无效的插件包或保留标识".into());
+        return Err(crate::language::text("Invalid plugin package or reserved ID", "无效的插件包或保留标识").into());
     }
     extensions::check_panel(c, id)?;
     check_grants(m, &grants)?;
@@ -156,19 +158,19 @@ fn install(
             previous = Some(row.get::<_, String>(2).map_err(sql)?);
         } else {
             let saved: String = row.get(1).map_err(sql)?;
-            let saved: Value = serde_json::from_str(&saved).map_err(|_| "无法读取已安装插件")?;
+            let saved: Value = serde_json::from_str(&saved).map_err(|_| crate::language::text("Can’t read installed plugins", "无法读取已安装插件"))?;
             if saved["command"] == m["command"]
                 || (!m["keys"]["open"].is_null() && saved["keys"]["open"] == m["keys"]["open"])
             {
-                return Err(format!("命令或快捷键已由 {other} 使用"));
+                return Err(crate::tr_format!("Command or shortcut already used by {other}", "命令或快捷键已由 {other} 使用"));
             }
         }
     }
     if previous != expected {
-        return Err(CHANGED.into());
+        return Err(msg_changed().into());
     }
     if previous.is_none() && count >= MAX_INSTALLED {
-        return Err("最多可安装 32 个独立插件".into());
+        return Err(crate::language::text("You can install up to 32 standalone plugins", "最多可安装 32 个独立插件").into());
     }
     c.execute(
         "INSERT INTO packages(id,manifest,source,revision,grants) VALUES (?1,?2,?3,?4,?5)
@@ -188,11 +190,11 @@ fn load(c: &Connection, id: &str, revision: &str) -> Result<Value, String> {
         )
         .optional()
         .map_err(sql)?
-        .ok_or(CHANGED)?;
-    let grants: Vec<String> = serde_json::from_str(&grants).map_err(|_| "无法读取授权")?;
+        .ok_or(msg_changed())?;
+    let grants: Vec<String> = serde_json::from_str(&grants).map_err(|_| crate::language::text("Can’t read permissions", "无法读取授权"))?;
     let mut result = json!({"code":code, "grants":grants});
     if grants.iter().any(|x| x == "storage") {
-        result["storage"] = serde_json::from_str(&data).map_err(|_| "插件数据损坏")?;
+        result["storage"] = serde_json::from_str(&data).map_err(|_| crate::language::text("Damaged plugin data", "插件数据损坏"))?;
     }
     Ok(result)
 }
@@ -231,9 +233,9 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
                 )
                 .optional()
                 .map_err(sql)?
-                .ok_or(CHANGED)?;
+                .ok_or(msg_changed())?;
             check_grants(
-                &serde_json::from_str(&manifest).map_err(|_| "无法读取插件")?,
+                &serde_json::from_str(&manifest).map_err(|_| crate::language::text("Can’t read plugin", "无法读取插件"))?,
                 &grants,
             )?;
             tx.execute(
@@ -248,12 +250,12 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
                 .map_err(sql)?
                 != 1
             {
-                return Err(CHANGED.into());
+                return Err(msg_changed().into());
             }
         }
         Save { id, revision, data } => {
             if !data.is_object() || data.to_string().len() > MAX_STORAGE {
-                return Err("插件数据需要是 64 KB 以内的 JSON 对象".into());
+                return Err(crate::language::text("Plugin data must be a JSON object up to 64 KB", "插件数据需要是 64 KB 以内的 JSON 对象").into());
             }
             let count = tx
                 .execute(
@@ -263,7 +265,7 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
                 )
                 .map_err(sql)?;
             if count != 1 {
-                return Err("插件已更改、停用或没有存储权限".into());
+                return Err(crate::language::text("Plugin changed, disabled or missing storage permission", "插件已更改、停用或没有存储权限").into());
             }
         }
         _ => unreachable!(),
@@ -278,7 +280,7 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
 pub(crate) fn choose_plugin_file(bundle: bool) -> Result<Option<Value>, String> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel};
-    let panel = NSOpenPanel::openPanel(MainThreadMarker::new().ok_or("请在主窗口选择文件")?);
+    let panel = NSOpenPanel::openPanel(MainThreadMarker::new().ok_or(crate::language::text("Choose a file in the main window", "请在主窗口选择文件"))?);
     panel.setCanChooseFiles(true);
     panel.setCanChooseDirectories(false);
     panel.setCanCreateDirectories(false);
@@ -292,20 +294,20 @@ pub(crate) fn choose_plugin_file(bundle: bool) -> Result<Option<Value>, String> 
             return read_selection(Path::new(&path.to_string()), bundle).map(Some);
         }
     }
-    Err("无法选择文件".into())
+    Err(crate::language::text("Can’t select file", "无法选择文件").into())
 }
 
 fn read_selection(path: &Path, bundle: bool) -> Result<Value, String> {
     if bundle && path.extension().is_none_or(|ext| ext != "vimber") {
-        return Err("请选择 .vimber 插件包".into());
+        return Err(crate::language::text("Choose a .vimber plugin package", "请选择 .vimber 插件包").into());
     }
-    let name = path.file_name().ok_or("无效文件名")?.to_string_lossy();
+    let name = path.file_name().ok_or(crate::language::text("Invalid filename", "无效文件名"))?.to_string_lossy();
     let limit = if bundle { crate::driver_store::LIMIT } else { MAX_STORAGE };
     let content = crate::private_store::read(path, limit as u64)?;
     if bundle && content.len() > MAX_PACKAGE
         && !serde_json::from_str::<Value>(&content).is_ok_and(|v| v["format"] == "vimber-driver/1")
     {
-        return Err("独立面板超过 256 KiB".into());
+        return Err(crate::language::text("Standalone panel exceeds 256 KiB", "独立面板超过 256 KiB").into());
     }
     Ok(json!({"name":name,"content":content}))
 }

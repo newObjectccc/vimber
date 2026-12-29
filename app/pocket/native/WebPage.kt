@@ -35,7 +35,8 @@ private fun webPage(uri: Uri): Boolean =
         uri.host?.lowercase() !in setOf("tauri.localhost", "ipc.localhost")
 
 @SuppressLint("SetJavaScriptEnabled")
-fun showWebPage(owner: Activity, url: String) {
+fun showWebPage(owner: Activity, url: String, language: String) {
+    fun label(en: String, zh: String) = if (language == "zh-CN") zh else en
     require(webPage(Uri.parse(url)) && !owner.isFinishing && !owner.isDestroyed)
     val dialog = ComponentDialog(owner, R.style.Theme_canvas_pocket)
     val ctx = dialog.context
@@ -80,14 +81,14 @@ fun showWebPage(owner: Activity, url: String) {
             setOnClickListener { click() }
         }, WRAP_CONTENT, dp(48))
     }
-    action("关闭") { dialog.dismiss() }
+    action(label("Close", "关闭")) { dialog.dismiss() }
     bar.addView(domain, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-    action("复制") {
+    action(label("Copy", "复制")) {
         val clipboard = ctx.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("网址", current))
-        Toast.makeText(ctx, "已复制网址", Toast.LENGTH_SHORT).show()
+        clipboard.setPrimaryClip(ClipData.newPlainText(label("URL", "网址"), current))
+        Toast.makeText(ctx, label("URL copied", "已复制网址"), Toast.LENGTH_SHORT).show()
     }
-    action("刷新") { page.loadUrl(current) }
+    action(label("Reload", "刷新")) { page.loadUrl(current) }
     layout.addView(bar, MATCH_PARENT, WRAP_CONTENT)
     layout.addView(progress, MATCH_PARENT, dp(3))
     layout.addView(error, MATCH_PARENT, WRAP_CONTENT)
@@ -115,8 +116,8 @@ fun showWebPage(owner: Activity, url: String) {
         override fun onReceivedError(view: WebView, request: WebResourceRequest, problem: WebResourceError) {
             if (!request.isForMainFrame) return
             error.text = if (request.url.scheme == "http")
-                "此网页未使用加密连接。轻点这里尝试 HTTPS，或复制网址。"
-            else "网页暂时无法加载，请刷新重试或复制网址。"
+                label("This page uses an unencrypted connection. Tap here to try HTTPS or copy the URL.", "此网页未使用加密连接。轻点这里尝试 HTTPS，或复制网址。")
+            else label("Can’t load this page. Reload or copy the URL.", "网页暂时无法加载，请刷新重试或复制网址。")
             error.setOnClickListener {
                 page.loadUrl(request.url.buildUpon().scheme("https").build().toString())
             }
@@ -131,7 +132,7 @@ fun showWebPage(owner: Activity, url: String) {
         }
     }
     page.setDownloadListener { _, _, _, _, _ ->
-        Toast.makeText(ctx, "如需下载，请复制网址后在浏览器中打开", Toast.LENGTH_LONG).show()
+        Toast.makeText(ctx, label("To download, copy the URL and open it in your browser.", "如需下载，请复制网址后在浏览器中打开"), Toast.LENGTH_LONG).show()
     }
     dialog.onBackPressedDispatcher.addCallback(dialog) {
         if (page.canGoBack()) page.goBack() else dialog.dismiss()

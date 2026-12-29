@@ -11,9 +11,9 @@ use tauri::{Manager, State};
 
 const CHUNK: usize = 192 * 1024;
 const LIMIT: usize = 256 * 1024 * 1024;
-const FAILED: &str = "无法写入安装包，请检查设备可用空间";
-const INVALID: &str = "安装包校验失败，请重新下载";
-const EXPIRED: &str = "安装包下载已取消，请重新下载";
+const FAILED: &str = "Can’t write the APK. Check available storage.";
+const INVALID: &str = "APK verification failed. Download it again.";
+const EXPIRED: &str = "APK download canceled. Download it again.";
 
 pub struct Package(pub PathBuf);
 impl Drop for Package {
@@ -157,7 +157,7 @@ pub fn begin_apk(
         .join("pocket-incoming");
     let mut active = inbox.0.lock().map_err(|_| FAILED)?;
     if active.is_some() {
-        return Err("请先完成当前下载".into());
+        return Err("Finish the current download first.".into());
     }
     // Clear partial files left by an interrupted process, never a user destination.
     static CLEANED: std::sync::Once = std::sync::Once::new();

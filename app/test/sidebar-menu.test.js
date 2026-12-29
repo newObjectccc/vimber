@@ -1,3 +1,4 @@
+import './fixtures/zh-CN.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { menuButton, neighborAfterDelete, rowActions } from '../src/sidebar-menu.js';

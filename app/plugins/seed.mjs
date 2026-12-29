@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { tr } from './driver-sdk/i18n.js';
 // Copy explicitly supplied, verified releases into a new distribution. No
 // sibling repositories, hidden downloads or private keys are required.
 import { existsSync, mkdirSync, writeFileSync, lstatSync } from 'node:fs';
@@ -10,12 +11,12 @@ import { resolvePlugins } from '../src/plugins/registry.js';
 
 function seed(dir, paths) {
   const seen = new Set();
-  if (existsSync(dir) && !lstatSync(dir).isDirectory()) throw Error('目标必须是普通目录');
+  if (existsSync(dir) && !lstatSync(dir).isDirectory()) throw Error(tr('Destination must be a regular directory', '目标必须是普通目录'));
   const releases = paths.map(path => {
     const content = read(path,LIMIT);
     const pack = verifyDriver(content);
     const file = join(dir,pack.id + '.vimber');
-    if (seen.has(pack.id) || existsSync(file)) throw Error('拒绝重复或覆盖 ' + pack.id);
+    if (seen.has(pack.id) || existsSync(file)) throw Error(tr('Refusing duplicate or overwrite · ', '拒绝重复或覆盖 ') + pack.id);
     seen.add(pack.id);
     return {file,content,pack};
   });
@@ -30,7 +31,7 @@ function seed(dir, paths) {
 
 const [target,...paths] = process.argv.slice(2);
 if (target === '--help' || !target || !paths.length) {
-  console.log('node plugins/seed.mjs <Plugins 目录> <插件.vimber> [...]');
+  console.log(tr('node plugins/seed.mjs <Plugins-folder> <plugin.vimber> [...]', 'node plugins/seed.mjs <Plugins 目录> <插件.vimber> [...]'));
   if (target !== '--help') process.exitCode = 1;
 } else {
   try { seed(resolve(target),paths); }

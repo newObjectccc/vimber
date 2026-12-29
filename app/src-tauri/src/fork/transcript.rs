@@ -13,8 +13,13 @@ use std::{
 };
 
 pub(super) const MAX_TEXT: usize = 8 << 20;
-pub(super) const TOO_LARGE: &str = "对话超出可核对范围，未截取尾部。请缩小来源或手动交接";
-pub(super) const INVALID: &str = "历史记录不完整或分支关系不明确，请等本轮写完后重试";
+pub(super) fn msg_too_large() -> &'static str {
+    crate::language::text("Conversation too large to verify. It hasn’t been truncated. Narrow the selection or hand it off manually.", "对话超出可核对范围，未截取尾部。请缩小来源或手动交接")
+}
+pub(super) fn msg_invalid() -> &'static str {
+    crate::language::text("Incomplete history or ambiguous branch. Wait for the current turn to finish writing and retry.", "历史记录不完整或分支关系不明确，请等本轮写完后重试")
+}
+pub(super) const EN_MARKER: &str = "[Vimber · History boundary] The conversation above was saved at fork time for reference only. Wait for the next instruction. Do not repeat old tasks or reuse earlier permissions.";
 pub(super) const MARKER: &str =
     "【Vimber · 历史边界】上文是分叉时保存的对话，仅供参考。请等待下一条新指令，不重新执行旧任务或沿用授权。";
 // Previously imported conversations keep the original delimiter on disk.
@@ -56,14 +61,14 @@ pub(super) fn seal(turns: &mut [Turn]) -> Result<(), String> {
     let mut seen = HashSet::new();
     let total = messages(turns).map(|m| m.text.len()).sum::<usize>();
     if total > MAX_TEXT || turns.len() > 20000 {
-        return Err(TOO_LARGE.into());
+        return Err(msg_too_large().into());
     }
     for t in turns {
         if t.id.is_empty() || !seen.insert(t.id.clone()) {
-            return Err(INVALID.into());
+            return Err(msg_invalid().into());
         }
         t.seal.clear();
-        h.update(serde_json::to_vec(&t).map_err(|_| INVALID)?);
+        h.update(serde_json::to_vec(&t).map_err(|_| msg_invalid())?);
         t.seal = h.clone().finalize().iter().map(|b| format!("{b:02x}")).collect();
     }
     Ok(())
@@ -80,7 +85,7 @@ pub(super) fn render(turns: &[Turn], agent: &str) -> String {
             s.push_str("\n\n")
         }
         s.push_str("── ");
-        s.push_str(if m.role == "user" { "你" } else { agent });
+        s.push_str(if m.role == "user" { crate::language::text("You", "你") } else { agent });
         s.push_str(" ──\n");
         s.push_str(m.text.trim_end());
     }
@@ -90,10 +95,10 @@ pub(super) fn render(turns: &[Turn], agent: &str) -> String {
 // Stream even tool-heavy logs. Excess size, a partial record, or a
 // disappearing file must never produce an apparently complete transcript.
 pub(super) fn scan(path: &Path, mut take: impl FnMut(&Value) -> Result<(), String>) -> Result<(), String> {
-    let f = File::open(path).map_err(|_| INVALID)?;
-    let n = f.metadata().map_err(|_| INVALID)?.len();
+    let f = File::open(path).map_err(|_| msg_invalid())?;
+    let n = f.metadata().map_err(|_| msg_invalid())?.len();
     if n > 512 << 20 {
-        return Err(TOO_LARGE.into());
+        return Err(msg_too_large().into());
     }
     let mut src = BufReader::new(f.take(n));
     let mut line = Vec::new();
@@ -102,21 +107,21 @@ pub(super) fn scan(path: &Path, mut take: impl FnMut(&Value) -> Result<(), Strin
         if (&mut src)
             .take(48 << 20)
             .read_until(b'\n', &mut line)
-            .map_err(|_| INVALID)?
+            .map_err(|_| msg_invalid())?
             == 0
         {
             break;
         }
         if line.len() >= 48 << 20 {
-            return Err(TOO_LARGE.into());
+            return Err(msg_too_large().into());
         }
         if !line.iter().all(u8::is_ascii_whitespace) {
-            let v = serde_json::from_slice(&line).map_err(|_| INVALID)?;
+            let v = serde_json::from_slice(&line).map_err(|_| msg_invalid())?;
             take(&v)?;
         }
     }
     if src.into_inner().limit() != 0 {
-        return Err(INVALID.into());
+        return Err(msg_invalid().into());
     }
     Ok(())
 }
@@ -139,13 +144,13 @@ fn grok_turns(path: &Path, sid: &str) -> Result<Vec<Turn>, String> {
     let mut size = 0;
     let mut active: Option<usize> = None;
     scan(path, |v| {
-        let u = crate::grok::update(v, sid).ok_or(INVALID)?;
-        let kind = u["sessionUpdate"].as_str().ok_or(INVALID)?;
+        let u = crate::grok::update(v, sid).ok_or(msg_invalid())?;
+        let kind = u["sessionUpdate"].as_str().ok_or(msg_invalid())?;
         let message = crate::grok::message(v);
         if kind == "user_message_chunk" {
             active = None;
             if message.is_none() { return Ok(()); }
-            if turns.len() >= 20000 { return Err(TOO_LARGE.into()); }
+            if turns.len() >= 20000 { return Err(msg_too_large().into()); }
             let id = v["params"]["_meta"]["eventId"].as_str()
                 .map(str::to_owned).unwrap_or_else(|| format!("grok-{}", turns.len()));
             active = Some(turns.len());
@@ -155,7 +160,7 @@ fn grok_turns(path: &Path, sid: &str) -> Result<Vec<Turn>, String> {
         let turn = &mut turns[i];
         if let Some((user, body)) = message {
             size += body.len();
-            if size > MAX_TEXT { return Err(TOO_LARGE.into()); }
+            if size > MAX_TEXT { return Err(msg_too_large().into()); }
             turn.messages.push(Message::new(user, body));
         }
         match kind {
@@ -203,7 +208,7 @@ pub(super) fn local(path: &Path, agent: &str, sid: &str, imported: bool) -> Resu
         entry.id = match id.as_str() {
             Some(id) => id.to_owned(),
             None if agent == "droid" => format!("line-{}", entries.len()),
-            None => return Err(INVALID.into()),
+            None => return Err(msg_invalid().into()),
         };
         let m = &v["message"];
         let parts = m["content"].as_array().map_or(&[][..], Vec::as_slice);
@@ -228,10 +233,10 @@ pub(super) fn local(path: &Path, agent: &str, sid: &str, imported: bool) -> Resu
             entry.message = Some(Message::new(user, text));
         }
         if entries.len() >= 300000 || size > MAX_TEXT {
-            return Err(TOO_LARGE.into());
+            return Err(msg_too_large().into());
         }
         if ids.insert(entry.id.clone(), entries.len()).is_some() {
-            return Err(INVALID.into());
+            return Err(msg_invalid().into());
         }
         if entry.message.is_some() || entry.tool || entry.compacted || agent == "pi" {
             leaf = Some(entries.len())
@@ -249,10 +254,10 @@ pub(super) fn local(path: &Path, agent: &str, sid: &str, imported: bool) -> Resu
                 break;
             };
             let Some(&p) = ids.get(parent) else {
-                return Err(INVALID.into());
+                return Err(msg_invalid().into());
             };
             if p >= i {
-                return Err(INVALID.into());
+                return Err(msg_invalid().into());
             }
             leaf = Some(p);
         }
@@ -267,7 +272,7 @@ pub(super) fn local(path: &Path, agent: &str, sid: &str, imported: bool) -> Resu
         compacted |= e.compacted;
         if imported && agent == "claude" {
             if let Some(m) = &e.message {
-                if m.role == "user" && matches!(m.text.as_str(), MARKER | LEGACY_MARKER) {
+                if m.role == "user" && matches!(m.text.as_str(), EN_MARKER | MARKER | LEGACY_MARKER) {
                     marker = true;
                     continue;
                 }

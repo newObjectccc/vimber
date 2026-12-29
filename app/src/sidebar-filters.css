@@ -53,3 +53,17 @@
 @media (max-height:650px) {
   #side-menu [role=menuitemradio] { padding-block:1px; min-height:25px; }
 }
+
+/* Let the longer English controls breathe at the existing sidebar width.
+   Keep the canvas and all live terminal dimensions stable when switching. */
+.side-filters:lang(en):not(:empty) {
+  display:grid; grid-template-columns:1fr 1fr auto; gap:3px 5px; padding:5px 10px 7px;
+}
+.side-filters:lang(en) [data-side-filter="sessions"] {
+  grid-column:1/3; justify-content:flex-start; gap:6px;
+}
+.side-filters:lang(en) :is([data-side-filter="menu"]:not(.side-filter-chosen), [data-side-filter="all"]) {
+  grid-area:1/3;
+}
+.side-filters:lang(en) [data-side-filter="running"] { grid-column:2/4; }
+.side-filters:lang(en) .side-filter-chosen { grid-column:1/-1; margin:0; }

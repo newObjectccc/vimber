@@ -32,27 +32,27 @@ pub struct Receipt {
 
 fn valid(r: &Recipient) -> Result<(), String> {
     if r.id.len() < 2 || r.id.len() > 80 || !history::valid_card(&r.id) {
-        return Err("无效卡片".into());
+        return Err(crate::language::text("Invalid card", "无效卡片").into());
     }
     if !agents::BUILTIN.iter().any(|(name, _)| *name == r.agent) {
-        return Err("此 CLI 需复制草稿后在终端手动发送".into());
+        return Err(crate::language::text("Copy the draft and send it manually in this CLI’s terminal", "此 CLI 需复制草稿后在终端手动发送").into());
     }
     let text = r.text.trim();
     if text.is_empty() || r.text.len() > 65536 {
-        return Err("草稿为空或超过 64 KiB".into());
+        return Err(crate::language::text("Draft is empty or exceeds 64 KiB", "草稿为空或超过 64 KiB").into());
     }
     // Grok interprets these bare prompts as quit, including Vim aliases.
     if r.agent == "grok" && matches!(text.to_ascii_lowercase().as_str(), "exit" | "quit" | ":q" | ":q!" | ":wq" | ":wq!") {
-        return Err("Grok 会把这段文字当成退出命令，请在原终端操作".into());
+        return Err(crate::language::text("Grok treats this text as an exit command. Use the original terminal.", "Grok 会把这段文字当成退出命令，请在原终端操作").into());
     }
     if text.starts_with(['/', '!', '@', '>'])
         || (text.starts_with('-') && !text.starts_with("- "))
         || r.text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
     {
-        return Err("含命令前缀或控制字符，请在原终端确认".into());
+        return Err(crate::language::text("Command prefix or control character detected. Confirm in the original terminal.", "含命令前缀或控制字符，请在原终端确认").into());
     }
     if r.fresh && r.sid.is_some() {
-        return Err("这张卡已有会话，请先接回".into());
+        return Err(crate::language::text("A session exists on this card. Reconnect first.", "这张卡已有会话，请先接回").into());
     }
     Ok(())
 }
@@ -83,16 +83,16 @@ fn meta(tm: &Tmux, name: &str, cwd: &str) -> Result<(String, String, usize, usiz
     ])?;
     let v = line.trim_end_matches('\n').splitn(14, '|').collect::<Vec<_>>();
     if v.len() != 14 || v[4..7] != ["0", "0", "1"] || v[9..12] != ["0", "1", "1"] {
-        return Err("终端正被使用、已退出或不支持安全粘贴".into());
+        return Err(crate::language::text("Terminal in use, closed or unable to paste safely", "终端正被使用、已退出或不支持安全粘贴").into());
     }
     if v[13] != cwd {
-        return Err("终端的原始工作目录与卡片不同".into());
+        return Err(crate::language::text("The terminal’s original working folder differs from the card’s", "终端的原始工作目录与卡片不同").into());
     }
     Ok((
         v[..4].join("|"),
         v[0].into(),
-        v[7].parse().map_err(|_| "未知光标位置")?,
-        v[8].parse().map_err(|_| "未知光标位置")?,
+        v[7].parse().map_err(|_| crate::language::text("Unknown cursor position", "未知光标位置"))?,
+        v[8].parse().map_err(|_| crate::language::text("Unknown cursor position", "未知光标位置"))?,
         v[12] == "0",
     ))
 }
@@ -113,54 +113,54 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
         _ => false,
     };
     if !program {
-        return Err("前台进程与 Agent 不符，请进入终端检查".into());
+        return Err(crate::language::text("Foreground process doesn’t match the agent. Check the terminal.", "前台进程与 Agent 不符，请进入终端检查").into());
     }
     let env = tm.run(&["show-environment", "-t", &format!("={name}"), "VC_SESSION"])?;
     let binding = run::Run::load(&core.status_dir(), &r.id)?;
     if binding.as_ref().is_some_and(|run| {
         run.agent != r.agent || run.cwd != r.cwd || run.sid.as_ref().is_some_and(|sid| Some(sid) != r.sid.as_ref())
     }) {
-        return Err("原卡片的 Agent、目录或会话已变化".into());
+        return Err(crate::language::text("The original card’s agent, folder or session changed", "原卡片的 Agent、目录或会话已变化").into());
     }
     let key = binding.as_ref().map_or(r.id.as_str(), |record| record.key.as_str());
     if env.trim() != format!("VC_SESSION={key}") {
-        return Err("会话身份不符".into());
+        return Err(crate::language::text("Session identity mismatch", "会话身份不符").into());
     }
     if let Ok(agent) = tm.run(&["show-environment", "-t", &format!("={name}"), "VC_AGENT"]) {
         if agent.trim() != format!("VC_AGENT={}", r.agent) {
-            return Err("会话 Agent 已变化".into());
+            return Err(crate::language::text("Session agent changed", "会话 Agent 已变化").into());
         }
     }
     let hook = if r.agent == "grok" {
-        let pid = identity.split('|').nth(1).and_then(|v| v.parse().ok()).ok_or("无法核对 Grok 进程")?;
-        let sid = r.sid.as_deref().ok_or("缺少 Grok 会话 ID")?;
+        let pid = identity.split('|').nth(1).and_then(|v| v.parse().ok()).ok_or(crate::language::text("Can’t verify the Grok process", "无法核对 Grok 进程"))?;
+        let sid = r.sid.as_deref().ok_or(crate::language::text("Missing Grok session ID", "缺少 Grok 会话 ID"))?;
         Some(crate::grok::idle_revision(pid, sid, std::path::Path::new(&r.cwd))?)
     } else {
         std::fs::read_to_string(core.status_dir().join(key)).ok()
     };
     if !matches!(r.agent.as_str(), "codex" | "grok") && !hook.as_deref().is_some_and(|h| h.contains('\n')) {
-        return Err("尚无可信的空闲事件，请在原终端操作".into());
+        return Err(crate::language::text("No trusted idle event yet. Use the original terminal.", "尚无可信的空闲事件，请在原终端操作").into());
     }
     if let Some((event, raw)) = hook.as_deref().and_then(|h| h.split_once('\n')) {
-        let data: serde_json::Value = serde_json::from_str(raw).map_err(|_| "会话事件不完整")?;
+        let data: serde_json::Value = serde_json::from_str(raw).map_err(|_| crate::language::text("Incomplete session event", "会话事件不完整"))?;
         if let (Some(old), Some(new)) = (r.sid.as_deref(), data["session_id"].as_str()) {
             if old != new {
-                return Err("会话 ID 已变化，已跳过".into());
+                return Err(crate::language::text("Session ID changed. Skipped.", "会话 ID 已变化，已跳过").into());
             }
         }
         if !(matches!(event, "SessionStart" | "Stop" | "Interrupted")
             || (event == "Notification" && data["notification_type"] == "idle_prompt"))
         {
-            return Err("当前事件不是空闲或已回复，已跳过".into());
+            return Err(crate::language::text("Skipped because the session is neither idle nor finished replying", "当前事件不是空闲或已回复，已跳过").into());
         }
     }
     if let ("codex", Some(id)) = (r.agent.as_str(), &r.sid) {
-        let root = history::root("codex").ok_or("缺少 Codex 会话目录")?;
+        let root = history::root("codex").ok_or(crate::language::text("Missing Codex session folder", "缺少 Codex 会话目录"))?;
         let path = history::locate(&root, "codex", id, std::path::Path::new(&r.cwd))?;
         let mut log = crate::session_log::Log::default();
-        let state = log.read_codex(&path).ok_or("暂时无法核对 Codex 对话")?;
+        let state = log.read_codex(&path).ok_or(crate::language::text("Can’t verify the Codex conversation yet", "暂时无法核对 Codex 对话"))?;
         if state.event.as_deref() == Some("task_started") {
-            return Err("当前 Codex 任务尚未结束".into());
+            return Err(crate::language::text("Current Codex task still running", "当前 Codex 任务尚未结束").into());
         }
     }
     let screen = tm.run(&["capture-pane", "-p", "-t", &pane])?;
@@ -182,7 +182,7 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
         })
     };
     if (identity.clone(), pane.clone(), y, x, hidden_cursor) != meta(tm, &name, &r.cwd)? {
-        return Err("终端正在变化".into());
+        return Err(crate::language::text("Terminal is changing", "终端正在变化").into());
     }
     Ok(Pane {
         identity,
@@ -427,17 +427,17 @@ fn prepare(core: &Core, r: &Recipient) -> Result<(String, Option<Pane>), String>
     let snap = if r.fresh {
         if core.tmux.state(&format!("vc-{}", r.id))? != PaneState::Missing
             || run::Run::load(&core.status_dir(), &r.id)?.is_some() {
-            return Err("已有进程，请重新预览".into());
+            return Err(crate::language::text("Process already running. Preview again.", "已有进程，请重新预览").into());
         }
         store::resolve_dir(&r.cwd)?;
         env::which(&r.agent)
-            .ok_or_else(|| format!("找不到 {}", r.agent))?
+            .ok_or_else(|| crate::tr_format!("{} not found", "找不到 {}", r.agent))?
             .hash(&mut sum);
         None
     } else {
         let p = snapshot(core, r)?;
         if !empty_input(&r.agent, &p) {
-            return Err("未识别到空输入框，可能有草稿或正在等待确认".into());
+            return Err(crate::language::text("No empty input detected. A draft or confirmation may be pending.", "未识别到空输入框，可能有草稿或正在等待确认").into());
         }
         p.hash(&mut sum);
         Some(p)
@@ -493,7 +493,7 @@ pub(crate) fn relay(
 ) -> Result<(), DeliveryError> {
     let r = Recipient {
         id: id.into(), agent: binding.agent.clone(), cwd: binding.cwd.clone(),
-        sid: Some(binding.sid.clone().ok_or("正在等待原会话 ID")?), fresh: false, text,
+        sid: Some(binding.sid.clone().ok_or(crate::language::text("Waiting for original session ID", "正在等待原会话 ID"))?), fresh: false, text,
     };
     let (token, _) = prepare(core, &r)?;
     before_send()?;
@@ -511,14 +511,14 @@ fn stage(core: &Core, r: &Recipient, original: &Pane) -> Result<(), DeliveryErro
         .stdin(Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
-    let written = proc.stdin.take().ok_or("粘贴不可用")?.write_all(text.as_bytes());
+    let written = proc.stdin.take().ok_or(crate::language::text("Paste unavailable", "粘贴不可用"))?.write_all(text.as_bytes());
     if !proc.wait().map_err(|e| e.to_string())?.success() || written.is_err() {
         let _ = tm.run(&["delete-buffer", "-b", &buffer]);
-        return Err("准备文本失败".into());
+        return Err(crate::language::text("Couldn’t prepare text", "准备文本失败").into());
     }
     if snapshot(core, r).as_ref() != Ok(original) {
         let _ = tm.run(&["delete-buffer", "-b", &buffer]);
-        return Err("粘贴前终端已变化，未发送".into());
+        return Err(crate::language::text("Terminal changed before paste. Nothing sent.", "粘贴前终端已变化，未发送").into());
     }
     let pasted = tm.run(&["paste-buffer", "-p", "-r", "-d", "-b", &buffer, "-t", pane]);
     if pasted.is_err() {
@@ -526,13 +526,13 @@ fn stage(core: &Core, r: &Recipient, original: &Pane) -> Result<(), DeliveryErro
     }
     pasted
         .map(|_| ())
-        .map_err(|_| DeliveryError::uncertain("粘贴结果未知，请在原终端核对"))
+        .map_err(|_| DeliveryError::uncertain(crate::language::text("Paste result unknown. Check the original terminal.", "粘贴结果未知，请在原终端核对")))
 }
 
 pub(crate) fn submit(core: &Core, r: &Recipient, expected: &str, source: run::PromptSource, images: &[std::path::PathBuf]) -> Result<Receipt, DeliveryError> {
     let (token, pane) = prepare(core, r)?;
     if token != expected {
-        return Err("预览后状态有变化，未发送".into());
+        return Err(crate::language::text("State changed after preview. Nothing sent.", "预览后状态有变化，未发送").into());
     }
     let name = format!("vc-{}", r.id);
     let Some(pane) = pane else {
@@ -544,13 +544,13 @@ pub(crate) fn submit(core: &Core, r: &Recipient, expected: &str, source: run::Pr
             started_at: 0,
         };
         if source == run::PromptSource::Station && r.id.starts_with("fork-") {
-            return Err("不能向分叉卡片派发值班任务".into());
+            return Err(crate::language::text("Can’t send on-call tasks to a forked card", "不能向分叉卡片派发值班任务").into());
         }
         let launched = run::spawn(core, &item, false, false, Some(run::Prompt { text: &r.text, source, images }))
-            .map_err(|e| DeliveryError::uncertain(&format!("{}，请核对启动结果", e)))?;
+            .map_err(|e| DeliveryError::uncertain(&crate::tr_format!("{}. Check whether the session started.", "{}，请核对启动结果", e)))?;
         thread::sleep(Duration::from_millis(180));
         if !matches!(core.tmux.state(&name), Ok(PaneState::Live)) {
-            return Err(DeliveryError::uncertain("进程启动后已退出，结果未知，请核对原终端"));
+            return Err(DeliveryError::uncertain(crate::language::text("Process exited after launch. Outcome unknown. Check the original terminal.", "进程启动后已退出，结果未知，请核对原终端")));
         }
         return Ok(Receipt { sid: launched.sid, launched: true, started_at: Some(launched.started_at) });
     };
@@ -567,7 +567,7 @@ pub(crate) fn submit(core: &Core, r: &Recipient, expected: &str, source: run::Pr
         if !echo_matches(&r.agent, &current, &r.text) {
             continue;
         }
-        let second = snapshot(core, r).map_err(|_| DeliveryError::uncertain("已粘贴未回车，请核对原终端"))?;
+        let second = snapshot(core, r).map_err(|_| DeliveryError::uncertain(crate::language::text("Pasted without pressing Enter. Check the original terminal.", "已粘贴未回车，请核对原终端")))?;
         if second != current {
             // A status row can disappear while the composer repaints.
             // Only observe again, never paste a second time.
@@ -577,14 +577,14 @@ pub(crate) fn submit(core: &Core, r: &Recipient, expected: &str, source: run::Pr
             break;
         }
         tm.run(&["send-keys", "-t", &pane.pane, "Enter"])
-            .map_err(|_| DeliveryError::uncertain("回车结果未知，请核对原终端"))?;
+            .map_err(|_| DeliveryError::uncertain(crate::language::text("Enter result unknown. Check the original terminal.", "回车结果未知，请核对原终端")))?;
         return Ok(Receipt {
             sid: r.sid.clone(),
             launched: false,
             started_at: None,
         });
     }
-    Err(DeliveryError::uncertain("已粘贴未回车，请在原终端核对后提交"))
+    Err(DeliveryError::uncertain(crate::language::text("Pasted without pressing Enter. Check and submit in the original terminal.", "已粘贴未回车，请在原终端核对后提交")))
 }
 
 #[tauri::command(async)]
@@ -596,7 +596,7 @@ pub fn deliver_draft(app: State<'_, App>, target: Recipient, token: String) -> R
         {
             let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
             if prepare(core, &target)?.0 != token {
-                return Err("预览后状态有变化，未发送".into());
+                return Err(crate::language::text("State changed after preview. Nothing sent.", "预览后状态有变化，未发送").into());
             }
         }
         crate::fork::prepare(core, &target.id, &target.agent, &target.cwd)?;
@@ -617,7 +617,7 @@ pub fn pocket_create(app: State<'_, App>, item: poll::Item, text: String, upload
     if item.sid.is_some() || item.started_at != 0 || item.id.len() != 33 || !item.id.starts_with('c')
         || !item.id[1..].bytes().all(|b| b.is_ascii_hexdigit())
     {
-        return Err("只能创建新的普通会话".into());
+        return Err(crate::language::text("Only a new standard session can be created", "只能创建新的普通会话").into());
     }
     mobile_send(&app, item, None, text, upload)
 }
@@ -627,12 +627,12 @@ fn mobile_send(app: &App, item: poll::Item, revision: Option<String>, text: Stri
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
     let mut files = upload.map(|handle| app.uploads.take(&handle)).transpose()?;
     if text.len() > 8192 || text.contains(['\r', '\t']) {
-        return Err("正文最多 8 KiB，请移除制表符".into());
+        return Err(crate::language::text("Message must fit within 8 KiB. Remove tabs.", "正文最多 8 KiB，请移除制表符").into());
     }
     let fresh = revision.is_none();
     if let Some(expected) = revision {
         if crate::pocket::source(core, &item)?.1 != expected {
-            return Err("有新消息，请核对最新对话后再发送".into());
+            return Err(crate::language::text("New messages arrived. Check the latest conversation before sending.", "有新消息，请核对最新对话后再发送").into());
         }
     }
     let mut target = Recipient { id: item.id, agent: item.agent, cwd: item.cwd, sid: item.sid, fresh, text };
@@ -787,6 +787,7 @@ mod tests {
     }
     #[test]
     fn terminal_only_agents_require_manual_delivery() {
+        crate::language::set(Some("zh-CN"));
         for agent in ["kimi", "zcode", "dsh", "mimo", "devin"] {
             let recipient = Recipient {
                 id: "c123".into(),

@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { tr, localize } from '../i18n.js';
 import { Channel } from '@tauri-apps/api/core';
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
@@ -18,10 +19,9 @@ function Inventory({ api, profile }) {
   return (
     <div class="mc-inventory">
       <div class="mc-title">
-        <h3>
-          可用工具 <small>{tools.length}</small>
+        <h3>{`${tr('Available tools')} `}<small>{tools.length}</small>
         </h3>
-        <select value={filter} aria-label="查看角色或客户端" onChange={(e) => setFilter(e.currentTarget.value)}>
+        <select value={filter} aria-label={tr('View role or client')} onChange={(e) => setFilter(e.currentTarget.value)}>
           {Object.entries(roleNames).map(([key, title]) => (
             <option value={key} key={key}>
               {title}
@@ -34,24 +34,22 @@ function Inventory({ api, profile }) {
           ))}
         </select>
       </div>
-      <p>
-        先调用 <code>get_capabilities</code> 查看权限。展开核对 AI 收到的说明、参数和结果格式。
-      </p>
+      <p>{`${tr('Call')} `}<code>get_capabilities</code>{` ${tr('first to check permissions. Expand to see the description, parameters and result format the AI receives.')}`}</p>
       {tools.map((tool) => (
         <details key={tool.name}>
           <summary>
             <span>
-              {tool.name === 'workstation_propose' ? '仅提交建议' : actionNames.includes(tool.name) ? '需确认' : tool.annotations.readOnlyHint ? '只读' : '可撤回提案'}
+              {tool.name === 'workstation_propose' ? tr('Suggestions only') : actionNames.includes(tool.name) ? tr('Confirmation required') : tool.annotations.readOnlyHint ? tr('Read only') : tr('Can withdraw proposals')}
             </span>{' '}
             {tool.title} <code>{tool.name}</code>
           </summary>
           <p>{tool.description}</p>
           <details>
-            <summary>输入参数</summary>
+            <summary>{tr('Input parameters')}</summary>
             <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
           </details>
           <details>
-            <summary>返回结果与错误</summary>
+            <summary>{tr('Results and errors')}</summary>
             <pre>{JSON.stringify(tool.outputSchema, null, 2)}</pre>
           </details>
         </details>
@@ -68,10 +66,10 @@ function Panel({ api, dialog }) {
   const state = service?.settings;
   const busy = !!service?.queue.records.some((r) => r.status === 'applying');
   const tabs = [
-    ['clients', '客户端', KeyRound],
-    ['review', '待审阅', ListChecks],
-    ['tools', '工具', Wrench],
-    ['activity', '记录', HistoryIcon],
+    ['clients', tr('Clients'), KeyRound],
+    ['review', tr('Awaiting review'), ListChecks],
+    ['tools', tr('Tools'), Wrench],
+    ['activity', tr('Log'), HistoryIcon],
   ];
   const choose = (id, p = null) => {
     setTab(id);
@@ -81,30 +79,30 @@ function Panel({ api, dialog }) {
     <div class="mc-shell">
       <header>
         <Cable size={19} />
-        <strong>画布 MCP</strong>
+        <strong>{tr('Canvas MCP')}</strong>
         <span class={'mc-status' + (state?.listening ? ' on' : '')}>
           {api.failure
-            ? '连接异常'
+            ? tr('Connection error')
             : !state
-              ? '正在连接'
+              ? tr('Connecting')
               : state.paused
-                ? '已暂停'
+                ? tr('Paused')
                 : state.listening
-                  ? '本机已启用'
-                  : '未启用'}
+                  ? tr('Enabled locally')
+                  : tr('Disabled')}
         </span>
-        <button onClick={() => dialog.close()} disabled={busy} aria-label="关闭 MCP 设置" title="关闭 · Esc">
+        <button onClick={() => dialog.close()} disabled={busy} aria-label={tr('Close MCP settings')} title={tr('Close · Esc')}>
           <X size={17} />
         </button>
       </header>
       {api.failure ? (
         <div class="mc-welcome">
-          <h3>无法连接本机服务</h3>
+          <h3>{tr('Can’t connect to the local service')}</h3>
           <p role="alert">{api.failure}</p>
-          <button onClick={() => api.load()}>重试</button>
+          <button onClick={() => api.load()}>{tr('Retry')}</button>
         </div>
       ) : !service ? (
-        <p>正在读取设置…</p>
+        <p>{tr('Loading settings…')}</p>
       ) : (
         <>
           <nav>
@@ -149,7 +147,7 @@ export async function attachMcp(ctx) {
     button.textContent = count ? 'MCP · ' + count : 'MCP';
     button.classList.toggle('pending', !!count);
     button.classList.toggle('serving', !!service?.settings.listening);
-    button.title = count ? '待审阅 ' + count + ' 个 MCP 提案 · :mcp' : '本机 MCP 客户端与提案 · :mcp';
+    button.title = count ? `${tr('Awaiting review')} ` + count + ` ${tr('MCP proposals · :mcp')}` : tr('Local MCP clients and proposals · :mcp');
     if (dialog.open) render(<Panel api={api} dialog={dialog} />, dialog);
   }
   const requests = new Channel(async (message) => {
@@ -191,5 +189,6 @@ export async function attachMcp(ctx) {
     button.blur();
   });
   await load();
+  localize(update);
   return { open, tick: update, api };
 }

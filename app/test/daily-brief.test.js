@@ -1,3 +1,4 @@
+import './fixtures/zh-CN.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -49,7 +50,9 @@ test('the v1 template and derivatives retain the brief and explicit taskList', (
   const focus = registry.byKey('i');
   assert.equal(focus.view.kind,'dailyBrief');
   assert.equal(focus.opts.sessions,'workspace');
-  assert.ok(focus.opts.briefPrompt.includes('上线'));
+  assert.ok(focus.opts.briefPrompt.includes('release'));
+  const chinese = resolvePlugins([base,plugin('examples/focus.zh-CN.json')]).byCommand('focus');
+  assert.ok(chinese.opts.briefPrompt.includes('上线'));
   const state = layout([card('other','waiting',{ws:'/app'})]);
   assert.equal(view([],{state}).count,1);
   assert.equal(view([],{spec:focus,state}).count,0);

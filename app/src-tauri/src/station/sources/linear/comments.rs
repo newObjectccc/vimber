@@ -5,9 +5,15 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
-const INVALID: &str = "Linear 评论不完整，请重试或查看原文";
-const CHANGED: &str = "Linear 账号或 Issue 已变化，请刷新列表";
-const LARGE: &str = "讨论过长，请在 Linear 原文查看";
+fn msg_invalid() -> &'static str {
+    crate::language::text("Incomplete Linear comments. Retry or view the original.", "Linear 评论不完整，请重试或查看原文")
+}
+fn msg_changed() -> &'static str {
+    crate::language::text("Linear account or issue changed. Refresh the list.", "Linear 账号或 Issue 已变化，请刷新列表")
+}
+fn msg_large() -> &'static str {
+    crate::language::text("Discussion too long. View the original in Linear.", "讨论过长，请在 Linear 原文查看")
+}
 const MAX_PAGES: usize = 80;
 const PAGE: usize = 25;
 
@@ -28,7 +34,7 @@ fn required(value: &Value) -> Result<&str, String> {
     value
         .as_str()
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| INVALID.into())
+        .ok_or_else(|| msg_invalid().into())
 }
 
 #[derive(Default)]
@@ -45,14 +51,14 @@ impl Thread {
             .or_else(|| row["parentId"].as_str())
             .unwrap_or_default();
         if id == parent_id {
-            return Err(INVALID.into());
+            return Err(msg_invalid().into());
         }
         // Some providers include replies both in the flat list and under
         // their root. Keep the relationship, regardless of arrival order.
         if let Some(&index) = self.index.get(id) {
             let old = &mut self.rows[index];
             if old.parent_id.is_empty() == parent_id.is_empty() {
-                return Err(INVALID.into());
+                return Err(msg_invalid().into());
             }
             if !parent_id.is_empty() {
                 old.parent_id = parent_id.into();
@@ -63,7 +69,7 @@ impl Thread {
             .as_str()
             .or_else(|| row["body"]["text"].as_str())
             .or_else(|| row["body"]["value"].as_str())
-            .ok_or(INVALID)?;
+            .ok_or(msg_invalid())?;
         let author = [
             &row["author"]["name"],
             &row["authorName"],
@@ -74,7 +80,7 @@ impl Thread {
         .into_iter()
         .filter_map(Value::as_str)
         .find(|s| !s.trim().is_empty())
-        .unwrap_or("未知用户");
+        .unwrap_or(crate::language::text("Unknown user", "未知用户"));
         let url = row["url"].as_str().unwrap_or_default();
         let quoted = row["quotedText"].as_str().unwrap_or_default();
         let created = required(&row["createdAt"])?;
@@ -86,7 +92,7 @@ impl Thread {
             + author.len()
             + created.len();
         if self.bytes > 8 * 1024 * 1024 || self.rows.len() >= 5000 {
-            return Err(LARGE.into());
+            return Err(msg_large().into());
         }
         self.index.insert(id.into(), self.rows.len());
         self.rows.push(Comment {
@@ -118,13 +124,13 @@ pub(super) fn read(http: &Http, token: &str, item: &Item) -> Result<Vec<Comment>
     let tools = rpc.tools()?;
     let (account, user, _) = issues::identity(&mut rpc, &tools)?;
     if account != item.account {
-        return Err(CHANGED.into());
+        return Err(msg_changed().into());
     }
     if let Some(tool) = issues::tool(&tools, "RetrieveEntities") {
         return retrieve(item, &user, |args| rpc.call(tool, args));
     }
     let name = issues::tool(&tools, "ListComments")
-        .ok_or("当前 Linear 服务不支持读取完整评论，请查看原文")?;
+        .ok_or(crate::language::text("This Linear service can’t retrieve all comments. See the original.", "当前 Linear 服务不支持读取完整评论，请查看原文"))?;
     cursors(item, |cursor| {
         let mut args = json!({"issueId":item.external,"limit":50});
         if let Some(after) = cursor {
@@ -140,7 +146,7 @@ pub(super) fn read(http: &Http, token: &str, item: &Item) -> Result<Vec<Comment>
             .get("comments")
             .unwrap_or(&page)
             .as_array()
-            .ok_or(INVALID)?;
+            .ok_or(msg_invalid())?;
         Ok((rows.clone(), next))
     })
 }
@@ -151,9 +157,9 @@ fn window(list: &Value, offset: usize) -> Result<(&[Value], usize), String> {
     if let Some(rows) = list.as_array().filter(|_| offset == 0) {
         return Ok((rows, rows.len()));
     }
-    let rows = list["items"].as_array().ok_or(INVALID)?;
+    let rows = list["items"].as_array().ok_or(msg_invalid())?;
     let page = &list["page"];
-    let total = page["totalCount"].as_u64().ok_or(INVALID)? as usize;
+    let total = page["totalCount"].as_u64().ok_or(msg_invalid())? as usize;
     let end = offset + rows.len();
     if page["offset"] != offset
         || page["count"] != rows.len()
@@ -161,7 +167,7 @@ fn window(list: &Value, offset: usize) -> Result<(&[Value], usize), String> {
         || page["hasMore"] != (end < total)
         || (rows.is_empty() && end < total)
     {
-        return Err(INVALID.into());
+        return Err(msg_invalid().into());
     }
     Ok((rows, total))
 }
@@ -178,7 +184,7 @@ fn retrieve(
     let mut page = |offset: usize, limit: usize, reply_offset: usize| {
         pages += 1;
         if pages > MAX_PAGES {
-            return Err(LARGE.to_owned());
+            return Err(msg_large().to_owned());
         }
         let mut select = fields.clone();
         select["replies"] = json!({"select":fields});
@@ -196,7 +202,7 @@ fn retrieve(
             .and_then(Value::as_array_mut)
             .filter(|items| items.len() == 1)
             .and_then(|items| items.first_mut())
-            .ok_or(INVALID)?;
+            .ok_or(msg_invalid())?;
         if issue["id"] != item.external
             || issue["identifier"] != item.code
             || issue["assignee"]["id"] != user
@@ -206,7 +212,7 @@ fn retrieve(
                 Some("completed" | "canceled" | "duplicate")
             )
         {
-            return Err(CHANGED.into());
+            return Err(msg_changed().into());
         }
         Ok(issue["comments"].take())
     };
@@ -216,7 +222,7 @@ fn retrieve(
         let list = page(offset, PAGE, 0)?;
         let (rows, total) = window(&list, offset)?;
         if expected.replace(total).is_some_and(|n| n != total) {
-            return Err(INVALID.into());
+            return Err(msg_invalid().into());
         }
         for row in rows {
             thread.push(row, None)?;
@@ -231,11 +237,11 @@ fn retrieve(
                 let list = page(offset, 1, at)?;
                 let (roots, n) = window(&list, offset)?;
                 if n != total || roots.len() != 1 || roots[0]["id"] != id {
-                    return Err(INVALID.into());
+                    return Err(msg_invalid().into());
                 }
                 let (more, current) = window(&roots[0]["replies"], at)?;
                 if current != count {
-                    return Err(INVALID.into());
+                    return Err(msg_invalid().into());
                 }
                 for reply in more {
                     thread.push(reply, Some(id))?;
@@ -264,7 +270,7 @@ fn cursors(
                 .as_str()
                 .is_some_and(|id| id != item.external)
             {
-                return Err(CHANGED.into());
+                return Err(msg_changed().into());
             }
             thread.push(row, None)?;
         }
@@ -272,11 +278,11 @@ fn cursors(
             return Ok(thread.rows);
         };
         if rows.is_empty() || !seen.insert(cursor.clone()) {
-            return Err(INVALID.into());
+            return Err(msg_invalid().into());
         }
         after = Some(cursor);
     }
-    Err(LARGE.into())
+    Err(msg_large().into())
 }
 
 // Existing personal-token feeds have a separate credential and GraphQL path.
@@ -303,15 +309,15 @@ pub(super) fn graphql(client: &Client, item: &Item) -> Result<Vec<Comment>, Stri
                 Some("completed" | "canceled")
             )
         {
-            return Err(CHANGED.into());
+            return Err(msg_changed().into());
         }
         let page = &issue["comments"];
-        let next = if page["pageInfo"]["hasNextPage"].as_bool().ok_or(INVALID)? {
+        let next = if page["pageInfo"]["hasNextPage"].as_bool().ok_or(msg_invalid())? {
             Some(required(&page["pageInfo"]["endCursor"])?.to_owned())
         } else {
             None
         };
-        Ok((page["nodes"].as_array().ok_or(INVALID)?.clone(), next))
+        Ok((page["nodes"].as_array().ok_or(msg_invalid())?.clone(), next))
     })
 }
 

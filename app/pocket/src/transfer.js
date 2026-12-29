@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { CHUNK } from '../../src/mobile/attachments.js';
 
 function encode(view) {
@@ -54,7 +55,7 @@ export function sender(post, progress, done, failed, waitForChunk) {
       b.reading = false;
       post({ type: 'chunk', id: packet.id, op: packet.op, index, offset, data: encode(bytes) });
     } catch {
-      if (b === batch) failed('未能读取或传输附件，请检查网络或重新选择文件');
+      if (b === batch) failed(tr('Can’t read or transfer the attachments. Check your connection or choose the files again.'));
     }
   }
   return { start, received, cancel };

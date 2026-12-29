@@ -1,3 +1,4 @@
+import { tr, localize } from './i18n.js';
 import { esc } from './ansi.js';
 import { html, text } from './canvas-dom.js';
 import { icon } from './plugins/ui.js';
@@ -5,19 +6,22 @@ import { keyHint } from './bindings/runtime.js';
 
 // Keep the input outside the replaceable rows. Polls, keymap reloads and
 // changes of selection must not interrupt composition or reset the caret.
-export const HELP_MENU = `<div class="help-bar">
-  <div class="help-search" role="search" aria-label="按键帮助">
-    <label for="help-query">${icon('search', 16)}</label>
-    <input id="help-query" aria-label="搜索帮助" aria-controls="help-results" placeholder="搜索分类、快捷键、命令或说明"
-      autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-    <kbd></kbd>
-    <span class="help-count" role="status" aria-atomic="true"></span>
-    <button data-step="-1" title="上一条匹配" aria-label="上一条匹配" hidden>${icon('down')}</button>
-    <button data-step="1" title="下一条匹配" aria-label="下一条匹配" hidden>${icon('down')}</button>
-    <button class="help-clear" title="清空搜索" aria-label="清空搜索" hidden>${icon('x', 15)}</button>
-  </div>
-  <button class="help-close" aria-label="关闭帮助">关闭</button>
-</div><div id="help-results"></div>`;
+export let HELP_MENU;
+localize(() => {
+  HELP_MENU = `<div class="help-bar">
+    <div class="help-search" role="search" aria-label="${tr('Keyboard help')}">
+      <label for="help-query">${icon('search', 16)}</label>
+      <input id="help-query" aria-label="${tr('Search help')}" aria-controls="help-results" placeholder="${tr('Search categories, shortcuts, commands or descriptions')}"
+        autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <kbd></kbd>
+      <span class="help-count" role="status" aria-atomic="true"></span>
+      <button data-step="-1" title="${tr('Previous result')}" aria-label="${tr('Previous result')}" hidden>${icon('down')}</button>
+      <button data-step="1" title="${tr('Next result')}" aria-label="${tr('Next result')}" hidden>${icon('down')}</button>
+      <button class="help-clear" title="${tr('Clear search field')}" aria-label="${tr('Clear search field')}" hidden>${icon('x', 15)}</button>
+    </div>
+    <button class="help-close" aria-label="${tr('Close help')}">${tr('Close')}</button>
+  </div><div id="help-results"></div>`;
+});
 
 // Match literal text in the original cells. Expand only known key names so
 // the highlight spans the displayed spelling (e.g. ⌘K, Ctrl+R or ⌃r).
@@ -67,7 +71,7 @@ export function helpResults(groups, query, filter) {
     }
     if (table) body += '<section><h3>' + (tests.length ? mark(title) : esc(title)) + '</h3><table>' + table + '</table></section>';
   }
-  return { count, body: body || '<div class="help-empty"><b>没有匹配的帮助条目</b>试试更短的关键词，或清空搜索查看全部。</div>' };
+  return { count, body: body || `<div class="help-empty"><b>${tr('No matching help entries')}</b>${tr('Try a shorter term or clear the search to see everything.')}</div>` };
 }
 
 export function createHelp(pop, { scope, initial, close, renderGuide }) {
@@ -80,7 +84,7 @@ export function createHelp(pop, { scope, initial, close, renderGuide }) {
     const row = hits[index];
     row?.setAttribute('aria-current', 'true');
     const counter = bar.querySelector('.help-count');
-    text(counter, !panel.query ? '' : hits.length ? `${index + 1} / ${hits.length}` : '0 条');
+    text(counter, !panel.query ? '' : hits.length ? `${index + 1} / ${hits.length}` : tr('0 results'));
     if (row) row.scrollIntoView({ block: center ? 'center' : 'nearest' });
   }
 

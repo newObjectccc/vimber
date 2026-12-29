@@ -1,3 +1,4 @@
+import { tr } from '../../i18n.js';
 import { driverCall, previewDriver, verifyDriver } from './catalog.js';
 import { checkedShortcut } from '../shortcuts.js';
 import { slotFor } from '../contributions.js';
@@ -40,7 +41,7 @@ export async function checkUpdates(h, manual = false) {
   const todo = [...h.official.values()].filter(s => s.pack && !s.updates.pinned && !s.updates.queued &&
     (manual || s.updates.automatic !== false));
   if (!todo.length) {
-    if (manual) h.notice('没有可检查的官方插件，已锁定和等待更新的版本会跳过。');
+    if (manual) h.notice(tr('No eligible official plugins. Pinned versions and pending updates are skipped.'));
     return;
   }
   h.checking = true;
@@ -78,7 +79,7 @@ export async function installDriver(h, state, source, mode = 'install') {
   }
   if (driverBusy(h,id)) {
     if (mode==='applyQueued') return;
-    throw Error('当前流程尚未结束，请稍后再试');
+    throw Error(tr('The workflow is still running. Try again later.'));
   }
   if (mode === 'applyQueued' && (h.dialog.open || h.acting || h.submitting || h.visible && h.panel !== 'manager')) return;
   if (id==='work-station' && pack.mcp!=='workstation/1') await h.officialDrivers?.get(id)?.driver.pauseBackground?.();
@@ -86,7 +87,7 @@ export async function installDriver(h, state, source, mode = 'install') {
   await h.reload();
   const result = h.registry.plugins.find(item => item.builtin && item.id === id);
   if (!result || h.official.get(id)?.pack?.version !== pack.version)
-    throw Error('插件加载失败，请在插件管理中检查状态');
+    throw Error(tr('Plugin load failed. Check its status in the plugin manager.'));
   h.page.querySelector('[data-driver="'+id+'"]')?.scrollIntoView({block:'nearest'});
   return result;
 }
@@ -100,7 +101,7 @@ export function updateTick(h) {
   if (!s) return;
   h.applyingUpdate = true;
   installDriver(h,s,s.updates.queued,'applyQueued').then(result => {
-    if (result) h.notice('已在空闲时更新 ' + slotFor(s.id).title);
+    if (result) h.notice(`${tr('Updated while idle')} ` + slotFor(s.id).title);
   }).catch(e => {
     s.queueError = String(e);
     signal(h);

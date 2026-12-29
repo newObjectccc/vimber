@@ -1,19 +1,23 @@
 /** @jsxImportSource preact */
+import { tr, feedback, localize } from './i18n.js';
 import { Archive, ArchiveRestore, GitBranch, RefreshCw, Settings2, Trash2 } from 'lucide-preact';
 import { Option, Sheet } from './sheet.jsx';
 import { downloadHint, grantHelp, hasDraft, names, statusText } from './view.js';
 import { NEW } from '../../src/mobile/attachments.js';
 
-const manageLabel = '新建、收起、查看和恢复已收起的会话';
+let manageLabel;
+localize(() => {
+  manageLabel = tr('Create, archive, view and restore sessions');
+});
 
 export function NewSession({ client, s, close }) {
   const draft = hasDraft(s, NEW);
-  const unavailable = s.network !== 'online' ? '请先连接 Mac，再选择 Agent。' :
+  const unavailable = s.network !== 'online' ? tr('Connect to your Mac before choosing an agent.') :
     !s.permissions.manage ? grantHelp(s, manageLabel) :
-      !s.agents.length ? '未找到可用 Agent。请在 Mac 上打开共享项目，检查已安装的 CLI。' :
-        s.pending ? '请等待当前操作完成。' : downloadHint(s);
-  return <Sheet title={draft ? '继续新会话草稿' : '新建会话'} close={close}>
-    <p>{unavailable || `在「${s.workspace}」选择 Agent。${draft ? '切换 Agent 会保留文字和附件。' : '发送第一条消息时才会创建卡片。'}`}</p>
+      !s.agents.length ? tr('No agents available. Open the shared project on your Mac and check the installed CLIs.') :
+        s.pending ? tr('Wait for the current operation to finish.') : downloadHint(s);
+  return <Sheet title={draft ? tr('Resume new session draft') : tr('Create session')} close={close}>
+    <p>{unavailable || tr('Choose an agent for “{0}”. {1}', s.workspace, draft ? tr('Switching agents keeps text and attachments.') : tr('A card is created when you send the first message.'))}</p>
     {!unavailable && <div class="optionGroup">
       {s.agents.map(agent => <Option key={agent} picked={agent === s.newAgent}
         onClick={() => { close(); client.begin(agent); }}>{names[agent] || agent}</Option>)}
@@ -30,42 +34,42 @@ export function Management({ s, client, card, panel, setPanel }) {
     client.manage(type, token);
   };
   const review = s.deleteReview;
-  if (review && review.id === card.id) return <Sheet title="删除这张卡片？" close={client.cancelReview}>
+  if (review && review.id === card.id) return <Sheet title={tr('Delete this card?')} close={client.cancelReview}>
     <div class="threadFacts"><b dir="auto">{card.title}</b><p>{s.workspace} · {names[card.agent]}</p></div>
-    <p>将停止这张卡片的进程，从 Mac 和手机移除卡片。CLI 历史会保留，删除后无法撤销。</p>
+    <p>{tr('This will stop the card’s processes and remove it from your Mac and phone. CLI history stays. You can’t undo deletion.')}</p>
     {(review.draft || hasDraft(s, card.id) || review.links > 0 || review.fork) && <p class="warn">
-      {(review.draft || hasDraft(s, card.id)) && '未发送的草稿会丢失。'}
-      {review.links > 0 && `将断开 ${review.links} 条共识连线。`}
-      {review.fork && '本地分叉快照也会被移除。'}</p>}
+      {(review.draft || hasDraft(s, card.id)) && tr('Unsent drafts will be lost.')} {' '}
+      {review.links > 0 && tr('This will remove {0} context links.', review.links)} {' '}
+      {review.fork && tr('The local fork snapshot will also be deleted.')}</p>}
     <div class="buttons">
-      <button class="soft" onClick={client.cancelReview}>取消</button>
-      <button class="danger" disabled={locked || !!card.eraseReason} onClick={() => run('delete', review.token)}>确认删除</button>
+      <button class="soft" onClick={client.cancelReview}>{tr('Cancel')}</button>
+      <button class="danger" disabled={locked || !!card.eraseReason} onClick={() => run('delete', review.token)}>{tr('Confirm deletion')}</button>
     </div>
   </Sheet>;
-  if (panel === 'archive') return <Sheet title="收起并断开共识连线？" close={close}>
-    <p>「{card.title}」将移到「已收起」。恢复到画布后，原来的 {card.links} 条共识连线需要重新连接。</p>
-    <div class="buttons"><button class="soft" onClick={close}>取消</button>
-      <button class="primary" disabled={locked} onClick={() => run('archive')}>确认收起</button>
+  if (panel === 'archive') return <Sheet title={tr('Archive and unlink context?')} close={close}>
+    <p>{tr('“{0}” will move to Archived. When you restore it to the canvas, reconnect its shared context ({1} links).', card.title, card.links)}</p>
+    <div class="buttons"><button class="soft" onClick={close}>{tr('Cancel')}</button>
+      <button class="primary" disabled={locked} onClick={() => run('archive')}>{tr('Confirm archive')}</button>
     </div>
   </Sheet>;
-  return <Sheet title="会话详情" close={close}>
+  return <Sheet title={tr('Session details')} close={close}>
     <div class="threadFacts">
       <b dir="auto">{card.title}</b>
-      <p>{names[card.agent]} · {card.archived ? '已收起' : statusText(card)} · {s.name}</p>
+      <p>{names[card.agent]} · {card.archived ? tr('Archived') : statusText(card)} · {s.name}</p>
       <p>{s.workspace}{card.branch && <span class="branch"><GitBranch size={15}/>{card.branch}</span>}</p>
     </div>
     <div class="optionGroup">
-      <Option icon={RefreshCw} disabled={!!s.pending || !!downloadHint(s)} onClick={() => { close(); client.refresh(); }}>刷新会话</Option>
-      <Option icon={Settings2} onClick={() => setPanel('settings')}>连接与权限</Option>
+      <Option icon={RefreshCw} disabled={!!s.pending || !!downloadHint(s)} onClick={() => { close(); client.refresh(); }}>{tr('Refresh session')}</Option>
+      <Option icon={Settings2} onClick={() => setPanel('settings')}>{tr('Connection and permissions')}</Option>
       {s.permissions.manage && (card.archived
-        ? <Option icon={ArchiveRestore} disabled={locked} onClick={() => run('restore')}>恢复到画布</Option>
+        ? <Option icon={ArchiveRestore} disabled={locked} onClick={() => run('restore')}>{tr('Restore to canvas')}</Option>
         : <Option icon={Archive} disabled={locked}
-          onClick={() => card.links ? setPanel('archive') : run('archive')}>收起会话</Option>)}
+          onClick={() => card.links ? setPanel('archive') : run('archive')}>{tr('Archive session')}</Option>)}
       {s.permissions.erase && <button class="option destructive" disabled={locked || !!card.eraseReason}
-        onClick={() => run('prepareDelete')}><Trash2 size={19}/><span>删除卡片</span></button>}
+        onClick={() => run('prepareDelete')}><Trash2 size={19}/><span>{tr('Delete card')}</span></button>}
     </div>
     {downloadHint(s) ? <p>{downloadHint(s)}</p> : !s.permissions.manage ? <p>{grantHelp(s, manageLabel)}</p> :
-      card.locked || card.eraseReason ? <p>{card.locked || card.eraseReason}</p> :
-        !s.permissions.erase && <p>需要删除卡片时，{grantHelp(s, '删除卡片')}</p>}
+      card.locked || card.eraseReason ? <p>{feedback(card.locked || card.eraseReason)}</p> :
+        !s.permissions.erase && <p>{tr('To delete a card,')}{grantHelp(s, tr('Delete card'))}</p>}
   </Sheet>;
 }

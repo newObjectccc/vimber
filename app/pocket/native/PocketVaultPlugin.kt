@@ -25,7 +25,10 @@ import javax.crypto.spec.GCMParameterSpec
 class PairingArgs { var value: String? = null }
 
 @InvokeArg
-class PageArgs { lateinit var url: String }
+class PageArgs {
+    lateinit var url: String
+    var language: String = "en"
+}
 
 @TauriPlugin
 class PocketVaultPlugin(private val owner: Activity) : Plugin(owner) {
@@ -88,10 +91,10 @@ class PocketVaultPlugin(private val owner: Activity) : Plugin(owner) {
 
     @Command
     fun openWebPage(invoke: Invoke) {
-        val url = invoke.parseArgs(PageArgs::class.java).url
+        val args = invoke.parseArgs(PageArgs::class.java)
         owner.runOnUiThread {
             try {
-                showWebPage(owner, url)
+                showWebPage(owner, args.url, args.language)
                 invoke.resolve()
             } catch (_: Exception) {
                 invoke.reject("Cannot open page")

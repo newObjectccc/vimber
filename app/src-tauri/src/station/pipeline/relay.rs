@@ -2,7 +2,7 @@ use super::super::require_driver;
 use super::{
     db, files, find,
     flow::{valid_ticket, Stage},
-    poll, prompts, replies, run, store, Connection, Core, Deserialize, Launch, Leg, Value, ERROR,
+    poll, prompts, replies, run, store, Connection, Core, Deserialize, Launch, Leg, Value, msg_error,
     LIMIT,
 };
 use crate::{codex, delivery, history, session_log, tmux::PaneState};
@@ -30,12 +30,12 @@ pub(crate) fn control(
     ticket: &str,
     action: Control,
 ) -> Result<Value, String> {
-    let issue = find(conn, id)?.ok_or("找不到流程")?.issue;
+    let issue = find(conn, id)?.ok_or(crate::language::text("Workflow not found", "找不到流程"))?.issue;
     let _lease = files::lock(&core.home, &issue)?;
-    let mut l = find(conn, id)?.ok_or("找不到流程")?;
-    let flow = l.flow.as_mut().ok_or("原流程没有启用自动交接")?;
+    let mut l = find(conn, id)?.ok_or(crate::language::text("Workflow not found", "找不到流程"))?;
+    let flow = l.flow.as_mut().ok_or(crate::language::text("Automatic handoff was off for the original workflow", "原流程没有启用自动交接"))?;
     if flow.ticket != ticket || flow.stage.ended() || l.check.started_at == 0 {
-        return Err("这一步已变化，请查看最新进度".into());
+        return Err(crate::language::text("This step changed. Check the latest progress.", "这一步已变化，请查看最新进度").into());
     }
     match action {
         Control::Resume => flow.resume()?,
@@ -54,7 +54,7 @@ fn finish(l: &Launch, home: &Path) -> Result<(), String> {
         store::save_bytes(
             &l.path(home)?,
             "closed",
-            "END · 本流程已结束，停止等待。\n".as_bytes(),
+            crate::language::text("END · Workflow finished. Stop waiting.\n", "END · 本流程已结束，停止等待。\n").as_bytes(),
         )?;
     }
     Ok(())
@@ -136,9 +136,9 @@ fn tick(core: &Core, tails: &mut HashMap<String, replies::Tail>) -> Result<bool,
 fn binding(core: &Core, leg: &mut Leg, cwd: &str) -> Result<run::Run, String> {
     let status = core.status_dir();
     let load = || {
-        let r = run::Run::load(&status, &leg.card)?.ok_or("未找到原会话记录，交接暂停")?;
+        let r = run::Run::load(&status, &leg.card)?.ok_or(crate::language::text("Original session history not found. Handoff paused.", "未找到原会话记录，交接暂停"))?;
         if !leg.matches(&r, cwd) {
-            return Err::<_, String>("原会话身份已变化，交接暂停".into());
+            return Err::<_, String>(crate::language::text("Original session identity changed. Handoff paused.", "原会话身份已变化，交接暂停").into());
         }
         Ok(r)
     };
@@ -153,7 +153,7 @@ fn binding(core: &Core, leg: &mut Leg, cwd: &str) -> Result<run::Run, String> {
             sid: None,
             started_at: leg.started_at,
         };
-        core.monitor.lock().map_err(|_| ERROR)?.poll(
+        core.monitor.lock().map_err(|_| msg_error())?.poll(
             &core.tmux,
             &core.home,
             vec![item],
@@ -162,8 +162,8 @@ fn binding(core: &Core, leg: &mut Leg, cwd: &str) -> Result<run::Run, String> {
         )?;
         r = load()?;
         if r.sid.is_none() && poll::now_ms().saturating_sub(r.started_at) > 8000 {
-            return Err(format!(
-                "正在等待 {} 绑定原会话，请检查登录或权限",
+            return Err(crate::tr_format!(
+                "Waiting for {} to link the original session. Check sign-in and permissions.", "正在等待 {} 绑定原会话，请检查登录或权限",
                 leg.agent
             ));
         }
@@ -173,16 +173,16 @@ fn binding(core: &Core, leg: &mut Leg, cwd: &str) -> Result<run::Run, String> {
 }
 
 fn check_cards(core: &Core, l: &Launch) -> Result<(), String> {
-    let state = store::load(&core.home)?.ok_or("无法核对画布，已暂停交接")?;
+    let state = store::load(&core.home)?.ok_or(crate::language::text("Can’t verify canvas. Handoff paused.", "无法核对画布，已暂停交接"))?;
     for leg in [&l.work, &l.check] {
-        let actual = run::Run::load(&core.status_dir(), &leg.card)?.ok_or("无法核对原卡片")?;
+        let actual = run::Run::load(&core.status_dir(), &leg.card)?.ok_or(crate::language::text("Can’t verify original card", "无法核对原卡片"))?;
         if !leg.matches(&actual, &l.workspace) {
-            return Err("原会话已变化，交接暂停".into());
+            return Err(crate::language::text("Original session changed. Handoff paused.", "原会话已变化，交接暂停").into());
         }
         let card = state["cards"]
             .as_array()
             .and_then(|rows| rows.iter().find(|c| c["id"] == leg.card))
-            .ok_or("正在等待原卡片，已归档的会话请先恢复")?;
+            .ok_or(crate::language::text("Waiting for the original card. Restore archived sessions first.", "正在等待原卡片，已归档的会话请先恢复"))?;
         if card["stationRun"] != l.id
             || card["agent"] != leg.agent
             || card["ws"] != l.workspace
@@ -191,11 +191,11 @@ fn check_cards(core: &Core, l: &Launch) -> Result<(), String> {
                 .as_str()
                 .is_some_and(|id| Some(id) != actual.sid.as_deref())
         {
-            return Err("卡片已变化，交接暂停".into());
+            return Err(crate::language::text("Card changed. Handoff paused.", "卡片已变化，交接暂停").into());
         }
     }
     if store::resolve_dir(&l.workspace)? != l.workspace {
-        return Err("项目目录已变化，交接暂停".into());
+        return Err(crate::language::text("Project folder changed. Handoff paused.", "项目目录已变化，交接暂停").into());
     }
     Ok(())
 }
@@ -203,13 +203,13 @@ fn check_cards(core: &Core, l: &Launch) -> Result<(), String> {
 fn confirm_target(core: &Core, leg: &Leg, run: &run::Run) -> Result<(), String> {
     let name = format!("vc-{}", leg.card);
     if core.tmux.state(&name)? != PaneState::Live {
-        return Err("原终端已退出，未向其他会话发送".into());
+        return Err(crate::language::text("Original terminal exited. Nothing sent to other sessions.", "原终端已退出，未向其他会话发送").into());
     }
     let key = core
         .tmux
         .run(&["show-environment", "-t", &format!("={name}"), "VC_SESSION"])?;
     if key.trim() != format!("VC_SESSION={}", run.key) {
-        return Err("原终端身份已变化，交接暂停".into());
+        return Err(crate::language::text("Original terminal identity changed. Handoff paused.", "原终端身份已变化，交接暂停").into());
     }
     // /new can move Codex to another thread without changing the pane PID.
     if run.agent == "codex" {
@@ -220,9 +220,9 @@ fn confirm_target(core: &Core, leg: &Leg, run: &run::Run) -> Result<(), String> 
             &format!("={name}:"),
             "#{pane_pid}",
         ])?;
-        let sid = run.sid.as_deref().ok_or("缺少 Codex 会话 ID")?;
-        let pid = pid.trim().parse().map_err(|_| "无法核对 Codex 进程")?;
-        let root = history::root("codex").ok_or("无法核对 Codex 目录")?;
+        let sid = run.sid.as_deref().ok_or(crate::language::text("Missing Codex session ID", "缺少 Codex 会话 ID"))?;
+        let pid = pid.trim().parse().map_err(|_| crate::language::text("Can’t verify Codex process", "无法核对 Codex 进程"))?;
+        let root = history::root("codex").ok_or(crate::language::text("Can’t verify Codex folder", "无法核对 Codex 目录"))?;
         let logs = session_log::open_files(&[pid], &[pid]);
         let owned = codex::owned(
             &root,
@@ -231,7 +231,7 @@ fn confirm_target(core: &Core, leg: &Leg, run: &run::Run) -> Result<(), String> 
             Some(sid),
         );
         if !owned.is_some_and(|(id, _)| id == sid) {
-            return Err("暂时无法核对原 Codex 对话，未发送".into());
+            return Err(crate::language::text("Can’t verify the original Codex conversation yet. Nothing sent.", "暂时无法核对原 Codex 对话，未发送").into());
         }
     }
     Ok(())
@@ -244,13 +244,13 @@ fn step(
     tail: &mut replies::Tail,
 ) -> Result<(), String> {
     let dir = l.path(&core.home)?;
-    let flow = l.flow.as_mut().ok_or(ERROR)?;
+    let flow = l.flow.as_mut().ok_or(msg_error())?;
     if flow.stage == Stage::Sending {
         // A crash between paste and the final SQLite write cannot prove
         // non-delivery. Continue listening, but never automatically resend.
         flow.stage = Stage::Uncertain;
         flow.offer(flow.role, prompts::pointer(&flow.ticket));
-        flow.note = "上次交接结果未知，请核对原终端，不会自动重发".into();
+        flow.note = crate::language::text("Previous handoff result unknown. Check the original terminal. No automatic retry.", "上次交接结果未知，请核对原终端，不会自动重发").into();
     }
     let r = match flow.role {
         super::Role::Work => binding(core, &mut l.work, &l.workspace)?,
@@ -268,7 +268,7 @@ fn step(
             tail.read(&core.status_dir(), &r)
                 .map(|(_, position)| position)
         };
-        let _guard = core.monitor.lock().map_err(|_| ERROR)?;
+        let _guard = core.monitor.lock().map_err(|_| msg_error())?;
         check_cards(core, l)?;
         if require_driver(core, conn, "work-station").is_err() {
             return Ok(());
@@ -333,7 +333,7 @@ fn step(
             if body.len() > LIMIT || body.contains('\0') {
                 flow.stage = Stage::Missing;
                 flow.recovery = None;
-                flow.note = "请原 Agent 提供 128 KiB 以内的纯文本报告".into();
+                flow.note = crate::language::text("Ask the original agent for a plain-text report up to 128 KiB", "请原 Agent 提供 128 KiB 以内的纯文本报告").into();
                 return Ok(());
             }
             store::save_bytes(&dir, &format!("report-{}.md", flow.ticket), body.as_bytes())?;
@@ -418,6 +418,7 @@ mod tests {
 
     #[test]
     fn disconnected_legacy_disabled_and_replaced_sessions_never_advance() {
+        crate::language::set(Some("zh-CN"));
         let (core, mut conn, mut l, mut run) = fixture();
         let mut tails = HashMap::new();
         let mut flow = l.flow.take().unwrap();

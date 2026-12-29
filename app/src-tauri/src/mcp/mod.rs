@@ -95,7 +95,7 @@ pub(crate) fn mcp_open(app: State<'_, App>, requests: Channel<Value>) -> Result<
 #[tauri::command(async)]
 pub(crate) fn mcp_control(app: State<'_, App>, change: Control) -> Result<Value, String> {
     let mut handle = app.mcp.lock().map_err(|e| e.to_string())?;
-    let broker = handle.as_mut().ok_or("MCP 尚未连接桌面")?;
+    let broker = handle.as_mut().ok_or(crate::language::text("MCP isn’t connected to the desktop yet", "MCP 尚未连接桌面"))?;
     let mut grants: Grants = broker.grants()?;
     let mut secret = None;
     match change {
@@ -112,7 +112,7 @@ pub(crate) fn mcp_control(app: State<'_, App>, change: Control) -> Result<Value,
             workstation,
         } => {
             if grants.profiles.len() >= 32 {
-                return Err("最多 32 个客户端，先撤销不用的授权".into());
+                return Err(crate::language::text("Maximum of 32 clients. Revoke unused grants first.", "最多 32 个客户端，先撤销不用的授权").into());
             }
             if let Some(scope) = &workstation {
                 if role == "session"
@@ -124,7 +124,7 @@ pub(crate) fn mcp_control(app: State<'_, App>, change: Control) -> Result<Value,
                     || scope.team.chars().any(char::is_control)
                     || scope.account.chars().any(char::is_control)
                 {
-                    return Err("请选择单个项目和有效的工作台来源".into());
+                    return Err(crate::language::text("Choose one project and a valid Work Station source", "请选择单个项目和有效的工作台来源").into());
                 }
                 let core = app.core()?;
                 crate::station::adapters::access(
@@ -178,7 +178,7 @@ fn read_receipts(path: &std::path::Path) -> io::Result<Value> {
 pub(crate) fn mcp_receipts(app: State<'_, App>, records: Option<Value>) -> Result<Value, String> {
     let home = &app.core()?.home;
     let file = "mcp-receipts.json";
-    let bad = "MCP 回执不可用，请检查 mcp-receipts.json，核对交付记录后再重试";
+    let bad = crate::language::text("MCP receipt unavailable. Check mcp-receipts.json and delivery history before retrying.", "MCP 回执不可用，请检查 mcp-receipts.json，核对交付记录后再重试");
     if let Some(data) = records {
         if !data.as_array().is_some_and(|a| a.len() <= MAX_RECEIPTS)
             || serde_json::to_vec(&data).map_err(|_| bad)?.len() > MAX_JOURNAL

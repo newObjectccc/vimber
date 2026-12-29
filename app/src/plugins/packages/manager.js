@@ -1,9 +1,10 @@
+import { tr } from '../../i18n.js';
 import { esc } from '../../ansi.js';
 import { keyHint, keymap } from '../../bindings/runtime.js';
 import { menuTitle } from '../../bindings/map.js';
 import { button, block, check, icon, key } from '../ui.js';
 import { packageCall, reference, previewInstall } from './catalog.js';
-import { capabilities, needsSessions, validateGrants } from './manifest.js';
+import { capabilities, needsSessions, validateGrants, panelLabels } from './manifest.js';
 
 import { checkedShortcut } from '../shortcuts.js';
 import { isDriver } from '../official/catalog.js';
@@ -16,32 +17,32 @@ export function packageCard(p) {
   const shortcut = keyHint('plugin.' + p.id,p.keys.open?.replace('<Space>',menuTitle(keymap) + ' ') || '');
   return `<section class="vc-panel vp-package" data-package="${esc(p.id)}">
     <div class="vc-row vc-wrap">
-      <h2>${icon(p.view.icon,18)} ${esc(p.view.title)}</h2><span class="vc-hash">v${esc(p.version)} · 独立插件</span>
+      <h2>${icon(p.view.icon,18)} ${esc(p.view.title)}</h2><span class="vc-hash">${tr('v{0} · Standalone plugin', esc(p.version))}</span>
       <span class="vc-spacer"></span>
-      ${p.enabled ? button('open-plugin','打开','right','quiet',attr) : '<span class="vc-sub">已停用</span>'}
-      ${button('package-toggle',p.enabled ? '停用' : '启用','','outline',attr)}
+      ${p.enabled ? button('open-plugin',tr('Open'),'right','quiet',attr) : `<span class="vc-sub">${tr('Inactive')}</span>`}
+      ${button('package-toggle',p.enabled ? tr('Disable') : tr('Enable'),'','outline',attr)}
     </div>
     <p class="vc-text">${esc(p.description)}</p>
     <div class="vc-row vc-wrap"><span class="vc-hash">${esc(p.id)}</span> ${key(':' + p.command)} ${shortcut ? key(shortcut) : ''}
       <span class="vc-spacer"></span>
-      ${button('package-permissions','权限 ' + p.package.grants.length + '/' + p.permissions.length,'shield','quiet tight',attr)}
-      ${button('package-update','更新…','sync','quiet tight',attr)}
-      ${button('package-remove','卸载','trash','quiet tight danger',attr)}
+      ${button('package-permissions',`${tr('Permissions')} ` + p.package.grants.length + '/' + p.permissions.length,'shield','quiet tight',attr)}
+      ${button('package-update',tr('Update…'),'sync','quiet tight',attr)}
+      ${button('package-remove',tr('Uninstall'),'trash','quiet tight danger',attr)}
     </div>
-    ${block('插件清单',`<pre class="vc-code">${esc(JSON.stringify({ ...p.spec, enabled:undefined, package:undefined }, null, 2))}</pre>`)}
+    ${block(tr('Plugin manifest'),`<pre class="vc-code">${esc(JSON.stringify({ ...p.spec, enabled:undefined, package:undefined }, null, 2))}</pre>`)}
   </section>`;
 }
 
 export function sampleCards(plugins, samples = []) {
   return samples.filter(s => !plugins.some(p => p.id === s.manifest.id)).map(({manifest:m}) =>
     `<section class="vp-sample vc-row vc-wrap"><div class="vp-mark">${icon(m.view.icon,22)}</div>
-      <div class="vp-sample-copy"><strong>体验独立插件 · ${esc(m.view.title)}</strong><p>${esc(m.description)}</p></div>
-      ${button('package-sample','查看并安装','plus','outline',`data-id="${esc(m.id)}"`)}
+      <div class="vp-sample-copy"><strong>${tr('Try a standalone plugin · {0}', esc(panelLabels(m).title))}</strong><p>${esc(panelLabels(m).description)}</p></div>
+      ${button('package-sample',tr('Review and install'),'plus','outline',`data-id="${esc(m.id)}"`)}
     </section>`).join('');
 }
 
 function grantFields(p, selected) {
-  if (!p.permissions.length) return '<p class="vc-text">这个插件不申请任何权限。</p>';
+  if (!p.permissions.length) return `<p class="vc-text">${tr('This plugin requests no permissions.')}</p>`;
   return `<div class="vp-grants">
     ${p.permissions.map(k => {
       const [title, detail] = capabilities[k];
@@ -85,23 +86,23 @@ async function apply(h, op, args, message, enabling) {
 }
 
 export function editPermissions(h, p) {
-  const note = p.permissions.includes('storage') ? '撤销存储权限后，已有偏好会保留至卸载。' : '';
-  h.ask('管理权限 · ' + p.view.title,
-    `<p class="vc-sub">${esc(p.id)}　v${esc(p.version)}　保存后立即生效。${note}</p>` +
-    grantFields(p,p.package.grants), '保存权限', form => apply(h,'settings',{
+  const note = p.permissions.includes('storage') ? tr('Revoking storage access keeps existing preferences until you uninstall.') : '';
+  h.ask(`${tr('Manage permissions ·')} ` + p.view.title,
+    `<p class="vc-sub">${tr('{0}　v{1}　Takes effect on save. {2}', esc(p.id), esc(p.version), note)}</p>` +
+    grantFields(p,p.package.grants), tr('Save permissions'), form => apply(h,'settings',{
       ...reference(p), enabled:p.enabled, grants:validateGrants(p.permissions, form.getAll('grant')),
-    }, '权限已更新'));
+    }, tr('Permissions updated')));
   connectDependencies(h.dialog);
 }
 
 export function reviewPackage(h, source, updateId) {
   const { bundle, panel:p, prior } = previewInstall(h.files, h.switches, source);
-  if (updateId && updateId !== p.id) throw Error('请选择与当前插件标识 ' + updateId + ' 一致的安装包');
+  if (updateId && updateId !== p.id) throw Error(`${tr('Choose a package with the plugin ID')} ` + updateId + ` ${tr('to match this installation')}`);
   const shortcut = checkedShortcut(p,h.registry.active,h.agents);
   const version = prior ? `v${prior.version} → v${p.version}` : 'v' + p.version;
-  const title = prior ? '确认更新插件' : '安装独立插件';
-  const explain = prior ? '将替换现有代码，保留启用状态与本地偏好。更新需要重新授权。' :
-    '请核对插件来源。权限均可选，未勾选的内容不会提供给插件。';
+  const title = prior ? tr('Confirm plugin update') : tr('Install standalone plugin');
+  const explain = prior ? tr('Replaces code and keeps enabled status and local preferences. Reauthorize permissions when updating.') :
+    tr('Verify the source. All permissions are optional. Unchecked information stays private.');
   h.ask(title,
     `<section class="vp-intro">
       <div class="vc-row vc-wrap">${icon(p.view.icon,20)} <strong>${esc(p.view.title)}</strong><span class="vc-hash">${esc(version)}</span></div>
@@ -109,10 +110,10 @@ export function reviewPackage(h, source, updateId) {
       <p>${esc(p.description)}</p></section>
       <p class="vp-notice">${explain}</p>` +
       grantFields(p,[]) +
-      `<p class="vc-sub">打开时才运行脚本。你可以随时在插件管理中更改权限或卸载。</p>`,
-    prior ? '更新插件' : '安装插件', form => apply(h,'install',{
+      `<p class="vc-sub">${tr('The script runs only when opened. Change permissions or uninstall at any time from the plugin manager.')}</p>`,
+    prior ? tr('Update plugin') : tr('Install plugin'), form => apply(h,'install',{
       bundle, grants:validateGrants(p.permissions, form.getAll('grant')), expected:prior?.package.revision || null,
-    }, (prior ? '已更新 ' : '已安装 ') + p.view.title + (prior?.enabled === false ? ' · 仍为停用状态' : ' · :' + p.command + ' 打开'), p));
+    }, (prior ? `${tr('Updated permissions for')} ` : `${tr('Installed')} `) + p.view.title + (prior?.enabled === false ? ` ${tr('· Remains disabled')}` : ' · :' + p.command + ` ${tr('Open')}`), p));
   connectDependencies(h.dialog);
 }
 
@@ -123,7 +124,7 @@ export async function managePackage(h, op, id) {
     const file = await h.host.invoke('choose_plugin_file',{bundle:true});
     if (file && h.panel === 'manager') {
       if (isSource(file.content)) {
-        if (id) throw Error('请选择当前面板的安装包');
+        if (id) throw Error(tr('Choose a package for the current panel'));
         reviewSource(h,file.content);
       } else if (isDriver(file.content)) reviewDriver(h,file.content,id);
       else reviewPackage(h,file.content,id);
@@ -131,14 +132,14 @@ export async function managePackage(h, op, id) {
   } else if (op === 'package-sample') {
     reviewPackage(h,JSON.stringify(h.views.samples.find(s => s.manifest.id === id)));
   } else if (!p) {
-    throw Error('插件已变更，请重新加载');
+    throw Error(tr('Plugin changed. Reload to continue.'));
   } else if (op === 'package-permissions') {
     editPermissions(h,p);
   } else if (op === 'package-toggle') {
-    await apply(h,'settings',{ ...reference(p),enabled:!p.enabled,grants:p.package.grants }, p.enabled ? '已停用，偏好已保留' : '已启用 ' + p.view.title, !p.enabled && p);
+    await apply(h,'settings',{ ...reference(p),enabled:!p.enabled,grants:p.package.grants }, p.enabled ? tr('Disabled. Preferences kept.') : `${tr('Enabled')} ` + p.view.title, !p.enabled && p);
   } else if (op === 'package-remove') {
-    h.ask('卸载「' + p.view.title + '」？',
-      `<p>将删除插件 ${esc(p.id)}、已授权限和该插件保存的偏好。你的项目与会话会保留。</p>`,
-      '卸载插件',() => apply(h,'remove',reference(p),'已卸载 ' + p.view.title),true);
+    h.ask(tr('Uninstall “') + p.view.title + tr('”?'),
+      `<p>${tr('Removes plugin {0}, its permissions and saved preferences. Projects and sessions are kept.', esc(p.id))}</p>`,
+      tr('Uninstall plugin'),() => apply(h,'remove',reference(p),`${tr('Uninstalled')} ` + p.view.title),true);
   }
 }

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Leave room for JSON, base64, and the authenticated envelope within 384 KiB.
 export const CHUNK = 192 * 1024;
 const MIB = 1024 * 1024;
@@ -8,19 +9,19 @@ export const uploadLimits = { count: MAX_FILES, bytes: LIMIT };
 export function supportedLimits(offered) {
   return offered?.count === MAX_FILES && offered.bytes === LIMIT ? uploadLimits : { count: 6, bytes: 24 * MIB };
 }
-export const limitText = limits => `最多 ${limits.count} 个附件，合计 ${limits.bytes / MIB} MiB`;
+export const limitText = limits => tr('Up to {0} attachments, {1} MiB total', limits.count, limits.bytes / MIB);
 export const NEW = ':new';
 export function filesIssue(files, limits = uploadLimits) {
-  const help = limits.bytes < LIMIT ? '，更新 Mac 上的 Vimber 可放宽限制' : '，请分次发送或先压缩';
-  if (!Array.isArray(files) || !files.length || files.length > limits.count) return `一次最多发送 ${limits.count} 个附件` + help;
+  const help = limits.bytes < LIMIT ? tr('. Update Vimber on your Mac to raise the limit') : tr('. Send in batches or compress the files first');
+  if (!Array.isArray(files) || !files.length || files.length > limits.count) return tr('Send up to {0} attachments at a time', limits.count) + help;
   let bytes = 0;
   for (const file of files) {
-    if (!file || !Number.isSafeInteger(file.size) || file.size < 1) return '无法发送空文件，请重新选择';
+    if (!file || !Number.isSafeInteger(file.size) || file.size < 1) return tr('Empty files can’t be sent. Choose another file.');
     if (typeof file.name !== 'string' || !file.name.trim() || /^[.]{1,2}$|[\\/\x00-\x1f\x7f-\x9f]/.test(file.name) ||
-        new TextEncoder().encode(file.name).length > 512) return '文件名无效，请重命名后再试';
+        new TextEncoder().encode(file.name).length > 512) return tr('Invalid filename. Rename the file and try again.');
     bytes += file.size;
   }
-  return bytes > limits.bytes ? `附件合计超过 ${limits.bytes / MIB} MiB` + help : '';
+  return bytes > limits.bytes ? tr('Attachments exceed {0} MiB in total', limits.bytes / MIB) + help : '';
 }
 
 export function fileSize(size) {

@@ -330,7 +330,7 @@ fn bind(records: Vec<Observation>, dir: &Path) -> Vec<Snapshot> {
                     }
                 };
                 if conflict {
-                    snap.warning = Some("会话 ID 冲突，已保留原关联".into());
+                    snap.warning = Some(crate::language::text("Conflicting session ID. Original link kept.", "会话 ID 冲突，已保留原关联").into());
                     snap.event = None;
                     snap.event_at = 0;
                     snap.hook = None;
@@ -340,7 +340,7 @@ fn bind(records: Vec<Observation>, dir: &Path) -> Vec<Snapshot> {
                 if let Some(r) = run.as_mut().filter(|r| r.sid.is_none()) {
                     r.sid = Some(id.clone());
                     if r.save(dir, &snap.id).is_err() {
-                        snap.warning = Some("会话关联写入失败".into());
+                        snap.warning = Some(crate::language::text("Couldn’t save session link", "会话关联写入失败").into());
                     }
                 }
                 snap.sid = Some(id);
@@ -424,7 +424,7 @@ impl Monitor {
                 let run = match Run::load(status_dir, &item.id) {
                     Ok(r) if r.as_ref().is_none_or(|record| record.agrees(&item)) => r,
                     _ => {
-                        snap.warning = Some("无法核对卡片与原会话".into());
+                        snap.warning = Some(crate::language::text("Can’t verify card against original session", "无法核对卡片与原会话").into());
                         return Observation {
                             agent: item.agent,
                             run: None,
@@ -467,9 +467,9 @@ impl Monitor {
                 };
                 if candidate.is_none() && snap.exists && !snap.dead && now.saturating_sub(started) > 5000 {
                     if snap.sid.is_none() && matches!(item.agent.as_str(), "codex" | "droid") {
-                        snap.warning = Some("尚未取得会话 ID，暂不能断点恢复".into());
+                        snap.warning = Some(crate::language::text("No session ID yet. Resume unavailable.", "尚未取得会话 ID，暂不能断点恢复").into());
                     } else if matches!(item.agent.as_str(), "codex" | "grok") {
-                        snap.warning = Some("暂时无法核对当前记录，仅显示终端状态".into());
+                        snap.warning = Some(crate::language::text("Can’t verify current record. Showing terminal status only.", "暂时无法核对当前记录，仅显示终端状态").into());
                     }
                 }
                 Observation {

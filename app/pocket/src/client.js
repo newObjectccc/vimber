@@ -1,3 +1,4 @@
+import { tr, localize } from './i18n.js';
 import { link } from '../../src/mobile/link.js';
 import { endpoint, mobileRequest, newId, readInvitation, validHostKey } from '../../src/mobile/wire.js';
 import { NEW, filesIssue, uploadLimits, supportedLimits } from '../../src/mobile/attachments.js';
@@ -14,12 +15,15 @@ export const blank = () => ({
   permissions: {}, error: '', demo: false, agents: [], newAgent: null, features: 1,
   attachments: {}, uploadLimits, transfer: null, download: null, deleteReview: null, archivedTotal: 0,
 });
-const sentText = (text, files) => text || (files?.length ? '已发送 ' + files.length + ' 个附件' : '');
+const sentText = (text, files) => text || (files?.length ? `${tr('Sent')} ` + files.length + ` ${tr('attachments')}` : '');
 const latestUser = messages => {
   for (let i = messages.length - 1; i >= 0; i--) if (messages[i].user)
     return sentText(messages[i].text.trim(), messages[i].attachments);
 };
-const uncertain = '未收到 Mac 回执，可能已经提交。请核对最新对话，避免重复操作。';
+let uncertain;
+localize(() => {
+  uncertain = tr('No receipt from your Mac. This may already have been submitted. Check the latest messages before retrying.');
+});
 export function createClient({ vault, local = false, socket, deviceName, update, apkStorage }) {
   const parked = new Map();
   let submittedAt = new Map(), projectRequest;
@@ -39,7 +43,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       const card = state.cards.find(c => c.id === packet.id);
       if (!state.permissions.upload || state.id !== packet.id ||
           (packet.type === 'reply' && (state.revision !== packet.revision || card?.tag !== packet.tag || card.reason))) {
-        failUpload('对话已变化，附件未发送，请核对后重试');
+        failUpload(tr('Conversation changed. Attachments weren’t sent. Check and retry.'));
         return;
       }
       change({ transfer: null });
@@ -54,7 +58,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     finish({ ...state.pending, error });
   }
   function close() {
-    endProject({ error: '连接已关闭' });
+    endProject({ error: tr('Connection closed') });
     apk.cancel();
     upload.cancel();
     ++generation;
@@ -72,9 +76,9 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     replace({ stage: 'loading' });
     try {
       await vault.save(null);
-      replace({ error: revoked ? 'Mac 已撤销访问，请重新扫码配对。' : '' });
+      replace({ error: revoked ? tr('Your Mac revoked access. Scan again to pair.') : '' });
     } catch {
-      replace({ stage: 'locked', error: '未能移除配对信息。请解锁此设备后重试。' });
+      replace({ stage: 'locked', error: tr('Couldn’t remove pairing details. Unlock this device and try again.') });
     }
   }
 
@@ -106,18 +110,18 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       ...(p.type === 'decide' && state.id === p.id && state.request?.token === p.token ? { request: null } : {}) });
     if (msg.ok && p.type === 'create') {
       if (state.id === NEW) select(msg.created);
-      else change({ notice: { id: msg.created, text: '新会话已创建' } });
+      else change({ notice: { id: msg.created, text: tr('New session created') } });
     }
     if (msg.ok && ['archive', 'restore', 'delete'].includes(p.type)) {
       if (state.id === p.id && p.type !== 'restore') select(null);
-      const label = { archive: '已收起，可从「已收起」恢复', restore: '已恢复到画布', delete: '已删除卡片，CLI 历史已保留' };
+      const label = { archive: tr('Archived. Restore it from Archived.'), restore: tr('Restored to the canvas'), delete: tr('Card deleted. CLI history kept.') };
       change({ notice: { text: msg.warning || label[p.type] } });
     }
-    if (msg.ok && p.type === 'decide') change({ notice: { id: p.id, text: p.allow ? '已提交本次允许' : '已提交拒绝' } });
+    if (msg.ok && p.type === 'decide') change({ notice: { id: p.id, text: p.allow ? tr('One-time approval sent') : tr('Rejection sent') } });
   }
   const lost = () => {
-    endProject({ error: '连接中断，重连后请核对当前项目' });
-    if (state.transfer) return failUpload('附件传输中断，消息未发送。恢复连接后可重新发送。');
+    endProject({ error: tr('Connection lost. Check the current project after reconnecting.') });
+    if (state.transfer) return failUpload(tr('Transfer interrupted. Message unsent. Retry after reconnecting.'));
     if (state.pending) finish({ ...state.pending, error: uncertain, uncertain: true });
   };
 
@@ -128,22 +132,22 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     projectRequest = null;
     if (state.switching) change({ switching: false });
     if (msg.ok) resolve(msg);
-    else reject(Error(msg.error || '操作失败，请重试'));
+    else reject(Error(msg.error || tr('Action failed. Try again.')));
   }
 
   async function projectAction(type, data) {
-    if (state.network !== 'online') throw Error('请先连接 Mac');
-    if (!state.projectRoot || !state.project) throw Error('请在 Mac 上允许添加项目');
-    if (state.pending || state.switching) throw Error('请等待当前操作完成');
+    if (state.network !== 'online') throw Error(tr('Connect to your Mac first'));
+    if (!state.projectRoot || !state.project) throw Error(tr('Allow adding projects on your Mac'));
+    if (state.pending || state.switching) throw Error(tr('Wait for the current operation to finish'));
     if (type !== 'folders' && downloadHint(state)) throw Error(downloadHint(state));
-    endProject({ error: '已取消读取文件夹' });
+    endProject({ error: tr('Folder request canceled') });
     const op = newId();
     if (type !== 'folders') change({ switching: true });
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => endProject({ error: 'Mac 没有回应，请核对当前项目后重试' }), 18000);
+      const timer = setTimeout(() => endProject({ error: tr('No response from your Mac. Check the project and retry.') }), 18000);
       projectRequest = { op, timer, resolve, reject };
       try { conn.post({ ...data, type, project: state.project, op }); }
-      catch { endProject({ error: '请检查连接后重试' }); }
+      catch { endProject({ error: tr('Check your connection and retry') }); }
     });
   }
 
@@ -153,7 +157,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     const allowed = new Set(projects.map(p => p.id));
     if (state.project !== project) {
       apk.cancel();
-      if (state.transfer) failUpload('项目已变化，未发送附件');
+      if (state.transfer) failUpload(tr('Project changed. Attachments weren’t sent.'));
       clearTimeout(timeout);
       const { cards, drafts, attachments, issues, outgoing, newAgent } = state;
       if (allowed.has(state.project)) parked.set(state.project, { cards, drafts, attachments, issues, outgoing, newAgent, submittedAt });
@@ -190,7 +194,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
   function select(id) {
     if (id && id !== NEW && !state.cards.some(c => c.id === id)) return;
     apk.cancel();
-    if (state.transfer && state.id !== id) failUpload('已取消传输，附件和草稿仍保留');
+    if (state.transfer && state.id !== id) failUpload(tr('Transfer canceled. Attachments and draft kept.'));
     change({ id, messages: [], partial: false, problem: '', revision: null, request: null, notice: null, download: null,
       stream: '', deleteReview: null });
     if (state.network === 'online') subscribe(id);
@@ -215,7 +219,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       if (permissions.manage) live.add(NEW);
       const bound = cards.find(c => c.id === state.id && binding(c));
       if (!live.has(state.id) || !permissions.download) apk.cancel();
-      if (state.transfer && (!live.has(state.id) || !permissions.upload)) failUpload('权限或会话已变化，未发送附件');
+      if (state.transfer && (!live.has(state.id) || !permissions.upload)) failUpload(tr('Permissions or session changed. Attachments weren’t sent.'));
       // A Mac may archive, replace, or unshare a conversation while offline.
       // Never reuse a stale preview, draft or pending action in a replacement.
       const retained = values => Object.fromEntries(Object.entries(values).filter(([id]) => live.has(id)));
@@ -231,8 +235,8 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       }
       const changed = cards.find(c => !c.archived && c.id !== state.id && live.has(c.id) && old.get(c.id)?.status !== c.status &&
         (c.status === 'waiting' || (old.get(c.id)?.status === 'working' && ['done', 'error'].includes(c.status))));
-      const notice = changed ? { id: changed.id, text: changed.title + (changed.status === 'waiting' ? ' 等待处理' :
-        changed.status === 'done' ? ' 已完成回复' : ' 请求失败') } : !state.notice?.id || live.has(state.notice?.id) ? state.notice : null;
+      const notice = changed ? { id: changed.id, text: changed.title + (changed.status === 'waiting' ? ` ${tr('Waiting')}` :
+        changed.status === 'done' ? ` ${tr('Reply complete')}` : ` ${tr('Failed')}`) } : !state.notice?.id || live.has(state.notice?.id) ? state.notice : null;
       if (cards.find(c => c.id === state.id)?.status !== 'working') cleared.stream = '';
       change({ cards, name, workspace, total, permissions, notice, agents, features, archivedTotal,
         project, projects, projectRoot, folderGrant: msg.folderGrant, moreProjects: msg.moreProjects, ...cleared });
@@ -261,7 +265,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     } else if (msg.type === 'approval') change({ request: msg.request, stream: '' });
     else if (msg.type === 'unavailable') {
       apk.cancel();
-      change({ problem: '暂时无法读取原会话，请在 Mac 上接回后重试。', revision: null, stream: '' });
+      change({ problem: tr('Can’t read the original session. Resume it on your Mac and retry.'), revision: null, stream: '' });
     }
     else if (msg.type === 'removed' && (!msg.tag || msg.tag === state.cards.find(c => c.id === state.id)?.tag)) select(null);
   }
@@ -284,7 +288,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
         }
       },
       onMessage: msg => { if (gen === generation) message(msg); },
-      onError: () => { if (gen === generation) change({ error: '连接验证失败，请在 Mac 上检查设备授权。' }); },
+      onError: () => { if (gen === generation) change({ error: tr('Verification failed. Check device permissions on your Mac.') }); },
     });
   }
 
@@ -306,7 +310,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       if (!validHostKey(info.room) || !validHostKey(info.secret) || endpoint(info.relay, local) !== info.relay) throw Error();
       connect({ room: info.room, relay: info.relay, secret: info.secret });
     } catch {
-      if (gen === generation) replace({ stage: 'locked', error: '无法读取配对信息，请先解锁设备。' });
+      if (gen === generation) replace({ stage: 'locked', error: tr('Can’t read pairing details. Unlock your device.') });
     }
   }
   function pair(text) {
@@ -317,7 +321,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       const offer = readInvitation(text.trim(), local);
       const match = mobileRequest(offer, deviceName);
       replace({ stage: 'pairing', code: match.code, until: offer.until, relayName: new URL(offer.relay).host, network: 'connecting' });
-      expiry = setTimeout(() => cancel('配对码已过期，请在 Mac 上重新生成。'), Math.max(1, offer.until - Date.now()));
+      expiry = setTimeout(() => cancel(tr('Pairing code expired. Generate another code on your Mac.')), Math.max(1, offer.until - Date.now()));
       conn = link({ room: offer.room, relay: offer.relay, local, socket,
         onState(status) {
           if (gen !== generation) return;
@@ -334,9 +338,9 @@ export function createClient({ vault, local = false, socket, deviceName, update,
           try {
             await vault.save(JSON.stringify(result));
             connect(result);
-          } catch { cancel('无法保存配对，请在 Mac 上撤销此设备后重新扫码。'); }
+          } catch { cancel(tr('Can’t save this pairing. Revoke this device on your Mac and scan again.')); }
         },
-        onError: () => { if (gen === generation) cancel('配对校验失败，请重新扫码。'); },
+        onError: () => { if (gen === generation) cancel(tr('Pairing check failed. Scan again.')); },
       });
     } catch (err) { cancel(err.message); }
   }
@@ -368,7 +372,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     },
     async openProject({ folder, target }) {
       const { added } = await projectAction(folder ? 'addProject' : 'switchProject', { folder, target });
-      change({ notice: { text: (added ? '已添加 ' : '已打开 ') + state.workspace } });
+      change({ notice: { text: (added ? `${tr('Added')} ` : `${tr('Opened')} `) + state.workspace } });
     },
     begin(agent) {
       if (!state.permissions.manage || !state.agents.includes(agent) || state.pending) return;
@@ -384,13 +388,13 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     },
     cancelReview() { change({ deleteReview: null }); },
     attach(files, id) {
-      if (!id || id !== state.id || state.pending || !state.permissions.upload) return '无法添加附件，请重新选择会话';
+      if (!id || id !== state.id || state.pending || !state.permissions.upload) return tr('Can’t add attachments. Choose the session again.');
       const problem = files.length && filesIssue(files, state.uploadLimits);
       if (problem) return problem;
       change({ attachments: { ...state.attachments, [id]: files } });
       return '';
     },
-    cancelUpload: () => failUpload('已取消发送，附件和草稿仍保留'),
+    cancelUpload: () => failUpload(tr('Send canceled. Attachments and draft kept.')),
     download(file) {
       const { id, revision, permissions, network, cards, messages } = state;
       const card = cards.find(c => c.id === id);

@@ -11,7 +11,7 @@ pub(super) struct Link {
 }
 
 fn destination(link: &Link) -> Result<Url, String> {
-    let u = Url::parse(&link.url).map_err(|_| INVALID)?;
+    let u = Url::parse(&link.url).map_err(|_| msg_invalid())?;
     if !valid(&link.name, 512)
         || !valid(&link.url, 4096)
         || u.scheme() != "https"
@@ -19,7 +19,7 @@ fn destination(link: &Link) -> Result<Url, String> {
         || !u.username().is_empty()
         || u.password().is_some()
     {
-        return Err("附件需要文件名和无登录信息的 HTTPS 链接".into());
+        return Err(crate::language::text("Attachments require filenames and HTTPS links without credentials", "附件需要文件名和无登录信息的 HTTPS 链接").into());
     }
     Ok(u)
 }
@@ -33,7 +33,7 @@ pub(super) fn prepare(
         || links.len() > 64
         || !matches!(source.input.as_str(), "embedded" | "snapshot")
     {
-        return Err(INVALID.into());
+        return Err(msg_invalid().into());
     }
     if links.is_empty() {
         return Ok(None);
@@ -41,7 +41,7 @@ pub(super) fn prepare(
     for link in &links {
         destination(link)?;
     }
-    let data = serde_json::to_string(&links).map_err(|_| INVALID)?;
+    let data = serde_json::to_string(&links).map_err(|_| msg_invalid())?;
     item.attachment_count = Some(links.len() as u8);
     item.attachment_version = digest(&data);
     Ok(Some(data))
@@ -61,7 +61,7 @@ pub(in crate::station) fn handle(
     require_connected(conn, &source)?;
     let item = db::original(conn, id, Some(version))?;
     if item.source != source.source || !source.capabilities.iter().any(|s| s == "attachments") {
-        return Err(MISMATCH.into());
+        return Err(msg_mismatch().into());
     }
     let data: String = conn
         .query_row(
@@ -69,14 +69,14 @@ pub(in crate::station) fn handle(
             [id, version],
             |r| r.get(0),
         )
-        .map_err(|_| "附件已变化，请刷新")?;
+        .map_err(|_| crate::language::text("Attachment changed. Refresh to continue.", "附件已变化，请刷新"))?;
     if digest(&data) != item.attachment_version {
-        return Err(INVALID.into());
+        return Err(msg_invalid().into());
     }
-    let links: Vec<Link> = serde_json::from_str(&data).map_err(|_| INVALID)?;
+    let links: Vec<Link> = serde_json::from_str(&data).map_err(|_| msg_invalid())?;
     source.check(home)?;
     if let Some(i) = index {
-        let url = destination(links.get(i).ok_or(INVALID)?)?;
+        let url = destination(links.get(i).ok_or(msg_invalid())?)?;
         // The dialog submits an index in this exact native revision. The
         // client cannot choose a URL or open anything from a stale dialog.
         source.commit(home, || {

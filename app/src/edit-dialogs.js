@@ -1,3 +1,4 @@
+import { tr, localize } from './i18n.js';
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
 import { keyHint, shortcut } from './bindings/runtime.js';
@@ -11,11 +12,14 @@ function codeSpan(path) {
   return ticks + (longest ? ' ' + path + ' ' : path) + ticks;
 }
 
-export const builtins = [
-  { name: '代码审查', text: '请审查当前工作区的修改，按严重程度列出问题、文件位置和复现方式。先不要改代码。' },
-  { name: '回归验证', text: '请复现问题、补充覆盖边界的测试并运行回归。说明已验证结果和仍未覆盖的场景。' },
-  { name: '拆解需求', text: '请先澄清用户目标，列出关键流程、异常情况和可验证的验收标准。' },
-];
+export let builtins;
+localize(() => {
+  builtins = [
+    { name: tr('Code review'), text: tr('Review the changes in this workspace. List issues by severity with file locations and reproduction steps. Leave the code unchanged for now.') },
+    { name: tr('Regression check'), text: tr('Reproduce the issue, add tests for edge cases and run the regression suite. Explain what you verified and which scenarios remain untested.') },
+    { name: tr('Break down requirements'), text: tr('Clarify the user’s goal first. List the key flows, error cases and verifiable acceptance criteria.') },
+  ];
+});
 
 export function createEditors({
   state,
@@ -64,7 +68,7 @@ export function createEditors({
     const submit = () => {
       const value = modal.host.querySelector('input').value.trim();
       if (!allowEmpty && !value) {
-        modal.host.querySelector('.kb-error').textContent = '请输入内容';
+        modal.host.querySelector('.kb-error').textContent = tr('Enter some text');
         return;
       }
       close();
@@ -76,7 +80,7 @@ export function createEditors({
       `<form class="kb-prompt"><label>${esc(title)}
         <input maxlength="500" autocomplete="off" spellcheck="false" /></label>
         <div class="kb-error" role="alert"></div>
-        <div class="kb-prompt-hint">${esc(hint)}　${esc(shortcut('prompt.accept'))} 确认 · ${esc(shortcut('prompt.cancel'))} 取消</div></form>`,
+        <div class="kb-prompt-hint">${tr('{0}　{1} confirm · {2} cancel', esc(hint), esc(shortcut('prompt.accept')), esc(shortcut('prompt.cancel')))}</div></form>`,
       (e) => {
         if (e.key === 'Escape') {
           onCancel();
@@ -123,7 +127,7 @@ export function createEditors({
       title,
       `<section class="kb-chooser"><header><strong>${esc(title)}</strong><button data-cancel>${esc(shortcut('choose.cancel'))}</button></header>
       <div class="kb-options">${rows.map((r, i) => `<button data-item="${i}" aria-pressed="false"><b>${esc(r.name)}</b><small>${esc(r.text)}</small></button>`).join('')}</div>
-      <div class="kb-prompt-hint">j k 选择 · Enter 使用　${esc(hint)}</div></section>`,
+      <div class="kb-prompt-hint">${tr('j k to select · Enter to use　{0}', esc(hint))}</div></section>`,
       (e) => {
         if (e.key === 'Escape' || e.key === 'q') cancel();
         else if (['j', 'ArrowDown'].includes(e.key)) move(1);
@@ -143,27 +147,27 @@ export function createEditors({
   function saveAs(name, text, then = () => close()) {
     if (!text.trim()) {
       then();
-      report('没有可保存的内容');
+      report(tr('Nothing to save'));
       return;
     }
     const save = () => {
-      edits.edit(state, '保存模板', () => {
+      edits.edit(state, tr('Save draft as template'), () => {
         state.templates = [{ name, text }, ...state.templates.filter((t) => t.name !== name)];
       });
       then();
-      const label = '已保存模板「' + name + '」';
+      const label = tr('Saved template “') + name + tr('”');
       if (active) active.setSaved(label);
       else report(label);
     };
     if (list().some((t) => t.name === name)) {
       choose(
-        '替换已有模板？',
+        tr('Replace the existing template?'),
         [
-          { name: '取消', text: '保留原模板' },
-          { name: '替换「' + name + '」', text },
+          { name: tr('Cancel'), text: tr('Keep original') },
+          { name: tr('Replace “') + name + tr('”'), text },
         ],
         (item) => {
-          if (item.name === '取消') then();
+          if (item.name === tr('Cancel')) then();
           else save();
         },
         then
@@ -173,32 +177,32 @@ export function createEditors({
 
   function applyTemplate(cards, name) {
     const t = list().find((t) => t.name === name);
-    if (!t) return report('找不到模板「' + name + '」');
-    if (cards.some((c) => state.external?.ids.includes(c.id))) return report('请先接回 Neovim 草稿 · :draftedit');
-    if (cards.some(isNote)) return report('请在便签编辑器里按 ' + keyHint('editor.template','⌘T') + ' 插入模板');
-    edits.edit(state, '套用模板', () => distribute(cards, t.text));
+    if (!t) return report(tr('Template not found “') + name + tr('”'));
+    if (cards.some((c) => state.external?.ids.includes(c.id))) return report(tr('Resume the Neovim draft first · :draftedit'));
+    if (cards.some(isNote)) return report(`${tr('In the note editor, press')} ` + keyHint('editor.template','⌘T') + ` ${tr('to insert a template')}`);
+    edits.edit(state, tr('Apply template'), () => distribute(cards, t.text));
     remember({ type: 'template', name });
-    report(`已向 ${cards.length} 张卡片追加「${name}」，未发送`);
+    report(tr('Appended “{1}” to {0} cards without sending', cards.length, name));
   }
   function template(cards, sub) {
-    if (cards.some(c => c.kind === 'markdown')) return report('共识请用 e 在 nvim 中编辑');
+    if (cards.some(c => c.kind === 'markdown')) return report(tr('Use e to edit shared context in nvim'));
     const text = activeText(state, cards);
     if (sub.startsWith('save ')) return saveAs(sub.slice(5).trim(), text);
     if (sub.startsWith('remove ')) {
       const name = sub.slice(7).trim();
-      if (!state.templates.some((t) => t.name === name)) return report('没有该自定义模板');
-      edits.edit(state, '移除模板', () => {
+      if (!state.templates.some((t) => t.name === name)) return report(tr('No such custom template'));
+      edits.edit(state, tr('Remove template'), () => {
         state.templates = state.templates.filter((t) => t.name !== name);
       });
-      return report('已移除模板，可按 u 撤销');
+      return report(tr('Template removed · u to undo'));
     }
     if (sub) return applyTemplate(cards, sub);
     choose(
-      '模板 · 追加到草稿',
+      tr('Template · Append to draft'),
       list(),
       (t) => applyTemplate(cards, t.name),
       () => close(),
-      '编辑器中 ' + keyHint('editor.saveTemplate','⇧⌘T') + ' 保存自定义模板'
+      `${tr('In editor')} ` + keyHint('editor.saveTemplate','⇧⌘T') + ` ${tr('Save custom template')}`
     );
   }
 
@@ -206,8 +210,8 @@ export function createEditors({
     if (!cards.length) return;
     const skipped = cards.length > 1 ? cards.filter(c => c.kind).length : 0;
     if (skipped) cards = cards.filter((c) => !c.kind);
-    if (cards[0]?.kind === 'markdown') return report('请用 e 在 nvim 中编辑共识');
-    if (!cards.length) return report('选区内没有会话 · cc 可编辑单张便签或共识');
+    if (cards[0]?.kind === 'markdown') return report(tr('Press e to edit shared context in nvim'));
+    if (!cards.length) return report(tr('No sessions selected · cc edits an individual note or context card'));
     if (state.external && state.external.ids.some((id) => cards.some((c) => c.id === id))) return resumeExternal();
     const multi = cards.length > 1;
     backToCanvas();
@@ -232,18 +236,18 @@ export function createEditors({
       before ??= edits.begin(state);
       if (!text && multi) delete storage[key];
       else storage[key] = text;
-      active?.setSaved('正在保存…');
+      active?.setSaved(tr('Saving…'));
       const token = epoch;
       persist().then((ok) => {
-        if (epoch === token && (storage[key] || '') === text) active?.setSaved(ok ? '草稿已保存' : '保存失败 · 请重试');
+        if (epoch === token && (storage[key] || '') === text) active?.setSaved(ok ? tr('Draft saved') : tr('Save failed · Try again'));
       });
     };
     const checkpoint = () => before &&
-      edits.commit(state, note ? '编辑便签' : multi ? '编辑共同草稿' : '编辑草稿', before, { draftOnly: true });
+      edits.commit(state, note ? tr('Edit note') : multi ? tr('Edit shared draft') : tr('Edit draft'), before, { draftOnly: true });
     const finish = (text, escOnly = false) => {
       change(text);
       if (note && !one.named) {
-        const title = titleFrom(text.replace(/^\s*#+\s*/, '')) || '新便签';
+        const title = titleFrom(text.replace(/^\s*#+\s*/, '')) || tr('New note');
         if (one.title !== title) {
           before ??= edits.begin(state);
           one.title = title;
@@ -257,12 +261,12 @@ export function createEditors({
       const distributed = multi && !escOnly && text.trim();
       close(
         distributed
-          ? `已追加到 ${cards.length} 份草稿 · 未发送 · S 预览全部`
+          ? tr('Appended to {0} drafts · Unsent · S to preview all', cards.length)
           : multi
-            ? '共同草稿已保留 · 再选相同卡片按 c 继续'
+            ? tr('Shared draft kept · Select the same cards and press c to continue')
             : note
-              ? '已返回画布'
-              : '草稿保留在本卡片 · 未发送',
+              ? tr('Back on canvas')
+              : tr('Draft kept on this card · Unsent'),
         before ? undefined : 'zoom'
       );
       if (distributed) {
@@ -285,7 +289,7 @@ export function createEditors({
         const token = epoch,
           text = storage[key];
         persist().then((ok) => {
-          if (epoch === token && storage[key] === text) active?.setSaved(ok ? '草稿已保存' : '保存失败 · 请重试');
+          if (epoch === token && storage[key] === text) active?.setSaved(ok ? tr('Draft saved') : tr('Save failed · Try again'));
         });
       };
       resume.commit = () => {
@@ -302,58 +306,58 @@ export function createEditors({
     };
     const titleOf = cardTitles(state.cards);
     const subtitle = multi
-      ? cards.map((c) => c.agent + ' · ' + titleOf(c)).join(' / ') + `　${keyHint('editor.save','⌘S')} 追加到各自草稿，${shortcut('editor.close')} 保留共同草稿`
-      : (note ? 'Markdown 便签 · ' + shortcut('editor.send') + ' 切换待办' : one.agent + ' · 只写草稿') + '　' + one.ws;
+      ? cards.map((c) => c.agent + ' · ' + titleOf(c)).join(' / ') + `　${tr('{0} to append to each draft, {1} to keep the shared draft', keyHint('editor.save','⌘S'), shortcut('editor.close'))}`
+      : (note ? `${tr('Markdown note ·')} ` + shortcut('editor.send') + ` ${tr('Toggle to-do')}` : one.agent + ` ${tr('· Draft only')}`) + '　' + one.ws;
     active = modal.edit({
       inCard,
-      title: multi ? '共同草稿 · ' + cards.length + ' 个会话' : titleOf(one),
-      subtitle: (skipped ? `已略过 ${skipped} 张便签或共识　` : '') + subtitle,
+      title: multi ? `${tr('Shared draft ·')} ` + cards.length + ` ${tr('sessions')}` : titleOf(one),
+      subtitle: (skipped ? `${tr('Skipped {0} notes or context cards', skipped)}　` : '') + subtitle,
       value,
       note,
       multi,
       cursor,
-      saved: '自动保存',
+      saved: tr('Autosave'),
       changed: change,
       finish,
       write: async () => {
         const token = epoch;
         const ok = await persist();
-        if (epoch === token) active?.setSaved(ok ? '已写入本地' : '写入失败 · :w 重试');
+        if (epoch === token) active?.setSaved(ok ? tr('Saved locally') : tr('Write failed · :w to retry'));
       },
       send: (text) => {
         if (multi && !text.trim()) {
-          active.setSaved('请先填写共同草稿');
+          active.setSaved(tr('Enter a shared draft first'));
           return;
         }
         if (!text.trim()) {
-          active.setSaved('请先填写草稿');
+          active.setSaved(tr('Enter a draft first'));
           return;
         }
         if (rt.recording) {
-          active.setSaved('请先按 Esc 返回画布，用 q 结束录制');
+          active.setSaved(tr('Press Esc for the canvas, then q to stop recording'));
           return;
         }
         change(text);
-        if (cards.some((c) => !state.cards.includes(c))) return active.setSaved('先从侧栏放回卡片，再预览发送');
+        if (cards.some((c) => !state.cards.includes(c))) return active.setSaved(tr('Restore the card from the sidebar before previewing'));
         send(cards, { common: multi ? text : '', pause: pauseEditor });
       },
       external: async (text) => {
-        if (state.external) return active.setSaved('另有 Neovim 草稿，请先用 :draftedit 接回');
+        if (state.external) return active.setSaved(tr('Another Neovim draft is open. Use :draftedit to reattach first.'));
         const at = suspend();
         enter();
         const fail = (err) => {
           close();
-          if (state.external) report(String(err) + ' · :draftedit 重试');
+          if (state.external) report(String(err) + ` ${tr('· :draftedit to retry')}`);
           else {
             edit(cards, false, at);
             active?.setSaved(String(err));
           }
         };
-        modal.open('启动 Neovim', '<section class="kb-prompt">正在打开 Neovim…</section>', () => true);
+        modal.open(tr('Start Neovim'), `<section class="kb-prompt">${tr('Opening Neovim…')}</section>`, () => true);
         try {
           const target = await invoke('begin_draft', { text, cwd: one.ws, theme: editorTheme?.() });
           state.external = { target, ids: cards.map((c) => c.id), before: text };
-          if (!(await persist())) throw new Error('无法保存外部编辑引用，先用 :w 重试保存');
+          if (!(await persist())) throw new Error(tr('Couldn’t save the external editor reference. Retry with :w first.'));
           close();
           await openExternal(target);
         } catch (err) {
@@ -363,7 +367,7 @@ export function createEditors({
       applyTemplate() {
         const restore = pauseEditor();
         choose(
-          '选择模板',
+          tr('Choose template'),
           list(),
           (t) => {
             restore();
@@ -373,10 +377,10 @@ export function createEditors({
         );
       },
       saveTemplate() {
-        if (!storage[key]?.trim()) return active.setSaved('先填写内容，再保存模板');
+        if (!storage[key]?.trim()) return active.setSaved(tr('Enter some text before saving a template'));
         const restore = pauseEditor();
-        prompt('保存为模板', '', (name) => saveAs(name, storage[key] || '', restore), {
-          hint: '支持 {{标题}}、{{项目}} 和 {{agent}}',
+        prompt(tr('Save as template'), '', (name) => saveAs(name, storage[key] || '', restore), {
+          hint: tr('Supports {{title}}, {{project}} and {{agent}}'),
           onCancel: restore,
         });
       },
@@ -412,9 +416,9 @@ export function createEditors({
 
   async function resumeExternal() {
     const pending = state.external;
-    if (!pending) return report('没有等待接回的 Neovim 草稿');
+    if (!pending) return report(tr('No Neovim draft to resume'));
     enter();
-    modal.open('接回 Neovim', '<section class="kb-prompt">正在接回 Neovim 草稿…</section>', () => true);
+    modal.open(tr('Resume Neovim'), `<section class="kb-prompt">${tr('Resuming Neovim draft…')}</section>`, () => true);
     try {
       const data = await invoke('read_draft', { target: pending.target });
       if (state.external !== pending) return;
@@ -424,19 +428,19 @@ export function createEditors({
         return;
       }
       const cards = pending.ids.map((id) => allCards(state).find((c) => c.id === id));
-      if (cards.some((c) => !c)) throw new Error('原卡片已移除，草稿文件仍保留');
+      if (cards.some((c) => !c)) throw new Error(tr('Original card removed. The draft file is still available.'));
       const text = data.replace(/\r?\n$/, '');
       if (data !== pending.before && text !== pending.before) {
         const target = cards.length > 1 ? state.batches : cards[0];
         const key = cards.length > 1 ? compositionId(cards) : isNote(cards[0]) ? 'body' : 'draft';
-        edits.edit(state, 'Neovim 编辑', () => {
+        edits.edit(state, tr('Neovim editor'), () => {
           target[key] = text;
         });
       }
       state.external = null;
       if (!(await persist())) {
         state.external = pending;
-        throw new Error('无法写回磁盘，暂时保留外部文件');
+        throw new Error(tr('Couldn’t save to disk. The external file has been kept.'));
       }
       await invoke('forget_draft', { target: pending.target }).catch(() => {});
       if (state.cards.includes(cards[0])) {
@@ -446,17 +450,17 @@ export function createEditors({
       }
       edit(cards);
     } catch (err) {
-      close(String(err) + ' · :draftedit 重试，:draftcancel 保留内置草稿');
+      close(String(err) + ` ${tr('· :draftedit to retry, :draftcancel to keep the built-in draft')}`);
     }
   }
 
   function pathPicker(root, done, cancel) {
     enter();
     modal.open(
-      '插入项目路径',
-      `<section class="kb-chooser"><header><strong>插入项目路径</strong><button data-cancel>${esc(shortcut('file.cancel'))}</button></header>
-      <input aria-label="相对路径" placeholder="输入文件名或子目录" spellcheck="false" />
-      <div class="kb-options"></div><div class="kb-prompt-hint">Tab 进入目录 · ↑ ↓ 选择 · Enter 插入</div></section>`,
+      tr('Insert project path'),
+      `<section class="kb-chooser"><header><strong>${tr('Insert project path')}</strong><button data-cancel>${esc(shortcut('file.cancel'))}</button></header>
+      <input aria-label="${tr('Relative path')}" placeholder="${tr('Type a file or subfolder name')}" spellcheck="false" />
+      <div class="kb-options"></div><div class="kb-prompt-hint">${tr('Tab to enter folder · ↑ ↓ to choose · Enter to insert')}</div></section>`,
       (e) => {
         if (e.key === 'Escape') cancel();
         else if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) move(1);
@@ -503,7 +507,7 @@ export function createEditors({
         if (token !== seq || !options.isConnected) return;
         rows = list;
         options.innerHTML =
-          rows.map((x) => `<button>${esc(x)}</button>`).join('') || '<small>无匹配项，Enter 插入已输入的文本</small>';
+          rows.map((x) => `<button>${esc(x)}</button>`).join('') || `<small>${tr('No match. Press Enter to insert what you typed.')}</small>`;
         [...options.querySelectorAll('button')].forEach((b, i) => (b.onclick = () => pick(i, false)));
         move(0);
       } catch (err) {

@@ -1,3 +1,4 @@
+import { tr, localize } from './i18n.js';
 import { esc } from './ansi.js';
 import { keymap, shortcut, keyHint } from './bindings/runtime.js';
 import { ariaKeys } from './bindings/notation.js';
@@ -6,7 +7,10 @@ import { agentName, html, text } from './canvas-dom.js';
 import { isRunning, needsAttention, sessionLabels, unstarted } from './agent-status.js';
 import { icon } from './plugins/ui.js';
 
-const filters = { all: '全部', pending: '待处理', running: '进行中', archived: '已收起' };
+let filters;
+localize(() => {
+  filters = { all: tr('All'), pending: tr('Pending'), running: tr('Running'), archived: tr('Archived') };
+});
 const fold = s => s.normalize('NFKC').toLowerCase();
 
 // Only build searchable metadata when the finder is visible. The title bar
@@ -34,9 +38,9 @@ export function sessionIndex(state, host, expanded) {
       if (!expanded) continue;
       const name = projects.get(c.ws), path = host.tilde(c.ws);
       const project = duplicate.has(name) ? path : name;
-      const title = titleOf(c) || '未命名会话';
+      const title = titleOf(c) || tr('Untitled session');
       const detail = ((pending || status === 'working') && host.details.get(c.id)) ||
-        (status === 'saved' && unstarted(c) ? '未启动' : sessionLabels[status] || status);
+        (status === 'saved' && unstarted(c) ? tr('Unstarted') : sessionLabels[status] || status);
       const current = currentId === c.id;
       const rank = pending ? 0 : running ? 1 : archived ? 4 : current ? 2 : 3;
       const activity = snap?.activity || c.archivedAt || c.startedAt || 0;
@@ -66,7 +70,7 @@ function option(row, index) {
   const subtitle = [row.project, row.branch].filter(Boolean).join(' · ');
   return `<div role="option" id="session-result-${index}" data-session="${esc(row.id)}" aria-selected="false"
     title="${esc(row.title + ' · ' + row.path + (row.branch ? ' · ' + row.branch : ''))}">
-    <span class="sf-copy"><span class="sf-name"><strong>${esc(row.title)}</strong>${row.current ? '<small>当前</small>' : ''}${row.archived ? '<small>已收起</small>' : ''}</span>
+    <span class="sf-copy"><span class="sf-name"><strong>${esc(row.title)}</strong>${row.current ? `<small>${tr('Current')}</small>` : ''}${row.archived ? `<small>${tr('Archived')}</small>` : ''}</span>
     <span class="sf-project">${esc(subtitle)}</span></span>${agentName(row)}
     <span class="sf-status ${row.pending ? 'pending' : row.running ? 'running' : ''}">${esc(row.detail)}</span>
   </div>`;
@@ -74,37 +78,45 @@ function option(row, index) {
 
 export function createSessionSwitcher(strip, dialog, host) {
   const popup = 'aria-haspopup="dialog" aria-controls="session-finder"';
-  strip.innerHTML = `<div class="ss-left">
-    <button id="ss-side" aria-controls="side" disabled>${icon('sidebar', 17)}</button>
-    <button data-scope="all" title="所有项目的会话，含已收起" ${popup} disabled>会话 <b>0</b> ${icon('down', 13)}</button>
-    </div>
-    <button id="ss-search" data-scope="all" aria-label="搜索会话" aria-keyshortcuts="Meta+k" ${popup} disabled>
-      ${icon('search', 14)}<span>搜索会话<span class="ss-more">、项目或 Agent</span></span><kbd>⌘K</kbd>
-    </button>
-    <div class="ss-right">
-    <button data-scope="pending" title="等待回应或遇到异常的会话" ${popup} disabled>待处理 <b>0</b></button>
-    <button data-scope="running" title="正在执行或启动的会话" ${popup} disabled>进行中 <b>0</b></button>
-    </div>`;
-  dialog.innerHTML = `<div class="sf-head">${icon('search', 19)}
-      <input id="sf-query" type="text" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"
-        placeholder="搜索会话、项目、Agent 或分支" aria-label="搜索会话" autofocus
-        role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="sf-list">
-      <button data-action="clear" aria-label="清空搜索" hidden>${icon('x')}</button>
-      <button data-action="close" aria-label="关闭搜索">Esc</button>
-    </div>
-    <div class="sf-filters" role="group" aria-label="筛选会话">${Object.entries(filters).map(([key, label]) =>
-      `<button data-filter="${key}">${label} <b></b></button>`).join('')}</div>
-    <div id="sf-list" role="listbox" aria-label="会话结果"></div>
-    <div class="sf-empty" hidden><strong></strong><button data-action="reset">查看全部会话</button></div>
-    <div class="sf-foot"><span role="status"></span>
-      <button data-action="locate">画布定位 <kbd>⌘↵</kbd></button>
-      <button data-action="read">只读查看 <kbd>↵</kbd></button>
-    </div>`;
+  let side, triggers, input, list, tabs, empty, hint, action;
+  localize(() => {
+    strip.innerHTML = `<div class="ss-left">
+      <button id="ss-side" aria-controls="side" disabled>${icon('sidebar', 17)}</button>
+      <button data-scope="all" title="${tr('Sessions across all projects, including archived ones')}" ${popup} disabled>${tr('Sessions')} <b>0</b> ${icon('down', 13)}</button>
+      </div>
+      <button id="ss-search" data-scope="all" aria-label="${tr('Search sessions')}" aria-keyshortcuts="Meta+k" ${popup} disabled>
+        ${icon('search', 14)}<span>${tr('Search sessions')}<span class="ss-more">${tr(', projects or agents')}</span></span><kbd>⌘K</kbd>
+      </button>
+      <div class="ss-right">
+      <button data-scope="pending" title="${tr('Sessions waiting for a response or reporting an error')}" ${popup} disabled>${tr('Pending')} <b>0</b></button>
+      <button data-scope="running" title="${tr('Running or starting sessions')}" ${popup} disabled>${tr('Running')} <b>0</b></button>
+      </div>`;
+    dialog.innerHTML = `<div class="sf-head">${icon('search', 19)}
+        <input id="sf-query" type="text" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"
+          placeholder="${tr('Search sessions, projects, agents or branches')}" aria-label="${tr('Search sessions')}" autofocus
+          role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="sf-list">
+        <button data-action="clear" aria-label="${tr('Clear search field')}" hidden>${icon('x')}</button>
+        <button data-action="close" aria-label="${tr('Close search')}">Esc</button>
+      </div>
+      <div class="sf-filters" role="group" aria-label="${tr('Filter sessions')}">${Object.entries(filters).map(([key, label]) =>
+        `<button data-filter="${key}">${label} <b></b></button>`).join('')}</div>
+      <div id="sf-list" role="listbox" aria-label="${tr('Session results')}"></div>
+      <div class="sf-empty" hidden><strong></strong><button data-action="reset">${tr('View all sessions')}</button></div>
+      <div class="sf-foot"><span role="status"></span>
+        <button data-action="locate">${tr('Locate on canvas')} <kbd>⌘↵</kbd></button>
+        <button data-action="read">${tr('Open read-only view')} <kbd>↵</kbd></button>
+      </div>`;
 
-  const side = strip.querySelector('#ss-side'), triggers = [...strip.querySelectorAll('[data-scope]')];
-  const input = dialog.querySelector('input'), list = dialog.querySelector('#sf-list');
-  const tabs = [...dialog.querySelectorAll('[data-filter]')], empty = dialog.querySelector('.sf-empty');
-  const hint = dialog.querySelector('[role=status]'), action = key => dialog.querySelector(`[data-action="${key}"]`);
+    side = strip.querySelector('#ss-side');
+    triggers = [...strip.querySelectorAll('[data-scope]')];
+    input = dialog.querySelector('input');
+    list = dialog.querySelector('#sf-list');
+    tabs = [...dialog.querySelectorAll('[data-filter]')];
+    empty = dialog.querySelector('.sf-empty');
+    hint = dialog.querySelector('[role=status]');
+    action = key => dialog.querySelector(`[data-action="${key}"]`);
+    input.oninput = () => filter(scope);
+  });
   let scope, snapshot, results, selected, stale, previous;
   // A plugin can render its next panel just before its action settles.
   // Check short-lived activity at activation time, not on the polling clock.
@@ -124,8 +136,8 @@ export function createSessionSwitcher(strip, dialog, host) {
     } else input.removeAttribute('aria-activedescendant');
     action('read').disabled = !row;
     action('locate').disabled = !row || row.archived;
-    text(hint, stale && results.length ? '状态已变化，请重新选择' :
-      row?.archived ? '已收起 · 只读查看' : results.length ? `${shortcut('finder.up')} ${shortcut('finder.down')} 选择 · ${results.length} 个会话` : shortcut('finder.cancel') + ' 返回');
+    text(hint, stale && results.length ? tr('Status changed. Choose again.') :
+      row?.archived ? tr('Archived · Read only') : results.length ? tr('{0} {1} select · {2} sessions', shortcut('finder.up'), shortcut('finder.down'), results.length) : shortcut('finder.cancel') + ` ${tr('Back')}`);
   }
 
   function paint(index, reset = false) {
@@ -157,11 +169,11 @@ export function createSessionSwitcher(strip, dialog, host) {
     }
     empty.hidden = !!results.length;
     if (!results.length) {
-      const intro = host.state.ws ? '在画布按 o 新建会话' : '用 :add 添加第一个项目';
-      text(empty.querySelector('strong'), !counts.all ? intro : query ? '没有匹配的会话' :
-        scope === 'pending' ? '暂无待处理的会话' : scope === 'running' ? '暂无进行中的会话' : '没有已收起的会话');
+      const intro = host.state.ws ? tr('Press o on the canvas to start a session') : tr('Use :add to add your first project');
+      text(empty.querySelector('strong'), !counts.all ? intro : query ? tr('No matching sessions') :
+        scope === 'pending' ? tr('No sessions need attention') : scope === 'running' ? tr('No sessions running') : tr('No archived sessions'));
       action('reset').hidden = !counts.all;
-      text(action('reset'), query && found.length ? `在全部会话中查看 ${found.length} 条结果` : '查看全部会话');
+      text(action('reset'), query && found.length ? tr('Show {0} results in all sessions', found.length) : tr('View all sessions'));
     }
     const choice = resolveChoice(results, selected);
     if (selected && !choice) stale = true;
@@ -194,14 +206,14 @@ export function createSessionSwitcher(strip, dialog, host) {
       const label = button.querySelector('b');
       if (label && (!button.hasAttribute('aria-label') || label.textContent !== String(count))) {
         text(label, String(count));
-        button.setAttribute('aria-label', `${filters[key]}会话 ${count}`);
+        button.setAttribute('aria-label', tr('{0} sessions · {1}', filters[key], count));
         button.classList.toggle('has-sessions', count > 0);
       }
     }
     if (side.disabled !== disabled) side.disabled = disabled;
     if (side.getAttribute('aria-expanded') !== String(!state.sideHidden)) {
       side.setAttribute('aria-expanded', String(!state.sideHidden));
-      side.setAttribute('aria-label', side.title = state.sideHidden ? '展开项目栏' : '收起项目栏');
+      side.setAttribute('aria-label', side.title = state.sideHidden ? tr('Show sidebar') : tr('Hide sidebar'));
     }
     if (dialog.open) paint(index);
     return index.counts;
@@ -249,7 +261,6 @@ export function createSessionSwitcher(strip, dialog, host) {
     if (button === side) host.toggleSide();
     else show(button.dataset.scope);
   });
-  input.addEventListener('input', () => filter(scope));
   dialog.addEventListener('mousedown', e => e.stopPropagation());
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
   dialog.addEventListener('click', e => {

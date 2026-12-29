@@ -32,15 +32,17 @@ pub(crate) fn manual_pickup(id: &str) -> bool {
 }
 
 const DEVIN: &str = "Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin";
-const NEEDS_TUI: &str = "已找到 dsh。请先安装终端配置，确认 dsh tui 可运行。";
+fn msg_needs_tui() -> &'static str {
+    crate::language::text("Found dsh. Install the terminal profile and check that dsh tui runs.", "已找到 dsh。请先安装终端配置，确认 dsh tui 可运行。")
+}
 
 pub fn unavailable(id: &str) -> String {
     if id == "dsh" {
-        "没有识别到 DeepSeek Harness。请检查 dsh 的来源，或在 agents.json 中指定命令".into()
+        crate::language::text("DeepSeek Harness wasn’t detected. Check your dsh installation or set the command in agents.json.", "没有识别到 DeepSeek Harness。请检查 dsh 的来源，或在 agents.json 中指定命令").into()
     } else if PRESETS.iter().any(|p| p.0 == id) {
-        format!("未找到可执行的 {id}，请检查安装路径，按 o 后用 Ctrl+R 刷新")
+        crate::tr_format!("No executable found for {id}. Check its installation path, press o and refresh with Ctrl+R.", "未找到可执行的 {id}，请检查安装路径，按 o 后用 Ctrl+R 刷新")
     } else {
-        format!("未知的 agent：{id}")
+        crate::tr_format!("Unknown agent · {id}", "未知的 agent：{id}")
     }
 }
 
@@ -113,7 +115,7 @@ fn scan(agents: &mut Vec<Agent>, path: &str, home: &Path, dsh_home: &Path, apps:
             command.push("tui".into());
             // A bare dsh may launch a web profile. Only start the user's TUI.
             if dsh_home.is_absolute() && !dsh_home.join("profiles/tui").is_dir() {
-                issue = Some(NEEDS_TUI);
+                issue = Some(msg_needs_tui());
             }
         }
         let key = if agents.iter().any(|a| a.key == key) { "" } else { key };

@@ -2,7 +2,7 @@
 //! the child's JSONL tail would silently drop the entire inherited conversation.
 use super::{
     pipe::Pipe,
-    transcript::{self, Message, Turn, INVALID, MAX_TEXT, TOO_LARGE},
+    transcript::{self, Message, Turn, msg_invalid, MAX_TEXT, msg_too_large},
 };
 use crate::{env, history, reader};
 use serde_json::{json, Value};
@@ -15,7 +15,7 @@ struct Server {
 
 impl Server {
     fn open(cwd: &str) -> Result<Self, String> {
-        let mut cmd = Command::new(env::which("codex").ok_or("找不到 Codex CLI")?);
+        let mut cmd = Command::new(env::which("codex").ok_or(crate::language::text("Codex CLI not found", "找不到 Codex CLI"))?);
         cmd.current_dir(cwd)
             .env_clear()
             .envs(env::login_env())
@@ -40,8 +40,8 @@ impl Server {
                 continue;
             }
             if v.get("error").is_some() || !v["result"].is_object() {
-                return Err(format!(
-                    "Codex {method} 失败。请检查 CLI 版本、登录账号或会话是否仍在本地"
+                return Err(crate::tr_format!(
+                    "Codex {method} failed. Check the CLI version, account or local session history.", "Codex {method} 失败。请检查 CLI 版本、登录账号或会话是否仍在本地"
                 ));
             }
             return Ok(v["result"].take());
@@ -54,7 +54,7 @@ impl Server {
         if th["id"] != sid
             || th["cwd"].as_str().and_then(|d| fs::canonicalize(d).ok()) != fs::canonicalize(cwd).ok()
         {
-            return Err("Codex 返回的会话或目录不匹配".into());
+            return Err(crate::language::text("Codex returned a different session or folder", "Codex 返回的会话或目录不匹配").into());
         }
         let mut cursor = Value::Null;
         let mut seen = HashSet::new();
@@ -66,16 +66,16 @@ impl Server {
                 "thread/turns/list",
                 json!({"threadId":sid,"sortDirection":"asc","itemsView":"full","limit":25,"cursor":cursor}),
             )?;
-            for row in page["data"].as_array().ok_or(INVALID)? {
+            for row in page["data"].as_array().ok_or(msg_invalid())? {
                 if row["itemsView"] != "full" {
-                    return Err("Codex 未返回完整回合，请升级 CLI 后重试".into());
+                    return Err(crate::language::text("Codex returned incomplete turns. Update the CLI and retry.", "Codex 未返回完整回合，请升级 CLI 后重试").into());
                 }
                 let mut turn = Turn {
-                    id: row["id"].as_str().ok_or(INVALID)?.to_owned(),
+                    id: row["id"].as_str().ok_or(msg_invalid())?.to_owned(),
                     complete: row["status"] == "completed",
                     ..Default::default()
                 };
-                for item in row["items"].as_array().ok_or(INVALID)? {
+                for item in row["items"].as_array().ok_or(msg_invalid())? {
                     extract(item, &mut turn);
                 }
                 compacted |= turn.compacted;
@@ -85,7 +85,7 @@ impl Server {
                 turn.compacted = std::mem::take(&mut compacted);
                 size += turn.messages.iter().map(|m| m.text.len()).sum::<usize>();
                 if size > MAX_TEXT || result.len() >= 20000 {
-                    return Err(TOO_LARGE.into());
+                    return Err(msg_too_large().into());
                 }
                 result.push(turn);
             }
@@ -94,7 +94,7 @@ impl Server {
                 break;
             }
             if !cursor.is_string() || !seen.insert(cursor.clone()) {
-                return Err(INVALID.into());
+                return Err(msg_invalid().into());
             }
         }
         if let Some(t) = result.last_mut() {
@@ -169,24 +169,24 @@ fn child_id(response: &Value) -> Result<String, String> {
         .as_str()
         .filter(|s| history::valid_id(s))
         .map(str::to_string)
-        .ok_or(INVALID.into())
+        .ok_or(msg_invalid().into())
 }
 
 pub(super) fn fork(parent: &str, cwd: &str, turns: &[Turn]) -> Result<String, String> {
     let mut s = Server::open(cwd)?;
-    let anchor = turns.last().ok_or(INVALID)?;
+    let anchor = turns.last().ok_or(msg_invalid())?;
     let res = s.call(
         "thread/fork",
         json!({"threadId":parent,"lastTurnId":anchor.id,"cwd":cwd,"excludeTurns":true}),
     )?;
     let sid = child_id(&res)?;
     if res["thread"]["forkedFromId"] != parent || sid == parent {
-        return Err(INVALID.into());
+        return Err(msg_invalid().into());
     }
     let mut inherited = s.turns(&sid, cwd)?;
     transcript::seal(&mut inherited)?;
     if inherited.len() != turns.len() || inherited.last().is_none_or(|t| t.seal != anchor.seal) {
-        return Err("原生分叉没有精确复现预览，未发送。可改选逐轮文字".into());
+        return Err(crate::language::text("Native fork didn’t match the preview. Nothing sent. Try turn-by-turn text.", "原生分叉没有精确复现预览，未发送。可改选逐轮文字").into());
     }
     s.pipe.close()?;
     Ok(sid)
@@ -209,19 +209,19 @@ pub(super) fn inject(cwd: &str, turns: &[Turn]) -> Result<String, String> {
         s.call("thread/inject_items", json!({"threadId":sid,"items":chunk}))?;
     }
     s.pipe.close()?;
-    let root = history::root("codex").ok_or(INVALID)?;
+    let root = history::root("codex").ok_or(msg_invalid())?;
     let path = history::locate(&root, "codex", &sid, Path::new(cwd))?;
     let mut check = transcript::messages(turns);
     transcript::scan(&path, |v| {
         if let Some((user, text)) = reader::message("codex", v) {
             if Some(&Message::new(user, text)) != check.next() {
-                return Err("Codex 写入的文字与分叉预览不符".into());
+                return Err(crate::language::text("The text written by Codex differs from the fork preview", "Codex 写入的文字与分叉预览不符").into());
             }
         }
         Ok(())
     })?;
     if check.next().is_some() {
-        return Err("Codex 没有保存全部历史，未发送".into());
+        return Err(crate::language::text("Codex didn’t save all history. Nothing sent.", "Codex 没有保存全部历史，未发送").into());
     }
     Ok(sid)
 }

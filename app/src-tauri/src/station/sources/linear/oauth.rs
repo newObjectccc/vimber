@@ -19,16 +19,20 @@ use std::{
 use url::Url;
 use uuid::Uuid;
 
-const FAILED: &str = "Linear 授权失败，请重新连接";
-const CANCELLED: &str = "已取消 Linear 授权";
+fn msg_failed() -> &'static str {
+    crate::language::text("Linear authorization failed. Reconnect.", "Linear 授权失败，请重新连接")
+}
+fn msg_cancelled() -> &'static str {
+    crate::language::text("Linear authorization canceled", "已取消 Linear 授权")
+}
 type Attempts = HashMap<Uuid, Arc<AtomicBool>>;
 static ATTEMPTS: LazyLock<Mutex<Attempts>> = LazyLock::new(Default::default);
 
 pub fn cancel(job: &str) -> Result<(), String> {
     if let Some(flag) = ATTEMPTS
         .lock()
-        .map_err(|_| FAILED)?
-        .get(&Uuid::parse_str(job).map_err(|_| FAILED)?)
+        .map_err(|_| msg_failed())?
+        .get(&Uuid::parse_str(job).map_err(|_| msg_failed())?)
     {
         flag.store(true, Ordering::Release);
     }
@@ -38,18 +42,18 @@ pub fn cancel(job: &str) -> Result<(), String> {
 pub struct Attempt(Uuid, Arc<AtomicBool>);
 impl Attempt {
     pub fn new(job: &str) -> Result<Self, String> {
-        let id = Uuid::parse_str(job).map_err(|_| FAILED)?;
+        let id = Uuid::parse_str(job).map_err(|_| msg_failed())?;
         let flag = Arc::new(AtomicBool::new(false));
-        let mut active = ATTEMPTS.lock().map_err(|_| FAILED)?;
+        let mut active = ATTEMPTS.lock().map_err(|_| msg_failed())?;
         if active.contains_key(&id) {
-            return Err("正在等待授权".into());
+            return Err(crate::language::text("Waiting for authorization", "正在等待授权").into());
         }
         active.insert(id, flag.clone());
         Ok(Self(id, flag))
     }
     pub fn check(&self) -> Result<(), String> {
         if self.1.load(Ordering::Acquire) {
-            Err(CANCELLED.into())
+            Err(msg_cancelled().into())
         } else {
             Ok(())
         }
@@ -76,7 +80,7 @@ impl Grant {
         self.expires_at.is_some_and(|t| crate::poll::now_ms() + 60_000 >= t)
     }
     pub fn refresh(&mut self, http: &Http) -> Result<(), String> {
-        let token = self.refresh_token.as_deref().ok_or(FAILED)?;
+        let token = self.refresh_token.as_deref().ok_or(msg_failed())?;
         let fresh = exchange(
             http,
             &self.client_id,
@@ -95,19 +99,19 @@ fn field(value: &Value, key: &str) -> Result<String, String> {
         .as_str()
         .filter(|s| !s.is_empty() && s.len() < 32768 && s.bytes().all(|b| b.is_ascii_graphic()))
         .map(str::to_owned)
-        .ok_or_else(|| FAILED.to_string())
+        .ok_or_else(|| msg_failed().to_string())
 }
 
 fn checked(res: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
-    let mut res = res.map_err(|_| "无法连接 Linear 授权服务，请检查网络")?;
+    let mut res = res.map_err(|_| crate::language::text("Can’t connect to Linear authorization. Check the network.", "无法连接 Linear 授权服务，请检查网络"))?;
     if !res.status().is_success() {
-        return Err(http_error(res.status().as_u16(), FAILED));
+        return Err(http_error(res.status().as_u16(), msg_failed()));
     }
     res.body_mut()
         .with_config()
         .limit(128 * 1024)
         .read_json()
-        .map_err(|_| FAILED.into())
+        .map_err(|_| msg_failed().into())
 }
 
 fn exchange(http: &Http, client_id: &str, fields: &[(&str, &str)]) -> Result<Grant, String> {
@@ -122,7 +126,7 @@ fn exchange(http: &Http, client_id: &str, fields: &[(&str, &str)]) -> Result<Gra
             .as_str()
             .is_some_and(|s| !s.eq_ignore_ascii_case("bearer"))
     {
-        return Err("Linear 未授予预期的只读权限，请重新连接".into());
+        return Err(crate::language::text("Linear didn’t grant the requested read access. Reconnect.", "Linear 未授予预期的只读权限，请重新连接").into());
     }
     Ok(Grant {
         client_id: client_id.into(),
@@ -153,7 +157,7 @@ fn callback(request: &str, state: &str) -> Option<Result<String, String>> {
         return None;
     }
     if params.contains_key("error") {
-        return Some(Err("未获得 Linear 只读授权，可再次按 Enter 连接".into()));
+        return Some(Err(crate::language::text("Linear read access not granted. Press Enter to reconnect.", "未获得 Linear 只读授权，可再次按 Enter 连接").into()));
     }
     let code = params.get("code")?;
     if code.is_empty() || code.len() > 8192 {
@@ -179,7 +183,7 @@ fn request_line(stream: &TcpStream) -> std::io::Result<String> {
 
 fn receive(listener: TcpListener, state: &str, job: &Attempt) -> Result<String, String> {
     let start = Instant::now();
-    listener.set_nonblocking(true).map_err(|_| FAILED)?;
+    listener.set_nonblocking(true).map_err(|_| msg_failed())?;
     while start.elapsed() < Duration::from_secs(180) {
         job.check()?;
         let (mut stream, _) = match listener.accept() {
@@ -188,14 +192,14 @@ fn receive(listener: TcpListener, state: &str, job: &Attempt) -> Result<String, 
                 std::thread::sleep(Duration::from_millis(100));
                 continue;
             }
-            Err(_) => return Err(FAILED.into()),
+            Err(_) => return Err(msg_failed().into()),
         };
         let Ok(first) = request_line(&stream) else { continue };
         let result = callback(&first, state);
         let (status, message) = match result {
-            Some(Ok(_)) => ("200 OK", "已收到 Linear 的授权回复。请回到 Vimber 查看同步结果。"),
-            Some(Err(_)) => ("200 OK", "未获授权。请回到 Vimber 重试。"),
-            None => ("400 Bad Request", "无效的授权回复。"),
+            Some(Ok(_)) => ("200 OK", crate::language::text("Received the Linear authorization response. Return to Vimber to check sync results.", "已收到 Linear 的授权回复。请回到 Vimber 查看同步结果。")),
+            Some(Err(_)) => ("200 OK", crate::language::text("Authorization not granted. Return to Vimber and try again.", "未获授权。请回到 Vimber 重试。")),
+            None => ("400 Bad Request", crate::language::text("Invalid authorization response.", "无效的授权回复。")),
         };
         let body = format!("<!doctype html><meta charset=utf-8><title>Vimber</title><h2>Vimber</h2><p>{message}</p>");
         let _=write!(stream,"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
@@ -203,7 +207,7 @@ fn receive(listener: TcpListener, state: &str, job: &Attempt) -> Result<String, 
             return code;
         }
     }
-    Err("Linear 授权已超时，请按 Enter 重试".into())
+    Err(crate::language::text("Linear authorization timed out. Press Enter to retry.", "Linear 授权已超时，请按 Enter 重试").into())
 }
 
 pub(super) fn authorize(
@@ -211,8 +215,8 @@ pub(super) fn authorize(
     job: &Attempt,
     open: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<Grant, String> {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|_| "无法在本机接收授权，请重新连接")?;
-    let redirect = format!("http://{}/callback", listener.local_addr().map_err(|_| FAILED)?);
+    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|_| crate::language::text("Can’t receive authorization on this Mac. Reconnect.", "无法在本机接收授权，请重新连接"))?;
+    let redirect = format!("http://{}/callback", listener.local_addr().map_err(|_| msg_failed())?);
     let registration=checked(http.agent.post(http.endpoint("register")).send_json(json!({
         "client_name":"Vimber Work Station","redirect_uris":[redirect],"grant_types":["authorization_code","refresh_token"],
         "response_types":["code"],"token_endpoint_auth_method":"none","scope":"read"
@@ -221,7 +225,7 @@ pub(super) fn authorize(
     let state = random();
     let verifier = random();
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-    let mut url = Url::parse(&http.endpoint("authorize")).map_err(|_| FAILED)?;
+    let mut url = Url::parse(&http.endpoint("authorize")).map_err(|_| msg_failed())?;
     url.query_pairs_mut().extend_pairs([
         ("response_type", "code"),
         ("client_id", &client),

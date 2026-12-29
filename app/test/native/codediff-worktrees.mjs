@@ -56,7 +56,7 @@ git(dir,'branch','test/<b>&');
 for(let i=0;i<42;i++)git(dir,'branch','spare/'+i);
 const state=board(dir,2);
 for(const [i,card] of state.cards.entries())Object.assign(card,{agent:'codex',title:['搜索体验改进','文档检查'][i],sid:randomUUID(),preview:[]});
-write(home+'/state.json',{...state,alpha:0});
+write(home+'/state.json',{...state,alpha:0,language:'zh-CN'});
 write(home+'/config','include colors.conf\n');
 write(home+'/colors.conf','background #282828\nforeground #ebdbb2\ncolor1 #fb4934\ncolor2 #b8bb26\ncolor3 #fabd2f\ncolor4 #fabd2f\ncolor5 #d3869b\ncolor6 #8ec07c\n');
 write(home+'/.zshenv','export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');

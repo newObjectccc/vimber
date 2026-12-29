@@ -257,7 +257,7 @@ try {
     card(a,'run','对账差异复核','claude',0,260),card(b,'other','灰度范围确认','droid',0,0),
   ];
   const archive=[{...card(a,'past','旧版收银台','pi',390,260),archivedAt:Date.now(),preview:['保留的收银台记录']}];
-  write('state.json',{workspaces:[a,b],ws:a.path,cur:'one',cards,archive});
+  write('state.json',{language:'zh-CN',workspaces:[a,b],ws:a.path,cur:'one',cards,archive});
   write('test.js','('+drive.toString()+')()');
   write('recorder.cjs','('+recorder.toString()+')(process.env.HOME,process.argv[2])');
   for (const c of cards) tmux('new-session','-d','-x','110','-y','28','-s','vc-'+c.id,'-c',c.ws,'--',process.execPath,home+'/recorder.cjs',c.id);

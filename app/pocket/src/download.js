@@ -1,8 +1,12 @@
+import { tr, localize } from './i18n.js';
 import { CHUNK, LIMIT } from '../../src/mobile/attachments.js';
 import { newId } from '../../src/mobile/wire.js';
 
-const invalid = '安装包数据不完整，请重新下载';
-const interrupted = '下载中断，恢复连接后可重试';
+let invalid, interrupted;
+localize(() => {
+  invalid = tr('Incomplete APK. Download again.');
+  interrupted = tr('Download interrupted. Retry after reconnecting.');
+});
 const problem = (error, fallback) => typeof error === 'string' ? error : fallback;
 
 // One pull at a time. A late native write, relay frame or picker result cannot
@@ -50,7 +54,7 @@ export function downloader(storage, post, update) {
       await store(() => storage.begin(d.op, file));
       if (active === d) request(d);
     } catch (err) {
-      if (active === d) cancel(problem(err, '无法开始下载，请检查设备可用空间'));
+      if (active === d) cancel(problem(err, tr('Can’t start the download. Check free space on your device.')));
     }
   }
   async function save() {
@@ -65,7 +69,7 @@ export function downloader(storage, post, update) {
       release(d.op);
       view(d, 'saved');
     } catch (err) {
-      if (active === d) view(d, 'ready', problem(err, '未能保存，请更换保存位置后重试'));
+      if (active === d) view(d, 'ready', problem(err, tr('Can’t save here. Choose another location and retry.')));
     }
   }
   async function receive(msg) {

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // tmux doesn't forward local file links as OSC 8. Match the *visible* Codex
 // image tab, including its selection attributes, and leave native images alone.
 const MIME = { PNG: 'image/png', JPEG: 'image/jpeg', JPG: 'image/jpeg', GIF: 'image/gif', WEBP: 'image/webp' };
@@ -65,7 +66,7 @@ export function mountCodexPreview(term, load) {
   function zoom(expanded) {
     button.classList.toggle('expanded', expanded);
     button.setAttribute('aria-expanded', String(expanded));
-    caption.textContent = expanded ? '收起图片' : '放大图片';
+    caption.textContent = expanded ? tr('Collapse image') : tr('Enlarge image');
     shortcut.textContent = expanded ? 'Esc' : '⌘Enter';
     caption.append(shortcut);
   }
@@ -134,7 +135,7 @@ export function mountCodexPreview(term, load) {
       current = { key, tab: pane.tab };
       zoom(false);
       button.disabled = true;
-      button.textContent = '正在载入图片…';
+      button.textContent = tr('Loading image…');
       screen.append(button);
       show(current);
     }

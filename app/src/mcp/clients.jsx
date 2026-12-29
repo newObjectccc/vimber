@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { tr, localize, language } from '../i18n.js';
 import { useState } from 'preact/hooks';
 import {
   Check,
@@ -19,24 +20,27 @@ import { shownPaths } from '../visibility.js';
 import { cardTitles } from '../canvas.js';
 
 const rangeLabel = s => s.source ?
-  (s.label || s.source.slice(4)+' / '+(s.team || '未分组'))+' 〔'+s.source.slice(4)+'〕' : 'Linear / '+s.team;
+  (s.label || s.source.slice(4)+' / '+(s.team || tr('Ungrouped')))+' 〔'+s.source.slice(4)+'〕' : 'Linear / '+s.team;
 const rangeGrant = ({account,team,source,revision}) => ({account,team,...(source && {source,revision})});
 
-const roleHints = {
-  reader: '查看项目、会话状态、分叉点和共识正文。',
-  planner: '拥有项目读取权限。每次变更都需你在桌面确认。',
-  session: '只能看这张会话和当前已连线的共识。断线后立即失去读取权限。',
-};
-export const projectName = (api, id) => api.ctx.state.workspaces.find((w) => w.mcpId === id)?.name || '项目已移除';
+let roleHints;
+localize(() => {
+  roleHints = {
+    reader: tr('Read projects, session status, fork points and shared context.'),
+    planner: tr('Can read the project. You must confirm each change on the desktop.'),
+    session: tr('Access is limited to this session and its linked context. Unlinking immediately revokes read access.'),
+  };
+});
+export const projectName = (api, id) => api.ctx.state.workspaces.find((w) => w.mcpId === id)?.name || tr('Project removed');
 function scopeName(api, p) {
   const state = api.ctx.state;
   const scope = p.projects
     .map((id) => {
       const w = state.workspaces.find((w) => w.mcpId === id);
-      if (!w) return '项目已移除';
-      return w.name + (shownPaths(state).includes(w.path) ? '' : '（隐藏中）');
+      if (!w) return tr('Project removed');
+      return w.name + (shownPaths(state).includes(w.path) ? '' : tr('(hidden)'));
     })
-    .join('、');
+    .join(tr(','));
   if (!p.session) return scope;
   const card = state.cards.find(
     (c) => c.id === p.session && state.workspaces.some((w) => w.path === c.ws && w.mcpId === p.projects[0])
@@ -44,10 +48,10 @@ function scopeName(api, p) {
   return (
     scope +
     ' / ' +
-    (card ? cardTitles(state.cards)(card) + ' · ' + card.agent + ' · ' + card.id.slice(-6) : '会话已收起或移除')
+    (card ? cardTitles(state.cards)(card) + ' · ' + card.agent + ' · ' + card.id.slice(-6) : tr('Session archived or removed'))
   );
 }
-const when = (at) => new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+const when = (at) => new Date(at).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
 
 function Issue({ api, issued, done }) {
   const [fmt, setFmt] = useState('json'),
@@ -56,9 +60,9 @@ function Issue({ api, issued, done }) {
   const { settings } = api.service;
   const profile = settings.profiles.find((p) => p.id === issued.id);
   const options = [
-    ['json', '通用 JSON'],
+    ['json', tr('Generic JSON')],
     ['codex', 'Codex TOML'],
-    ['stdio', '单个 stdio 服务'],
+    ['stdio', tr('Single stdio server')],
   ];
   const copy = async () => {
     try {
@@ -66,22 +70,19 @@ function Issue({ api, issued, done }) {
       setError('');
       setCopied(fmt);
     } catch {
-      setError('复制失败。请检查系统剪贴板后再试。');
+      setError(tr('Copy failed. Check the system clipboard and try again.'));
     }
   };
   return (
     <div class="mc-setup">
       <h3>
-        <KeyRound size={18} />
-        连接 {profile?.name}
+        <KeyRound size={18} />{`${tr('Connect')} `}{profile?.name}
       </h3>
       <p>
         {roleNames[profile?.role]} · {profile && scopeName(api, profile)}
-        {profile?.workstation && <span> · Work Station / {rangeLabel(profile.workstation)} · {profile.role === 'planner' ? '读取与建议' : '只读'}</span>}
+        {profile?.workstation && <span> · Work Station / {rangeLabel(profile.workstation)} · {profile.role === 'planner' ? tr('Read and propose') : tr('Read only')}</span>}
       </p>
-      <div class="mc-caution">
-        完整配置只在此页可复制，包含客户端密钥。请只粘贴到可信客户端的私人配置中，避免放入项目、聊天或日志。关闭后需重新授权才能再次取得密钥。
-      </div>
+      <div class="mc-caution">{tr('The complete configuration includes a client secret and can only be copied here. Paste it into a trusted client’s private settings. Keep it out of projects, chats and logs. After closing, issue a new grant to get another key.')}</div>
       <div class="mc-choice">
         {options.map(([id, label]) => (
           <button key={id} aria-pressed={fmt === id} onClick={() => setFmt(id)}>
@@ -89,21 +90,19 @@ function Issue({ api, issued, done }) {
           </button>
         ))}
       </div>
-      <pre class="mc-snippet">{clientConfig(settings, '•••••••• 复制时自动填入', fmt)}</pre>
+      <pre class="mc-snippet">{clientConfig(settings, tr('•••••••• Filled in when copied'), fmt)}</pre>
       <p>
         {fmt === 'codex'
-          ? '合入个人 ~/.codex/config.toml，避免重复定义同名服务。'
+          ? tr('Merge into your personal ~/.codex/config.toml. Avoid duplicate server names.')
           : fmt === 'stdio'
-            ? '在客户端的本地服务器设置中使用这段对象。'
-            : '合入客户端个人配置里的 mcpServers，保留已有服务。'}{' '}
-        保持桌面运行，重连后请 AI 调用 get_capabilities。
-      </p>
+            ? tr('Use this object in the client’s local server settings.')
+            : tr('Merge into mcpServers in your personal client configuration. Keep existing servers.')}{' '}{tr('Keep Vimber running. After reconnecting, ask the AI to call get_capabilities.')}</p>
       {error && <p role="alert">{error}</p>}
       <footer>
-        <button onClick={done}>{copied ? '完成' : '不再保留配置'}</button>
+        <button onClick={done}>{copied ? tr('Done') : tr('Discard configuration')}</button>
         <button class="mc-primary" onClick={copy} data-mcp-copy>
           {copied === fmt ? <Check size={16} /> : <Copy size={16} />}{' '}
-          {copied === fmt ? '已复制完整配置' : '复制完整配置'}
+          {copied === fmt ? tr('Full configuration copied') : tr('Copy full configuration')}
         </button>
       </footer>
     </div>
@@ -139,20 +138,20 @@ function NewClient({ api, back, onCreate }) {
     setBusy(true);
     setError('');
     try {
-      if (!name.trim()) throw Error('请为此授权起一个名字，方便之后辨认和撤销。');
-      if (!paths.length || (single && !session)) throw Error('请选择有效的项目和会话。');
+      if (!name.trim()) throw Error(tr('Name this grant so you can identify and revoke it later.'));
+      if (!paths.length || (single && !session)) throw Error(tr('Choose a valid project and session.'));
       // A removed project cannot silently regain its grant when re-added.
       const projects = paths.map((path) => {
         const w = state.workspaces.find((w) => w.path === path);
-        if (!w) throw Error('项目已经移除，请重新选择。');
+        if (!w) throw Error(tr('This project was removed. Choose another.'));
         w.mcpId ||= crypto.randomUUID();
         return w.mcpId;
       });
-      if (!(await api.ctx.persist())) throw Error('项目标识未保存，未建立授权。请检查磁盘后重试。');
+      if (!(await api.ctx.persist())) throw Error(tr('Project ID couldn’t be saved. Access was not granted. Check disk space and retry.'));
       if (workstation && (!shownPaths(state).includes(paths[0]) ||
           !state.workspaces.some(w => w.path === paths[0] && w.mcpId === projects[0]) ||
           !stationScopes(api.ctx).some(s => sameScope(s,workstation))))
-        throw Error('项目、来源版本或账号已变化，请重新选择。');
+        throw Error(tr('The project, source version or account changed. Choose again.'));
       const result = await api.service.change({
         type: 'create',
         name: name.trim(),
@@ -170,15 +169,11 @@ function NewClient({ api, back, onCreate }) {
   return (
     <form onSubmit={issue} class="mc-setup">
       <button type="button" class="mc-back" onClick={back}>
-        <ChevronLeft size={15} />
-        客户端
-      </button>
-      <h3>新建本机授权</h3>
-      <label class="mc-field">
-        客户端名称
-        <input
+        <ChevronLeft size={15} />{tr('Clients')}</button>
+      <h3>{tr('New local grant')}</h3>
+      <label class="mc-field">{tr('Client name')}<input
           name="client"
-          placeholder="例如　Codex 任务规划"
+          placeholder={tr('Example · Codex task planning')}
           maxLength="60"
           value={name}
           onInput={(e) => setName(e.currentTarget.value)}
@@ -188,7 +183,7 @@ function NewClient({ api, back, onCreate }) {
         />
       </label>
       <fieldset>
-        <legend>使用权限</legend>
+        <legend>{tr('Access level')}</legend>
         <div class="mc-role">
           {['session', 'reader', 'planner'].map((r) => (
             <button
@@ -212,7 +207,7 @@ function NewClient({ api, back, onCreate }) {
         </div>
       </fieldset>
       <fieldset>
-        <legend>{single ? '选择项目和会话' : '授权项目 · 可多选'}</legend>
+        <legend>{single ? tr('Choose project and session') : tr('Allowed projects · Select one or more')}</legend>
         <div class="mc-projects">
           {state.workspaces.map((w) => (
             <label key={w.path}>
@@ -224,13 +219,13 @@ function NewClient({ api, back, onCreate }) {
               />
               <strong>{w.name}</strong>
               <small title={w.path}>{api.ctx.tilde(w.path)}</small>
-              {!shownPaths(state).includes(w.path) && <em>隐藏中</em>}
+              {!shownPaths(state).includes(w.path) && <em>{tr('Hidden')}</em>}
             </label>
           ))}
         </div>
         {single &&
           (sessions.length ? (
-            <select aria-label="指定会话" value={session} onChange={(e) => setSid(e.currentTarget.value)}>
+            <select aria-label={tr('Specific session')} value={session} onChange={(e) => setSid(e.currentTarget.value)}>
               {sessions.map((c) => (
                 <option key={c.id} value={c.id}>
                   {sessionTitle(c)} · {c.agent} · {c.id.slice(-6)}
@@ -238,7 +233,7 @@ function NewClient({ api, back, onCreate }) {
               ))}
             </select>
           ) : (
-            <p role="alert">该项目还没有可选的会话，请先在画布新建一张会话卡。</p>
+            <p role="alert">{tr('No available sessions in this project. Create a session card on the canvas first.')}</p>
           ))}
       </fieldset>
       {!single && (
@@ -248,39 +243,29 @@ function NewClient({ api, back, onCreate }) {
             checked={history}
             name="history"
             onChange={(e) => setHistory(e.currentTarget.checked)}
-          />
-          额外允许读取已完成回合的用户与助手正文，可能包含敏感信息
-        </label>
+          />{tr('Also allow access to user and assistant text from completed turns. It may contain sensitive information.')}</label>
       )}
       {!single && scopes.length > 0 && (
         <fieldset class="mc-station">
-          <legend>Work Station · 可选</legend>
-          {!oneVisible ? <small>请选择一个可见项目，再选择一个任务范围。</small> :
-            <label>允许读取哪个来源的任务
-              <select name="stationTeam" aria-label="授权 Work Station 来源和范围"
+          <legend>{tr('Work Station · Optional')}</legend>
+          {!oneVisible ? <small>{tr('Choose a visible project, then choose the task scope.')}</small> :
+            <label>{tr('Source for task access')}<select name="stationTeam" aria-label={tr('Work Station source and scope')}
                 value={workstation ? String(scopes.indexOf(workstation)) : ''} onChange={e => {
                   const scope = scopes[e.currentTarget.value];
                   setScoped(scope ? {...scope,path:paths[0]} : null);
                 }}>
-                <option value="">不授权</option>
-                {scopes.map((s,i)=><option key={i} value={String(i)}>{rangeLabel(s)} · {role === 'planner' ? '读取任务并建议' : '只读'}</option>)}
+                <option value="">{tr('No access')}</option>
+                {scopes.map((s,i)=><option key={i} value={String(i)}>{rangeLabel(s)} · {role === 'planner' ? tr('Read tasks and suggest actions') : tr('Read only')}</option>)}
               </select>
-              <small>仅限选定的来源和账号，包含正文、评论与执行进度。停用来源或切换账号会暂停访问。</small>
+              <small>{tr('Limited to the selected source and account, including descriptions, comments and progress. Disabling the source or changing accounts pauses access.')}</small>
             </label>}
         </fieldset>
       )}
-      <p>
-        仅开放 {allowedTools({...grant,projects:paths},!!workstation).length} 个工具。隐藏项目会暂停 MCP
-        对其内容的访问。个人便签、草稿正文和原始终端始终不开放。
-      </p>
+      <p>{`${tr('Access limited to')} `}{allowedTools({...grant,projects:paths},!!workstation).length}{` ${tr('tools. Hiding a project suspends MCP access. Private notes, draft text and raw terminal output are never shared.')}`}</p>
       {error && <p role="alert">{error}</p>}
       <footer>
-        <button type="button" onClick={back} disabled={busy}>
-          取消
-        </button>
-        <button class="mc-primary" disabled={busy || !paths.length || (single && !session)} type="submit">
-          生成配置
-        </button>
+        <button type="button" onClick={back} disabled={busy}>{tr('Cancel')}</button>
+        <button class="mc-primary" disabled={busy || !paths.length || (single && !session)} type="submit">{tr('Generate configuration')}</button>
       </footer>
     </form>
   );
@@ -314,60 +299,53 @@ export function Clients({ api, showTools, setSetup, setup }) {
       data-mcp-new
       onClick={() => setSetup('new')}
     >
-      <Plus size={16} />
-      新建授权
-    </button>
+      <Plus size={16} />{tr('New grant')}</button>
   );
   if (!list.length && !settings.paused)
     return (
       <div class="mc-welcome">
         <Plug size={28} />
-        <h2>把画布接入你的 AI 客户端</h2>
-        <p>在 Codex、Claude Code 或其他支持 stdio 的工具中查询进度、共享共识，或请 AI 准备一份可审阅的画布方案。</p>
+        <h2>{tr('Connect your AI client to the canvas')}</h2>
+        <p>{tr('Use Codex, Claude Code or another stdio client to check progress, share context or prepare a canvas proposal for review.')}</p>
         <div class="mc-facts">
           <div>
             <LockKeyhole size={18} />
-            <b>按项目或会话授权</b>
-            <p>每个客户端有自己的范围。单会话只读当前连线的共识。</p>
+            <b>{tr('Grant access by project or session')}</b>
+            <p>{tr('Each client has its own scope. Single-session access includes only currently linked context.')}</p>
           </div>
           <div>
             <ShieldCheck size={18} />
-            <b>变更由你确认</b>
-            <p>先核对目标、内容和布局。未确认前不会启动 CLI 或发送消息。</p>
+            <b>{tr('You approve changes')}</b>
+            <p>{tr('Check the targets, content and layout first. Starting a CLI or sending a message requires your confirmation.')}</p>
           </div>
         </div>
         {create}
-        {!api.ctx.state.workspaces.length && <p>先关闭此面板，用 :add 添加项目。</p>}
-        <small>仅限本机 · 桌面需保持运行 · 无需开放网络端口</small>
+        {!api.ctx.state.workspaces.length && <p>{tr('Close this panel and add a project with :add first.')}</p>}
+        <small>{tr('Local only · Keep Vimber running · No network port required')}</small>
       </div>
     );
   return (
     <div class="mc-clients">
       <div class="mc-title">
-        <h3>
-          授权客户端 <small>{list.length}</small>
+        <h3>{`${tr('Authorize client')} `}<small>{list.length}</small>
         </h3>
         <button
           disabled={busy}
           onClick={() => (settings.paused ? control({ type: 'pause', paused: false }) : setConfirm('pause'))}
         >
           {settings.paused ? <Play size={14} /> : <Pause size={14} />}
-          {settings.paused ? '恢复全部' : '暂停全部'}
+          {settings.paused ? tr('Resume all') : tr('Pause all')}
         </button>
         {create}
       </div>
       {confirm === 'pause' && (
-        <div class="mc-caution">
-          将停止本机连接并取消 {queue.pending.length} 个待审提案。授权仍可恢复。
-          <footer>
-            <button onClick={() => setConfirm('')}>返回</button>
-            <button class="mc-danger" disabled={busy} onClick={() => control({ type: 'pause', paused: true })}>
-              确认暂停
-            </button>
+        <div class="mc-caution">{`${tr('This will stop local connections and cancel')} `}{queue.pending.length}{` ${tr('pending proposals. You can resume access later.')}`}<footer>
+            <button onClick={() => setConfirm('')}>{tr('Back')}</button>
+            <button class="mc-danger" disabled={busy} onClick={() => control({ type: 'pause', paused: true })}>{tr('Confirm pause')}</button>
           </footer>
         </div>
       )}
-      {settings.paused && <p>已暂停。恢复后请让客户端重新连接。</p>}
+      {settings.paused && <p>{tr('Paused. Have the client reconnect after resuming.')}</p>}
       {error && <p role="alert">{error}</p>}
       {list.map((p) => {
         const last = calls.find((log) => log.profile === p.id);
@@ -380,34 +358,28 @@ export function Clients({ api, showTools, setSetup, setup }) {
             </div>
             <p>
               {scopeName(api, p)}
-              {p.history ? ' · 可读对话正文' : ''}
-              {p.workstation ? ' · Work Station / '+rangeLabel(p.workstation)+(api.service.tools(p).some(t=>t.name==='workstation_get_issue')?'':'（已暂停）') : ''}
+              {p.history ? ` ${tr('· Can read conversation text')}` : ''}
+              {p.workstation ? ' · Work Station / '+rangeLabel(p.workstation)+(api.service.tools(p).some(t=>t.name==='workstation_get_issue')?'':tr('(paused)')) : ''}
             </p>
             <div class="mc-title">
               <small>
-                {last ? '最近活动 ' + when(last.at) : '本次打开后暂无调用'}
-                {count ? ' · ' + count + ' 个待审阅' : ''}
+                {last ? `${tr('Recent activity')} ` + when(last.at) : tr('No calls since launch')}
+                {count ? ' · ' + count + ` ${tr('pending review')}` : ''}
               </small>
-              <button onClick={() => showTools(p)}>{api.service.tools(p).length} 个工具</button>
-              <button disabled={busy} onClick={() => setConfirm(p.id)}>
-                撤销
-              </button>
+              <button onClick={() => showTools(p)}>{api.service.tools(p).length}{` ${tr('tools')}`}</button>
+              <button disabled={busy} onClick={() => setConfirm(p.id)}>{tr('Undo')}</button>
             </div>
             {confirm === p.id && (
-              <div class="mc-caution">
-                撤销后，旧密钥立即失效，未确认提案会取消。再次接入需要新授权。
-                <footer>
-                  <button onClick={() => setConfirm('')}>返回</button>
-                  <button class="mc-danger" disabled={busy} onClick={() => control({ type: 'revoke', id: p.id })}>
-                    确认撤销
-                  </button>
+              <div class="mc-caution">{tr('Revoking access invalidates the old key immediately and cancels unconfirmed proposals. Reconnecting requires a new grant.')}<footer>
+                  <button onClick={() => setConfirm('')}>{tr('Back')}</button>
+                  <button class="mc-danger" disabled={busy} onClick={() => control({ type: 'revoke', id: p.id })}>{tr('Confirm revocation')}</button>
                 </footer>
               </div>
             )}
           </section>
         );
       })}
-      <small>授权绑定具体项目和会话。切换画布焦点不会扩大权限。密钥遗失或应用位置改变时，可撤销后重新配置。</small>
+      <small>{tr('Grants are tied to specific projects and sessions. Changing focus never expands access. If a key is lost or the app moves, revoke access and set it up again.')}</small>
     </div>
   );
 }

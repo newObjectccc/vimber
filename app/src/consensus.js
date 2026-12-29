@@ -1,3 +1,4 @@
+import { tr, localize } from './i18n.js';
 import { W, H, center, order } from './model.js';
 import { esc } from './ansi.js';
 import { shortcut } from './bindings/runtime.js';
@@ -85,11 +86,14 @@ export function setLinked(state, a, b, on) {
   return true;
 }
 
-const deliveryNames = {
-  unsupported:'此 CLI 暂不支持', unlinked:'未连接', unavailable:'文件不可读',
-  empty:'等待保存', inactive:'接回后生效', restart_required:'旧进程 · 需 :restart',
-  excerpt:'已提供 · 含节选', supplied:'已提供给 CLI', check_hooks:'首次需 /hooks 信任', next_prompt:'下次提问生效',
-};
+let deliveryNames;
+localize(() => {
+  deliveryNames = {
+    unsupported:tr('Unsupported by this CLI'), unlinked:tr('Not linked'), unavailable:tr('File unavailable'),
+    empty:tr('Waiting for save'), inactive:tr('Applies on reattach'), restart_required:tr('Older process · :restart required'),
+    excerpt:tr('Provided · Includes excerpts'), supplied:tr('Provided to CLI'), check_hooks:tr('Trust via /hooks on first use'), next_prompt:tr('Applies to the next prompt'),
+  };
+});
 export function deliveryState(card, note, info, snap) {
   if (!supported(card)) return 'unsupported';
   if (!card.consensus?.includes(note.id)) return 'unlinked';
@@ -149,21 +153,21 @@ export function connections(list, focus, visible = list) {
 
 export function noteBody(note, info, count, title = note.title) {
   const lines = info?.lines || [];
-  const meta = info?.error ? '文件不可读' : info?.editing ? 'nvim 已打开 · 仅共享已保存内容'
-    : !info?.title && !lines.length ? '等待写入' : '已保存';
-  const message = info?.error ? '文件缺失或无法读取 · :mdpath 查看位置' :
-    info?.title ? '按 e 继续编辑' : '按 e 进入 nvim，第一行将成为标题';
+  const meta = info?.error ? tr('File unavailable') : info?.editing ? tr('nvim open · Only saved content is shared')
+    : !info?.title && !lines.length ? tr('Waiting for write') : tr('Saved');
+  const message = info?.error ? tr('File missing or unreadable · :mdpath for location') :
+    info?.title ? tr('Press e to continue editing') : tr('Press e for nvim. The first line becomes the title.');
   return '<div class="head"><span class="md-tag">MD</span><span class="title">' + esc(title) +
-    '</span><button class="md-edit" title="用 nvim 编辑 (e)">编辑 e</button></div>' +
+    `</span><button class="md-edit" title="${tr('Edit in nvim (e)')}">${tr('Edit e')}</button></div>` +
     '<div class="md-excerpt">' + (lines.length ? lines.map(line =>
       '<div class="ln">' + esc(line) + '</div>').join('') : '<span class="dim">' + message + '</span>') + '</div>' +
     '<div class="md-base"><button class="md-location ' + (info?.error ? 's-waiting' : 'dim') +
-    '" title="查看共识文件位置 · :mdpath">' + meta + '</button>' + port(count, true) + '</div>';
+    `" title="${tr('View shared context file location · :mdpath')}">` + meta + '</button>' + port(count, true) + '</div>';
 }
 
 export function port(count, note = false) {
-  const label = note ? (count ? '连到 ' + count + ' 个会话' : '连接会话') : (count ? '共识 ' + count : '连共识');
-  return '<button class="md-port" aria-label="' + label + '" title="点击管理连线，或拖到' + (note ? '会话卡' : '共识卡') +
+  const label = note ? (count ? `${tr('Linked to')} ` + count + ` ${tr('sessions')}` : tr('Link session')) : (count ? `${tr('Shared context')} ` + count : tr('Link context card'));
+  return '<button class="md-port" aria-label="' + label + `" title="${tr('Manage links or drag to {0}', note ? tr('a session card') : tr('a context card'))}` +
     ' · ' + esc(shortcut('menu.links')) + '"><svg width="15" height="14" viewBox="0 0 18 16" aria-hidden="true"><circle cx="3" cy="12" r="2"/><circle cx="15" cy="4" r="2"/><path d="M5 12 C11 12 7 4 13 4"/></svg>' + label + '</button>';
 }
 

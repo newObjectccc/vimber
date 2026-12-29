@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { tr, localize } from './i18n.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   Archive, ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Clock3, FilePenLine, Folder, GitBranch, SquarePen,
@@ -10,33 +11,36 @@ import { Option, Sheet } from './sheet.jsx';
 import { ProjectOptions } from './projects.jsx';
 
 const filterIcons = { all: MessageSquareText, waiting: CircleAlert, working: Clock3, drafts: FilePenLine, archived: Archive };
-const branchName = key => key === null ? '全部分支' : key || '无分支';
-const empty = { waiting: '没有待处理的会话', working: '没有进行中的会话', drafts: '还没有草稿', archived: '没有已收起的会话' };
+const branchName = key => key === null ? tr('All branches') : key || tr('No branch');
+let empty;
+localize(() => {
+  empty = { waiting: tr('Nothing pending'), working: tr('No sessions in progress'), drafts: tr('No drafts yet'), archived: tr('No archived sessions') };
+});
 
 function Filters({ s, client, value, change, close, project, query }) {
   const branches = [...new Set(s.cards.map(c => c.branch || ''))];
   const agents = [...new Set(s.cards.map(c => c.agent))];
   const pick = patch => { change({ ...value, ...patch }); close(); };
   const count = patch => filterCards(s, { ...value, query, ...patch }).length;
-  if (project) return <Sheet title={s.projects.length > 1 ? '项目与分支' : s.workspace || '共享项目'} close={close}>
+  if (project) return <Sheet title={s.projects.length > 1 ? tr('Projects and branches') : s.workspace || tr('Shared project')} close={close}>
     <ProjectOptions client={client} s={s} close={close}/>
     {!!s.cards.length && <div class="optionGroup">
-      <h3>按分支查看会话</h3>
+      <h3>{tr('Sessions by branch')}</h3>
       {[null, ...branches].map(branch => <Option key={branch === null ? 'all' : 'b/' + branch}
         icon={branch === null ? Folder : GitBranch} picked={value.branch === branch}
         count={count({ branch })} onClick={() => pick({ branch })}>{branchName(branch)}</Option>)}
     </div>}
   </Sheet>;
-  return <Sheet title="筛选会话" close={close}>
+  return <Sheet title={tr('Filter sessions')} close={close}>
     <div class="optionGroup">
       {Object.entries(filters).map(([status, label]) => (status !== 'archived' || s.permissions.manage) && <Option key={status} icon={filterIcons[status]}
         picked={status === value.status} count={count({ status })} onClick={() => pick({ status })}>{label}</Option>)}
     </div>
     {agents.length > 1 && <div class="optionGroup"><h3>Agent</h3>
       {[null, ...agents].map(agent => <Option key={agent || 'all'} picked={value.agent === agent}
-        count={count({ agent })} onClick={() => pick({ agent })}>{names[agent] || '全部 Agent'}</Option>)}
+        count={count({ agent })} onClick={() => pick({ agent })}>{names[agent] || tr('All agents')}</Option>)}
     </div>}
-    <button class="soft block" onClick={() => { change(initial); close(); }}>重置筛选</button>
+    <button class="soft block" onClick={() => { change(initial); close(); }}>{tr('Reset filters')}</button>
   </Sheet>;
 }
 
@@ -54,7 +58,7 @@ function Row({ card, selected, now, draft, duplicate, choose }) {
       <span class="meta">
         <span>{names[card.agent]}</span>
         {!inactive && <span class={'status ' + (attention ? 'waiting' : status) + (mark ? ' marked' : '')}>{mark}{text}</span>}
-        {draft && <span class="draft">草稿</span>}
+        {draft && <span class="draft">{tr('Draft')}</span>}
         {duplicate && card.branch && <span class="branch">{card.branch}</span>}
       </span>
     </span>
@@ -96,56 +100,55 @@ export function Sidebar({ s, client, choose, search, setSearch, panel, setPanel 
   useLayoutEffect(() => { if (search !== null) input.current?.focus(); }, [search === null]);
   function reset() { setSearch(null); setValue(initial); }
   const chip = (label, patch) =>
-    <button class="chip" onClick={() => setValue({ ...value, ...patch })} aria-label={'取消筛选 ' + label}>
+    <button class="chip" onClick={() => setValue({ ...value, ...patch })} aria-label={`${tr('Cancel filter')} ` + label}>
       <span>{label}</span><X size={14}/>
     </button>;
-  return <aside class="sidebar" aria-label="会话列表">
+  return <aside class="sidebar" aria-label={tr('Session list')}>
     <div class="deviceTop">
       {search === null ? <>
-        <button class="mac" onClick={() => setPanel('settings')} aria-label="连接与权限">
+        <button class="mac" onClick={() => setPanel('settings')} aria-label={tr('Connection and permissions')}>
           <span class="machine"><Laptop size={19}/><i class={offline ? 'offlineDot' : ''}/></span>
-          <b>{s.name || '我的 Mac'}</b><ChevronDown size={15}/>
+          <b>{s.name || tr('My Mac')}</b><ChevronDown size={15}/>
         </button>
-        {s.demo && <button class="demoTag" onClick={() => setPanel('settings')}>离线示例</button>}
-        <button class="round" aria-label="搜索会话" onClick={() => setSearch('')}><Search size={21}/></button>
+        {s.demo && <button class="demoTag" onClick={() => setPanel('settings')}>{tr('Offline demo')}</button>}
+        <button class="round" aria-label={tr('Search sessions')} onClick={() => setSearch('')}><Search size={21}/></button>
       </> : <>
-        <button class="icon" aria-label="关闭搜索" onClick={() => setSearch(null)}><ArrowLeft size={21}/></button>
+        <button class="icon" aria-label={tr('Close search')} onClick={() => setSearch(null)}><ArrowLeft size={21}/></button>
         <div class="searchBox">
-          <Search size={18}/><input ref={input} autoFocus type="search" value={query} placeholder="搜索会话、Agent 或分支"
-            aria-label="搜索内容" onInput={e => setSearch(e.currentTarget.value)}
+          <Search size={18}/><input ref={input} autoFocus type="search" value={query} placeholder={tr('Search sessions, agents or branches')}
+            aria-label={tr('Search content')} onInput={e => setSearch(e.currentTarget.value)}
             onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setSearch(null); } }}/>
-          {query && <button class="icon" onClick={() => { setSearch(''); input.current.focus(); }} aria-label="清空搜索"><X size={17}/></button>}
+          {query && <button class="icon" onClick={() => { setSearch(''); input.current.focus(); }} aria-label={tr('Clear search field')}><X size={17}/></button>}
         </div>
       </>}
     </div>
     <div class="cards scroll" ref={list}>
       {search === null && <>
         <div class="brandRow"><h1>Vimber Pocket</h1>
-          <button class="newButton" aria-label="新建会话" onClick={() => setPanel('new')}>
-            <SquarePen size={17}/>{hasNew ? '草稿' : '新会话'}
+          <button class="newButton" aria-label={tr('Create session')} onClick={() => setPanel('new')}>
+            <SquarePen size={17}/>{hasNew ? tr('Draft') : tr('New session')}
           </button>
         </div>
         <section class="projects">
           <div class="projectHeader">
-            <h2>项目</h2>
-            <button class="textButton" aria-label="添加项目" onClick={() => setPanel('addProject')}>
-              <Plus size={17}/>添加项目
-            </button>
+            <h2>{tr('Projects')}</h2>
+            <button class="textButton" aria-label={tr('Add project')} onClick={() => setPanel('addProject')}>
+              <Plus size={17}/>{tr('Add project')}</button>
           </div>
           <button class="projectRow" onClick={() => setPanel('project')} disabled={!canPick}>
-            <Folder size={20}/><span dir="auto">{s.workspace || (offline ? '正在连接 Mac' : '正在同步项目')}</span>
+            <Folder size={20}/><span dir="auto">{s.workspace || (offline ? tr('Connecting to Mac') : tr('Syncing project'))}</span>
             {canPick && <ChevronRight size={16}/>}
           </button>
         </section>
       </>}
       <div class="recent">
-        <h2>{search !== null ? '搜索结果' : filtering ? '筛选结果' : '最近会话'}
+        <h2>{search !== null ? tr('Search results') : filtering ? tr('Filtered results') : tr('Recent sessions')}
           {(filtering || search !== null) && <small>{cards.length}</small>}
         </h2>
         {s.archivedTotal > 0 && !archived && <button class="archiveToggle" onClick={() => setValue({ ...initial, status: 'archived' })}>
-          <Archive size={16}/>已收起 {s.archivedTotal}
+          <Archive size={16}/>{`${tr('Archived')} `}{s.archivedTotal}
         </button>}
-        <button class="icon" aria-label="筛选会话" aria-pressed={!!filtering}
+        <button class="icon" aria-label={tr('Filter sessions')} aria-pressed={!!filtering}
           onClick={() => setPanel('filters')}><ListFilter size={20}/></button>
       </div>
       {filtering && <div class="chips">
@@ -157,13 +160,13 @@ export function Sidebar({ s, client, choose, search, setSearch, panel, setPanel 
         duplicate={duplicates.has(c.title)} now={now} choose={choose}/>)}
       {!cards.length && <div class="placeholder">
         {s.cards.length ? <SearchX size={29}/> : <Inbox size={30}/>}
-        <b>{!filtering && !query && !s.total ? (offline ? '等待 Mac 上线' : '还没有共享的会话') :
-          query ? '没有匹配的会话' : empty[value.status] || '没有符合条件的会话'}</b>
-        {filtering || query ? <button class="textButton" onClick={reset}>查看全部</button> :
-          offline ? <p>保持 Mac 唤醒，并打开 Vimber。</p> :
-            <button class="textButton" onClick={() => setPanel('new')}>{hasNew ? '继续编辑新会话草稿' : '开始新会话'}</button>}
+        <b>{!filtering && !query && !s.total ? (offline ? tr('Waiting for your Mac') : tr('No shared sessions yet')) :
+          query ? tr('No matching sessions') : empty[value.status] || tr('No sessions match these filters')}</b>
+        {filtering || query ? <button class="textButton" onClick={reset}>{tr('View all')}</button> :
+          offline ? <p>{tr('Keep your Mac awake with Vimber open.')}</p> :
+            <button class="textButton" onClick={() => setPanel('new')}>{hasNew ? tr('Continue new session draft') : tr('Start a new session')}</button>}
       </div>}
-      {total > shown && <p class="faint">显示最近 {shown} 个会话，共 {total} 个</p>}
+      {total > shown && <p class="faint">{tr('Showing the latest {0} of {1} sessions', shown, total)}</p>}
     </div>
     {(panel === 'filters' || panel === 'project') &&
       <Filters s={s} client={client} query={query} value={value} change={setValue} project={panel === 'project'} close={() => setPanel(null)}/>}

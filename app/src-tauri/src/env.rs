@@ -31,7 +31,7 @@ pub fn command_path() -> String {
 
 pub fn refresh_path() -> Result<(), String> {
     let path = shell_env().remove("PATH").filter(|s| !s.is_empty())
-        .ok_or("登录 Shell 未返回 PATH，已保留原搜索路径")?;
+        .ok_or(crate::language::text("Login shell returned no PATH. Kept the original search path.", "登录 Shell 未返回 PATH，已保留原搜索路径"))?;
     *REFRESHED_PATH.write().unwrap() = Some(path);
     Ok(())
 }
@@ -133,7 +133,7 @@ fn capture() -> HashMap<String, String> {
     for key in ["TMUX", "TMUX_PANE", "SHLVL", "_", "OLDPWD", "PWD"] {
         map.remove(key);
     }
-    map.entry("LANG".into()).or_insert_with(|| "zh_CN.UTF-8".into());
+    map.entry("LANG".into()).or_insert_with(|| "en_US.UTF-8".into());
     map.insert("TERM".into(), "xterm-256color".into());
     map.insert("COLORTERM".into(), "truecolor".into());
     map

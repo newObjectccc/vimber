@@ -3,14 +3,16 @@ use super::{
     evidence::Edits,
     oid,
     repository::{Entry, Inventory},
-    Scope, Target, STALE,
+    Scope, Target, msg_stale,
 };
 use crate::station::git;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, os::unix::fs::MetadataExt};
 
-const INVALID: &str = "无法识别 Git 文件列表，请在终端核对仓库状态";
+fn msg_invalid() -> &'static str {
+    crate::language::text("Can’t read Git’s file list. Check repository status in the terminal.", "无法识别 Git 文件列表，请在终端核对仓库状态")
+}
 
 #[derive(Default, Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -87,12 +89,12 @@ pub(super) fn inspect(
         let main = inventory
             .as_ref()
             .and_then(|r| r.main.as_deref())
-            .ok_or("没有本地 main 分支，无法对比")?;
-        status = Status::compare(t, entry.ok_or(STALE)?, main, token.is_none())?;
+            .ok_or(crate::language::text("No local main branch to compare with", "没有本地 main 分支，无法对比"))?;
+        status = Status::compare(t, entry.ok_or(msg_stale())?, main, token.is_none())?;
     } else if let Some(id) = key {
-        let tree = entry.ok_or(STALE)?;
+        let tree = entry.ok_or(msg_stale())?;
         if scope == Some(Scope::Session) {
-            return Err("请先回到会话目录查看本会话的编辑记录".into());
+            return Err(crate::language::text("Return to the session folder to view this session’s edits", "请先回到会话目录查看本会话的编辑记录").into());
         }
         other = tree.checkout(t)?;
         target = &other;
@@ -108,9 +110,9 @@ pub(super) fn inspect(
     }
     if let Some(previous) = token {
         if previous != status.token {
-            return Err(STALE.into());
+            return Err(msg_stale().into());
         }
-        return status.preview(target, scope.ok_or(STALE)?, path.ok_or(STALE)?);
+        return status.preview(target, scope.ok_or(msg_stale())?, path.ok_or(msg_stale())?);
     }
     let mut data = json!(status);
     if let (Some(repo), Some(item)) = (&inventory, entry) {
@@ -140,7 +142,7 @@ fn parse(raw: &str) -> Result<Status, String> {
                 if oid(s) {
                     status.head = s.into();
                 } else if s != "(initial)" {
-                    return Err(INVALID.into());
+                    return Err(msg_invalid().into());
                 }
             }
             if let Some(s) = h.strip_prefix("head ") {
@@ -150,9 +152,9 @@ fn parse(raw: &str) -> Result<Status, String> {
                 status.upstream = s.into();
             }
             if let Some(s) = h.strip_prefix("ab ") {
-                let (a, b) = s.split_once(" -").ok_or(INVALID)?;
-                status.ahead = a.parse().map_err(|_| INVALID)?;
-                status.behind = b.parse().map_err(|_| INVALID)?;
+                let (a, b) = s.split_once(" -").ok_or(msg_invalid())?;
+                status.ahead = a.parse().map_err(|_| msg_invalid())?;
+                status.behind = b.parse().map_err(|_| msg_invalid())?;
             }
             continue;
         }
@@ -169,11 +171,11 @@ fn parse(raw: &str) -> Result<Status, String> {
             Some(b'1') => 9,
             Some(b'2') => 10,
             Some(b'u') => 11,
-            _ => return Err(INVALID.into()),
+            _ => return Err(msg_invalid().into()),
         };
         let parts: Vec<_> = row.splitn(n, ' ').collect();
         if parts.len() != n || parts[1].len() != 2 || !parts[1].is_ascii() {
-            return Err(INVALID.into());
+            return Err(msg_invalid().into());
         }
         let xy = parts[1];
         let conflict = parts[0] == "u";
@@ -184,7 +186,7 @@ fn parse(raw: &str) -> Result<Status, String> {
                 index: xy[..1].replace('.', ""),
                 work: xy[1..].replace('.', ""),
                 old: if n == 10 {
-                    Some(rows.next().ok_or(INVALID)?.to_owned())
+                    Some(rows.next().ok_or(msg_invalid())?.to_owned())
                 } else {
                     None
                 },
@@ -195,7 +197,7 @@ fn parse(raw: &str) -> Result<Status, String> {
         );
     }
     if status.branch.is_empty() {
-        return Err(INVALID.into());
+        return Err(msg_invalid().into());
     }
     Ok(status)
 }
@@ -211,23 +213,23 @@ pub(super) struct Patch {
 impl Status {
     fn compare(t: &Target, entry: &Entry, main: &str, with_log: bool) -> Result<Self, String> {
         if entry.name == "main" {
-            return Err("请选择要与 main 对比的分支".into());
+            return Err(crate::language::text("Choose a branch to compare with main", "请选择要与 main 对比的分支").into());
         }
         if !oid(&entry.head) {
-            return Err("分支还没有提交，暂时无法对比".into());
+            return Err(crate::language::text("Branch has no commits to compare yet", "分支还没有提交，暂时无法对比").into());
         }
         let base = command::read(&t.root, &["merge-base", main, &entry.head])
-            .map_err(|_| "没有找到与 main 的共同祖先，请检查本地提交历史")?;
+            .map_err(|_| crate::language::text("No merge base with main. Check local commit history.", "没有找到与 main 的共同祖先，请检查本地提交历史"))?;
         let base = base.trim();
         if !oid(base) {
-            return Err(INVALID.into());
+            return Err(msg_invalid().into());
         }
         let range = format!("{main}..{}", entry.head);
         let count = if with_log {
             command::read(&t.root, &["rev-list", "--count", &range, "--"])?
                 .trim()
                 .parse()
-                .map_err(|_| INVALID)?
+                .map_err(|_| msg_invalid())?
         } else {
             0
         };
@@ -258,17 +260,17 @@ impl Status {
         let mut files = BTreeMap::new();
         let mut rows = raw.split_terminator('\0');
         while let Some(header) = rows.next() {
-            let parts: Vec<_> = header.strip_prefix(':').ok_or(INVALID)?.split(' ').collect();
+            let parts: Vec<_> = header.strip_prefix(':').ok_or(msg_invalid())?.split(' ').collect();
             let [before, after, _, _, status] = parts[..] else {
-                return Err(INVALID.into());
+                return Err(msg_invalid().into());
             };
-            let change = status.get(..1).ok_or(INVALID)?;
+            let change = status.get(..1).ok_or(msg_invalid())?;
             let old = if matches!(change, "R" | "C") {
-                Some(rows.next().ok_or(INVALID)?.into())
+                Some(rows.next().ok_or(msg_invalid())?.into())
             } else {
                 None
             };
-            let path = rows.next().ok_or(INVALID)?;
+            let path = rows.next().ok_or(msg_invalid())?;
             files.insert(
                 path.to_owned(),
                 File {
@@ -280,7 +282,7 @@ impl Status {
                 },
             );
             if files.len() > 12000 {
-                return Err("超过 12,000 个文件，请在终端核对分支差异".into());
+                return Err(crate::language::text("Over 12,000 files. Compare branches in the terminal.", "超过 12,000 个文件，请在终端核对分支差异").into());
             }
         }
         Ok(Self {
@@ -316,10 +318,10 @@ impl Status {
         )?;
         let mut s = parse(&raw)?;
         if s.files.len() > 12000 {
-            return Err("文件超过 12,000 个，请先在 .gitignore 中排除构建产物".into());
+            return Err(crate::language::text("Over 12,000 files. Exclude build outputs in .gitignore first.", "文件超过 12,000 个，请先在 .gitignore 中排除构建产物").into());
         }
         let dir = &t.git_dir;
-        let meta = dir.metadata().map_err(|_| INVALID)?;
+        let meta = dir.metadata().map_err(|_| msg_invalid())?;
         s.busy |= [
             "MERGE_HEAD",
             "rebase-apply",
@@ -347,7 +349,7 @@ impl Status {
                 s.busy,
                 raw,
             ))
-            .map_err(|_| INVALID)?,
+            .map_err(|_| msg_invalid())?,
         );
         Ok(s)
     }
@@ -426,18 +428,18 @@ impl Status {
     }
 
     pub fn patch(&self, t: &Target, scope: Scope, path: &str) -> Result<Patch, String> {
-        let file = self.files.get(path).ok_or(STALE)?;
+        let file = self.files.get(path).ok_or(msg_stale())?;
         let staged = scope == Scope::Staged || scope == Scope::Work && file.work.is_empty();
         let range = scope == Scope::Session && !self.base.is_empty();
         let compare = scope == Scope::Compare;
         if compare != self.comparison.is_some() {
-            return Err(STALE.into());
+            return Err(msg_stale().into());
         }
         if (scope == Scope::Session && !self.private && !file.related)
             || (scope == Scope::Staged && file.index.is_empty())
             || (scope == Scope::Work && !file.pending())
         {
-            return Err(STALE.into());
+            return Err(msg_stale().into());
         }
         if file.protected(path) {
             return Ok(Patch {
@@ -468,12 +470,12 @@ impl Status {
             // Only the Git-listed, in-tree regular file is previewed. Don't
             // walk through a newly substituted symlink to a different root.
             let full = t.root.join(path);
-            let m = fs::symlink_metadata(&full).map_err(|_| STALE)?;
+            let m = fs::symlink_metadata(&full).map_err(|_| msg_stale())?;
             if !m.is_file() || full.canonicalize().as_ref().ok() != Some(&full) {
-                return Err("未跟踪的链接或特殊文件，请在终端核对".into());
+                return Err(crate::language::text("Untracked link or special file. Check in the terminal.", "未跟踪的链接或特殊文件，请在终端核对").into());
             }
             if m.len() > command::MAX_PATCH as u64 {
-                return Err(command::TOO_LARGE.into());
+                return Err(command::msg_too_large().into());
             }
             args.extend(["--no-index", "--", "/dev/null", path]);
             kind = "new";

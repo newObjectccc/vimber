@@ -1,3 +1,4 @@
+import './fixtures/zh-CN.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILTINS, CLASSIC, activeTheme, appearance, catalogFor, editorTheme, findTheme,

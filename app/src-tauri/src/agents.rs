@@ -64,15 +64,15 @@ fn configured(home: &Path) -> (Vec<Agent>, Option<String>) {
     let raw = match fs::read_to_string(home.join("agents.json")) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (out, None),
-        Err(e) => return (out, Some(format!("无法读取 agents.json：{e}"))),
+        Err(e) => return (out, Some(crate::tr_format!("Can’t read agents.json · {e}", "无法读取 agents.json：{e}"))),
     };
     let Ok(custom) = serde_json::from_str::<Vec<Value>>(&raw) else {
-        return (out, Some("agents.json 格式错误，已保留内置 agent".into()));
+        return (out, Some(crate::language::text("Invalid agents.json. Built-in agents kept.", "agents.json 格式错误，已保留内置 agent").into()));
     };
     let mut problem = None;
     for (i, entry) in custom.into_iter().enumerate() {
         let Ok(mut agent) = serde_json::from_value::<Agent>(entry) else {
-            problem = Some(format!("agents.json 第 {} 项格式错误，已跳过", i + 1));
+            problem = Some(crate::tr_format!("Invalid entry {} in agents.json. Skipped.", "agents.json 第 {} 项格式错误，已跳过", i + 1));
             continue;
         };
         let key = &agent.key;
@@ -86,8 +86,8 @@ fn configured(home: &Path) -> (Vec<Agent>, Option<String>) {
             || (!agent.resume.is_empty()
                 && (agent.resume[0].trim().is_empty() || !agent.resume.iter().any(|v| v.contains("{id}"))))
         {
-            problem = Some(format!(
-                "已跳过 agents.json 中的 {}，请检查名称、快捷键和 {{id}} 参数",
+            problem = Some(crate::tr_format!(
+                "Skipped {} in agents.json. Check its name, shortcut and {{id}} argument.", "已跳过 agents.json 中的 {}，请检查名称、快捷键和 {{id}} 参数",
                 agent.id
             ));
             continue;
@@ -275,7 +275,7 @@ pub fn launch_with_context(
             // Never use --continue: two cards can share the same project.
             if let Some(id) = sid {
                 if !file.as_deref().is_some_and(|path| crate::grok::resumable(path, id)) {
-                    return Err("Grok 原会话文件缺失或写入未完成，已保留卡片。按 i 重试或 o 另开".into());
+                    return Err(crate::language::text("The original Grok session file is missing or incomplete. The card was kept. Press i to retry or o to start another session.", "Grok 原会话文件缺失或写入未完成，已保留卡片。按 i 重试或 o 另开").into());
                 }
             }
             let id = sid.map(s).unwrap_or_else(fresh);
@@ -308,7 +308,7 @@ pub fn launch_with_context(
             // otherwise run hooks with another client’s environment.
             // Codex still requires the user to trust this command in /hooks.
             let command = json!(shell_path(&hooks.consensus));
-            let hook = format!(r#"hooks.UserPromptSubmit=[{{hooks=[{{type="command",command={command},statusMessage="Vimber · 会话共识",timeout=5,additionalContextLimit=12000}}]}}]"#);
+            let hook = crate::tr_format!(r#"hooks.UserPromptSubmit=[{{hooks=[{{type="command",command={command},statusMessage="Vimber · Shared session context",timeout=5,additionalContextLimit=12000}}]}}]"#, r#"hooks.UserPromptSubmit=[{{hooks=[{{type="command",command={command},statusMessage="Vimber · 会话共识",timeout=5,additionalContextLimit=12000}}]}}]"#);
             if consensus { argv.extend([s("-c"), hook]); }
             if let Some(id) = sid {
                 argv.extend([s("resume"), s(id)]);
@@ -317,7 +317,7 @@ pub fn launch_with_context(
         }
         _ => {
             if sid.is_some() && agent.resume.is_empty() {
-                return Err(format!("{} 未配置恢复命令。原卡片已保留，按 o 另开", agent.id));
+                return Err(crate::tr_format!("No resume command for {}. The original card is kept. Press o to start another session.", "{} 未配置恢复命令。原卡片已保留，按 o 另开", agent.id));
             }
             if let Some(issue) = agent.issue {
                 return Err(issue.into());

@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { W, H, freeSpot } from '../model.js';
 import { esc } from '../ansi.js';
 import { brief, progress, closed, worker, badge, halted, reviewConcern, reviewLabel } from './inbox.js';
@@ -12,7 +13,7 @@ function makeCard(state, run, review, parent) {
   const cards = state.cards.filter(c => c.ws === run.workspace);
   const pos = parent ? planned(cards, parent) : freeSpot(cards, 0, 0, 1);
   const role = run.roles?.[Number(review)];
-  const title = role?.title || (review ? '复审 · ' : '') + brief(run.inputs[0]);
+  const title = role?.title || (review ? `${tr('Review ·')} ` : '') + brief(run.inputs[0]);
   const agent = role?.agent || run.agent;
   const startedAt = role?.startedAt || 0;
   state.cards.push({ id, ws: run.workspace, agent, title, named: true,
@@ -42,14 +43,14 @@ export function projectRuns(state, runs) {
 }
 
 export function policy(binding, card) {
-  if (!binding) return card.stationRun ? { blocked: '找不到这张卡片的流程记录，请在插件管理重新加载并核对' } : {};
+  if (!binding) return card.stationRun ? { blocked: tr('Workflow record missing for this card. Reload plugins in the manager and check again.') } : {};
   const { run, review } = binding;
   const sid = review ? run.reviewSid : run.sid;
-  if ((card.cwd || card.ws) !== (run.worktree || run.workspace)) return { blocked: '会话目录已变化，请在工作台核对流程' };
-  if (sid && card.sid !== sid) return { blocked: '会话 ID 已改变，请在工作台核对原记录' };
-  if (run.auto && worker(run)) return { blocked: '自动流程正在运行，请从流程图查看进度或停止' };
-  if (run.auto && !sid) return { blocked: '尚未收到确切会话 ID，已保留原记录' };
-  if (run.phase === 'uncertain') return { blocked: '前一次运行结果不明，请先核对流程' };
+  if ((card.cwd || card.ws) !== (run.worktree || run.workspace)) return { blocked: tr('Session directory changed. Check the workflow in Work Station.') };
+  if (sid && card.sid !== sid) return { blocked: tr('Session ID changed. Check the original record in Work Station.') };
+  if (run.auto && worker(run)) return { blocked: tr('Workflow running. Check progress or stop it in the workflow diagram.') };
+  if (run.auto && !sid) return { blocked: tr('Waiting for a confirmed session ID. Original record kept.') };
+  if (run.phase === 'uncertain') return { blocked: tr('Previous result uncertain. Check the workflow first.') };
   // New guided cards may receive their SID from a later terminal poll.
   // Once started, never let a failed resume silently become a fresh launch.
   return { strict: !!(run.auto || (!review && run.attached) || sid || card.sid || card.startedAt) };
@@ -70,8 +71,8 @@ export function flowBadge(binding) {
   const { run, review } = binding;
   const role = run.roles?.[Number(review)];
   if (role) return `<button class="flow-badge live" data-flow="${esc(run.id)}" title="${esc(role.destination)}">${esc(role.badge)}</button>`;
-  const label = review ? '复审' : '开发';
-  return `<button class="flow-badge ${badge(run)}" data-flow="${esc(run.id)}" title="查看派发记录与流程图">${label} · ${progress(run)} ↗</button>`;
+  const label = review ? tr('Review') : tr('Development');
+  return `<button class="flow-badge ${badge(run)}" data-flow="${esc(run.id)}" title="${tr('View assignment history and workflow')}">${label} · ${progress(run)} ↗</button>`;
 }
 
 export function flowPreview(binding) {
@@ -80,7 +81,7 @@ export function flowPreview(binding) {
   const role = run.roles?.[Number(review)];
   if (role) return `<div class="flow-preview">${esc(role.preview)}</div><div class="flow-info">${esc(role.detail)}</div>`;
   const info = review ? run.verdict : run.delivery;
-  const text = info || (review ? '独立会话核对验收条件、变更与测试结果' : run.inputs[0].body);
+  const text = info || (review ? tr('A separate session checks acceptance criteria, changes and test results') : run.inputs[0].body);
   return `<div class="flow-preview">${esc(text || run.inputs[0].title)}</div><div class="flow-info">${esc(run.message)}</div>`;
 }
 
@@ -93,13 +94,18 @@ export function flowSummary(binding) {
   if (role) return role.title;
   const inputs = review && run.reviewInputs?.length ? run.reviewInputs : run.inputs;
   const lines = [
-    (review ? '独立复审' : '开发任务') + '  ·  ' + progress(run),
+    (review ? tr('Independent review') : tr('Development task')) + '  ·  ' + progress(run),
     ...inputs.map(i => [brief(i), i.body].filter(Boolean).join('\n')),
-    !review && run.notes && '补充说明\n' + run.notes,
-    !review && run.feedback && '上次复审意见\n' + run.feedback,
-    !review && run.delivery && '交付摘要\n' + run.delivery,
-    run.verification && '验证记录\n' + run.verification,
-    review && run.verdict && '复审意见\n' + run.verdict,
+    !review && run.notes && `${tr('Additional instructions')}
+` + run.notes,
+    !review && run.feedback && `${tr('Previous review notes')}
+` + run.feedback,
+    !review && run.delivery && `${tr('Delivery summary')}
+` + run.delivery,
+    run.verification && `${tr('Verification record')}
+` + run.verification,
+    review && run.verdict && `${tr('Review notes')}
+` + run.verdict,
     run.message,
   ];
   return lines.filter(Boolean).join('\n\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
@@ -148,13 +154,13 @@ export function drawEdges(world, links) {
     svg += `<path class="${tone}" d="${run.reverse ? curve(to, from) : curve(from, to)}" ${ghost ? 'stroke-dasharray="6 6"' : ''} marker-end="url(#vc-arrow)"/>`;
     const gap = Math.abs(from.x - to.x) - W;
     if (gap >= 70) {
-      const label = run.relation ? esc(run.relation) : halted(run) ? '暂停' : ghost ? '等交付' : concern ? reviewLabel(run) : '复审';
+      const label = run.relation ? esc(run.relation) : halted(run) ? tr('Pause') : ghost ? tr('Awaiting delivery') : concern ? reviewLabel(run) : tr('Review');
       content += `<button data-flow="${esc(run.id)}" class="edge-tag ${tone}" style="left:${(from.x+to.x+W)/2}px;top:${(from.y+to.y+H)/2-16}px">${label}</button>`;
     }
     if (ghost) {
       content += `<button data-flow="${esc(run.id)}" class="flow-ghost ${tone}" style="left:${to.x}px;top:${to.y}px">
-        <span>◇　独立复审 · ${esc(run.agent)}</span><strong>${halted(run) ? '已暂停' : '等待开发交付'}</strong>
-        <small>${halted(run) ? '查看原因并处理 →' : '重读原任务，再启动新会话'}</small></button>`;
+        <span>${tr('◇　Independent review · {0}', esc(run.agent))}</span><strong>${halted(run) ? tr('Paused') : tr('Waiting for implementation')}</strong>
+        <small>${halted(run) ? tr('View and resolve →') : tr('Reread the task, then start a new session')}</small></button>`;
     }
   }
   const html = `<svg width="1" height="1" aria-hidden="true"><defs><marker id="vc-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="var(--dim)"/></marker></defs>${svg}</svg>` + content;

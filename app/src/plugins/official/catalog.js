@@ -1,3 +1,4 @@
+import { tr } from '../../i18n.js';
 import nacl from 'tweetnacl';
 import publishers from '../../../plugins/official-keys.json' with { type:'json' };
 import { bytes, DOMAIN, FORMAT, LIMIT, validatePayload } from '../../../plugins/driver-sdk/protocol.js';
@@ -21,29 +22,29 @@ function decode(value, length) {
 // Never trust a key, decoded object or URL supplied by a package. Verify the
 // exact domain-separated bytes again in the consumer before importing code.
 export function verifyDriver(source, expectedId) {
-  if (typeof source !== 'string' || bytes(source).length > LIMIT) throw Error('官方插件超过 512 KiB 或内容无效');
+  if (typeof source !== 'string' || bytes(source).length > LIMIT) throw Error(tr('Invalid official plugin or package exceeds 512 KiB'));
   let envelope, payload;
   try {
     envelope = JSON.parse(source);
     if (typeof envelope.payload !== 'string' || typeof envelope.signature !== 'string' ||
         Object.keys(envelope).length !== 3) throw Error();
     payload = JSON.parse(envelope.payload);
-  } catch { throw Error('官方插件包已损坏'); }
-  if (envelope.format !== FORMAT) throw Error('需要其他版本的 Vimber 插件格式');
+  } catch { throw Error(tr('Damaged official plugin package')); }
+  if (envelope.format !== FORMAT) throw Error(tr('Incompatible Vimber plugin format'));
   const id = payload?.id;
-  if (expectedId && id !== expectedId) throw Error('请选择与当前插件标识 ' + expectedId + ' 一致的安装包');
+  if (expectedId && id !== expectedId) throw Error(`${tr('Choose a package with the plugin ID')} ` + expectedId + ` ${tr('to match this installation')}`);
   const slot = slotFor(id);
-  if (!slot || !Object.hasOwn(publishers, id)) throw Error('无法确认这个插件的发布者');
+  if (!slot || !Object.hasOwn(publishers, id)) throw Error(tr('Can’t verify the publisher'));
   const publisher = publishers[id];
   try {
     if (!nacl.sign.detached.verify(bytes(DOMAIN + envelope.payload), decode(envelope.signature,64),
         decode(publisher.publicKey,32))) throw Error();
-  } catch { throw Error('官方插件签名无效，请重新下载。已安装的版本未更改。'); }
+  } catch { throw Error(tr('Invalid official plugin signature. Download it again. Installed version unchanged.')); }
   validatePayload(payload);
   const catalog = resolvePlugins([driverEntry(payload)]);
   if (payload.service !== publisher.service || payload.entry.version !== '0.1' ||
       catalog.issues.length || catalog.plugins[0]?.view.kind !== slot.kind)
-    throw Error('官方插件服务或入口与当前 Vimber 不兼容');
+    throw Error(tr('Official plugin service or entry incompatible with this version of Vimber'));
   return payload;
 }
 
@@ -63,7 +64,7 @@ export function driverCatalog(rows) {
     for (const name of ['previous','queued']) {
       if (!state.updates[name]) continue;
       try { state[name] = verifyDriver(state.updates[name],id).version; }
-      catch (error) { state.queueError = '缓存的插件包无法验证 · ' + error.message; }
+      catch (error) { state.queueError = `${tr('Can’t verify cached package ·')} ` + error.message; }
     }
     states.set(id,state);
     if (bundled) {
@@ -85,7 +86,7 @@ export async function fullCatalog(h) {
   const [legacy, official] = await Promise.all([
     catalog(h),
     driverCall(h,'catalog').then(driverCatalog).catch(e => ({
-      states:new Map(), files:[{file:'官方插件',error:String(e)}],
+      states:new Map(), files:[{file:tr('Official plugin'),error:String(e)}],
     })),
   ]);
   return {...legacy, official, files:[...official.files,...legacy.files]};
@@ -98,8 +99,8 @@ export function previewDriver(h, pack) {
   const plugin = after.plugins.find(p => p.id === pack.id && p.builtin);
   const conflict = h.registry.plugins.find(p => p.id !== pack.id &&
     !after.plugins.some(q => p.file === q.file && p.id === q.id));
-  if (conflict) throw Error('与「' + conflict.view.title + '」的命令或快捷键冲突');
+  if (conflict) throw Error(tr('Command or shortcut conflicts with “') + conflict.view.title + tr('” in your settings'));
   const issue = after.issues.find(i => !h.registry.issues.some(j => i.file === j.file && i.message === j.message));
-  if (!plugin || issue) throw Error(issue?.message || '插件入口与已有配置冲突');
+  if (!plugin || issue) throw Error(issue?.message || tr('Plugin entry conflicts with existing configuration'));
   return plugin;
 }

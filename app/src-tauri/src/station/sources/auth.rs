@@ -7,8 +7,12 @@ use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 
 static MEMORY: LazyLock<Mutex<HashMap<(String, String), String>>> = LazyLock::new(Default::default);
-const LOCKED: &str = "无法访问钥匙串，请重新连接数据源";
-const MISSING: &str = "本次启动尚未授权，请在数据源中重新连接";
+fn msg_locked() -> &'static str {
+    crate::language::text("Can’t access Keychain. Reconnect the data source.", "无法访问钥匙串，请重新连接数据源")
+}
+fn msg_missing() -> &'static str {
+    crate::language::text("No authorization for this run. Reconnect in Data sources.", "本次启动尚未授权，请在数据源中重新连接")
+}
 
 fn service(home: &Path) -> String {
     format!(
@@ -21,16 +25,16 @@ pub fn read(home: &Path, source: &str, remembered: bool) -> Result<String, Strin
     let svc = service(home);
     if let Some(value) = MEMORY
         .lock()
-        .map_err(|_| LOCKED)?
+        .map_err(|_| msg_locked())?
         .get(&(svc.clone(), source.to_string()))
     {
         return Ok(value.clone());
     }
     if !remembered {
-        return Err(MISSING.into());
+        return Err(msg_missing().into());
     }
-    let bytes = get_generic_password(&svc, source).map_err(|_| LOCKED)?;
-    String::from_utf8(bytes).map_err(|_| LOCKED.into())
+    let bytes = get_generic_password(&svc, source).map_err(|_| msg_locked())?;
+    String::from_utf8(bytes).map_err(|_| msg_locked().into())
 }
 
 pub fn has(home: &Path, source: &str) -> bool {
@@ -44,24 +48,24 @@ pub fn remove(home: &Path, source: &str, remembered: bool) -> Result<(), String>
     if remembered {
         if let Err(e) = delete_generic_password(&svc, source) {
             if e.code() != -25300 {
-                return Err("未能移除钥匙串中的令牌，请重试".into());
+                return Err(crate::language::text("Couldn’t remove token from Keychain. Retry.", "未能移除钥匙串中的令牌，请重试").into());
             }
         }
     }
-    MEMORY.lock().map_err(|_| LOCKED)?.remove(&(svc, source.to_string()));
+    MEMORY.lock().map_err(|_| msg_locked())?.remove(&(svc, source.to_string()));
     Ok(())
 }
 
 pub fn save(home: &Path, source: &str, token: &str, remember: bool, previous: bool) -> Result<(), String> {
     let svc = service(home);
     if remember {
-        set_generic_password(&svc, source, token.as_bytes()).map_err(|_| LOCKED)?;
+        set_generic_password(&svc, source, token.as_bytes()).map_err(|_| msg_locked())?;
     } else if previous {
         remove(home, source, true)?;
     }
     MEMORY
         .lock()
-        .map_err(|_| LOCKED)?
+        .map_err(|_| msg_locked())?
         .insert((svc, source.to_string()), token.to_string());
     Ok(())
 }

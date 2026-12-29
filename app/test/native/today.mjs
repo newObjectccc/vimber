@@ -133,7 +133,7 @@ let child;
 try {
   for (const p of [project,home+'/plugins',home+'/feeds']) mkdirSync(p);
   write('.zshenv','export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
-  write('state.json',{ws:project,cur:'one',workspaces:[{path:project,name:'payments',color:'#78dce8'}],
+  write('state.json',{language:'zh-CN',ws:project,cur:'one',workspaces:[{path:project,name:'payments',color:'#78dce8'}],
     cards:[{id:'one',ws:project,title:'灰度策略',agent:'fixture',x:0,y:0,named:true,preview:[]}]});
   write('fixture.cjs','('+fixture.toString()+')('+JSON.stringify(home)+')');
   write('agents.json',[{id:'fixture',key:'f',command:[process.execPath,home+'/fixture.cjs']}]);

@@ -1,3 +1,4 @@
+import { tr, language } from '../i18n.js';
 import { esc } from '../ansi.js';
 import { tabWithin } from '../focus.js';
 import { keyHint } from '../bindings/runtime.js';
@@ -147,28 +148,28 @@ export class PluginHost {
     }
   }
   guide() {
-    if (this.panel === 'manager') return {name:'PLUGIN',color:'blue',keys:[['u','检查更新'],['j k','移动'],['Tab','切换操作'],['Enter','选择'],['Esc','返回']]};
+    if (this.panel === 'manager') return {name:'PLUGIN',color:'blue',keys:[['u',tr('Check for updates')],['j k',tr('Move')],['Tab',tr('Switch action')],['Enter',tr('Select')],['Esc',tr('Back')]]};
     const own = this.driver?.guide?.();
     if (own) return own;
-    const keys = this.panel === 'today' ? [['j k', '选择'], ['Enter', '下一步'], ['l', '原文'], ['/', '搜索'], ['g','AI 整理'], ...(this.demo ? [] : [['⌘V','粘贴']])] :
-      this.panel === 'handoff' ? [['⌘↵','预览']] :
-      this.panel === 'inbox' ? [['j k', '选择'], ['/', '搜索'], ['Enter', '定位'], ['⌘↵', '预览'], ['a', '添加']] : [];
-    return { name: this.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Space','菜单'], ['Esc', '返回'], ['?', '帮助']] };
+    const keys = this.panel === 'today' ? [['j k', tr('Select')], ['Enter', tr('Next step')], ['l', tr('Original')], ['/', tr('Search')], ['g',tr('AI planning')], ...(this.demo ? [] : [['⌘V',tr('Paste')]])] :
+      this.panel === 'handoff' ? [['⌘↵',tr('Preview')]] :
+      this.panel === 'inbox' ? [['j k', tr('Select')], ['/', tr('Search')], ['Enter', tr('Locate')], ['⌘↵', tr('Preview')], ['a', tr('Add')]] : [];
+    return { name: this.panel === 'flow' ? 'FLOW' : 'PLUGIN', color: 'blue', keys: [...keys, ['Space',tr('Menu')], ['Esc', tr('Back')], ['?', tr('Help')]] };
   }
   helpGroups() {
     const rows = [...this.registry.active.map(p => [':' + p.command + '  ' + (p.keys.open || ''), p.view.title]),
-      [':plugins  Space P', '插件管理 · 安装、启停与重新加载'],
-      ['Space C  :colorscheme', '预览和选择主题 · 跟随系统'],
-      ['Space t  Space e', '切换窗口透明度 · 显示或隐藏侧栏'],
-      ['Space ,  :set', '编辑外观配置 · 查看或试用设置'],
-      ['⌘;  Esc', '回到画布 · 返回上一层']];
-    for (const a of this.sessionActions) rows.splice(1, 0, [a.display, a.label + ' · 画布、阅读或终端']);
+      [':plugins  Space P', tr('Plugins · Install, enable, disable and reload')],
+      ['Space C  :colorscheme', tr('Preview and choose a theme · Follow system')],
+      ['Space t  Space e', tr('Change window opacity · Show or hide sidebar')],
+      ['Space ,  :set', tr('Edit appearance · View or try settings')],
+      ['⌘;  Esc', tr('Canvas · Go up a level')]];
+    for (const a of this.sessionActions) rows.splice(1, 0, [a.display, a.label + ` ${tr('· Canvas, reader or terminal')}`]);
     for (const d of this.activeDrivers) if (d.helpWhenHidden) rows.push(...d.help());
     if (this.registry.active.some(p => ['dailyBrief', 'taskList'].includes(p.view.kind))) rows.push(
-      ['今天  j k  Enter  l', '选择 · 进入下一步 · 看原文或查看会话'],
-      ['今天  ⌘V', '从剪贴板粘贴文字，先预览再加入今天'],
-      ['今天  g  a  s  /', '整理今天 · 粘贴需求 · 稍后再看 · 搜索全部资料'],
-      ['全部资料  j k  /  Enter  ⌘↵', '选择 · 搜索 · 定位 · 预览派发']);
+      [tr('Today  j k  Enter  l'), tr('Select · Next step · View original or session')],
+      [tr('Today  ⌘V'), tr('Paste text and preview it before adding to Today')],
+      [tr('Today  g  a  s  /'), tr('Organize Today · Paste request · Later · Search all material')],
+      [tr('All material  j k  /  Enter  ⌘↵'), tr('Select · Search · Locate · Preview assignment')]);
     const active = this.driver?.helpTitle && this.driver.help?.();
     return { rows, extra: active?.length ? [[this.driver.helpTitle, active]] : [] };
   }
@@ -191,7 +192,13 @@ export class PluginHost {
 
   async start() {
     try { await this.reload(); void checkUpdates(this); }
-    catch (e) { this.error = String(e); this.host.notice('插件未能加载 · :plugins 可重试'); }
+    catch (e) { this.error = String(e); this.host.notice(tr('Plugin load failed · :plugins to retry')); }
+  }
+
+  languageChanged() {
+    this.dayCache.clear();
+    for (const { driver } of this.officialDrivers?.values() || []) driver.setLanguage?.(language);
+    this.paint({ scroll:true });
   }
 
   reload() {
@@ -233,7 +240,7 @@ export class PluginHost {
     // A station sync error must not leave a newly installed panel unmounted.
     if (!offline) {
       try { await this.refresh(); }
-      catch (e) { this.error = '工作台同步失败 · ' + String(e); }
+      catch (e) { this.error = `${tr('Work Station sync failed ·')} ` + String(e); }
     }
     if (this.visible && (offline || this.error || this.driver && !this.mounted)) this.paint();
     this.host.render();
@@ -310,7 +317,7 @@ export class PluginHost {
     return this.registry.active.map(p => ({ type: 'plugin', key: 'plugin:' + p.id, plugin: p }));
   }
   shortcuts() {
-    return [...this.registry.active.filter(p => p.keys.open).map(p => [p.keys.open.at(-1), p.view.title]), ['P', '插件管理']];
+    return [...this.registry.active.filter(p => p.keys.open).map(p => [p.keys.open.at(-1), p.view.title]), ['P', tr('Plugin manager')]];
   }
   sidebar(row, selected) {
     const p = row.plugin;
@@ -320,7 +327,7 @@ export class PluginHost {
     const count = driver ? driver.count?.() || 0 :
       daily ? this.dayFor(p, active && this.demo).count :
       active && this.demo ? inbox(this.data, p).pending.length : this.pendingCount(p);
-    const caption = driver?.caption && count ? ` · ${driver.caption(count)}` : count ? ` · ${count} 件待办${daily ? '和待回应会话' : ''}` : '';
+    const caption = driver?.caption && count ? ` · ${driver.caption(count)}` : count ? ` ${daily ? tr('· {0} tasks and sessions awaiting replies', count) : count === 1 ? tr('· 1 task') : tr('· {0} tasks', count)}` : '';
     const shortcut = keyHint('plugin.' + p.id,p.keys.open ? 'Space ' + p.keys.open.at(-1) : '');
     const label = esc(`${p.view.title} · :${p.command}${shortcut ? ' · ' + shortcut : ''}${caption}`);
     return `<button type="button" tabindex="-1" class="row vc-entry${active ? ' on' : ''}${selected ? ' sel' : ''}" data-plugin="${esc(p.id)}"
@@ -334,8 +341,8 @@ export class PluginHost {
     const active = this.panel === 'manager';
     const key = esc(keyHint('menu.plugins','Space P'));
     return `<button type="button" tabindex="-1" class="vc-manage${active ? ' on' : ''}" data-manage
-      ${active ? 'aria-current="page"' : ''} aria-label="管理插件${updates ? " · 可更新 " + updates : ""} · :plugins · ${key}" title="管理插件${updates ? " · 可更新 " + updates : ""} · :plugins · ${key}">${icon('plugin')}
-      <span class="t">插件${updates ? '<b class="vu-count">↑ '+updates+'</b>' : ''}${this.registry.issues.length || this.error ? ' · 检查配置' : ''}</span><span class="a">${key.replace(/^Space /,'␣ ')}</span></button>`;
+      ${active ? 'aria-current="page"' : ''} aria-label="${tr('Manage plugins{0} · :plugins · {1}', updates ? ` ${tr('· Update available')} ` + updates : "", key)}" title="${tr('Manage plugins{0} · :plugins · {1}', updates ? ` ${tr('· Update available')} ` + updates : "", key)}">${icon('plugin')}
+      <span class="t">${tr('Plugins{0}{1}', updates ? '<b class="vu-count">↑ '+updates+'</b>' : '', this.registry.issues.length || this.error ? ` ${tr('· Check configuration')}` : '')}</span><span class="a">${key.replace(/^Space /,'␣ ')}</span></button>`;
   }
   command(name) {
     if (name === 'plugins') { this.manage(); return true; }
@@ -405,17 +412,17 @@ export class PluginHost {
       const launch = driver.launch?.(id,this.real);
       if (!launch) continue;
       const spec = this.registry.active.find(p => this.forSpec(p) === driver);
-      if (!spec) return this.host.notice('请先启用对应的流程插件');
+      if (!spec) return this.host.notice(tr('Enable the matching workflow plugin first'));
       return this.open(spec, false, launch);
     }
     if (this.real.launches?.some(launch => launch.id === id) || this.real.delegations?.some(d => d.id === id))
-      return this.host.notice('请在 :plugins 中安装并启用对应的流程插件');
+      return this.host.notice(tr('Install and enable the matching workflow plugin in :plugins'));
     const run = (fromCanvas || fromManager ? this.real : this.data).runs.find(r => r.id === id);
-    if (!run) return this.notice('找不到这次派发记录', true);
+    if (!run) return this.notice(tr('Assignment record not found'), true);
     this.unmount();
     if (fromCanvas || fromManager) {
       this.spec = this.registry.plugins.find(p => p.id === run.plugin) ||
-        { id: run.plugin, enabled: false, view: { title: '流程记录' }, opts: { sources: [] } };
+        { id: run.plugin, enabled: false, view: { title: tr('Workflow history') }, opts: { sources: [] } };
       this.demo = false;
     }
     if (this.panel !== 'flow') this.flowBack = this.panel === 'inbox' ? 'inbox' : this.home;
@@ -505,14 +512,14 @@ export class PluginHost {
       return;
     }
     if (!this.views) {
-      this.page.innerHTML = '<div class="vc-blank" role="status">正在打开…</div>';
+      this.page.innerHTML = `<div class="vc-blank" role="status">${tr('Opening…')}</div>`;
       this.loading ||= Promise.all([import('./views.js'), import('./panels.js'), import('./actions.js'), import('./day-actions.js'), import('./packages/gallery.js')])
         .then(([views, panels, actions, daily, gallery]) => {
           this.views = { ...views, ...panels, ...actions, ...daily, ...gallery };
           this.paint();
         }).catch(() => {
           this.loading = null;
-          this.page.innerHTML = errorBox('加载插件视图失败，按 Esc 返回后重试。');
+          this.page.innerHTML = errorBox(tr('Can’t load the plugin view. Press Esc to go back and retry.'));
         });
       return;
     }
@@ -537,7 +544,7 @@ export class PluginHost {
     } else if (this.panel === 'handoff') {
       const row = this.selectedRow();
       if (row?.kind !== 'pending' || row.item.version !== this.form?.item.version) {
-        this.panel = this.home; this.paint(); this.notice('资料已经变化，请核对最新内容后重新派发。',true); return;
+        this.panel = this.home; this.paint(); this.notice(tr('Material changed. Check the latest content and assign again.'),true); return;
       }
       this.page.innerHTML = this.views.handoff(this,detail);
     }
@@ -552,7 +559,7 @@ export class PluginHost {
       if (this.searching && input && input === document.activeElement) {
         const group = inbox(this.data, this.spec);
         this.page.querySelector('.vc-head').outerHTML = header(this);
-        this.page.querySelector('.vc-pending').textContent = group.pending.length + ' 待派发';
+        this.page.querySelector('.vc-pending').textContent = group.pending.length + ` ${tr('Queued')}`;
         this.page.querySelector('.vc-collection').innerHTML = collection(this, group);
         this.page.querySelector('.vc-detail').innerHTML = detail(this);
       } else {
@@ -599,9 +606,9 @@ export class PluginHost {
     this.onSubmit = onSubmit;
     this.canSubmit = canSubmit;
     this.dialog.setAttribute('aria-label', title);
-    this.dialog.innerHTML = `<form><div class="vc-row vc-dialog-top"><h2>${esc(title)}</h2><span class="vc-spacer"></span>${small('dismiss', '关闭', 'x')}</div>
+    this.dialog.innerHTML = `<form><div class="vc-row vc-dialog-top"><h2>${esc(title)}</h2><span class="vc-spacer"></span>${small('dismiss', tr('Close'), 'x')}</div>
       <div class="vc-dialog-body">${body}<div class="vc-dialog-error"></div></div><div class="vc-actions vc-dialog-foot">
-      ${button('dismiss', ok ? '取消' : '关闭', '', 'quiet')}
+      ${button('dismiss', ok ? tr('Cancel') : tr('Close'), '', 'quiet')}
       ${ok ? `<button class="vc-button ${destructive ? 'stop' : 'primary'}" type="submit">${esc(ok)}</button>` : ''}</div></form>`;
     this.dialog.showModal();
     this.dialog.querySelector('input:not([type=checkbox]),textarea')?.focus();
@@ -613,7 +620,7 @@ export class PluginHost {
     this.submitting = true;
     const form = e.target, values = new FormData(form), submit = form.querySelector('[type="submit"]'), label = submit.textContent;
     form.querySelector('.vc-dialog-error').replaceChildren();
-    submit.textContent = '处理中…'; submit.disabled = true;
+    submit.textContent = tr('Processing…'); submit.disabled = true;
     try {
       await this.onSubmit(values);
       this.dialog.close();
@@ -633,7 +640,7 @@ export class PluginHost {
     try {
       const result = await this.rpc('sync', { config: { source, ...config } });
       await this.refresh();
-      if (!silent) this.notice(sourceName(source) + (result.more ? ' 已同步一批，可以继续同步' : ' 同步完成'));
+      if (!silent) this.notice(sourceName(source) + (result.more ? ` ${tr('Batch synced. More items available.')}` : ` ${tr('Sync complete')}`));
     } catch (error) {
       this.syncErrors.set(source, String(error));
       if (silent) this.notice(sourceName(source) + ' · ' + error, true);
@@ -649,9 +656,9 @@ export class PluginHost {
       const feed = this.feeds.find(f => f.source === source);
       return source.startsWith('file.') || (feed?.connected && (!auto || Date.now() - feed.at > 5 * 60 * 1000));
     });
-    if (!ready.length && !auto) return this.notice('请先在数据源中连接账号。');
+    if (!ready.length && !auto) return this.notice(tr('Connect your account in Sources first.'));
     await Promise.all(ready.map(source => this.syncSource(source, {}, true)));
-    if (!auto && ready.every(s => !this.syncErrors.has(s))) this.notice('同步完成');
+    if (!auto && ready.every(s => !this.syncErrors.has(s))) this.notice(tr('Sync complete'));
   }
 
   async act(op, data = {}) {
@@ -660,7 +667,7 @@ export class PluginHost {
     this.acting = true;
     const trigger = ['dispatch','quick-auto'].includes(op) && this.page.querySelector('[data-op="'+op+'"]');
     const caption = trigger && trigger.innerHTML;
-    if (trigger) { trigger.disabled = true; trigger.textContent = '正在处理…'; }
+    if (trigger) { trigger.disabled = true; trigger.textContent = tr('Working…'); }
     try {
       if (!this.views) await this.loading;
       if (this.visible && this.views) await this.views.operate(this, op, data);
@@ -738,11 +745,11 @@ export class PluginHost {
 
   help() {
     if (this.driver) return this.driver.where?.() || this.spec.id;
-    if (this.panel === 'manager') return '安装、授权与更新';
-    if (this.panel === 'today') return this.demo ? '今日示例 · 不调用 Agent' : '今天';
-    if (this.panel === 'handoff') return '确认派发';
-    if (this.panel === 'sources') return '数据源 · 只读同步';
-    if (this.panel === 'flow') return phaseName[this.run?.phase] || '流程图';
-    return [this.demo ? '示例' : '我的任务', this.selectedRow()?.item.title].filter(Boolean).join(' · ');
+    if (this.panel === 'manager') return tr('Installation, permissions and updates');
+    if (this.panel === 'today') return this.demo ? tr('Today demo · No agent calls') : tr('Today');
+    if (this.panel === 'handoff') return tr('Confirm assignment');
+    if (this.panel === 'sources') return tr('Sources · Read-only sync');
+    if (this.panel === 'flow') return phaseName[this.run?.phase] || tr('Workflow diagram');
+    return [this.demo ? tr('Demo') : tr('My tasks'), this.selectedRow()?.item.title].filter(Boolean).join(' · ');
   }
 }

@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { language, localize, restoreLanguage } from './i18n.js';
 import { render } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { createClient, blank } from './client.js';
@@ -8,7 +9,12 @@ import { Start } from './start.jsx';
 import { Sessions } from './sessions.jsx';
 import './style.css';
 
+restoreLanguage();
+localize(() => { document.documentElement.lang = language; });
+
 function Companion() {
+  const [, repaint] = useState(language);
+  useEffect(() => localize(() => repaint(language)), []);
   const [demo, setDemo] = useState(__DEMO__);
   const [view, update] = useState({ ...blank(), stage: 'loading' });
   const client = useMemo(() => demo

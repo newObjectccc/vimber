@@ -4,15 +4,15 @@
   "items": [
     {
       "id": "WEB-18",
-      "title": "补全搜索框的键盘操作",
-      "body": "上下方向键选择建议，Esc 关闭建议并保留当前输入。用键盘复测焦点顺序。",
+      "title": "Complete keyboard navigation in search",
+      "body": "Use the arrow keys to select a suggestion. Esc should dismiss the list and preserve the query. Check keyboard focus order.",
       "project": "WEB",
       "priority": 2
     },
     {
       "id": "WEB-24",
-      "title": "整理空状态文案",
-      "body": "列表为空时给出下一步操作，筛选无结果时允许清除筛选。",
+      "title": "Improve empty list messages",
+      "body": "Offer a next step for an empty list. When no items match, let the user clear the filters.",
       "project": "WEB",
       "priority": 3
     }

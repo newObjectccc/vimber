@@ -39,48 +39,50 @@ struct Stream {
     message: String,
 }
 
-const BAD: &str = "没有收到完整、唯一的 Codex 交付回执。请核对会话，系统不会自动重发";
+fn msg_bad() -> &'static str {
+    crate::language::text("No complete, unique Codex delivery receipt. Check the session. Vimber won’t resend automatically.", "没有收到完整、唯一的 Codex 交付回执。请核对会话，系统不会自动重发")
+}
 
 impl Stream {
     fn event(&mut self, v: Value) -> Result<(), String> {
         match v["type"].as_str() {
             Some("thread.started") if self.sid.is_none() && !self.started => {
-                let id = v["thread_id"].as_str().ok_or(BAD)?;
-                uuid::Uuid::parse_str(id).map_err(|_| BAD)?;
+                let id = v["thread_id"].as_str().ok_or(msg_bad())?;
+                uuid::Uuid::parse_str(id).map_err(|_| msg_bad())?;
                 self.sid = Some(id.to_string());
             }
             Some("turn.started") if self.sid.is_some() && !self.started => self.started = true,
             // Codex can report a non-fatal model metadata warning before
             // turn.started. A warning is neither a receipt nor a failed turn.
             Some("item.completed") if v["item"]["type"] == "error" && v["item"]["severity"] == "warning" => (),
-            Some("item.completed") if v["item"]["type"] == "error" => return Err(BAD.into()),
+            Some("item.completed") if v["item"]["type"] == "error" => return Err(msg_bad().into()),
             Some("item.completed") if self.started && !self.complete => {
                 if v["item"]["type"] == "agent_message" {
-                    self.message = v["item"]["text"].as_str().ok_or(BAD)?.to_string();
+                    self.message = v["item"]["text"].as_str().ok_or(msg_bad())?.to_string();
                 }
             }
             Some("turn.completed") if self.started && !self.complete => self.complete = true,
             Some("item.started" | "item.updated" | "warning") => (),
             Some("turn.failed" | "error") => {
-                return Err("Codex 返回失败，请检查本机登录、模型和额度，核对实际进度后再处理".into())
+                return Err(crate::language::text("Codex failed. Check local sign-in, model and quota. Verify actual progress first.", "Codex 返回失败，请检查本机登录、模型和额度，核对实际进度后再处理").into())
             }
-            _ => return Err(BAD.into()),
+            _ => return Err(msg_bad().into()),
         }
         Ok(())
     }
 
     fn receipt(self, review: bool) -> Result<Receipt, String> {
         if !self.complete || self.sid.is_none() {
-            return Err(BAD.into());
+            return Err(msg_bad().into());
         }
-        let mut result: Receipt = serde_json::from_str(&self.message).map_err(|_| BAD)?;
+        let mut result: Receipt = serde_json::from_str(&self.message).map_err(|_| msg_bad())?;
         result.summary = clean(&result.summary, 8000);
         result.verification = clean(&result.verification, 4000);
         if !choices(review).contains(&result.status.as_str())
             || result.summary.is_empty()
             || result.verification.is_empty()
         {
-            return Err(BAD.into());
+            return Err(msg_bad().into());
         }
         Ok(result)
     }
@@ -120,9 +122,9 @@ fn write_schema(dir: &Path, shape: Value) -> Result<Schema, String> {
         .write(true)
         .mode(0o600)
         .open(&path)
-        .map_err(|_| "无法创建回执格式")?;
+        .map_err(|_| crate::language::text("Couldn’t create receipt schema", "无法创建回执格式"))?;
     f.write_all(shape.to_string().as_bytes())
-        .map_err(|_| "无法写入回执格式")?;
+        .map_err(|_| crate::language::text("Couldn’t write receipt schema", "无法写入回执格式"))?;
     Ok(Schema(path))
 }
 
@@ -134,7 +136,7 @@ pub(super) struct Runtime {
 impl Runtime {
     pub fn codex() -> Result<Self, String> {
         Ok(Self {
-            program: env::which("codex").ok_or("找不到 codex，请安装 CLI 或使用手动派发")?,
+            program: env::which("codex").ok_or(crate::language::text("codex not found. Install the CLI or assign manually.", "找不到 codex，请安装 CLI 或使用手动派发"))?,
             env: env::login_env().clone(),
         })
     }
@@ -198,7 +200,7 @@ impl Runtime {
         fs::DirBuilder::new()
             .mode(0o700)
             .create(&path)
-            .map_err(|_| "无法创建临时目录")?;
+            .map_err(|_| crate::language::text("Can’t create temporary folder", "无法创建临时目录"))?;
         let dir = Scratch(path);
         let schema = write_schema(&dir.0, shape)?;
         let mut cmd = Command::new(&self.program);
@@ -257,7 +259,7 @@ impl Runtime {
         cmd.arg("--output-schema").arg(&schema.0).arg("-");
         let out = Self::execute(cmd, prompt, Duration::from_secs(100), None, tick)?;
         if !out.complete || out.sid.is_none() || out.message.len() > 128 * 1024 {
-            return Err("没有收到完整的整理结果".into());
+            return Err(crate::language::text("No complete briefing result received", "没有收到完整的整理结果").into());
         }
         Ok(out.message)
     }
@@ -276,7 +278,7 @@ impl Runtime {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|_| "启动 Codex 失败，请检查 CLI 版本和路径")?;
+            .map_err(|_| crate::language::text("Can’t start Codex. Check the CLI version and path.", "启动 Codex 失败，请检查 CLI 版本和路径"))?;
         let job = card.map(|id| crate::resources::track(id, child.id()));
         let mut stdin = child.stdin.take().unwrap();
         let writer = thread::spawn(move || stdin.write_all(prompt.as_bytes()));
@@ -313,17 +315,17 @@ impl Runtime {
             loop {
                 if checked.elapsed() > Duration::from_millis(350) {
                     if start.elapsed() > timeout {
-                        return Err("Codex 执行超时，已停止，请核对运行结果".into());
+                        return Err(crate::language::text("Codex timed out and was stopped. Check the result.", "Codex 执行超时，已停止，请核对运行结果").into());
                     }
                     tick(None)?;
                     checked = Instant::now();
                 }
                 if eof {
-                    if let Some(status) = child.try_wait().map_err(|_| BAD)? {
+                    if let Some(status) = child.try_wait().map_err(|_| msg_bad())? {
                         return if status.success() {
                             Ok(())
                         } else {
-                            Err("Codex 异常退出，请检查本机登录及 CLI 版本。不会自动重发".into())
+                            Err(crate::language::text("Codex exited unexpectedly. Check local sign-in and CLI version. No automatic retry.", "Codex 异常退出，请检查本机登录及 CLI 版本。不会自动重发").into())
                         };
                     }
                     thread::park_timeout(Duration::from_millis(80));
@@ -355,8 +357,8 @@ impl Runtime {
         drop(job);
         drop(rx);
         outcome?;
-        reader.join().map_err(|_| BAD)?;
-        writer.join().map_err(|_| BAD)?.map_err(|_| BAD)?;
+        reader.join().map_err(|_| msg_bad())?;
+        writer.join().map_err(|_| msg_bad())?.map_err(|_| msg_bad())?;
         Ok(stream)
     }
 }

@@ -85,7 +85,7 @@ for (const [i,c] of state.cards.entries()) {
   write('.codex/sessions/2026/12/27/rollout-2026-12-27-'+sid+'.jsonl', rows.map(r=>JSON.stringify(r)).join('\n')+'\n');
   write('status/'+c.id+'.run',{key:c.id+'-'+randomUUID(),sid,agent:'codex',cwd:dir,started_at:100,code_base:base});
 }
-write('state.json',{...state,alpha:0});
+write('state.json',{...state,alpha:0,language:'zh-CN'});
 write('.zshenv','export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
 write('config','include colors.conf\n');
 write('colors.conf','# default\n');

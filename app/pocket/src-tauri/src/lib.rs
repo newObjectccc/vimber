@@ -14,7 +14,7 @@ use ios::{load_pairing, open_web_page, save_apk, save_pairing, transfer_active};
 
 #[cfg(mobile)]
 fn page_url(raw: &str) -> Result<String, String> {
-    let url = tauri::Url::parse(raw).map_err(|_| "网址无效")?;
+    let url = tauri::Url::parse(raw).map_err(|_| "Invalid URL.")?;
     if raw.len() > 8192
         || !matches!(url.scheme(), "http" | "https")
         || !url.username().is_empty()
@@ -24,7 +24,7 @@ fn page_url(raw: &str) -> Result<String, String> {
             None | Some("tauri.localhost" | "ipc.localhost")
         )
     {
-        return Err("只支持网页链接".into());
+        return Err("Only web links are supported.".into());
     }
     Ok(url.to_string())
 }

@@ -1,3 +1,4 @@
+import './fixtures/zh-CN.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TEMPLATE, fontChain, parseConfig, parseValue, themeVars, windowColor } from '../src/config.js';

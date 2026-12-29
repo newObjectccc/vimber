@@ -27,12 +27,12 @@ pub fn markdown(path: &Path) -> Result<Reading, String> {
     bytes.truncate(VIEW_BYTES);
     if let Err(err) = std::str::from_utf8(&bytes) {
         if !partial || err.error_len().is_some() {
-            return Err("请用 UTF-8 保存共识".into());
+            return Err(crate::language::text("Save shared context as UTF-8", "请用 UTF-8 保存共识").into());
         }
         bytes.truncate(err.valid_up_to());
     }
     let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
-    if text.contains('\0') { return Err("共识需要纯文本 Markdown".into()); }
+    if text.contains('\0') { return Err(crate::language::text("Shared context requires plain-text Markdown", "共识需要纯文本 Markdown").into()); }
     Ok(Reading { text, partial })
 }
 
@@ -49,7 +49,7 @@ fn tail(text: String, partial: bool) -> Reading {
 
 pub fn scrollback(tmux: &Tmux, id: &str) -> Result<Reading, String> {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
-        return Err("无效的卡片编号".into());
+        return Err(crate::language::text("Invalid card ID", "无效的卡片编号").into());
     }
     // Join soft wraps so a search can span the old terminal's right edge.
     let text = tmux.run(&["capture-pane", "-p", "-e", "-J", "-S", "-", "-t", &format!("=vc-{id}:")])?;
@@ -101,6 +101,7 @@ pub(crate) fn visible_text(user: bool, parts: Vec<&str>) -> Option<String> {
         let s = s.trim_start();
         !s.is_empty() && !(user && ["<system-reminder", "<environment_context", "<permissions instructions",
             "以下是用户为本会话连接的 Markdown 共识", "本轮没有生效的画布共识",
+            "The user linked the following Markdown context to this session for this turn only.", "No canvas context applies to this turn.",
             "<INSTRUCTIONS>", "# AGENTS.md instructions", "<user_instructions", "<turn_aborted",
             "<local-command-", "<command-", "Conversation history has been compacted", "Background Execute command finished."]
             .iter().any(|prefix| s.starts_with(prefix)))
@@ -139,7 +140,7 @@ fn parse_log(file: File, agent: &str, sid: &str) -> Option<Reading> {
                 text.push_str("\n\n");
             }
             text.push_str("── ");
-            text.push_str(if user { "你" } else { agent });
+            text.push_str(if user { crate::language::text("You", "你") } else { agent });
             text.push_str(" ──");
             last = Some(user);
         }
@@ -195,16 +196,16 @@ fn last_reply(agent: &str, bytes: &[u8], partial: bool) -> Option<String> {
 
 #[tauri::command(async)]
 pub fn latest_reply(agent: String, sid: String) -> Result<String, String> {
-    let path = history::root(&agent).and_then(|root| log_path(&root, &agent, &sid)).ok_or("没有找到这个会话的回答。可用 yv 复制卡片预览")?;
+    let path = history::root(&agent).and_then(|root| log_path(&root, &agent, &sid)).ok_or(crate::language::text("No replies found for this session. Use yv to copy the card preview.", "没有找到这个会话的回答。可用 yv 复制卡片预览"))?;
     let file = File::open(path).map_err(|e| e.to_string())?;
-    let (bytes, partial) = read_tail(file).ok_or("无法读取会话记录")?;
+    let (bytes, partial) = read_tail(file).ok_or(crate::language::text("Can’t read session history", "无法读取会话记录"))?;
     let text = if agent == "grok" {
         crate::grok::last_reply(&bytes, partial, &sid)
     } else {
         last_reply(&agent, &bytes, partial)
-    }.ok_or("最近的会话记录中没有可复制的回答")?;
+    }.ok_or(crate::language::text("No copyable reply in recent history", "最近的会话记录中没有可复制的回答"))?;
     if text.len() > VIEW_BYTES {
-        return Err("回答超过 2 MiB".into());
+        return Err(crate::language::text("Reply exceeds 2 MiB", "回答超过 2 MiB").into());
     }
     Ok(text)
 }
@@ -253,7 +254,8 @@ mod tests {
         assert_eq!(message("droid", &parts), Some((false, "visible".into())));
         let meta = json!({"type":"user","isMeta":true,"message":{"role":"user","content":"hidden"}});
         assert!(message("claude", &meta).is_none());
-        for text in ["以下是用户为本会话连接的 Markdown 共识\\nprivate", "本轮没有生效的画布共识。"] {
+        for text in ["The user linked the following Markdown context to this session for this turn only. notes", "No canvas context applies to this turn.",
+            "以下是用户为本会话连接的 Markdown 共识\\nprivate", "本轮没有生效的画布共识。"] {
             let context = json!({"type":"user","message":{"role":"user","content":text}});
             assert!(message("claude", &context).is_none());
         }
@@ -264,6 +266,7 @@ mod tests {
 
     #[test]
     fn locates_only_the_requested_log_and_skips_incomplete_lines() {
+        crate::language::set(Some("zh-CN"));
         let home = std::env::temp_dir().join(format!("vc-read-{}", uuid::Uuid::new_v4()));
         let dir = home.join(".pi/agent/sessions/project");
         fs::create_dir_all(&dir).unwrap();
@@ -289,6 +292,7 @@ mod tests {
 
     #[test]
     fn long_log_keeps_complete_records_at_the_cut() {
+        crate::language::set(Some("zh-CN"));
         use std::io::Write;
         let path = std::env::temp_dir().join(format!("vc-log-{}", uuid::Uuid::new_v4()));
         let line = b"{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"edge\"}}\n";

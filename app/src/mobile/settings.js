@@ -1,6 +1,7 @@
+import { tr } from './i18n.js';
 import { endpoint, validHostKey } from './wire.js';
 
-export const emptySettings = () => ({ v: 1, name: '我的 Mac', relay: '', hostKey: '', devices: [] });
+export const emptySettings = () => ({ v: 1, name: tr('My Mac'), relay: '', hostKey: '', devices: [] });
 
 // Only the Mac can grant a directory. Existing devices have no such grant.
 export const validProjectRoot = p => typeof p === 'string' && p.startsWith('/') &&
@@ -37,6 +38,6 @@ export function readSettings(raw, local = false) {
     }
     return config;
   } catch {
-    throw Error('配对记录无法读取，已暂停移动端访问。请检查 Mac 钥匙串。');
+    throw Error(tr('Can’t read pairing records. Mobile access is paused. Check Mac Keychain.'));
   }
 }

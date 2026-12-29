@@ -1,3 +1,6 @@
+import { setLanguage, language, normalizeLanguage } from './language.js';
+import { bindShell } from './shell.js';
+import { tr, localize } from './i18n.js';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { W, H, STEP, OPP, freeSpot, nearest, order, bbox, previewLines, titleFrom } from './model.js';
@@ -50,11 +53,15 @@ import { isConsensus, consensusGraph, toLayout, fromLayout, pair, connected, sup
 import { createLinkPicker, LINK_MENU } from './link-picker.js';
 import './consensus.css';
 
+bindShell(document);
 const WS_COLORS = ['#fc9867', '#a9dc76', '#ab9df2', '#78dce8', '#ffd866', '#ff6188'];
 const bindings = createBindings();
 const TOOLS = { i: 'agent', e: 'nvim', y: 'yazi' };
 const COLOR = { markdown: 'var(--magenta)', note: 'var(--magenta)', planned: 'var(--blue)', error: 'var(--orange)', blocked: 'var(--orange)', working: 'var(--yellow)', waiting: 'var(--red)', done: 'var(--green)', idle: 'var(--dim)', interrupted: 'var(--magenta)', exited: 'var(--orange)', saved: 'var(--line)', starting: 'var(--blue)' };
-const LABEL = { markdown: 'MD 共识', note: '◇ 便签', planned: '○ 待启动', error: '✕ 请求失败', blocked: '✕ 无法启动', working: '● working', waiting: '● waiting', done: '● 本轮结束', idle: '● idle', interrupted: '● interrupted', exited: '✕ 已退出', saved: '◌ 休眠', starting: '… 启动中' };
+let LABEL;
+localize(() => {
+  LABEL = { markdown: tr('MD Shared context'), note: tr('◇ Note'), planned: tr('○ Not started'), error: tr('✕ Request failed'), blocked: tr('✕ Failed to start'), working: '● working', waiting: '● waiting', done: tr('● Turn complete'), idle: '● idle', interrupted: '● interrupted', exited: tr('✕ Exited'), saved: tr('◌ Suspended'), starting: tr('… Starting') };
+});
 
 const $ = id => document.getElementById(id);
 
@@ -99,15 +106,15 @@ const all = () => allCards(state);
 const findCard = id => byId(id) || state.archive.find(c => c.id === id);
 const allOrder = () => state.workspaces.flatMap(w => order(inWs(w.path)));
 const wsOf = path => state.workspaces.find(w => w.path === path) || { path, name: path.split('/').pop(), color: WS_COLORS[0] };
-const kindOf = c => isConsensus(c) ? '共识' : isNote(c) ? '便签' : c.agent;
+const kindOf = c => isConsensus(c) ? tr('Shared context') : isNote(c) ? tr('Note') : c.agent;
 const statusOf = c => isConsensus(c) ? 'markdown' : isNote(c) ? 'note' : rt.starting.has(c.id) ? 'starting' : launchErrors.has(c.id) ? 'blocked' :
   (!c.stationRun && !c.startedAt && !c.sid && !snaps.get(c.id)?.exists) ? 'planned' : plugins.canvas.status(c, statuses.get(c.id) || 'saved');
 const attention = c => needsAttention(statusOf(c), snaps.get(c.id)?.exitCode);
 const warningOf = c => launchErrors.get(c.id) || snaps.get(c.id)?.warning;
 const badge = (c, status) => {
-  if (status === 'saved' && unstarted(c)) return '◌ 未启动';
+  if (status === 'saved' && unstarted(c)) return tr('◌ Not started');
   const text = details.get(c.id);
-  if (text && status === 'exited') return '✕ 已退出 · ' + esc(text);
+  if (text && status === 'exited') return `${tr('✕ Exited ·')} ` + esc(text);
   return (text && ['working', 'waiting', 'error'].includes(status)) ? '● ' + esc(text) : LABEL[status];
 };
 const kb = createKeyboard({ state, rt, cur, openWorkspace, statusOf, follow, fitAll, move, render,
@@ -167,7 +174,7 @@ const plugins = new PluginHost($('station'), {
     render();
   },
   async flush() {
-    if (!await persist()) throw new Error('画布保存失败，请检查磁盘后重试');
+    if (!await persist()) throw new Error(tr('Couldn’t save the canvas. Check disk space and try again.'));
   },
   addWorkspace: input => registerWorkspace(input),
   canvas(r) {
@@ -184,7 +191,7 @@ const plugins = new PluginHost($('station'), {
   async terminal(id, copied) {
     await openSession(id);
     if (rt.view?.id === id && copied) {
-      rt.msg = '草稿已复制 · 确认输入状态后按 ⌘V 发送 · 点上方流程标签回到工作台';
+      rt.msg = tr('Draft copied · Check the input, then press ⌘V to paste · Click the workflow tab above to return to Work Station');
       render();
     }
   },
@@ -219,7 +226,7 @@ async function startPluginMenu() {
     syncPluginMenu = createMenuSync(args => {
       const hint = id => shortcut(id,false,'').replace(/^Space /,'␣ ');
       const entries = args.entries?.map(entry => ({ ...entry, hint:hint('plugin.' + entry.id) })) ?? null;
-      return invoke('plugin_menu',{ ...args, entries, manager:hint('menu.plugins') });
+      return invoke('plugin_menu',{ ...args, entries, language, manager:hint('menu.plugins') });
     }, issue);
     const observer = new MutationObserver(() => updatePluginMenu());
     for (const dialog of document.querySelectorAll('dialog')) observer.observe(dialog,{attributeFilter:['open']});
@@ -303,7 +310,7 @@ const motionPicker = createMotionPicker(motionPanel, {
   },
   applied(style) {
     motion.configure(look().motion, style.id);
-    const message = '已保存画布动效 · ' + style.name;
+    const message = `${tr('Canvas motion saved ·')} ` + style.name;
     if (plugins.visible) plugins.notice(message);
     else { rt.msg = message; renderGuide(); }
   },
@@ -350,7 +357,29 @@ const settingData = () => ({
   theme:themes.selected(), schemes:themes.settings(), motionId:state.motionStyle,
   errors:[...bindings.errors, ...appearanceErrors],
 });
+// The webview hosts live terminals. Update labels and invalidate view caches
+// in place, without reloading the page or touching card data.
+async function chooseLanguage(value) {
+  if (!setLanguage(value)) return;
+  state.language = language;
+  rt.last = null;
+  rt.msg = '';
+  themes.setCatalog();
+  updateBindings();
+  preferences.refresh();
+  previews.reset();
+  plugins.languageChanged();
+  if (reader.card) reader.paint();
+  render();
+  if (!await persist()) {
+    rt.msg = tr('Language changed for this run only. Check disk space and save again with :w.');
+    renderGuide();
+  }
+  menuCache = null;
+  updatePluginMenu(true);
+}
 const preferences = createSettings({
+  chooseLanguage,
   read:settingData, available:canPickTheme, edit:editConfig, pickTheme:themes.open, pickMotion:motionPicker.open, prepare:resetKeys,
   restore() { if (rt.mode === 'session') term.focus(); },
 });
@@ -386,13 +415,13 @@ function loadConfig() {
     configLines = lines; appearanceErrors = errors; sources = nextSources; positions = appearancePositions(lines);
     updateBindings();
     const problems = settingData().errors;
-    if (problems.length) rt.msg = problems[0] + (bindings.errors.length ? ' · 保留上次可用键位' : '');
-    else if (oldError && rt.msg.startsWith(oldError)) rt.msg = '配置已更新';
+    if (problems.length) rt.msg = problems[0] + (bindings.errors.length ? ` ${tr('· Previous working shortcuts retained')}` : '');
+    else if (oldError && rt.msg.startsWith(oldError)) rt.msg = tr('Configuration updated');
     preferences.refresh();
     // A resize may have painted the background before init restored the
     // saved motion and theme. Apply them even for a comments-only config.
     if (firstLoad || JSON.stringify(values) !== JSON.stringify(previous) || !paintedBackground) await applyAppearance();
-  })().catch(err => { rt.msg = `配置：${err}`; }).finally(() => { loadingConfig = null; });
+  })().catch(err => { rt.msg = tr('Configuration · {0}', err); }).finally(() => { loadingConfig = null; });
   return loadingConfig;
 }
 
@@ -403,7 +432,7 @@ function setCommand(arg) {
   if (!arg) { rt.pop = 'set'; return; }
   const m = /^([a-z0-9_]+)\s*(?:([?&])|[=\s]\s*(.*))?$/i.exec(arg);
   const key = m && keyOf(m[1]);
-  if (!m || !Object.hasOwn(KEYS, key)) { rt.msg = `E518: 未知设置: ${m ? m[1] : arg}（:set 查看全部）`; return; }
+  if (!m || !Object.hasOwn(KEYS, key)) { rt.msg = tr('E518: Unknown option: {0} (use :set to list all)', m ? m[1] : arg); return; }
   if (m[2] === '&') delete rt.overrides[key];
   else if (m[3] === undefined) { rt.msg = `${key}=${effective(key)}`; return; }
   else {
@@ -417,7 +446,7 @@ function setCommand(arg) {
 
 function settingsTable() {
   const data = settingData();
-  return table([['设置','当前值','默认值','来源'], ...[...appearanceList(data), ...schemeList(data)].map(r =>
+  return table([[tr('Settings'),tr('Current value'),tr('Default value'),tr('Source')], ...[...appearanceList(data), ...schemeList(data)].map(r =>
     [r.id, r.current, r.factory, r.source])]);
 }
 
@@ -458,8 +487,8 @@ async function editConfig(file = appearanceFile, row, item) {
     if (rt.view !== opened) return;
     if (extraRow) row = bindings.positions.get(item.id);
     opened.row = row;
-    if (row && !located) rt.msg = `保留当前编辑位置 · 查看 ${file} 第 ${row} 行可用 :${row}`;
-    else if (item?.code && !row) rt.msg = '保留已有内容 · 可在文件末尾添加 ' + item.code;
+    if (row && !located) rt.msg = tr('Your cursor stayed in place · To view {0} line {1}, use :{2}', file, row, row);
+    else if (item?.code && !row) rt.msg = `${tr('Existing content kept · Append at the end of the file')} ` + item.code;
   } catch (err) {
     if (rt.view !== opened) return;
     closeSession();
@@ -560,10 +589,10 @@ function showProjects(ws, mode) {
     // stays fixed even when just one project is left by the eye buttons.
     delete state.shownWorkspaces;
     if (row?.type === 'open') goto(row.c);
-    rt.msg = `只看 ${wsOf(focus).name} · 画布跟随侧栏选择 · :showall 全显`;
+    rt.msg = tr('Showing only {0} · Canvas follows sidebar selection · :showall to show all', wsOf(focus).name);
   } else {
-    rt.msg = paths.length ? `已显示 ${paths.length} / ${state.workspaces.length} 个项目 · 当前编辑 ${wsOf(focus).name}`
-      : '项目已隐藏，后台会话继续运行 · :showall 恢复';
+    rt.msg = paths.length ? tr('Showing {0} / {1} projects · Editing {2}', paths.length, state.workspaces.length, wsOf(focus).name)
+      : tr('Project hidden. Sessions keep running in the background · :showall to restore');
   }
   render();
 }
@@ -590,7 +619,7 @@ function move(dir, n) {
   let i=0;
   for (; i < n; i++) {
     const next = stepFrom(state.cur, dir, list);
-    if (!next) { if (!i) rt.msg = `${dir} 方向没有卡片（${shortcut('canvas.next')} / ${shortcut('canvas.previous')} 遍历，${shortcut('canvas.flash')} 直达）`; break; }
+    if (!next) { if (!i) rt.msg = tr('No card in direction {0} ({1} / {2} to cycle, {3} to jump)', dir, shortcut('canvas.next'), shortcut('canvas.previous'), shortcut('canvas.flash')); break; }
     rt.last = { from: state.cur, to: next, dir };
     state.cur = next;
   }
@@ -612,7 +641,7 @@ function hop(from, to) {
     const c = byId(from.pop());
     if (c && c.id !== state.cur) { to.push(state.cur); goto(c); return; }
   }
-  rt.msg = '跳转列表到头了';
+  rt.msg = tr('End of jump list');
 }
 
 function cycle(dir, n, pred, none, list = order(here()), expand = false) {
@@ -678,7 +707,7 @@ function refresh() {
       const note = byId(info.id);
       if (!isConsensus(note)) continue;
       files.set(note.id, info);
-      if (!info.error) note.title = info.title || '未命名共识';
+      if (!info.error) note.title = info.title || tr('Untitled shared context');
     }
     return true;
   })().catch(err => {
@@ -718,7 +747,7 @@ function apply(s, asked) {
 
 /* Never touches a live process unless `restart` is set. */
 function startAgent(c, restart = false) {
-  if (shuttingDown) return Promise.reject('正在停止进程，完成后再试');
+  if (shuttingDown) return Promise.reject(tr('Stopping the process. Try again when it finishes.'));
   if (stopping.has(c.id)) return stopping.get(c.id).then(() => startAgent(c, restart));
   return singleFlight(rt.starting, c.id, async () => {
     renderSessionStatus(c.id);
@@ -780,7 +809,7 @@ async function shutdown() {
     await invoke('kill_server');
     all().forEach(x => { delete x.toolOpened; snaps.delete(x.id); statuses.set(x.id, 'saved'); });
     launchErrors.clear(); details.clear();
-    rt.msg = '已停止 tmux 终端 · 工作台自动流程不受影响 · :resume all 接回本项目';
+    rt.msg = tr('tmux terminals stopped · Work Station workflows keep running · :resume all to reattach this project');
   } finally {
     shuttingDown = false;
     render();
@@ -850,7 +879,7 @@ function readKey(k) {
       if (list[index] !== c) motion.changePage(k === 'h' ? -1 : 1);
       return;
     }
-    rt.msg = '当前列表只有一个会话';
+    rt.msg = tr('Only one session in this list');
   } else if (k === 'Tab' && canReadLog(c)) {
     openReader(c, reader.archived, !reader.log);
     return motion.changePage(0);
@@ -862,9 +891,9 @@ function readKey(k) {
     reader.beginFind();
     return openCmd('/');
   } else if (k === 'n' || k === 'N') {
-    if (!reader.query) rt.msg = '先用 / 搜索当前内容';
+    if (!reader.query) rt.msg = tr('Use / to search the current view first');
     else reader.next(k === 'n' ? n : -n);
-  } else rt.msg = '只读浏览 · i 进入交互，q 回画布';
+  } else rt.msg = tr('Read only · i to interact, q for canvas');
   renderGuide();
 }
 
@@ -872,9 +901,9 @@ function renderReader() {
   const c = reader.card, list = readList(), status = statusOf(c);
   setText($('readTitle'), titleOf(c));
   setText($('readAgent'), kindOf(c));
-  setHtml($('readStatus'), reader.archived ? '已收起' : badge(c, status));
+  setHtml($('readStatus'), reader.archived ? tr('Archived') : badge(c, status));
   classes($('readStatus'), 's-' + (reader.archived ? 'saved' : status));
-  setText($('readIndex'), `${reader.archived ? '历史' : '卡片'} ${list.indexOf(c) + 1} / ${list.length}`);
+  setText($('readIndex'), `${reader.archived ? tr('History') : tr('Card')} ${list.indexOf(c) + 1} / ${list.length}`);
 }
 
 /* ---------- session view ---------- */
@@ -887,9 +916,9 @@ function explainBlockedSession(c) {
 }
 
 function zoomCard(c) {
-  if (rt.recording) { rt.msg = '先按 ' + shortcut('canvas.record') + ' 结束录制，再放大卡片'; return render(); }
+  if (rt.recording) { rt.msg = `${tr('First press')} ` + shortcut('canvas.record') + ` ${tr('to stop recording before zooming in')}`; return render(); }
   if (!c || isCover(state, c)) {
-    rt.msg = c ? '先按 ' + shortcut('canvas.read') + ' 展开分组，再放大卡片' : '先选中一张卡片';
+    rt.msg = c ? `${tr('First press')} ` + shortcut('canvas.read') + ` ${tr('to expand the group before zooming in')}` : tr('Select a card first');
     return render();
   }
   clearTimeout(guideTimer);
@@ -1006,8 +1035,8 @@ $('canvas').addEventListener('pointerdown', e => {
 
 function reopenLast() {
   const v = state.lastView;
-  if (!v) rt.msg = '还没有打开过任何会话';
-  else if (!byId(v.id)) rt.msg = '那个会话已经收起了，到左侧历史里打开';
+  if (!v) rt.msg = tr('No session has been opened yet');
+  else if (!byId(v.id)) rt.msg = tr('This session is archived. Open it from History in the sidebar.');
   else { jump(v.id); return openSession(v.id, v.tool, null, v.inCard); }
   render();
 }
@@ -1069,11 +1098,11 @@ function refreshAgents(reload = false) {
     }
     // Reordering or uninstalling a CLI must not redirect Enter to another one.
     if (p.selected && !list.some(a => a.id === p.selected && (p.plan || a.available))) {
-      p.notice = `${p.selected} 已不可用，请重新选择`;
+      p.notice = tr('{0} is unavailable. Choose another option.', p.selected);
       p.missing = p.selected;
       p.selected = '';
     } else if (!p.selected && !p.notice) p.selected = agentChoice(list, p.plan, state.lastAgent);
-  }).catch(err => { agentWarning = '检测失败，已保留上次列表 · ' + err; }).finally(() => {
+  }).catch(err => { agentWarning = `${tr('Scan failed. Kept the previous list ·')} ` + err; }).finally(() => {
     agentScan = null;
     reloadingPath = false;
     if (rt.mode === 'picker') render();
@@ -1133,7 +1162,7 @@ async function newAgent(id, title) {
   if (rt.mode !== 'busy') return;
   rt.mode = 'normal';
   const agent = agents.find(a => a.id === id);
-  if (ws !== state.ws) rt.msg = '当前项目已变化，请重新选择';
+  if (ws !== state.ws) rt.msg = tr('The current project changed. Choose it again.');
   else if (!agent?.available) rt.msg = missingAgent(id, agent);
   else return openSession(kb.addCard(id, title, H + STEP).id);
   render();
@@ -1158,7 +1187,7 @@ function registerPath(path) {
 }
 
 async function registerWorkspace(input) {
-  if (!input) throw new Error('请输入项目目录');
+  if (!input) throw new Error(tr('Enter a project directory'));
   const path = await invoke('resolve_dir', { input });
   registerPath(path);
   if (!state.ws) openWorkspace(path);
@@ -1170,23 +1199,23 @@ async function addWorkspace(input) {
   try {
     const path = await registerWorkspace(input);
     rt.pane = 'canvas'; openWorkspace(path);
-    rt.msg = `项目 ${tilde(path)}（o 新建会话）`;
+    rt.msg = tr('Project {0} (o for a new session)', tilde(path));
   } catch (err) { rt.msg = String(err); }
   render();
 }
 
 function removeWorkspace() {
   if (!state.ws) return;
-  if (here().length) { rt.msg = '先把该项目的卡片收起（dd）再移除'; return; }
+  if (here().length) { rt.msg = tr('Archive the project’s cards with dd before removing it.'); return; }
   const gone = state.ws;
   if (state.archive.some(c => c.ws === gone && (c.toolOpened || (snaps.get(c.id)?.exists && !snaps.get(c.id).dead)))) {
-    rt.msg = '侧栏还有运行中的会话 · 请先用 :stop 停止'; return;
+    rt.msg = tr('Sessions are still running in the sidebar · Use :stop first'); return;
   }
   kb.clearHistory();
   state.workspaces = state.workspaces.filter(w => w.path !== gone);
   const paths = state.shownWorkspaces?.filter(ws => ws !== gone);
   openWorkspace(paths ? paths[0] ?? null : state.workspaces[0]?.path ?? null, paths);
-  rt.msg = `已从侧栏移除 ${tilde(gone)}（目录没有改动，历史记录在重新 :add 后出现）`;
+  rt.msg = tr('Removed {0} from the sidebar. The folder is unchanged. Use :add to see its history again.', tilde(gone));
 }
 
 /* ---------- shared Markdown ---------- */
@@ -1195,29 +1224,29 @@ async function newNote(title = '') {
   if (rt.creatingNote) return;
   const ws = state.ws, base = cur();
   const origin = base ? { x: base.x - W - 80, y: base.y } : { x: rt.cam.x - W / 2, y: rt.cam.y - H / 2 };
-  rt.creatingNote = true; rt.msg = '正在创建共识 Markdown…';
+  rt.creatingNote = true; rt.msg = tr('Creating shared Markdown…');
   try {
     const info = await invoke('create_consensus', { ws, title });
-    const note = { id: info.id, kind: 'markdown', ws, title: info.title || '未命名共识',
+    const note = { id: info.id, kind: 'markdown', ws, title: info.title || tr('Untitled shared context'),
       ...freeSpot(inWs(ws), origin.x, origin.y, 1) };
     files.set(note.id, info);
     state.cards.push(note);
     if (state.ws !== ws || rt.mode !== 'normal') {
-      rt.msg = '已在 ' + wsOf(ws).name + ' 创建共识，选中后按 e 编辑';
+      rt.msg = `${tr('Created shared context in')} ` + wsOf(ws).name + ` ${tr('· Select it and press e to edit')}`;
       return;
     }
     goto(note);
     if (base) fitAll();
-    if (!await persist()) { rt.msg = '画布保存失败，原文件保留在 ' + info.path; return; }
+    if (!await persist()) { rt.msg = `${tr('Couldn’t save the canvas. The original file is at')} ` + info.path; return; }
     if (cur() === note && rt.mode === 'normal') await openSession(note.id);
   } catch (err) { rt.msg = String(err); }
   finally { rt.creatingNote = false; render(); }
 }
 
 function showPath(note) {
-  if (!isConsensus(note)) { rt.msg = '先选中一张共识卡'; return render(); }
+  if (!isConsensus(note)) { rt.msg = tr('Select a shared context card first'); return render(); }
   const path = files.get(note.id)?.path;
-  if (!path) { rt.msg = '正在读取文件位置，请稍后重试'; return render(); }
+  if (!path) { rt.msg = tr('Finding the file. Try again shortly.'); return render(); }
   rt.pop = 'mdpath'; rt.msg = tilde(path); rt.toks = [];
   render();
   $('md-path').focus();
@@ -1235,8 +1264,8 @@ const linkPicker = createLinkPicker($('pop'), {
 });
 
 function showLinks(source, detachOnly = false) {
-  if (isCover(state, source)) { rt.msg = '先按 ' + shortcut('canvas.read') + ' 展开分组，再选择具体卡片'; return render(); }
-  if (!source || isNote(source)) { rt.msg = '先选中一张会话卡或共识卡'; return render(); }
+  if (isCover(state, source)) { rt.msg = `${tr('First press')} ` + shortcut('canvas.read') + ` ${tr('Expand the group and select a card')}`; return render(); }
+  if (!source || isNote(source)) { rt.msg = tr('Select a session or shared context card first'); return render(); }
   goto(source);
   rt.links = linkPicker.open(source, detachOnly);
   Object.assign(rt, { pane: 'canvas', mode: 'links', toks: [], pop: '', msg: '' });
@@ -1251,15 +1280,15 @@ async function toggleLink(a, b) {
   const edge = pair(a, b);
   if (!edge || rt.savingLinks) return;
   const { card, note, linked } = edge;
-  if (!linked && !supported(card)) { rt.msg = '此 CLI 暂不支持共识'; return render(); }
+  if (!linked && !supported(card)) { rt.msg = tr('This CLI doesn’t support shared context yet'); return render(); }
   // A drag can start on a second visible project. Bind undo and focus to
   // that project only once the pointer has landed on a valid target.
   if (a.ws !== state.ws) { rt.pane = 'canvas'; goto(a); }
-  const saved = await kb.changeLinks(linked ? '断开共识' : '连接共识', () => setLinked(graph, card, note, !linked));
+  const saved = await kb.changeLinks(linked ? tr('Unlink context') : tr('Link context'), () => setLinked(graph, card, note, !linked));
   if (!saved) return;
   const status = delivery(card, note, files.get(note.id), snaps.get(card.id));
-  rt.msg = linked ? '已断开 · 后续提问不再附加，历史内容仍保留'
-    : '已连接「' + note.title + '」和「' + card.title + '」 · ' + status;
+  rt.msg = linked ? tr('Unlinked · Future prompts won’t include this context. History is unchanged.')
+    : tr('Linked “') + note.title + tr('” and “') + card.title + `${tr('” ·')} ` + status;
   render();
 }
 
@@ -1317,7 +1346,7 @@ $('world').addEventListener('pointermove', e => {
     el.classList.toggle('drop-target', !!edge && id === target.id);
     el.classList.toggle('drop-cut', !!edge?.linked && id === target.id);
   }
-  $('cmdp').textContent = edge ? (edge.linked ? '松开断开连线 · 历史内容仍保留' : '松开连接 · 下次提问附加已保存的共识') : '拖到' + (isConsensus(d.source) ? '会话卡' : '共识卡') + ' · Esc 取消';
+  $('cmdp').textContent = edge ? (edge.linked ? tr('Release to unlink · History will be kept') : tr('Release to link · The next prompt will include saved context')) : (isConsensus(d.source) ? tr('Drag to a session card · Esc to cancel') : tr('Drag to a shared context card · Esc to cancel'));
 });
 $('world').addEventListener('pointerup', e => {
   if (!dragLink || e.pointerId !== dragLink.pid) return;
@@ -1325,8 +1354,8 @@ $('world').addEventListener('pointerup', e => {
   if (!moved) return showLinks(source);
   if (pair(source, target)) return toggleLink(source, target);
   rt.msg = target && source.ws !== target.ws
-    ? '未改变连线 · 共识和会话需要在同一项目内'
-    : '未改变连线 · 请在共识卡和会话卡之间拖动';
+    ? tr('Unchanged · Both cards must be in the same project')
+    : tr('Unchanged · Drag between a shared context card and a session card');
   render();
 });
 $('world').addEventListener('lostpointercapture', () => { if (dragLink) { finishDrag(); render(); } });
@@ -1356,7 +1385,7 @@ function openStatusFilter() {
   const button = sidebar.filters.querySelector('[data-side-filter="menu"]');
   if (!button) return;
   button.scrollIntoView({ block: 'nearest' });
-  showSideMenu.open(button, '会话状态', '仅筛选左栏 · 含已收起的会话', statusOptions(sideModel), key => {
+  showSideMenu.open(button, tr('Session status'), tr('Sidebar only · Includes archived sessions'), statusOptions(sideModel), key => {
     sideFilter.apply(key);
     render();
   });
@@ -1409,7 +1438,7 @@ function openRowMenu(row, el) {
   clearTimeout(guideTimer);
   rt.guide = null;
   rt.toks = [];
-  const detail = kindOf(row.c) + (row.type === 'old' ? ' · 已收起' : ' · 画布中');
+  const detail = kindOf(row.c) + (row.type === 'old' ? ` ${tr('· Archived')}` : ` ${tr('· On canvas')}`);
   showSideMenu(el?.querySelector('.side-more'), titleOf(row.c), detail, actions, key => {
     // Polling can replace or reorder DOM rows while the menu is up.
     const live = sideModel.rows.find(r => r.c === row.c && r.type === row.type);
@@ -1471,7 +1500,7 @@ function openCmd(kind) {
   if (rt.mode !== 'read') rt.mode = 'cmd';
   rt.cmd = kind; rt.dirs = null;
   const input = $('cmdi');
-  input.placeholder = rt.mode === 'read' ? '在当前内容中搜索' : kind === '/' ? '搜索会话' : '输入命令';
+  input.placeholder = rt.mode === 'read' ? tr('Search this view') : kind === '/' ? tr('Search sessions') : tr('Enter a command');
   input.setAttribute('aria-label', input.placeholder);
   render();
   input.value = ''; input.focus();
@@ -1536,15 +1565,22 @@ function dirsHtml() {
     return `<div class="dir${from + i === sel ? ' sel' : ''}" data-i="${from + i}">${label}/</div>`;
   }).join('');
   const target = sel >= 0 ? items[sel] : path === '~' || path.endsWith('/') ? path : '';
-  const more = items.length > 12 ? `（${sel >= 0 ? sel + 1 + ' / ' : ''}${items.length}）` : '';
-  return `<h3>${esc(head)} 下的文件夹${more}</h3>`
-    + (rows || `<div class="none">${partial ? '没有匹配的文件夹' : '没有子文件夹'}</div>`)
-    + (target ? `<div class="keys"><em>Enter 添加 ${esc(target.replace(/(.)\/$/, '$1'))}</em></div>` : '');
+  const more = items.length > 12 ? tr('({0}{1})', sel >= 0 ? sel + 1 + ' / ' : '', items.length) : '';
+  return `<h3>${tr('Folders in {0}{1}', esc(head), more)}</h3>`
+    + (rows || `<div class="none">${partial ? tr('No matching folders') : tr('No subfolders')}</div>`)
+    + (target ? `<div class="keys"><em>${tr('Enter to add {0}', esc(target.replace(/(.)\/$/, '$1')))}</em></div>` : '');
 }
 
 function runCommand(v) {
   const help = /^help(?:\s+(.+))?$/.exec(v);
   if (help) return toggleHelp(help[1]);
+  if (/^language(?:\s|$)/.test(v)) {
+    const code = v.slice(8).trim();
+    if (!code) return preferences.show('all','language');
+    if (code === 'en' || code === 'zh-CN') return chooseLanguage(code);
+    rt.msg = tr('Use :language en or :language zh-CN');
+    return;
+  }
   const settingsCmd = /^(settings|keys)(?:\s+(.*))?$/.exec(v);
   if (settingsCmd) return preferences.show(settingsCmd[1] === 'keys' ? keyFile : 'all', settingsCmd[2]);
   if (v === 'motion') return motionPicker.open();
@@ -1560,7 +1596,7 @@ function runCommand(v) {
       return;
     }
     if (!isHostCommand(v.split(/\s/, 1)[0]) && !/^[~/]/.test(v)) {
-      plugins.notice(`找不到命令 :${v}，按 ? 查看可用命令`, true); return;
+      plugins.notice(tr('Unknown command :{0}. Press ? for available commands.', v), true); return;
     }
     if (!['fps','w','mobile'].includes(v)) plugins.exit();
   }
@@ -1580,7 +1616,7 @@ function runCommand(v) {
   if (v === 'origin') return forks.origin(forkSource());
   if (v === 'ls') rt.pop = 'ls';
   else if (v === 'q') rt.pop = '';
-  else if (v === 'w') persist().then(ok => { if (ok) rt.msg = '已保存'; render(); });
+  else if (v === 'w') persist().then(ok => { if (ok) rt.msg = tr('Saved'); render(); });
   else if (v === 'noh') rt.search = '';
   else if (v === 'fps') state.fps = !state.fps;
   else if ((m = v.match(/^set(?:\s+(.*))?$/))) setCommand(m[1]?.trim());
@@ -1597,17 +1633,17 @@ function runCommand(v) {
     // exact name over a partial match in a sibling's title or draft.
     const target = /^\d+$/.test(m[1]) ? list[m[1] - 1]
       : list.find(x => x.title === m[1]) || list.find(x => titleOf(x) === m[1]) || list.find(x => matches(x, m[1]));
-    if (target) { rt.pane = 'canvas'; jump(target.id, true); } else rt.msg = `找不到会话：${m[1]}`;
+    if (target) { rt.pane = 'canvas'; jump(target.id, true); } else rt.msg = tr('Session not found · {0}', m[1]);
   }
-  else if (v === 'shutdown') confirm('停止所有 tmux 终端？未保存的内容会丢失。工作台自动流程会继续，请在流程页单独停止', shutdown);
+  else if (v === 'shutdown') confirm(tr('Stop all tmux terminals? Unsaved changes will be lost. Work Station workflows will continue. Stop them separately in Work Station.'), shutdown);
   else if (v === 'resume all') {
-    if (resumeBatch) { rt.msg = '正在接回会话 · i 查看进度 · :shutdown 停止所有终端'; return; }
+    if (resumeBatch) { rt.msg = tr('Reattaching sessions · i for progress · :shutdown to stop all terminals'); return; }
     const candidates = inWs(state.ws).filter(x => resumeCandidate(statusOf(x)));
     const asleep = candidates.filter(x => plugins.canvas.canResume(x));
     const skipped = candidates.length - asleep.length;
-    const note = skipped ? ` · 跳过 ${skipped} 个未启动或需要核对的工作台会话` : '';
-    if (!asleep.length) rt.msg = '没有需要恢复的会话' + note;
-    else confirm(`恢复 ${wsOf(state.ws).name} 里的 ${asleep.length} 个会话？${note}`, async () => {
+    const note = skipped ? ` ${tr('· Skipped {0} Work Station sessions pending startup or review', skipped)}` : '';
+    if (!asleep.length) rt.msg = tr('No sessions to resume') + note;
+    else confirm(tr('Resume sessions in {0} ({1})?{2}', wsOf(state.ws).name, asleep.length, note), async () => {
       const failures = [];
       resumeBatch = asleep;
       for (const x of asleep) {
@@ -1617,19 +1653,19 @@ function runCommand(v) {
       }
       if (resumeBatch !== asleep) return;
       resumeBatch = null;
-      rt.msg = failures.length ? `${failures.length} 个未恢复 · ${failures[0]}` : '已启动恢复，按 ' + shortcut('canvas.interact') + ' 查看会话' + note;
+      rt.msg = failures.length ? tr('{0} not resumed · {1}', failures.length, failures[0]) : `${tr('Resuming. Press')} ` + shortcut('canvas.interact') + ` ${tr('to view the session')}` + note;
       render();
     }, { background: true }); // i can join an in-flight launch. :shutdown can cancel the queue.
   }
-  else if (!c && /^(rename|resume|restart|kill)\b/.test(v)) rt.msg = '先选中一个会话';
+  else if (!c && /^(rename|resume|restart|kill)\b/.test(v)) rt.msg = tr('Select a session first');
   else if (c && ['resume','restart','kill'].includes(v) && explainBlockedSession(c)) return;
   else if (v === 'resume') {
     if (c.planned && c.fork?.method === 'draft') return kb.send([c]);
-    if (statusOf(c) !== 'planned' && !resumeCandidate(statusOf(c))) rt.msg = '这个会话已经在运行';
+    if (statusOf(c) !== 'planned' && !resumeCandidate(statusOf(c))) rt.msg = tr('This session is already running');
     else startAgent(c).then(render, err => { rt.msg = String(err); render(); });
   }
-  else if (v === 'restart') confirm(`重启「${c.title}」？进行中的任务会停止，已保存的对话可接回`, () => restart(c.id));
-  else if (v) rt.msg = `E492: 不是命令: ${v}`;
+  else if (v === 'restart') confirm(tr('Restart “{0}”? Running tasks will stop. You can resume saved conversations.', c.title), () => restart(c.id));
+  else if (v) rt.msg = tr('E492: Not an editor command: {0}', v);
 }
 
 async function commandKey(e) {
@@ -1668,7 +1704,7 @@ async function commandKey(e) {
     closeCmd(); rt.msg = '';
     if (kind === '/') {
       rt.search = text;
-      if (text) cycle(1, 1, c => matches(c, text), `没有匹配 /${text}`, order(inWs(state.ws)), true);
+      if (text) cycle(1, 1, c => matches(c, text), tr('No matches for /{0}', text), order(inWs(state.ws)), true);
     } else if (picked) addWorkspace(picked);
     else runCommand(text.trim());
     return render();
@@ -1710,7 +1746,7 @@ function leader(k) {
     const fixed = 'background_opacity' in rt.config;
     delete rt.overrides.background_opacity;
     if (fixed) rt.overrides.background_opacity = ALPHAS[state.alpha];
-    rt.msg = `背景不透明度 ${Math.round(ALPHAS[state.alpha] * 100)}%${fixed ? '（重启后以配置文件为准）' : ''}`;
+    rt.msg = tr('Background opacity {0}%{1}', Math.round(ALPHAS[state.alpha] * 100), fixed ? tr('(the configuration file takes effect on restart)') : '');
   }
   else if (k === ',') editConfig();
   else if (k === 'm') state.mini = !state.mini;
@@ -1726,7 +1762,7 @@ function leader(k) {
 
 function canArchive(c) {
   if (plugins.canvas.pending(c)) {
-    rt.msg = '这张卡片正在执行流程，请先在工作台完成或停止流程';
+    rt.msg = tr('This card is running a workflow. Finish or stop it in Work Station first.');
     return false;
   }
   return true;
@@ -1760,12 +1796,12 @@ function parse(toks) {
     rt.pane = 'canvas';
     const owed = b === 'a' ? attention : c => statusOf(c) === 'done' || (statusOf(c) === 'saved' && c.lastStatus === 'done');
     const list = state.workspaces.flatMap(w => [...order(inWs(w.path)), ...state.archive.filter(c => c.ws === w.path && snaps.get(c.id)?.exists)]);
-    return cycle(a === ']' ? 1 : -1, n, owed, b === 'a' ? '没有其他待处理的会话' : '没有其他已完成的会话', list, true);
+    return cycle(a === ']' ? 1 : -1, n, owed, b === 'a' ? tr('No other sessions need attention') : tr('No other completed sessions'), list, true);
   }
   if (a === "'") {
     if (!b) return 'wait';
     const id = state.marks[/[A-Z]/.test(b) ? b : state.ws + ':' + b];
-    if (!findCard(id)) { rt.msg = `E20: 标记 ${b} 未设置`; return; }
+    if (!findCard(id)) { rt.msg = tr('E20: Mark {0} not set', b); return; }
     rt.pane = 'canvas';
     return jump(id, true);
   }
@@ -1788,11 +1824,11 @@ function parse(toks) {
   if (a === 'm') {
     if (!b) return 'wait';
     if (!/^[a-zA-Z]$/.test(b)) return 'bad';
-    state.marks[/[A-Z]/.test(b) ? b : state.ws + ':' + b] = state.cur; rt.msg = `标记 ${b} → ${cur().title}`; return;
+    state.marks[/[A-Z]/.test(b) ? b : state.ws + ':' + b] = state.cur; rt.msg = tr('Mark {0} → {1}', b, cur().title); return;
   }
 
   if (a === 'w' || a === 'b') {
-    cycle(a === 'w' ? 1 : -1, n, () => true, '只有一个会话');
+    cycle(a === 'w' ? 1 : -1, n, () => true, tr('Only one session'));
     return 'navigate';
   }
   if (a === '0' || a === '$') {
@@ -1806,8 +1842,8 @@ function parse(toks) {
     return 'navigate';
   }
   if (a === 'n' || a === 'N') {
-    if (!rt.search) { rt.msg = '先用 ' + shortcut('canvas.search') + ' 搜索'; return; }
-    return cycle(a === 'n' ? 1 : -1, n, x => matches(x, rt.search), `没有其他匹配 /${rt.search}`, order(inWs(state.ws)), true);
+    if (!rt.search) { rt.msg = `${tr('First use')} ` + shortcut('canvas.search') + ` ${tr('Search')}`; return; }
+    return cycle(a === 'n' ? 1 : -1, n, x => matches(x, rt.search), tr('No other matches for /{0}', rt.search), order(inWs(state.ws)), true);
   }
   if (a === 'Enter') return openReader(cur());
   if (a === 'i' || a === 'a') { openSession(state.cur); return; }
@@ -1893,7 +1929,7 @@ function handle(k) {
           render();
         });
       }
-    } else rt.msg = '已取消';
+    } else rt.msg = tr('Canceled');
     return render();
   }
   if (rt.mode === 'flash') {
@@ -1933,7 +1969,7 @@ function handle(k) {
   if (k === 'r' && rt.toks.length === 1 && rt.pane === 'canvas') motion.snap();
   const result = parse(rt.toks);
   if (result !== 'wait') {
-    if (result === 'bad') rt.msg = `未绑定的按键：${rt.toks.join('').replace(' ', '<leader>')}（? 查看帮助）`;
+    if (result === 'bad') rt.msg = tr('Unbound key · {0} (? for help)', rt.toks.join('').replace(' ', '<leader>'));
     rt.toks = [];
   } else suggestKeys();
   if (result === 'zoom') return zoomCard(cur());
@@ -1993,7 +2029,7 @@ function terminalAction(row) {
   if (row.id === 'terminal.back') return closeSession();
   if (row.id === 'terminal.restart') {
     closeSession();
-    confirm('重启当前 agent？进行中的任务会停止，已保存的对话可接回', () => restart(id));
+    confirm(tr('Restart this agent? Running tasks will stop. You can resume saved conversations.'), () => restart(id));
     return render();
   }
   if (row.id === 'terminal.history') {
@@ -2058,7 +2094,7 @@ function unmapped(scope,token,e) {
   take(e);
   if (scope === 'flash') return handle(token);
   if (scope === 'canvas' || scope === 'side') {
-    rt.msg = '未绑定的按键 · ' + display([token]) + '（' + shortcut('app.settings') + ' 查找设置）';
+    rt.msg = `${tr('Unbound key ·')} ` + display([token]) + tr(' ({0} to find settings)', shortcut('app.settings'));
     renderGuide();
   }
 }
@@ -2078,6 +2114,13 @@ addEventListener('keydown', e => {
   if (rt.savingLinks || rt.creatingNote || rt.mode === 'busy' || rt.links?.composing || rt.help?.composing) return;
   if (dragLink) { if (e.key === 'Escape') { take(e); finishDrag(); render(); } return; }
   const scope = keyScope(e.target);
+  if (scope === 'settings' && e.target.matches?.('[data-language]')) {
+    if (e.key === 'Tab') {
+      take(e);
+      preferences.dialog.querySelector('input').focus();
+    }
+    return;
+  }
   if (themePanel.open) {
     if (themes.saving) return take(e);
     if (e.target.closest?.('button') && !e.ctrlKey && !e.altKey && !e.metaKey && ['Enter',' '].includes(e.key)) return;
@@ -2108,7 +2151,7 @@ addEventListener('keydown', e => {
   resetKeys();
   if (result.cancel) {
     take(e);
-    if (result.invalid && ['canvas','side'].includes(scope)) rt.msg = '未绑定的按键 · ' + display(result.invalid);
+    if (result.invalid && ['canvas','side'].includes(scope)) rt.msg = `${tr('Unbound key ·')} ` + display(result.invalid);
     return render();
   }
   const { row, count, send } = result;
@@ -2251,52 +2294,56 @@ sidebarResize.observe($('memory-list'));
 sidebarResize.observe($('resources').firstElementChild);
 
 /* ---------- rendering ---------- */
-const CANVAS_HELP = [
-  ['Space d  :md [标题]', '新建共识 Markdown，直接进 nvim · e 再编辑 · :mdpath 查看位置'],
-  ['Space l  gl  :link', '管理连线 · j k 选目标 · Space 切换 · Esc 返回，也可拖动卡片上的连线按钮'],
-  ['Z  :zoom', '在画布上放大卡片 · 直接操作原终端或编辑正文 · ⌘; 收起'],
-  ['连线 /  ⌃n ⌃p  Enter', '按标题或 Agent 搜索 · 选择结果并切换连线 · Esc 退出搜索'],
-  ['共识生效范围', '同一工作区，已连线的会话下次提问时读取已保存内容。断开不清除历史'],
-  ['⌃h   ⌃l', '项目栏 / 画布 · Space e 显示或隐藏侧栏'],
-  ['侧栏 j k   h l   za', '选择 · 折叠 / 展开 · 切换折叠'],
-  ['侧栏 t / f', '只看会话 / 按状态筛选 · 仅影响左栏，含已收起的会话'],
-  ['侧栏 ⌃d ⌃u   gg G', '下 / 上半页 · 跳到首行 / 末行'],
-  ['侧栏 x / X', '切换项目显隐 / 只看该项目 · 点击眼睛或按住 ⌥ 点击'],
-  [':showall  :only  :hideall', '全显 / 只看当前并跟随侧栏选择 / 全部隐藏。手动显隐退出跟随，后台会话和连线保留'],
-  ['侧栏 Enter   i   l', '只读 · 进入交互 · 回画布或放回历史卡片'],
-  ['侧栏 m   r   c   d', '更多操作 · 重命名 · 复制对话并选择分叉位置 · 删除本地卡片（需确认）'],
-  ['侧栏 a   s', '收起卡片并保留进程 · 停止进程（需确认）'],
-  [':add ~/路径   :rm', '添加 / 移除项目'],
-  ['Tab   ⌃w   ⌃n ⌃p   Enter', '进入目录 · 上一级 · 选择 · 添加'],
-  ['{ }   gT gt', '上一个 / 下一个项目'],
-  ['h j k l   w b   0 $   gg G', '按方向移动（可加次数）· 阅读顺序 · 行首尾 · 首尾'],
-  [']a [a   ]d [d', '跨项目跳到待处理（含失败）/ 本轮已结束的卡片'],
-  ['s   /   n N', '字母直达 · 查找卡片 · 下一个 / 上一个匹配'],
-  ["m{a}   '{a}   ⌃o ⌃i", '标记 · 跳回（大写跨项目）· 跳转历史'],
-  ['o O   Space n', '在下方 / 上方新建会话'],
-  ['选择 Agent   ↑ ↓ Enter   Ctrl+R', '选择本机 CLI / 重新读取 PATH 并检测'],
-  ['Enter   i a   e   -', '只读查看 · 进交互 · nvim · yazi'],
-  ['单击 / 双击会话卡', '选中 / 只读查看'],
-  ['zi zo zz za', '放大 / 缩小 / 居中 / 看全部'],
-  ['H J K L   dd   u ⌃r', '移动 · 收起且保留进程 · 撤销 / 重做本地编辑'],
-];
-const COMMAND_HELP = [
-  [':help [关键词]', '打开帮助，直接搜索快捷键、命令或说明'],
-  [':mcp', '配置本机客户端、审阅 AI 提案、核对权限和最近调用'],
-  [':copy   :fork [pi,claude]   :origin', '复制对话并打开分叉选项 / 预选分叉目标 / 查看原始分叉快照'],
-  [':new codex 标题   :rename', '新建 / 改名'],
-  [':resume [all]   :restart   :kill', '接回 / 重启 / 停止进程'],
-  [':ls   :b 3   :w   :noh', '列表 / 跳转 / 保存布局 / 清除搜索'],
-  [':shutdown', '停止 tmux 进程。工作台自动流程请单独停止'],
-  ['Space C   :colorscheme   :colo', '主题 · j k 预览 / Enter 应用 / Esc 还原'],
-  ['Space t   Space m   :fps', '透明度 / 小地图 / 帧率显示'],
-  [':settings / :keys', '查找外观与快捷键 / 只查快捷键 · 可跟关键词'],
-  [':appearance / :keymaps', '在 Neovim 打开 appearance.conf / keymaps.conf'],
-  ['Space ,', '用 nvim 编辑配置，保存生效'],
-  [':set opacity=0.7   :set   :set blur&', '临时改外观 / 查看设置 / 恢复配置值'],
-  [':motion', '画布动效 · 预览并选择流光、轻弹或叠影'],
-  [':set motion=off   :set motion=auto', '关闭过渡 / 跟随系统减弱动态效果设置'],
-];
+let CANVAS_HELP, COMMAND_HELP;
+localize(() => {
+  CANVAS_HELP = [
+    [tr('Space d  :md [title]'), tr('Create shared Markdown in nvim · e to edit again · :mdpath for its location')],
+    ['Space l  gl  :link', tr('Manage links · j k to choose, Space to toggle, Esc to go back. You can also drag the link button on a card.')],
+    ['Z  :zoom', tr('Zoom a card on the canvas to use its terminal or edit its text · ⌘; to collapse')],
+    [tr('Links /  ⌃n ⌃p  Enter'), tr('Search by title or agent · Select a result to toggle its link · Esc to end search')],
+    [tr('Shared context scope'), tr('Linked sessions in the same workspace read the saved content on the next prompt. Unlinking keeps history.')],
+    ['⌃h   ⌃l', tr('Projects / canvas · Space e to toggle the sidebar')],
+    [tr('Sidebar j k   h l   za'), tr('Select · Collapse / expand · Toggle fold')],
+    [tr('Sidebar t / f'), tr('Sessions only / filter by status · Sidebar only, including archived sessions')],
+    [tr('Sidebar ⌃d ⌃u   gg G'), tr('Half a page down / up · First / last row')],
+    [tr('Sidebar x / X'), tr('Toggle project visibility / isolate project · Click or ⌥-click the eye icon')],
+    [':showall  :only  :hideall', tr('Show all / follow the selected project / hide all. Manual changes end follow mode. Sessions and links stay active.')],
+    [tr('Sidebar Enter   i   l'), tr('Read only · Interact · Return to canvas or restore an archived card')],
+    [tr('Sidebar m   r   c   d'), tr('More actions · Rename · Copy a conversation and select a fork point · Delete a local card with confirmation')],
+    [tr('Sidebar a   s'), tr('Archive and keep running · Stop process with confirmation')],
+    [tr(':add ~/path   :rm'), tr('Add / remove a project')],
+    ['Tab   ⌃w   ⌃n ⌃p   Enter', tr('Enter folder · Parent folder · Select · Add')],
+    ['{ }   gT gt', tr('Previous / next project')],
+    ['h j k l   w b   0 $   gg G', tr('Move by direction (optional count) · Reading order · Row ends · First / last')],
+    [']a [a   ]d [d', tr('Jump across projects to a card that needs attention (including errors) or a finished turn')],
+    ['s   /   n N', tr('Jump by letter · Find a card · Next / previous match')],
+    ["m{a}   '{a}   ⌃o ⌃i", tr('Set mark · Jump back (uppercase across projects) · Jump history')],
+    ['o O   Space n', tr('New session below / above')],
+    [tr('Choose agent   ↑ ↓ Enter   Ctrl+R'), tr('Choose a local CLI / reload PATH and rescan')],
+    ['Enter   i a   e   -', tr('Read only · Interact · nvim · yazi')],
+    [tr('Click / double-click a session card'), tr('Select / read only')],
+    ['zi zo zz za', tr('Zoom in / out / center / fit all')],
+    ['H J K L   dd   u ⌃r', tr('Move · Archive and keep running · Undo / redo local edits')],
+  ];
+  COMMAND_HELP = [
+    [tr(':help [keyword]'), tr('Search help for shortcuts, commands or descriptions')],
+    [':mcp', tr('Configure local clients, review AI proposals, and inspect permissions and recent calls')],
+    [':copy   :fork [pi,claude]   :origin', tr('Copy a conversation and open fork options / choose a fork target / view the original snapshot')],
+    [tr(':new codex title   :rename'), tr('Create / rename')],
+    [':resume [all]   :restart   :kill', tr('Reattach / restart / stop process')],
+    [':ls   :b 3   :w   :noh', tr('List / jump / save layout / clear search')],
+    [':shutdown', tr('Stop tmux processes. Stop Work Station workflows separately.')],
+    ['Space C   :colorscheme   :colo', tr('Themes · j k to preview / Enter to apply / Esc to revert')],
+    ['Space t   Space m   :fps', tr('Opacity / minimap / frame rate')],
+    [':language [en / zh-CN]', tr('Choose language')],
+  [':settings / :keys', tr('Find settings and shortcuts / shortcuts only · Optional keyword')],
+    [':appearance / :keymaps', tr('Open appearance.conf / keymaps.conf in Neovim')],
+    ['Space ,', tr('Edit configuration in nvim. Save to apply.')],
+    [':set opacity=0.7   :set   :set blur&', tr('Try a setting / inspect settings / restore configured value')],
+    [':motion', tr('Canvas motion · Preview and choose a glow, bounce or trail')],
+    [':set motion=off   :set motion=auto', tr('Disable transitions / follow system Reduce Motion')],
+  ];
+});
 const table = rows => '<table>' + rows.map(r => '<tr>' + r.map(x => `<td>${esc(x)}</td>`).join('') + '</tr>').join('') + '</table>';
 
 function helpGroups() {
@@ -2307,24 +2354,24 @@ function helpGroups() {
     const active = rows.map(r => [bindingText(r),r.label]);
     active.push(...(plugins.driver?.help?.() || []));
     return [
-      ['当前模式 · ' + currentGuide(false).name, [[shortcut('app.settings'),'查找全部设置与默认值'],...active]],
-      ['命令与外观', commands],
-      ['其他模式', keymap.rows.filter(r => !r.scopes.includes(scope)).map(r => [bindingText(r),r.section + ' · ' + r.label])],
-      ['外部程序与输入', notes.map(note => [note])],
+      [`${tr('Current mode ·')} ` + currentGuide(false).name, [[shortcut('app.settings'),tr('Find all settings and defaults')],...active]],
+      [tr('Commands and appearance'), commands],
+      [tr('Other modes'), keymap.rows.filter(r => !r.scopes.includes(scope)).map(r => [bindingText(r),r.section + ' · ' + r.label])],
+      [tr('External tools and input'), notes.map(note => [note])],
     ];
   }
-  const groups = [['画布与项目栏', CANVAS_HELP], ['只读浏览', READ_HELP], ['终端与工具', TOOL_HELP], ['命令与外观', COMMAND_HELP]];
+  const groups = [[tr('Canvas and projects'), CANVAS_HELP], [tr('Read-only view'), READ_HELP], [tr('Terminal and tools'), TOOL_HELP], [tr('Commands and appearance'), COMMAND_HELP]];
   const first = rt.mode === 'read' ? 1 : rt.mode === 'session' ? 2 : rt.cmd ? 3 : 0;
   groups.unshift(...groups.splice(first, 1));
-  if (rt.mode === 'dialog') groups.unshift(['编辑与分发', KEY_HELP]);
-  else groups.splice(1, 0, ['编辑与分发', KEY_HELP]);
-  if (rt.mode === 'visual') groups.unshift(['选区操作', VISUAL_HELP]);
+  if (rt.mode === 'dialog') groups.unshift([tr('Editing and sending'), KEY_HELP]);
+  else groups.splice(1, 0, [tr('Editing and sending'), KEY_HELP]);
+  if (rt.mode === 'visual') groups.unshift([tr('Selection actions'), VISUAL_HELP]);
   const { rows, extra } = plugins.helpGroups();
-  groups.splice(plugins.visible ? 0 : 1, 0, ['插件与工作台', rows]);
+  groups.splice(plugins.visible ? 0 : 1, 0, [tr('Plugins and Work Station'), rows]);
   groups.unshift(...extra);
-  groups[0][1] = [['⌘,', '查找所有设置和快捷键 · Enter 编辑 · Tab 分类'], ['⌘K', '跨项目搜索会话 · Enter 只读查看 · ⌘Enter 画布定位'], ...groups[0][1]];
+  groups[0][1] = [['⌘,', tr('Search settings and shortcuts · Enter to edit · Tab to switch category')], ['⌘K', tr('Search all projects · Enter to read · ⌘Enter to locate on canvas')], ...groups[0][1]];
   const { name, keys } = currentGuide(false);
-  if (name !== 'NORMAL' && name !== 'READ') groups.unshift(['当前模式 · ' + name, keys]);
+  if (name !== 'NORMAL' && name !== 'READ') groups.unshift([`${tr('Current mode ·')} ` + name, keys]);
   return groups;
 }
 
@@ -2334,9 +2381,9 @@ function renderSideHeader(el, head) {
   classes(el, `row ws${on ? ' on' : ''}${shown ? '' : ' layer-off'}`);
   if (el.title !== tilde(w.path)) el.title = tilde(w.path);
   const badge = waiting && !(sideModel.filtered && waiting === head.count);
-  const countLabel = sideModel.filtered ? '匹配的会话，含已收起' : '画布中的卡片';
-  setHtml(el, `<button class="project-fold" title="${folded ? '展开' : '折叠'}项目列表 · za" aria-expanded="${!folded}">${folded ? '▸' : '▾'}</button><span class="t workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</span>`
-    + (badge ? `<span class="s-waiting" title="待处理">● ${waiting}</span>` : '') + `<span class="a" title="${countLabel}">${head.count}</span>${eyeButton(esc(w.name), shown)}`);
+  const countLabel = sideModel.filtered ? tr('Matching sessions, including archived ones') : tr('Cards on the canvas');
+  setHtml(el, `<button class="project-fold" title="${tr('{0}project list · za', folded ? tr('Expand') : tr('Fold'))}" aria-expanded="${!folded}">${folded ? '▸' : '▾'}</button><span class="t workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</span>`
+    + (badge ? `<span class="s-waiting" title="${tr('Pending')}">● ${waiting}</span>` : '') + `<span class="a" title="${countLabel}">${head.count}</span>${eyeButton(esc(w.name), shown)}`);
 }
 
 function renderSideCard(el, row) {
@@ -2346,15 +2393,15 @@ function renderSideCard(el, row) {
   el.classList.toggle('old', old);
   el.classList.add('row');
   if (isConsensus(c)) {
-    setHtml(el, `<span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(title)}</span><span class="a">${old ? age(c.archivedAt) : '共识'}</span>`);
+    setHtml(el, `<span class="md-tag">${old ? '○ MD' : 'MD'}</span><span class="t">${esc(title)}</span><span class="a">${old ? age(c.archivedAt) : tr('Shared context')}</span>`);
     return;
   }
   el.dataset.sideCard = c.id;
-  const label = isNote(c) ? '便签' : status === 'saved' && unstarted(c) ? '未启动' : sessionLabels[status];
+  const label = isNote(c) ? tr('Note') : status === 'saved' && unstarted(c) ? tr('Unstarted') : sessionLabels[status];
   setHtml(el, `<span class="s-${status}" title="${label}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
-    + `<span class="t">${esc(title)}</span>${c.deliveryPending ? '<em>核对</em>' : c.draft ? '<em>稿</em>' : ''}`
-    + (old ? `<span class="a">收起 · ${esc(['note','planned','saved'].includes(status) ? age(c.archivedAt) : label)}</span>`
-      : isNote(c) ? '<span class="a">便签</span>' : agentName(c)) + menuButton(title));
+    + `<span class="t">${esc(title)}</span>${c.deliveryPending ? `<em>${tr('Verify')}</em>` : c.draft ? `<em>${tr('D')}</em>` : ''}`
+    + (old ? `<span class="a">${tr('Archive · {0}', esc(['note','planned','saved'].includes(status) ? age(c.archivedAt) : label))}</span>`
+      : isNote(c) ? `<span class="a">${tr('Note')}</span>` : agentName(c)) + menuButton(title));
 }
 
 function renderSide(navigating) {
@@ -2364,11 +2411,11 @@ function renderSide(navigating) {
   const previous = sideModel.rows[sideIndex()];
   sideModel = sidebarModel(state, entries, sideHost, sideFilter);
   if (rt.pane === 'side') rt.sideKey = sidebarCursor(sideModel, rt.sideKey, previous?.ws ?? state.ws);
-  const heading = state.workspaces.length ? `<div class="project-toolbar"><b title="画布显示的项目 / 全部项目">项目 <small>${paths.length} / ${state.workspaces.length}</small></b>
-    <button data-projects="all" title="显示全部项目 · :showall">全显</button>
-    <button data-projects="only" title="只看当前项目 · :only · 画布跟随侧栏选择"
-      aria-pressed="${!!state.ws && !state.shownWorkspaces}" ${state.ws || selectedSideRow()?.ws ? '' : 'disabled'}>只看当前</button></div>` : '';
-  const hint = state.workspaces.length ? '' : '<div class="row hint">:add ~/项目目录</div>';
+  const heading = state.workspaces.length ? `<div class="project-toolbar"><b title="${tr('Visible / total projects')}">${tr('Projects')} <small>${paths.length} / ${state.workspaces.length}</small></b>
+    <button data-projects="all" title="${tr('Show all projects · :showall')}">${tr('Show all')}</button>
+    <button data-projects="only" title="${tr('Show just the selected project · :only · Follow sidebar selection')}"
+      aria-pressed="${!!state.ws && !state.shownWorkspaces}" ${state.ws || selectedSideRow()?.ws ? '' : 'disabled'}>${tr('Only current')}</button></div>` : '';
+  const hint = state.workspaces.length ? '' : `<div class="row hint">${tr(':add ~/project')}</div>`;
   sidebar.update(sideModel, plugins.manageEntry() + entries.map(r => plugins.sidebar(r, false)).join('') + heading + hint,
     heading ? filterBar(sideModel) : '', heading ? emptyFilter(sideModel) : '');
   updateCounts(sidebar.filters, sideModel.counts);
@@ -2377,31 +2424,31 @@ function renderSide(navigating) {
 
 function age(at) {
   const min = Math.floor((Date.now() - (at || Date.now())) / 60000);
-  return min < 1 ? '刚刚' : min < 60 ? `${min} 分钟前` : min < 1440 ? `${Math.floor(min / 60)} 小时前` : `${Math.floor(min / 1440)} 天前`;
+  return min < 1 ? tr('Just now') : min < 60 ? tr('{0}m ago', min) : min < 1440 ? tr('{0}h ago', Math.floor(min / 60)) : tr('{0}d ago', Math.floor(min / 1440));
 }
 
 function cardContent(card, status, folded) {
   if (folded) {
     const group = members(state, card);
     return '<div class="body stack">' + group.slice(0, 5).map(c =>
-      `<div><span class="s-${statusOf(c)}">●</span> ${esc(titleOf(c))}${c.draft ? ' · 草稿' : ''}</div>`).join('')
-      + (group.length > 5 ? `<div class="dim">还有 ${group.length-5} 张</div>` : '') + '</div>';
+      `<div><span class="s-${statusOf(c)}">●</span> ${esc(titleOf(c))}${c.draft ? ` ${tr('· Draft')}` : ''}</div>`).join('')
+      + (group.length > 5 ? `<div class="dim">${tr('{0} more', group.length-5)}</div>` : '') + '</div>';
   }
   if (isNote(card)) {
     const source = card.body || '';
     const body = !card.named && /^\s*#+\s/.test(source) && source.trim().includes('\n')
       ? source.replace(/^\s*#+[^\n]*\n/, '') : source;
-    return `<div class="body markdown">${noteHtml(body) || '<span class="dim">' + esc(shortcut('canvas.draft')) + ' 写便签</span>'}</div>`;
+    return `<div class="body markdown">${noteHtml(body) || '<span class="dim">' + esc(shortcut('canvas.draft')) + ` ${tr('Write note')}</span>`}</div>`;
   }
   const draft = card.draft?.trim();
   const preview = previews.get(card);
-  const text = card.deliveryPending ? '请按 ' + shortcut('canvas.interact') + ' 核对原终端 · :checked 解除' : draft;
-  const badge = text ? `<div class="draft-preview"><b>${card.deliveryPending ? '待核对' : '草稿'}</b> ${esc(text.slice(0, 500))}</div>` : '';
+  const text = card.deliveryPending ? `${tr('Press')} ` + shortcut('canvas.interact') + ` ${tr('to check the terminal · :checked to clear')}` : draft;
+  const badge = text ? `<div class="draft-preview"><b>${card.deliveryPending ? tr('Needs review') : tr('Draft')}</b> ${esc(text.slice(0, 500))}</div>` : '';
   const origin = card.fork && !preview
-    ? `<div class="fork-empty"><b>${esc(card.fork.messages)} 条历史 · ${card.fork.branch ? '独立工作树' : '共享目录'}</b>
-      <span>${esc(shortcut('canvas.read'))} 看历史 · ${esc(shortcut('project.parent'))} 回原卡 · :origin 快照</span><span>${esc(draft ? shortcut('menu.send') + ' 预览发送' : shortcut('canvas.interact') + ' 接手 · ' + shortcut('canvas.draft') + ' 写草稿')}</span></div>` : '';
+    ? `<div class="fork-empty"><b>${tr('History ({0}) · {1}', esc(card.fork.messages), card.fork.branch ? tr('Separate worktree') : tr('Shared directory'))}</b>
+      <span>${tr('{0} for history · {1} for parent · :origin for snapshot', esc(shortcut('canvas.read')), esc(shortcut('project.parent')))}</span><span>${esc(draft ? shortcut('menu.send') + ` ${tr('Preview send')}` : shortcut('canvas.interact') + ` ${tr('Take over ·')} ` + shortcut('canvas.draft') + ` ${tr('Write draft')}`)}</span></div>` : '';
   const fallback = origin || (!preview && plugins.canvas.preview(card));
-  const empty = fallback || (status === 'planned' && !badge ? '<span class="dim">' + esc(shortcut('canvas.draft')) + ' 写草稿 · ' + esc(shortcut('canvas.interact')) + ' 启动会话</span>' : '');
+  const empty = fallback || (status === 'planned' && !badge ? '<span class="dim">' + esc(shortcut('canvas.draft')) + ` ${tr('Draft ·')} ` + esc(shortcut('canvas.interact')) + ` ${tr('Start session')}</span>` : '');
   return `<div class="body${!preview ? ' no-output' : ''}">${preview}${empty}${badge}</div>`;
 }
 
@@ -2445,8 +2492,8 @@ function renderCards(board, r, navigating) {
   const labelScale = Math.max(1, Math.min(1.85, .88 / cam.s));
   const labels = board.labels.map(({ ws, x, y, count }) => {
     const w = wsOf(ws);
-    const name = esc(w.name), detail = (count ? count + ' 张' : '空项目') + (state.ws === ws ? ' · 当前' : '');
-    return `<button data-layer="${esc(ws)}" title="${esc(tilde(ws))}" aria-label="选择项目 ${name} · ${detail}" aria-pressed="${state.ws === ws}" style="left:${x}px;top:${y}px;--pc:${w.color};--label-scale:${labelScale}"><b>${name}</b>${detail}</button>`;
+    const name = esc(w.name), detail = (count ? count + ` ${tr('cards')}` : tr('Empty project')) + (state.ws === ws ? ` ${tr('· Current')}` : '');
+    return `<button data-layer="${esc(ws)}" title="${esc(tilde(ws))}" aria-label="${tr('Select project {0} · {1}', name, detail)}" aria-pressed="${state.ws === ws}" style="left:${x}px;top:${y}px;--pc:${w.color};--label-scale:${labelScale}"><b>${name}</b>${detail}</button>`;
   }).join('');
   setHtml($('project-labels'), labels);
   const visibleCards = new Map(list.map(c => [c.id, c]));
@@ -2494,21 +2541,21 @@ function renderCards(board, r, navigating) {
     if (el.label !== label) { el.label = label; el.setAttribute('aria-label', label); }
     motion.position(el, card);
     const marks = Object.keys(state.marks).filter(m => state.marks[m] === card.id).map(m => m.split(':').pop());
-    const before = status === 'saved' && ['working', 'waiting'].includes(card.lastStatus) ? ` · 停止前 ${card.lastStatus}` : '';
+    const before = status === 'saved' && ['working', 'waiting'].includes(card.lastStatus) ? ` ${tr('· Before stopping {0}', card.lastStatus)}` : '';
     const issue = warningOf(card);
     const family = card.fork && !folded
-      ? `<button tabindex="-1" class="fork-lineage" data-origin="${esc(card.id)}" title="查看分叉快照 · :origin">${esc(forkLabel(card.fork))}</button>`
+      ? `<button tabindex="-1" class="fork-lineage" data-origin="${esc(card.id)}" title="${tr('View fork snapshot · :origin')}">${esc(forkLabel(card.fork))}</button>`
       : '';
     const offspring = children.get(card.id);
-    const lineage = (family ? ' · ' + family : '') + (offspring ? ` · ${offspring} 个分叉  ]f` : '');
+    const lineage = (family ? ' · ' + family : '') + (offspring ? ` ${tr('· Forks {0}  ]f', offspring)}` : '');
     const badges = (marks.length ? `<span class="mk">'${esc(marks.join(" '"))}</span>` : '')
       + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
       + (selected.has(card) ? '<span class="checkmark">✓</span>' : '');
     const count = counts.get(card.id) || 0;
     const html = (!folded && isConsensus(card) ? noteBody(card, files.get(card.id), count, title)
       : `<div class="head card-head${session ? ' session-head' : ''}"><span class="title">${folded ? '▸ ' : ''}${esc(title)}</span>`
-      + `<span class="st s-${status}">${folded ? stack.length + ' 张' + (waiting ? ' · ' + waiting + ' 待处理' : '') : statusChip(status, badge(card, status))}</span>`
-      + (folded ? `<div class="meta">${esc(shortcut('canvas.read'))} 展开 · ${esc(shortcut('canvas.group'))} 选中整组</div>`
+      + `<span class="st s-${status}">${folded ? stack.length + ` ${tr('cards')}` + (waiting ? ' · ' + waiting + ` ${tr('Pending')}` : '') : statusChip(status, badge(card, status))}</span>`
+      + (folded ? `<div class="meta">${tr('{0} expand · {1} select group', esc(shortcut('canvas.read')), esc(shortcut('canvas.group')))}</div>`
         : `<div class="meta">${isNote(card) ? 'Markdown' : agentName(card)}${lineage}${group ? ' · <span class="group-tag">' + esc(group.name) + '</span>' : ''}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${projectsWithNotes.has(card.ws) && supported(card) ? port(count) : ''}</div>`)
       + '</div>'
       + (family ? `<div class="fork-map">${family}</div>` : '')
@@ -2541,17 +2588,17 @@ function renderWinbar() {
   const sleeping = by('saved') - drafts;
   const w = state.ws && wsOf(state.ws);
   const docs = by('markdown');
-  const html = w ? `<b class="workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</b> <span class="dim ws-path">${esc(tilde(w.path))}</span>　${list.length} 张卡片`
-    + ` <button class="new-note" title="新建共识 Markdown · ${esc(shortcut('menu.consensus'))}">＋ 共识${docs ? ' ' + docs : ''}</button>`
+  const html = w ? `<b class="workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</b> <span class="dim ws-path">${esc(tilde(w.path))}</span>　${tr('{0} cards', list.length)}`
+    + ` <button class="new-note" title="${tr('New shared Markdown · {0}', esc(shortcut('menu.consensus')))}">${tr('＋ Context{0}', docs ? ' ' + docs : '')}</button>`
     + ['planned', 'waiting', 'error', 'blocked', 'working', 'done', 'interrupted', 'idle', 'exited'].filter(by).map(s => `　<span class="s-${s}">● ${by(s)} ${s}</span>`).join('')
-    + (sleeping ? `　<span class="s-saved">◌ ${sleeping} 休眠 · :resume all</span>` : '')
-    + (drafts ? `　<span class="s-saved">◌ ${drafts} 未启动 · Enter 查看</span>` : '') : '';
+    + (sleeping ? `　<span class="s-saved">${tr('◌ {0} suspended · :resume all', sleeping)}</span>` : '')
+    + (drafts ? `　<span class="s-saved">${tr('◌ {0} not started · Enter to view', drafts)}</span>` : '') : '';
   setHtml($('winbar'), html);
 }
 
 function tabsHtml() {
   if (rt.view.tool === 'draft') {
-    return '<span class="path">Neovim · 草稿</span><span class="dim">:wq 写回草稿 · :q! 放弃未保存修改</span><span class="spacer"></span><span class="tab">' + esc(shortcut('app.back')) + ' 暂离</span>';
+    return `<span class="path">${tr('Neovim · Draft')}</span><span class="dim">${tr(':wq to update draft · :q! to discard unsaved edits')}</span><span class="spacer"></span><span class="tab">` + esc(shortcut('app.back')) + ` ${tr('Away')}</span>`;
   }
   if (rt.view.tool === 'config') {
     return fileTabs(rt.view);
@@ -2559,27 +2606,27 @@ function tabsHtml() {
   const c = byId(rt.view.id), w = wsOf(c.ws);
   if (rt.view.inCard) {
     const tool = rt.view.tool;
-    const label = tool === 'agent' ? c.agent : tool === 'markdown' ? '共识 · nvim' : tool;
+    const label = tool === 'agent' ? c.agent : tool === 'markdown' ? tr('Shared context · nvim') : tool;
     const status = statusOf(c);
-    return zoomHeader(titleOf(c), label, tool === 'markdown' ? ':w 保存 · :wq 返回'
+    return zoomHeader(titleOf(c), label, tool === 'markdown' ? tr(':w to save · :wq to return')
       : tool === 'agent' ? `<span class="st s-${status}">${badge(c, status)}</span>` : '');
   }
   if (isConsensus(c)) {
     const file = files.get(c.id);
     return '<span class="md-tag">MD</span><span class="path">' + esc(titleOf(c)) +
-      '</span><span class="dim">' + esc(w.name) + ' · 共识 · 已连 ' + connected(graph, c).length +
-      ' 个会话</span><span class="spacer"></span><span class="tab">' + (file?.error ? '文件不可读' : ':w 保存') +
-      '</span><span class="tab">:wq 返回</span><span class="tab">' + esc(shortcut('app.back')) + ' 画布</span>';
+      '</span><span class="dim">' + esc(w.name) + ` ${tr('· Context · Linked to')} ` + connected(graph, c).length +
+      ` ${tr('sessions')}</span><span class="spacer"></span><span class="tab">` + (file?.error ? tr('File unavailable') : tr(':w save')) +
+      `</span><span class="tab">${tr(':wq return')}</span><span class="tab">` + esc(shortcut('app.back')) + ` ${tr('Canvas')}</span>`;
   }
   const status = statusOf(c);
   const linked = connected(graph, c);
   const states = linked.map(n => delivery(c, n, files.get(n.id), snaps.get(c.id)));
-  const receipt = states.find(label => !label.startsWith('已提供')) || states.find(label => label.includes('节选')) || states[0];
+  const receipt = states.find(label => !label.startsWith(tr('Provided'))) || states.find(label => label.includes(tr('Excerpt'))) || states[0];
   return `<span class="path workspace-name" style="--ws-color:${esc(w.color)}">${esc(titleOf(c))}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}</span><span class="spacer"></span>`
-    + (linked.length ? `<span class="session-notes">共识 ${linked.length} · ${receipt}</span>` : '')
+    + (linked.length ? `<span class="session-notes">${tr('Context {0} · {1}', linked.length, receipt)}</span>` : '')
     + plugins.canvas.badge(c)
     + [['agent', c.agent], ['nvim', 'nvim'], ['yazi', 'yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(shortcut('terminal.' + id) + ' ' + label)}</span>`).join('')
-    + '<span class="tab">' + esc(shortcut('app.back')) + ' 画布</span>';
+    + '<span class="tab">' + esc(shortcut('app.back')) + ` ${tr('Canvas')}</span>`;
 }
 
 function guideContext() {
@@ -2602,16 +2649,16 @@ function currentGuide(help = rt.help) {
   if (themePanel.open) return {
     name: 'THEME', color: 'blue',
     keys: document.activeElement?.id === 'th-query'
-      ? [['↑ ↓','预览'], ['Enter','应用'], ['Esc','取消']]
-      : [['j k','预览'], ['/','搜索'], ['Enter','应用'], ['Esc','取消']],
+      ? [['↑ ↓',tr('Preview')], ['Enter',tr('Apply')], ['Esc',tr('Cancel')]]
+      : [['j k',tr('Preview')], ['/',tr('Search')], ['Enter',tr('Apply')], ['Esc',tr('Cancel')]],
   };
   if (sideMenu.open && sideMenu.querySelector('[role=menuitemradio]')) return {
     name: 'FILTER', color: 'blue',
-    keys: [['j k / ↑ ↓', '选择状态'], ['Enter', '筛选'], ['Home', '全部状态'], ['Esc', '取消']],
+    keys: [['j k / ↑ ↓', tr('Choose status')], ['Enter', tr('Filter')], ['Home', tr('All statuses')], ['Esc', tr('Cancel')]],
   };
   if (sideMenu.open) return {
     name: 'MENU', color: 'blue',
-    keys: [['j k / ↑ ↓', '选择'], ['Enter', '执行'], ['字母', '直接操作'], ['Esc', '取消']],
+    keys: [['j k / ↑ ↓', tr('Select')], ['Enter', tr('Run')], [tr('Letter'), tr('Interact now')], ['Esc', tr('Cancel')]],
   };
   if (plugins.visible && !help && !rt.cmd) return plugins.guide();
   const hints = guide({ ...rt, help }, guideContext());
@@ -2623,29 +2670,29 @@ function renderGuide(cursorOnly = false) {
   const c = reader.card || (rt.pane === 'side' ? findCard(rt.sideKey) : cur());
   const { name, color, keys:labels } = currentGuide();
   const keys = keymap.inputs.size && rt.bindingHints
-    ? [...rt.bindingHints.rows.slice(0,6),['Esc','取消']]
+    ? [...rt.bindingHints.rows.slice(0,6),['Esc',tr('Cancel')]]
     : guideLabels(keyScope(document.activeElement,true), labels);
   setText($('mode'), name);
   $('mode').style.background = `var(--${color})`;
   $('mode').style.color = `var(--on-${color},var(--ink))`;
   const reviewing = rt.view?.tool === 'agent' && c?.agent === 'codex' &&
     /Hooks need review|UserPromptSubmit hooks/.test(plain(snaps.get(c.id)?.screen || ''));
-  const where = reviewing ? '共识需要信任 vc-consensus.sh · 请核对 Review hooks，或稍后用 /hooks 设置'
-    : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${titleOf(c)} [${c.archivedAt ? '已收起' : statusOf(c)}]` : '';
+  const where = reviewing ? tr('Shared context requires trust for vc-consensus.sh · Check Review hooks or use /hooks later')
+    : c ? `${wsOf(c.ws).name}  ${kindOf(c)} · ${titleOf(c)} [${c.archivedAt ? tr('Archived') : statusOf(c)}]` : '';
   const scheme = themes.selected();
-  $('theme-button').title = ['主题', scheme.name, shortcut('menu.theme',false,''), shortcut('app.theme',false,'')].filter(Boolean).join(' · ');
+  $('theme-button').title = [tr('Theme'), scheme.name, shortcut('menu.theme',false,''), shortcut('app.theme',false,'')].filter(Boolean).join(' · ');
   $('settings-open').disabled = !preferences.dialog.open && !canPickTheme();
   $('theme-button').disabled = !canPickTheme();
-  setText($('where'), themePanel.open ? '预览 · ' + scheme.name : sideMenu.open ? sideMenu.getAttribute('aria-label') : rt.help ? '按键帮助' : rt.mode === 'confirm' ? rt.confirm.title
-    : plugins.visible ? (plugins.panel === 'manager' ? '插件管理' : plugins.spec?.view.title || '工作台') + ' · ' + plugins.help()
-    : rt.msg || (rt.mode === 'busy' ? '正在处理…' : rt.view?.tool === 'config' ? tilde(configLocation()) + (rt.view.row ? ' · 第 ' + rt.view.row + ' 行' : '') + ' · :w 保存生效' : where));
+  setText($('where'), themePanel.open ? `${tr('Preview ·')} ` + scheme.name : sideMenu.open ? sideMenu.getAttribute('aria-label') : rt.help ? tr('Keyboard help') : rt.mode === 'confirm' ? rt.confirm.title
+    : plugins.visible ? (plugins.panel === 'manager' ? tr('Plugin manager') : plugins.spec?.view.title || tr('Work Station')) + ' · ' + plugins.help()
+    : rt.msg || (rt.mode === 'busy' ? tr('Working…') : rt.view?.tool === 'config' ? tilde(configLocation()) + (rt.view.row ? tr(' · Line {0}', rt.view.row) : '') + ` ${tr('· :w to save and apply')}` : where));
   $('where').classList.toggle('message', !!rt.msg && !rt.help);
   if ($('where').title !== $('where').textContent) $('where').title = $('where').textContent;
   setText($('showcmd'), (rt.recording ? '● REC @' + rt.recording.name + '  ' : '')
-    + (rt.visual ? '已选 ' + kb.selected().length + ' 张　' : '') + display(rt.toks));
+    + (rt.visual ? `${tr('Selected')} ` + kb.selected().length + ` ${tr('cards')}　` : '') + display(rt.toks));
   const { pending } = switcher.refresh(cursorOnly === true);
   const showNext = pending && rt.mode === 'normal' && !sideMenu.open && !rt.help && !rt.pop && !rt.cmd && !keys.some(([key]) => key === shortcut('project.pending'));
-  setText($('waitn'), showNext ? shortcut('project.pending') + ' 下一个待处理' : '');
+  setText($('waitn'), showNext ? shortcut('project.pending') + ` ${tr('Next pending')}` : '');
   if (!dragLink?.moved) setText($('cmdp'), rt.help ? '' : rt.cmd || '');
   $('cmdi').style.display = rt.cmd && !rt.help ? 'block' : 'none';
   const hints = $('hints');
@@ -2703,9 +2750,9 @@ function render(reason) {
 
   const empty = $('empty');
   empty.style.display = !session && !reading && !plugins.visible && !list.length ? 'block' : 'none';
-  const hint = !state.workspaces.length ? '输入 :add ~/项目目录 添加第一个项目（边输边列出文件夹）'
-    : !state.ws ? '<b>项目已全部隐藏</b><p>会话仍在后台运行，可在左栏点击眼睛恢复。</p><button data-projects="all">显示全部项目　:showall</button>'
-    : esc(`${shortcut('canvas.new')} 新建会话　${shortcut('menu.plan')} 先写草稿　${shortcut('menu.note')} 新建便签　${shortcut('menu.consensus')} 新建共识　${shortcut('app.hint')} 查看按键`);
+  const hint = !state.workspaces.length ? tr('Type :add ~/project to add your first project. Folders appear as you type.')
+    : !state.ws ? `<b>${tr('All projects are hidden')}</b><p>${tr('Sessions keep running. Click the eye icon in the sidebar to show a project.')}</p><button data-projects="all">${tr('Show all projects　:showall')}</button>`
+    : esc(tr('{0} New session　{1} Draft　{2} Note　{3} Shared context　{4} Shortcuts', shortcut('canvas.new'), shortcut('menu.plan'), shortcut('menu.note'), shortcut('menu.consensus'), shortcut('app.hint')));
   setHtml(empty, hint);
   renderGuide(navigating);
 
@@ -2714,18 +2761,18 @@ function render(reason) {
   let html = '';
   if (rt.help) html = HELP_MENU;
   else if (rt.links) html = LINK_MENU;
-  else if (rt.pop === 'mdpath') html = '<h3>共识文件位置</h3><input id="md-path" readonly aria-label="共识文件位置" value="' +
-    esc(files.get(state.cur)?.path || '') + '"><div class="keys">⌘C 复制完整路径　' + esc(shortcut('path.cancel')) + ' 返回</div>';
+  else if (rt.pop === 'mdpath') html = `<h3>${tr('Shared context file location')}</h3><input id="md-path" readonly aria-label="${tr('Shared context file location')}" value="` +
+    esc(files.get(state.cur)?.path || '') + `"><div class="keys">${tr('⌘C to copy the full path')}　` + esc(shortcut('path.cancel')) + ` ${tr('Back')}</div>`;
   else if (rt.mode === 'picker') html = agentMenu(agents.map(a => ({
     ...a,key:shortcut('agent.' + encodeURIComponent(a.id),false,'')
   })), rt.picker,
     state.cards.length || state.archive.length ? state.lastAgent : null, reloadingPath, agentWarning);
-  else if (rt.mode === 'confirm') html = '<h3>确认操作</h3><p>' + esc(rt.confirm.title) + '</p>'
-    + (sideAction ? `<div class="confirm-actions"><button data-confirm="n">取消 <kbd>${esc(keyHint('confirm.no','Esc'))}</kbd></button><button data-confirm="y">${esc(sideAction)} <kbd>${esc(shortcut('confirm.yes'))}</kbd></button></div>`
-      : '<div class="hint">' + esc(shortcut('confirm.yes')) + ' 确认　' + esc(keyHint('confirm.no','n 或 Esc',true)) + ' 取消</div>');
+  else if (rt.mode === 'confirm') html = `<h3>${tr('Confirm action')}</h3><p>` + esc(rt.confirm.title) + '</p>'
+    + (sideAction ? `<div class="confirm-actions"><button data-confirm="n">${tr('Cancel')} <kbd>${esc(keyHint('confirm.no','Esc'))}</kbd></button><button data-confirm="y">${esc(sideAction)} <kbd>${esc(shortcut('confirm.yes'))}</kbd></button></div>`
+      : '<div class="hint">' + esc(shortcut('confirm.yes')) + ` ${tr('Confirm')}　` + esc(keyHint('confirm.no',tr('n or Esc'),true)) + ` ${tr('Cancel')}</div>`);
   else if (rt.dirs) html = dirsHtml();
-  else if (rt.guide) html = `<h3>${esc(rt.guide.title)}　<span class="dim">下一键 · Esc 取消</span></h3>` + table(rt.guide.rows);
-  else if (rt.pop === 'ls') html = '<h3>:ls（:b 编号 跳转）</h3>' + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), titleOf(x), statusOf(x)]));
+  else if (rt.guide) html = `<h3>${esc(rt.guide.title)}　<span class="dim">${tr('Next key · Esc to cancel')}</span></h3>` + table(rt.guide.rows);
+  else if (rt.pop === 'ls') html = `<h3>${tr(':ls (:b number to jump)')}</h3>` + table(allOrder().map((x, i) => [String(i + 1) + (x.id === state.cur ? ' %a' : ''), wsOf(x.ws).name, kindOf(x), titleOf(x), statusOf(x)]));
   else if (rt.pop === 'set') html = '<h3>:set</h3>' + settingsTable();
   pop.style.display = html ? 'block' : 'none';
   classes(pop, rt.help ? 'help' : rt.links ? 'md-links' : rt.mode === 'picker' ? 'agent-picker' : rt.dirs ? 'dirs' : rt.guide ? 'guide' : sideAction ? 'confirm side-confirm' : rt.mode === 'confirm' ? 'confirm' : rt.pop);
@@ -2765,7 +2812,7 @@ function flushNavigation() {
 addEventListener('blur', flushNavigation);
 addEventListener('pagehide', flushNavigation);
 const save = createSaver(state => invoke('save_state', { state }), err => {
-  rt.msg = `保存失败：${err} · :w 重试`;
+  rt.msg = tr('Save failed · {0} · :w to retry', err);
   if (rt.mode === 'normal') renderGuide();
 });
 function persist(linkChange = false) {
@@ -2785,6 +2832,8 @@ async function start() {
   const info = await invoke('init');
   agents = info.agents; userHome = info.userHome;
   if (info.state) Object.assign(state, fromLayout(info.state));
+  state.language = normalizeLanguage(state.language);
+  setLanguage(state.language);
   restoreFilter(state);
   fixFocus(state);
 
@@ -2795,15 +2844,15 @@ async function start() {
   configPath = info.dataDir + '/' + appearanceFile;
   try {
     configPath = await ensureConfig();
-  } catch (err) { rt.msg = '无法创建配置文件 · ' + err; }
+  } catch (err) { rt.msg = `${tr('Couldn’t create the configuration file ·')} ` + err; }
   await themes.refresh();
   await loadConfig();
   await refresh();
   follow();
   const asleep = state.cards.filter(c => !unstarted(c) && statusOf(c) === 'saved').length;
   if (info.problem) rt.msg = info.problem;
-  else if (state.external) rt.msg = '有未接回的 Neovim 草稿 · ' + shortcut('app.back') + ' 接回';
-  else if (asleep) rt.msg = `已恢复布局 · ${asleep} 个会话休眠 · ${shortcut('canvas.read')} 只读，${shortcut('canvas.interact')} 接回对话`;
+  else if (state.external) rt.msg = `${tr('Neovim draft still open ·')} ` + shortcut('app.back') + ` ${tr('to reattach')}`;
+  else if (asleep) rt.msg = tr('Layout restored · Suspended sessions {0} · {1} to read, {2} to reattach', asleep, shortcut('canvas.read'), shortcut('canvas.interact'));
   mobile = import('./mobile/desktop.jsx').then(({ attachMobile }) => attachMobile({
     state, snaps, statusOf, rt, invoke, refresh, tilde, registerPath, local: info.e2e,
     agents: () => agents, persist, edits: kb.edits, statuses,
@@ -2813,10 +2862,10 @@ async function start() {
       if (!['normal', 'read', 'session'].includes(rt.mode) || rt.recording || rt.cmd || rt.savingLinks ||
           rt.creatingNote || rt.starting.size || shuttingDown || resumeBatch || stopping.size || themePanel.open || motionPanel.open ||
           rt.mcpBusy || rt.mobileBusy || dragLink || finder.open || mcpPanel.open || plugins.dialog.open)
-        throw Error('Mac 正在编辑画布，请稍后重试');
+        throw Error(tr('The canvas is being edited on your Mac. Try again shortly.'));
       rt.mobileBusy = true;
       try {
-        if (!await refresh() || !await persist()) throw Error('Mac 暂时不能保存画布，请稍后重试');
+        if (!await refresh() || !await persist()) throw Error(tr('Your Mac can’t save the canvas right now. Try again shortly.'));
         return await fn();
       } finally {
         rt.mobileBusy = false;

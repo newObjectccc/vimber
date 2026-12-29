@@ -1,3 +1,4 @@
+import { language } from './i18n.js';
 import { esc } from './text.js';
 
 const paths = {
@@ -59,7 +60,7 @@ export const check = ok => ok ? ' checked' : '';
 export const on = ok => ok ? ' on' : '';
 export const disable = ok => ok ? ' disabled' : '';
 export const key = s => `<kbd>${esc(s)}</kbd>`;
-export const time = ms => new Date(ms).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+export const time = ms => new Date(ms).toLocaleString(language, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 export const titleLink = url => url ? `<span class="vc-linkname" title="${esc(url)}">${esc(url.split('/')[2] || url)}</span>` : '';
 export const block = (title, body, open = false) => `<details class="vc-block"${open ? ' open' : ''}><summary>${esc(title)}</summary><div>${body}</div></details>`;
 export const errorBox = message => `<div class="vc-note warning" role="alert">${icon('alert')}<span>${esc(message)}</span></div>`;

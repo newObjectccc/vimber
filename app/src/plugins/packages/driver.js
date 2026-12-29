@@ -1,3 +1,4 @@
+import { tr, language } from '../../i18n.js';
 import { esc } from '../../ansi.js';
 import { icon, button, small, errorBox } from '../ui.js';
 import { packageCall, reference } from './catalog.js';
@@ -31,12 +32,12 @@ class Panel {
   async open() {
     const { h, spec } = this;
     h.page.innerHTML = `<header class="vc-head vp-head">
-      <h1>${icon(spec.view.icon,20)}${esc(spec.view.title)}</h1><span class="vc-head-note">独立插件 · v${esc(spec.version)}</span>
+      <h1>${icon(spec.view.icon,20)}${esc(spec.view.title)}</h1><span class="vc-head-note">${tr('Standalone plugin · v{0}', esc(spec.version))}</span>
       <span class="vc-spacer"></span>
-      ${button('permissions','权限','shield','quiet')}
-      ${small('refresh','刷新 · R','sync')}${small('manage','管理插件','plugin')}${small('close','返回 · Esc','x')}
+      ${button('permissions',tr('Permissions'),'shield','quiet')}
+      ${small('refresh',tr('Refresh · R'),'sync')}${small('manage',tr('Manage plugins'),'plugin')}${small('close',tr('Back · Esc'),'x')}
     </header><main class="vc-page-body"><div class="vp-root vp-stack" aria-busy="true">
-      <div class="vc-blank" role="status">正在启动插件…</div></div></main>`;
+      <div class="vc-blank" role="status">${tr('Starting plugin…')}</div></div></main>`;
     this.root = h.page.querySelector('.vp-root');
     try {
       await runningWrites.get(spec.id);
@@ -60,8 +61,8 @@ class Panel {
     this.close();
     this.root.setAttribute('aria-busy','false');
     this.root.innerHTML = `<div class="vp-panel">
-      <h2>插件已停止</h2>${errorBox(error.message || error)}
-      <div class="vc-actions">${button('retry','重试','sync','primary')}${button('manage','管理插件','plugin','outline')}</div></div>`;
+      <h2>${tr('Plugin stopped')}</h2>${errorBox(error.message || error)}
+      <div class="vc-actions">${button('retry',tr('Retry'),'sync','primary')}${button('manage',tr('Manage plugins'),'plugin','outline')}</div></div>`;
     this.h.host.guide();
   }
 
@@ -79,7 +80,7 @@ class Panel {
     this.root.setAttribute('aria-busy','true');
     try {
       for (const event of events) {
-        const ctx = { event, permissions:this.permissions, ...data };
+        const ctx = { event, permissions:this.permissions, ...data, language };
         if (this.permissions.includes('storage')) ctx.storage = this.storage;
         const result = await this.vm.send(ctx);
         if (this.closed) return;
@@ -108,7 +109,7 @@ class Panel {
     const focused = root.contains(active) ? active.dataset : null;
     const prior = this.controls?.actions[focused?.index];
     const selection = focused?.panelField && [active.selectionStart,active.selectionEnd];
-    root.innerHTML = controls.html || '<div class="vc-blank">插件未返回可显示的内容</div>';
+    root.innerHTML = controls.html || `<div class="vc-blank">${tr('Plugin returned no displayable content')}</div>`;
     this.controls = controls;
     for (const input of root.querySelectorAll('[data-panel-field]')) {
       const id = input.dataset.panelField;
@@ -158,9 +159,9 @@ class Panel {
     }
     if (control.type === 'network' && this.permissions.includes('network.read')) {
       const url = spec.endpoints[control.index];
-      h.ask('允许这一次读取？', `<p>${esc(spec.view.title)} 请求读取以下固定地址，最多接收 64 KB 公开文本。</p>
-        <pre class="vc-code">${esc(url)}</pre><p class="vc-sub">不会携带登录凭据或发送插件数据。网站会看到你的网络地址。</p>`,
-      '读取一次', async () => {
+      h.ask(tr('Allow this one-time read?'), `<p>${tr('{0} requests up to 64 KB of public text from this fixed URL.', esc(spec.view.title))}</p>
+        <pre class="vc-code">${esc(url)}</pre><p class="vc-sub">${tr('No credentials or plugin data will be sent. The site will see your network address.')}</p>`,
+      tr('Read once'), async () => {
         if (this.closed) return;
         const request = new AbortController();
         const abort = () => request.abort();
@@ -170,7 +171,7 @@ class Panel {
           const content = await readEndpoint(url,request.signal);
           if (!this.closed) await this.update([{ type:'network', index:control.index, content }]);
         } catch (error) {
-          throw Error('读取失败，请检查网络和数据源的跨域设置。' + error.message);
+          throw Error(tr('Read failed. Check the network and source CORS settings.') + error.message);
         } finally {
           clearTimeout(timer);
           this.controller.signal.removeEventListener('abort',abort);
@@ -179,16 +180,16 @@ class Panel {
       return;
     }
     const target = this.target(control.id);
-    if (!target) throw Error('会话已移走或关闭，请刷新插件');
+    if (!target) throw Error(tr('Session moved or closed. Refresh the plugin.'));
     if (control.type === 'session' && this.permissions.includes('sessions.open')) {
       h.exit();
       h.host.read(target);
     } else if (control.type === 'terminal' && this.permissions.includes('terminal.open')) {
-      h.ask('进入会话交互？', `<p>${esc(spec.view.title)} 建议进入「${esc(h.host.title(target))}」。可能会唤醒原会话，插件不会收到终端内容或发送按键。</p>`,
-        '进入交互', async () => {
+      h.ask(tr('Interact with this session?'), `<p>${tr('{0} suggests opening “{1}”. This may wake the session. The plugin cannot receive terminal content or send keystrokes.', esc(spec.view.title), esc(h.host.title(target)))}</p>`,
+        tr('Start interacting'), async () => {
           if (this.closed || this.target(control.id) !== target || h.host.inputBusy(target) ||
               target.planned || ['planned','starting','blocked'].includes(h.host.status(target))) {
-            throw Error('当前会话不可交互，请从画布确认状态');
+            throw Error(tr('This session can’t be used now. Check its status on the canvas.'));
           }
           h.exit();
           await h.host.terminal(target.id,false);
@@ -243,9 +244,9 @@ export default {
       sessionsChanged: () => view?.tick(),
       key: e => view?.key(e),
       action: (op, data) => view?.act(op,data.index).catch(error => h.notice(error,true)),
-      guide: () => ({ name:'PLUGIN', color:'blue', keys:[...(view?.shortcuts() || []).slice(0,4),['R','刷新'],['Space','菜单'],['Esc','返回'],['?','帮助']] }),
-      helpTitle:'独立插件',
-      help: () => [...(view?.shortcuts() || []),['R','重新读取已授权的数据'],['Space P','权限、更新或卸载'],['Esc','返回画布']],
+      guide: () => ({ name:'PLUGIN', color:'blue', keys:[...(view?.shortcuts() || []).slice(0,4),['R',tr('Refresh')],['Space',tr('Menu')],['Esc',tr('Back')],['?',tr('Help')]] }),
+      get helpTitle() { return tr('Standalone plugin'); },
+      help: () => [...(view?.shortcuts() || []),['R',tr('Reload authorized data')],['Space P',tr('Permissions, updates or removal')],['Esc',tr('Return to canvas')]],
     };
   },
 };

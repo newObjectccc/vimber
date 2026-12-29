@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // This module is called only by desktop approval. No RPC can invoke it.
 import { toLayout } from '../consensus.js';
 import { checkRevision, fail, getDocument, getWorkspace, requireAgent, safeError } from './guards.js';
@@ -7,7 +8,7 @@ import { recheckDelivery } from './plan.js';
 function setPreview(ctx, meta) {
   ctx.files.set(meta.id, meta);
   const note = ctx.state.cards.find((c) => c.id === meta.id);
-  if (note && !meta.error) note.title = meta.title || '未命名共识';
+  if (note && !meta.error) note.title = meta.title || tr('Untitled shared context');
 }
 
 function patch(card, fields) {

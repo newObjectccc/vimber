@@ -1,3 +1,4 @@
+import { tr } from '../../i18n.js';
 // Project fresh data by value. Never expose a raw card, workspace, agent,
 // transcript, filesystem path, session id from a CLI, or host method.
 import { subscriptions } from './manifest.js';
@@ -62,7 +63,7 @@ export async function readEndpoint(url, signal) {
     method: 'GET', credentials: 'omit', mode: 'cors', redirect: 'error', cache: 'no-store',
     referrerPolicy: 'no-referrer', signal,
   });
-  if (!response.ok) throw Error('数据源返回 HTTP ' + response.status);
+  if (!response.ok) throw Error(`${tr('Source returned HTTP')} ` + response.status);
   if (!response.body) return '';
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -72,7 +73,7 @@ export async function readEndpoint(url, signal) {
       const { done, value } = await reader.read();
       if (done) return text + decoder.decode();
       count += value.byteLength;
-      if (count > 65536) throw Error('数据源响应超过 64 KB');
+      if (count > 65536) throw Error(tr('Source response exceeds 64 KB'));
       text += decoder.decode(value, { stream:true });
     }
   } finally { await reader.cancel().catch(() => {}); }

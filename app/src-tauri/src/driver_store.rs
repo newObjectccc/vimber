@@ -15,8 +15,12 @@ mod updates;
 
 pub(crate) const LIMIT: usize = 512 * 1024;
 const DOMAIN: &str = "Vimber driver v1\n";
-const CHANGED: &str = "官方插件已变化，请重新加载后重试";
-const BAD_SIGNATURE: &str = "官方插件签名无效，请重新下载";
+fn msg_changed() -> &'static str {
+    crate::language::text("Official plugin changed. Reload and retry.", "官方插件已变化，请重新加载后重试")
+}
+fn msg_bad_signature() -> &'static str {
+    crate::language::text("Invalid official plugin signature. Download again.", "官方插件签名无效，请重新下载")
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,27 +102,27 @@ struct Envelope {
 
 fn verify(id: &str, publisher: &Publisher, raw: &str) -> Result<(), String> {
     if raw.len() > LIMIT {
-        return Err("官方插件超过 512 KiB".into());
+        return Err(crate::language::text("Official plugin exceeds 512 KiB", "官方插件超过 512 KiB").into());
     }
-    let env: Envelope = serde_json::from_str(raw).map_err(|_| "官方插件文件损坏")?;
+    let env: Envelope = serde_json::from_str(raw).map_err(|_| crate::language::text("Corrupt official plugin file", "官方插件文件损坏"))?;
     if env.format != "vimber-driver/1" {
-        return Err("官方插件格式不兼容".into());
+        return Err(crate::language::text("Incompatible official plugin format", "官方插件格式不兼容").into());
     }
     let key: [u8; 32] = STANDARD
         .decode(&publisher.public_key)
         .ok()
         .and_then(|b| b.try_into().ok())
-        .ok_or(BAD_SIGNATURE)?;
+        .ok_or(msg_bad_signature())?;
     let signature = STANDARD
         .decode(env.signature)
         .ok()
         .and_then(|s| Signature::from_slice(&s).ok())
-        .ok_or(BAD_SIGNATURE)?;
+        .ok_or(msg_bad_signature())?;
     VerifyingKey::from_bytes(&key)
-        .map_err(|_| BAD_SIGNATURE)?
+        .map_err(|_| msg_bad_signature())?
         .verify_strict(format!("{DOMAIN}{}", env.payload).as_bytes(), &signature)
-        .map_err(|_| BAD_SIGNATURE)?;
-    let p: Value = serde_json::from_str(&env.payload).map_err(|_| "插件信息损坏")?;
+        .map_err(|_| msg_bad_signature())?;
+    let p: Value = serde_json::from_str(&env.payload).map_err(|_| crate::language::text("Corrupt plugin details", "插件信息损坏"))?;
     let version: Vec<_> = p["version"].as_str().unwrap_or("").split('.').collect();
     if p["api"] != 1
         || p["serviceVersion"] != 1
@@ -137,14 +141,14 @@ fn verify(id: &str, publisher: &Publisher, raw: &str) -> Result<(), String> {
                 || !v.bytes().all(|c| c.is_ascii_digit())
         })
     {
-        return Err("官方插件标识、版本或接口不兼容".into());
+        return Err(crate::language::text("Incompatible official plugin ID, version or API", "官方插件标识、版本或接口不兼容").into());
     }
     Ok(())
 }
 
 fn plugins_dir() -> Result<PathBuf, String> {
-    let path = std::env::current_exe().map_err(|_| "找不到应用目录")?;
-    let parent = path.parent().ok_or("找不到应用目录")?;
+    let path = std::env::current_exe().map_err(|_| crate::language::text("Application folder not found", "找不到应用目录"))?;
+    let parent = path.parent().ok_or(crate::language::text("Application folder not found", "找不到应用目录"))?;
     if parent.ends_with("Contents/MacOS") {
         Ok(parent.parent().unwrap().join("Resources/Plugins"))
     } else {
@@ -153,14 +157,14 @@ fn plugins_dir() -> Result<PathBuf, String> {
 }
 
 fn bundled(dir: &Path, id: &str, publisher: &Publisher) -> Result<Option<String>, String> {
-    if !dir.try_exists().map_err(|_| "无法检查随附插件目录")? {
+    if !dir.try_exists().map_err(|_| crate::language::text("Can’t check bundled plugins folder", "无法检查随附插件目录"))? {
         return Ok(None);
     }
     if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
-        return Err("随附插件目录无效".into());
+        return Err(crate::language::text("Invalid bundled plugins folder", "随附插件目录无效").into());
     }
     let path = dir.join(format!("{id}.vimber"));
-    if !path.try_exists().map_err(|_| "无法检查随附插件")? {
+    if !path.try_exists().map_err(|_| crate::language::text("Can’t inspect bundled plugin", "无法检查随附插件"))? {
         return Ok(None);
     }
     let raw = read(&path, LIMIT as u64)?;
@@ -169,7 +173,7 @@ fn bundled(dir: &Path, id: &str, publisher: &Publisher) -> Result<Option<String>
 }
 
 fn sql(e: rusqlite::Error) -> String {
-    format!("官方插件存储错误：{e}")
+    crate::tr_format!("Official plugin storage error · {e}", "官方插件存储错误：{e}")
 }
 
 fn open(home: &Path) -> Result<Connection, String> {
@@ -251,25 +255,25 @@ impl Access {
         let state = choice(&open(home)?, id)?;
         let raw = match state.content {
             Some(value) => value,
-            None => bundled(&plugins_dir()?, id, &publishers()[id])?.ok_or(CHANGED)?,
+            None => bundled(&plugins_dir()?, id, &publishers()[id])?.ok_or(msg_changed())?,
         };
         verify(id, &publishers()[id], &raw)?;
-        let env: Envelope = serde_json::from_str(&raw).map_err(|_| CHANGED)?;
-        let pack: Value = serde_json::from_str(&env.payload).map_err(|_| CHANGED)?;
+        let env: Envelope = serde_json::from_str(&raw).map_err(|_| msg_changed())?;
+        let pack: Value = serde_json::from_str(&env.payload).map_err(|_| msg_changed())?;
         let version = pack["version"].as_str()
-            .and_then(crate::plugin_store::extensions::version).ok_or(CHANGED)?;
+            .and_then(crate::plugin_store::extensions::version).ok_or(msg_changed())?;
         if pack["extensionPoints"]["workstation.source"] != 1
             || version[0] != minimum[0] || version < minimum {
-            return Err("来源与当前 Work Station 不兼容，请更新后再试".into());
+            return Err(crate::language::text("Incompatible with the current Work Station. Update and try again.", "来源与当前 Work Station 不兼容，请更新后再试").into());
         }
         self.require(home, id)
     }
 
     pub(crate) fn require(&self, home: &Path, id: &str) -> Result<(), String> {
-        let active = self.0.lock().map_err(|_| CHANGED)?;
+        let active = self.0.lock().map_err(|_| msg_changed())?;
         let expected = active
             .get(id)
-            .ok_or("请先在插件管理中安装并启用对应的官方插件")?;
+            .ok_or(crate::language::text("Install and enable the official plugin in the plugin manager first", "请先在插件管理中安装并启用对应的官方插件"))?;
         // A different instance may have removed or replaced the package.
         // Check the short revision, without loading code on every service call.
         let actual: Option<String> = open(home)?
@@ -279,7 +283,7 @@ impl Access {
             .optional()
             .map_err(sql)?;
         if expected != &actual {
-            return Err(CHANGED.into());
+            return Err(msg_changed().into());
         }
         Ok(())
     }
@@ -292,15 +296,15 @@ fn activate(
     id: &str,
     revision: &Option<String>,
 ) -> Result<(), String> {
-    let publisher = trust.get(id).ok_or("未知官方插件")?;
+    let publisher = trust.get(id).ok_or(crate::language::text("Unknown official plugin", "未知官方插件"))?;
     let choice = choice(conn, id)?;
     if choice.removed || choice.revision != *revision {
-        return Err(CHANGED.into());
+        return Err(msg_changed().into());
     }
     if let Some(content) = choice.content {
         verify(id, publisher, &content)?;
     } else if bundled(dir, id, publisher)?.is_none() {
-        return Err(CHANGED.into());
+        return Err(msg_changed().into());
     }
     Ok(())
 }
@@ -320,7 +324,7 @@ fn apply(
     if let Request::Check { id, expected } = req {
         return updates::check(home, dir, trust, &id, expected);
     }
-    let mut active = access.0.lock().map_err(|_| CHANGED)?;
+    let mut active = access.0.lock().map_err(|_| msg_changed())?;
     if matches!(req, Request::Activate { .. }) {
         active.clear();
     }
@@ -352,7 +356,7 @@ fn apply(
         Request::Rollback { id, expected } => {
             let content = updates::settings(&conn, &id)?["previous"]
                 .as_str()
-                .ok_or("暂无可回退版本")?
+                .ok_or(crate::language::text("No previous version to restore", "暂无可回退版本"))?
                 .to_owned();
             (id, expected, false, Some(content))
         }
@@ -382,18 +386,18 @@ fn apply(
         Request::Remove { id, expected } => (id, expected, true, None),
         Request::Restore { id, expected } => (id, expected, false, None),
     };
-    let publisher = trust.get(&id).ok_or("未知官方插件")?;
+    let publisher = trust.get(&id).ok_or(crate::language::text("Unknown official plugin", "未知官方插件"))?;
     if let Some(raw) = &content {
         verify(&id, publisher, raw)?;
     } else if !removed && bundled(dir, &id, publisher)?.is_none() {
-        return Err("没有可恢复的随附版本".into());
+        return Err(crate::language::text("No bundled version to restore", "没有可恢复的随附版本").into());
     }
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(sql)?;
     let old = choice(&tx, &id)?;
     if old.revision != expected {
-        return Err(CHANGED.into());
+        return Err(msg_changed().into());
     }
     if removed {
         tx.execute("DELETE FROM driver_updates WHERE id=?1", [&id])
@@ -401,15 +405,15 @@ fn apply(
     } else {
         let options = updates::settings(&tx, &id)?;
         if options["pinned"] == true && !rollback {
-            return Err("版本已锁定，请先解除锁定".into());
+            return Err(crate::language::text("Version pinned. Unpin it first.", "版本已锁定，请先解除锁定").into());
         }
         let prior = updates::current(&old, dir, &id, publisher);
         if queued
             && (options["queued"].as_str() != content.as_deref()
-                || updates::package_version(content.as_deref().ok_or(CHANGED)?)?
-                    <= updates::package_version(prior.as_deref().ok_or(CHANGED)?)?)
+                || updates::package_version(content.as_deref().ok_or(msg_changed())?)?
+                    <= updates::package_version(prior.as_deref().ok_or(msg_changed())?)?)
         {
-            return Err(CHANGED.into());
+            return Err(msg_changed().into());
         }
         let next = content
             .clone()

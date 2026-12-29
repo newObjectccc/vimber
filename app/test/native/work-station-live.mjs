@@ -109,7 +109,7 @@ try {
   write('plugins/pay.json',{extends:'work-station@0.1',id:'pay',version:'1.0',command:'pay',
     view:{title:'支付工作台'},opts:{sources:['file.pay'],agent:'droid',workflow:'implement-only',workspaceByProject:{PAY:'payments'}}});
   write('feeds/pay.json',{api:1,account:'example',items:[{id:'PAY-29',project:'PAY',title:'检查重复退款',body:'验证重复请求只退款一次。',priority:1}]});
-  write('state.json',{ws:project,cur:'c1',workspaces:[{path:project,name:'payments',color:'#78dce8'}],
+  write('state.json',{language:'zh-CN',ws:project,cur:'c1',workspaces:[{path:project,name:'payments',color:'#78dce8'}],
     cards:[{id:'c1',ws:project,title:'PAY-29 退款',agent:'droid',named:true,x:0,y:0,preview:[],
       sid:'00000000-0000-4000-8000-000000000001',startedAt:Date.now()-2000}]});
   tmux('new-session','-d','-s','vc-c1','-c',project,'-x','380','-y','40',

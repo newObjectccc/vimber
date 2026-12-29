@@ -20,8 +20,8 @@ impl Role {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Work => "执行",
-            Self::Check => "验收",
+            Self::Work => crate::language::text("Implementation", "执行"),
+            Self::Check => crate::language::text("Review", "验收"),
         }
     }
 }
@@ -109,7 +109,7 @@ pub(super) fn default_limit() -> u8 {
 impl Flow {
     pub fn new(max_rounds: u8) -> Result<Self, String> {
         if !(1..=9).contains(&max_rounds) {
-            return Err("验收轮数应在 1 到 9 之间".into());
+            return Err(crate::language::text("Choose 1–9 review rounds", "验收轮数应在 1 到 9 之间").into());
         }
         Ok(Self {
             role: Role::Work,
@@ -214,8 +214,8 @@ impl Flow {
         if self.stage == Stage::Waiting && self.baseline != Some(position) {
             self.stage = Stage::Missing;
             self.recovery = None;
-            self.note = format!(
-                "{}回复缺少本轮交接标记，可请原 Agent 补充",
+            self.note = crate::tr_format!(
+                "The {} reply lacks this round’s handoff marker. Ask the original agent to supply it.", "{}回复缺少本轮交接标记，可请原 Agent 补充",
                 self.role.label()
             );
         }
@@ -223,7 +223,7 @@ impl Flow {
 
     pub fn resume(&mut self) -> Result<(), String> {
         if !matches!(self.stage, Stage::Blocked | Stage::Missing) {
-            return Err("这一步已变化，请查看最新进度".into());
+            return Err(crate::language::text("This step changed. Check the latest progress.", "这一步已变化，请查看最新进度").into());
         }
         self.clarification = self.stage == Stage::Missing;
         self.queue(self.role);

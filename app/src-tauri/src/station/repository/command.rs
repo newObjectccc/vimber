@@ -12,8 +12,12 @@ use std::{
 
 pub(super) const MAX_PATCH: usize = 512 * 1024;
 const MAX_RESULT: usize = 4 << 20;
-const FAILED: &str = "Git 操作失败，请确认仓库状态和访问权限后按 r 刷新";
-pub(super) const TOO_LARGE: &str = "差异过大，已停止预览。请在本地编辑器中核对";
+fn msg_failed() -> &'static str {
+    crate::language::text("Git operation failed. Check repository status and permissions, then press r to refresh.", "Git 操作失败，请确认仓库状态和访问权限后按 r 刷新")
+}
+pub(super) fn msg_too_large() -> &'static str {
+    crate::language::text("Diff too large. Preview stopped. Review in a local editor.", "差异过大，已停止预览。请在本地编辑器中核对")
+}
 
 fn command(dir: &Path) -> Command {
     let mut cmd = Command::new("/usr/bin/git");
@@ -60,13 +64,13 @@ fn failure(bytes: &[u8]) -> String {
     let err = String::from_utf8_lossy(bytes).to_lowercase();
     let has = |list: &[&str]| list.iter().any(|x| err.contains(x));
     if has(&["not a git repository", "not a git work tree"]) {
-        "这个会话的目录不在 Git 工作树中"
+        crate::language::text("This session’s folder is outside a Git worktree", "这个会话的目录不在 Git 工作树中")
     } else if has(&["index.lock", "another git process"]) {
-        "暂存区正在使用，请等其他 Git 操作结束后刷新"
+        crate::language::text("Index in use. Wait for other Git operations to finish, then refresh.", "暂存区正在使用，请等其他 Git 操作结束后刷新")
     } else if has(&["would be overwritten by checkout", "would be overwritten by switch"]) {
-        "切换会覆盖本地文件，Git 已中止操作。可以为该分支另建独立工作树"
+        crate::language::text("Git stopped because switching would overwrite local files. You can create a separate worktree for this branch.", "切换会覆盖本地文件，Git 已中止操作。可以为该分支另建独立工作树")
     } else if has(&["already checked out at", "already used by worktree", "already used by work tree"]) {
-        "分支已在其他工作树中检出，按 w 刷新后可直接查看"
+        crate::language::text("Branch checked out in another worktree. Press w to refresh and view.", "分支已在其他工作树中检出，按 w 刷新后可直接查看")
     } else if has(&[
         "non-fast-forward",
         "fetch first",
@@ -74,7 +78,7 @@ fn failure(bytes: &[u8]) -> String {
         "divergent branches",
         "would be overwritten",
     ]) {
-        "无法安全快进。请在终端核对远端和本地改动，再按 r 刷新"
+        crate::language::text("Can’t fast-forward safely. Check remote and local changes in the terminal, then press r to refresh.", "无法安全快进。请在终端核对远端和本地改动，再按 r 刷新")
     } else if has(&[
         "authentication",
         "could not read username",
@@ -82,26 +86,26 @@ fn failure(bytes: &[u8]) -> String {
         "terminal prompts disabled",
         "access denied",
     ]) {
-        "远端认证失败。请先在终端完成 Git 登录，再重试"
+        crate::language::text("Remote authentication failed. Sign in to Git in the terminal and retry.", "远端认证失败。请先在终端完成 Git 登录，再重试")
     } else if has(&[
         "could not resolve",
         "failed to connect",
         "network is unreachable",
         "connection timed out",
     ]) {
-        "无法连接远端，请检查网络或代理后重试"
+        crate::language::text("Can’t connect to the remote. Check your network or proxy and retry.", "无法连接远端，请检查网络或代理后重试")
     } else if has(&["author identity", "auto-detect email"]) {
-        "请先在 Git 中设置 user.name 和 user.email"
+        crate::language::text("Configure user.name and user.email in Git first", "请先在 Git 中设置 user.name 和 user.email")
     } else if has(&["failed to sign", "gpg failed"]) {
-        "签名失败，请在终端检查 Git 签名设置"
+        crate::language::text("Signing failed. Check Git signing settings in the terminal.", "签名失败，请在终端检查 Git 签名设置")
     } else if has(&["no space left"]) {
-        "磁盘空间不足，请腾出空间后刷新"
+        crate::language::text("Not enough disk space. Free some space and refresh.", "磁盘空间不足，请腾出空间后刷新")
     } else if has(&["dubious ownership"]) {
-        "Git 无法确认仓库所有者，请到终端核对"
+        crate::language::text("Git can’t confirm repository ownership. Check in the terminal.", "Git 无法确认仓库所有者，请到终端核对")
     } else if has(&["[rejected]", "remote rejected", "protected branch"]) {
-        "远端拒绝了推送，请在终端核对分支保护和权限"
+        crate::language::text("Remote rejected the push. Check branch protection and permissions in the terminal.", "远端拒绝了推送，请在终端核对分支保护和权限")
     } else {
-        FAILED
+        msg_failed()
     }
     .into()
 }
@@ -140,7 +144,7 @@ fn execute(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|_| "无法启动 Git，请检查命令行工具")?;
+        .map_err(|_| crate::language::text("Can’t start Git. Check command-line tools.", "无法启动 Git，请检查命令行工具"))?;
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
     let stdin = child.stdin.take();
@@ -186,7 +190,7 @@ fn execute(
             libc::kill(-(child.id() as i32), libc::SIGKILL);
         }
         let _ = child.wait();
-        return Err("Git 超时或中断，结果未确认。请刷新并核对仓库后再操作".into());
+        return Err(crate::language::text("Git timed out or was interrupted. Outcome unknown. Refresh and check the repository first.", "Git 超时或中断，结果未确认。请刷新并核对仓库后再操作").into());
     };
     if !(status.success() || (diff_exit && status.code() == Some(1))) {
         return Err(failure(&err));
@@ -198,13 +202,13 @@ fn execute(
     }
     if out.len() > limit {
         return Err(if limit == MAX_PATCH {
-            TOO_LARGE
+            msg_too_large()
         } else {
-            "文件列表过大，请缩小工作区后重试"
+            crate::language::text("File list too large. Reduce the working tree and retry.", "文件列表过大，请缩小工作区后重试")
         }
         .into());
     }
-    String::from_utf8(out).map_err(|_| "文件含非 UTF-8 数据，请在终端查看".into())
+    String::from_utf8(out).map_err(|_| crate::language::text("File contains non-UTF-8 data. View it in the terminal.", "文件含非 UTF-8 数据，请在终端查看").into())
 }
 
 pub(super) fn read(dir: &Path, args: &[&str]) -> Result<String, String> {

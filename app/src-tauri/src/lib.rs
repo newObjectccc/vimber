@@ -12,6 +12,7 @@ mod history;
 mod session_log;
 mod driver_store;
 mod plugin_catalog;
+mod language;
 mod plugin_menu;
 mod plugin_store;
 mod private_store;
@@ -77,7 +78,7 @@ fn data_dir() -> PathBuf {
 
 fn open_core() -> Result<Arc<Core>, String> {
     let home = std::path::absolute(data_dir()).map_err(|e| e.to_string())?;
-    fs::create_dir_all(home.join("status")).map_err(|e| format!("无法创建 {}：{e}", home.display()))?;
+    fs::create_dir_all(home.join("status")).map_err(|e| crate::tr_format!("Can’t create {} · {e}", "无法创建 {}：{e}", home.display()))?;
     let tmux = tmux::Tmux::new(&home);
     let hooks = agents::write_hooks(&home).map_err(|e| e.to_string())?;
     let (relay, events) = mpsc::sync_channel(1);
@@ -101,12 +102,14 @@ struct Init {
 #[tauri::command(async)]
 fn init(app: State<'_, App>) -> Result<Init, String> {
     let core = app.core()?;
+    let state = store::load(&core.home)?;
+    language::restore(state.as_ref());
     let (agents, warning) = agents::list(&core.home);
     Ok(Init {
         user_home: env::home_dir().display().to_string(),
         data_dir: core.home.display().to_string(),
         plugin_menu: cfg!(target_os = "macos"),
-        state: store::load(&core.home)?,
+        state,
         agents,
         problem: tmux::Tmux::bin().err().or(warning),
         e2e: cfg!(feature = "e2e"),
@@ -149,7 +152,7 @@ async fn plugin_source(
     let core = app.core.get_or_init(open_core).clone()?;
     tauri::async_runtime::spawn_blocking(move || {
         station::adapters::run(&core, &binding, job.as_deref(), connect, credentials, channel)
-    }).await.map_err(|_| "来源读取已中止")?
+    }).await.map_err(|_| crate::language::text("Source read canceled", "来源读取已中止"))?
 }
 
 #[tauri::command]
@@ -164,7 +167,9 @@ fn plugin_host(app: State<'_, App>, request: station::Request) -> Result<Value, 
 
 #[tauri::command(async)]
 fn save_state(app: State<'_, App>, state: Value) -> Result<(), String> {
-    store::save(&app.core()?.home, &state)
+    store::save(&app.core()?.home, &state)?;
+    language::restore(Some(&state));
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -195,7 +200,7 @@ fn edit_consensus(app: State<'_, App>, note: consensus::Note, theme: Option<Stri
     if core.tmux.state(&name)? == tmux::PaneState::Live {
         return Ok(name);
     }
-    let editor = env::which("nvim").ok_or("找不到 nvim，请先安装 Neovim，再按 e 打开已创建的文件")?;
+    let editor = env::which("nvim").ok_or(crate::language::text("nvim not found. Install Neovim and press e to open the file already created.", "找不到 nvim，请先安装 Neovim，再按 e 打开已创建的文件"))?;
     let mut argv = vec![editor.display().to_string()];
     themes::nvim_args(&mut argv, theme.as_deref());
     argv.extend(["--".into(), path.display().to_string()]);
@@ -234,7 +239,7 @@ fn spawn_agent(app: State<'_, App>, item: poll::Item, restart: bool, strict: Opt
 #[tauri::command(async)]
 fn spawn_tool(app: State<'_, App>, id: String, tool: String, cwd: String, theme: Option<String>) -> Result<String, String> {
     if tool != "nvim" && tool != "yazi" {
-        return Err(format!("未知的工具：{tool}"));
+        return Err(crate::tr_format!("Unknown tool · {tool}", "未知的工具：{tool}"));
     }
     let core = app.core()?;
     let name = format!("vc-{id}-{tool}");
@@ -243,7 +248,7 @@ fn spawn_tool(app: State<'_, App>, id: String, tool: String, cwd: String, theme:
         tmux::PaneState::Dead => core.tmux.kill(&name)?,
         tmux::PaneState::Missing => {}
     }
-    let program = env::which(&tool).ok_or_else(|| format!("PATH 里找不到 {tool}"))?;
+    let program = env::which(&tool).ok_or_else(|| crate::tr_format!("{tool} not found on PATH", "PATH 里找不到 {tool}"))?;
     let mut argv = vec![program.display().to_string()];
     if tool == "nvim" {
         themes::nvim_args(&mut argv, theme.as_deref());
@@ -260,7 +265,7 @@ fn spawn_tool(app: State<'_, App>, id: String, tool: String, cwd: String, theme:
 #[tauri::command(async)]
 fn kill_card(app: State<'_, App>, id: String) -> Result<(), String> {
     let core = app.core()?;
-    if !history::valid_card(&id) { return Err("卡片 ID 无效".into()); }
+    if !history::valid_card(&id) { return Err(crate::language::text("Invalid card ID", "卡片 ID 无效").into()); }
     let _guard = core.monitor.lock().map_err(|e| e.to_string())?;
     for name in [format!("vc-{id}"), format!("vc-{id}-nvim"), format!("vc-{id}-yazi")] {
         core.tmux.kill(&name)?;
@@ -322,7 +327,7 @@ fn complete_dir(input: String) -> Vec<String> {
 fn choose_project() -> Result<Option<String>, String> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel};
-    let mtm = MainThreadMarker::new().ok_or("请在主窗口选择项目")?;
+    let mtm = MainThreadMarker::new().ok_or(crate::language::text("Choose a project in the main window", "请在主窗口选择项目"))?;
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setCanChooseFiles(false);
     panel.setCanChooseDirectories(true);
@@ -337,7 +342,7 @@ fn choose_project() -> Result<Option<String>, String> {
             return Ok(Some(path.to_string()));
         }
     }
-    Err("无法选择项目，请直接输入目录".into())
+    Err(crate::language::text("Can’t select project. Enter the folder path directly.", "无法选择项目，请直接输入目录").into())
 }
 
 #[tauri::command(async)]
@@ -349,7 +354,7 @@ fn resolve_dir(input: String) -> Result<String, String> {
 #[tauri::command(async)]
 fn create_config(app: State<'_, App>, text: String, bindings: String) -> Result<String, String> {
     let core = app.core()?;
-    config::create(&core.home.join(config::LEGACY), "# 兼容旧配置。外观见 appearance.conf，快捷键见 keymaps.conf。\n")?;
+    config::create(&core.home.join(config::LEGACY), crate::language::text("# Legacy settings. See appearance.conf for appearance and keymaps.conf for shortcuts.\n", "# 兼容旧配置。外观见 appearance.conf，快捷键见 keymaps.conf。\n"))?;
     let appearance = core.home.join(config::APPEARANCE);
     config::create(&appearance, &text)?;
     config::create(&core.home.join(config::KEYS), &bindings)?;
@@ -382,7 +387,7 @@ fn edit_config(
         tmux::PaneState::Dead => core.tmux.kill(&name)?,
         tmux::PaneState::Missing => {}
     }
-    let program = env::which("nvim").ok_or("PATH 里找不到 nvim")?;
+    let program = env::which("nvim").ok_or(crate::language::text("nvim not found on PATH", "PATH 里找不到 nvim"))?;
     if file == config::KEYS {
         let extra = extra.as_deref().unwrap_or("");
         if let Some(offset) = config::supplement(&path, extra)? {
@@ -411,7 +416,7 @@ fn set_blur(window: tauri::WebviewWindow, radius: Option<i32>) -> Result<(), Str
     window.set_effects(material).map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
     if !set_window_blur_radius(&window, radius.unwrap_or(0)) {
-        return Err("这个系统版本调不了模糊半径".into());
+        return Err(crate::language::text("This system version doesn’t support adjusting the blur radius", "这个系统版本调不了模糊半径").into());
     }
     Ok(())
 }

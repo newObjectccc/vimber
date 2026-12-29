@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { esc } from '../ansi.js';
 import { previewProposal } from './handoff.js';
 import { chooseDay } from './brief.js';
@@ -39,7 +40,7 @@ export function dayKeydown(h,e) {
 }
 
 async function mark(h,t,choice) {
-  if (!t) throw new Error('资料已变化，请重新选择。');
+  if (!t) throw new Error(tr('Material changed. Choose again.'));
   const {state,spec,day} = h;
   const before = state.pluginDay;
   state.pluginDay = chooseDay({state,spec,day:day.day,now:day.now},t,choice);
@@ -48,29 +49,29 @@ async function mark(h,t,choice) {
   h.expanded = ''; h.onlyRisk = false; h.paint(); h.host.render();
   if (choice === 'later') {
     const when = state.pluginDay[spec.id].marks[t.id].until;
-    h.notice('移到 ' + clock(when) + ' 再看 · 可在「稍后再看」中恢复');
+    h.notice(`${tr('Move to')} ` + clock(when) + ` ${tr('for later · Restore from Later')}`);
   }
 }
 
 export async function pinManual(h,id) {
   const topic = h.day.all.find(t => t.items.some(i => i.id === id));
-  if (!topic) { h.notice('已加入相关流程的资料。'); return; }
+  if (!topic) { h.notice(tr('Added to the related workflow.')); return; }
   await mark(h,topic,'pin');
-  h.notice('已加入今天');
+  h.notice(tr('Added to Today'));
 }
 
 function prepare(h,t) {
-  if (!t) throw new Error('资料已变化，请重新选择。');
+  if (!t) throw new Error(tr('Material changed. Choose again.'));
   h.resetFilter();
   h.selected = t.id;
   const row = h.selectedRow();
-  if (!row || row.kind !== 'pending' || row.item.version !== t.item.version) throw new Error('原文已经更新，请先核对。');
+  if (!row || row.kind !== 'pending' || row.item.version !== t.item.version) throw new Error(tr('Source updated. Review it first.'));
   h.loadForm(row);
   const f = h.form;
   // Never replace a chosen destination or a user's edited instructions.
   if (!f.prepared && !f.picked && !f.auto && !f.related.length && f.target === 'new') {
     if (t.items.length <= 6) f.related = t.items.slice(1).map(ref);
-    else h.notice('关联资料超过 5 条，请在「关联资料」里手动选择。',true);
+    else h.notice(tr('More than five items are linked. Choose them manually under Related material.'),true);
     if (t.match && f.workspace === t.match.ws) Object.assign(f, { target:'existing', card:t.match.id });
   }
   f.suggestion = !t.reply && !t.personal && t.suggestion?.draft;
@@ -94,20 +95,20 @@ function reply(h,t) {
   const key = [h.spec.id,h.demo,t.stamp].join('/');
   const draft = h.replyDrafts.get(key) ?? (t.reply && t.suggestion?.draft || '');
   const grouped = t.items.length > 1 && !t.reply;
-  h.ask(h.demo ? '示例 · 准备回复' : '准备回复', evidence(t.items,h.demo ? h.sample.now : Date.now(),h.demo,t.suggestion) +
-    `<label>${draft ? '回复草稿 · 可以改' : '写下你的回复'}<textarea name="reply" rows="4" required maxlength="4000" placeholder="写好后，复制到原应用发送。">${esc(draft)}</textarea></label>
-     <p class="vc-text">只复制文字。请在原应用发送。${grouped ? '相关开发任务仍需单独处理。' : '发完再点「我已回复」。'}</p>`, '复制回复', async values => {
+  h.ask(h.demo ? tr('Demo · Draft reply') : tr('Prepare reply'), evidence(t.items,h.demo ? h.sample.now : Date.now(),h.demo,t.suggestion) +
+    `<label>${draft ? tr('Reply draft · Editable') : tr('Write your reply')}<textarea name="reply" rows="4" required maxlength="4000" placeholder="${tr('When ready, copy your reply and send it in the original app.')}">${esc(draft)}</textarea></label>
+     <p class="vc-text">${tr('Only text is copied. Send it in the original app.{0}', grouped ? tr('The related development task still needs separate attention.') : tr('After sending, click “I replied”.'))}</p>`, tr('Copy response'), async values => {
     const text = values.get('reply').trim();
-    if (!text) throw new Error('请先写下要回复的内容。');
+    if (!text) throw new Error(tr('Write a reply first.'));
     try { await navigator.clipboard.writeText(text); }
     catch {
-      h.dialog.querySelector('textarea').select(); throw new Error('已选中草稿，请按 ⌘C 复制。');
+      h.dialog.querySelector('textarea').select(); throw new Error(tr('Draft selected. Press ⌘C to copy.'));
     }
     h.copiedReply = t.stamp;
     h.paint();
     const inline = h.page.querySelector('.db-copied');
     if (inline) inline.scrollIntoView({block:'nearest'});
-    else h.notice('已复制，请回到原应用发送。');
+    else h.notice(tr('Copied. Return to the original app to send.'));
   });
   // Keep an unsent edit across Escape or a visit to the original app, in
   // memory only. Never treat a clipboard operation as a sent message.
@@ -117,32 +118,32 @@ function reply(h,t) {
 export function responseAction(h,op,id) {
   if (op === 'response-undo') return setAnswered(h,h.undoResponse,false);
   const m = h.panel === 'flow' ? reminders(h.run,h.state).find(r => r.id === id) : h.day.responses.find(r => r.id === id);
-  if (!m) throw new Error('这件事有变化，请先看最新内容。');
+  if (!m) throw new Error(tr('This item changed. Read the latest version first.'));
   if (op === 'response-flow') return h.showRun(m.run.id);
   if (op === 'response-done' || op === 'response-restore') return setAnswered(h,m,op === 'response-done');
   if (m.intent === 'decision') {
-    return h.ask('请在原应用做决定', evidence([m.item],h.demo ? h.sample.now : Date.now(),h.demo) +
-      '<p class="vc-text">这里不会替你审批。处理完后，可以在这里关掉提醒。</p>',
-      '我已处理',() => setAnswered(h,m,true));
+    return h.ask(tr('Decide in the original app'), evidence([m.item],h.demo ? h.sample.now : Date.now(),h.demo) +
+      `<p class="vc-text">${tr('Vimber won’t approve this for you. Dismiss the reminder here after you handle it.')}</p>`,
+      tr('Handled'),() => setAnswered(h,m,true));
   }
   const draft = h.demo && m.item.id === 'sample-2' ?
-    (m.run.phase === 'accepted' ? '重复退款的修改已经验收。建议先核对灰度数据，确认没有新增重复退款后再决定是否放量。' :
-    '已发现两笔重复退款。建议暂缓放量，等排查和验证完成后再确认。') : '';
+    (m.run.phase === 'accepted' ? tr('The duplicate refund fix was accepted. Check rollout data for new duplicates before expanding the rollout.') :
+    tr('Two duplicate refunds were found. Pause the rollout until investigation and verification are complete.')) : '';
   return reply(h,{items:[m.item],stamp:responseKey(m.item),reply:true,suggestion:{draft}});
 }
 
 function readSignal(h,s) {
-  if (!s) throw new Error('会话状态已经变化，请重新选择。');
+  if (!s) throw new Error(tr('Session status changed. Choose again.'));
   if (s.run) { h.showRun(s.run.id); return; }
   if (h.demo) {
-    h.ask('示例会话 · ' + s.agent,
-      `<h3>${esc(s.title)}</h3><p class="vc-note">${esc(question(s.card) || '会话正在处理，请等待本轮结束。')}</p>
-      <p class="vc-text">在你的工作中，这里会打开只读会话。按 i 接回终端，按 q 回到今天。</p>`,
-      s.waiting ? '模拟已回应' : '',() => { s.card.status = 'working'; h.paint(); h.host.render(); });
+    h.ask(`${tr('Sample session ·')} ` + s.agent,
+      `<h3>${esc(s.title)}</h3><p class="vc-note">${esc(question(s.card) || tr('Session busy. Wait for this turn to finish.'))}</p>
+      <p class="vc-text">${tr('In your workspace, this opens a read-only session. Press i to reattach or q to return to Today.')}</p>`,
+      s.waiting ? tr('Simulate a reply') : '',() => { s.card.status = 'working'; h.paint(); h.host.render(); });
     return;
   }
   const card = h.host.byId(s.id);
-  if (!card) throw new Error('会话已收起，请从侧栏历史恢复。');
+  if (!card) throw new Error(tr('Session archived. Restore it from sidebar history.'));
   h.dayScroll = h.page.querySelector('.db-scroll').scrollTop;
   h.exit(); h.host.read(card);
 }
@@ -160,13 +161,13 @@ export async function dayAction(h,op,id) {
       cursors(h).find(el=>el.dataset.cursor === h.cursor)?.scrollIntoView({block:'center'});
       h.keyboardDay = true; setCursor(h); return;
     case 'signal': return readSignal(h,s);
-    case 'signal-material': return h.ask('相关资料',evidence(s.linked?.items || s.related,d.now,h.demo));
+    case 'signal-material': return h.ask(tr('Related items'),evidence(s.linked?.items || s.related,d.now,h.demo));
     case 'evidence': h.expanded = h.expanded === id ? '' : id; break;
     case 'prepare': return prepare(h,t);
     case 'decide':
-      return h.ask('需要你决定', evidence(t.items,d.now,h.demo,t.suggestion) +
-        (t.suggestion?.draft ? `<p class="vc-note">核对建议 · ${esc(t.suggestion.draft)}</p>` : '') +
-        '<p class="vc-text">请在原应用中处理。这里不会代你确认或审批。</p>');
+      return h.ask(tr('Your decision needed'), evidence(t.items,d.now,h.demo,t.suggestion) +
+        (t.suggestion?.draft ? `<p class="vc-note">${tr('Review suggestion · {0}', esc(t.suggestion.draft))}</p>` : '') +
+        `<p class="vc-text">${tr('Handle this in the original app. Vimber won’t confirm or approve it for you.')}</p>`);
     case 'reply': return reply(h,t);
     case 'more': h.showMore = true; break;
     case 'rest': h.showRest = !(h.showRest ?? !d.queue.length); break;
@@ -176,17 +177,17 @@ export async function dayAction(h,op,id) {
       if (!t) return;
       const sources = handledInputs(t), items = sources.map(ref);
       const list = sources.map(i => `<p class="vc-copyable">${esc(sourceName(i.source))} · ${esc(i.title)}</p>`).join('');
-      return h.ask(t.reply ? '已在原应用回复？' : '在本地标记为已处理？',`<p class="vc-text">只在本机归档以下 ${items.length} 条资料。${items.length < t.items.length ? '其余资料会保留。' : ''}可以在「全部资料」中恢复。不会改变外部应用。</p>${list}`,
-        '确认已处理',async () => {
+      return h.ask(t.reply ? tr('Already replied in the original app?') : tr('Mark as handled locally?'),`<p class="vc-text">${tr('Archive these {0} items locally. {1}Restore them from All material. External apps are unchanged.', items.length, items.length < t.items.length ? tr('Other items will be kept. ') : '')}</p>${list}`,
+        tr('Confirm handled'),async () => {
           if (h.demo) {
             h.data.items = h.data.items.filter(i => !items.some(r => r.id === i.id));
             h.data.hidden.push(...sources);
             h.expanded = ''; h.paint(); h.host.render();
-            h.notice('示例中已处理，重置示例可以重新体验。'); return;
+            h.notice(tr('Handled in the demo. Reset the demo to try again.')); return;
           }
-          if (!h.dayFor(h.spec).all.some(a => a.stamp === t.stamp && !a.busy)) throw new Error('资料或会话有变化，请重新核对。');
+          if (!h.dayFor(h.spec).all.some(a => a.stamp === t.stamp && !a.busy)) throw new Error(tr('The material or session changed. Check again.'));
           await h.rpc('archiveBrief',{items}); h.expanded = ''; await h.refresh();
-          h.notice('已在本地归档，可从「全部资料」恢复。');
+          h.notice(tr('Archived locally. Restore it from All material.'));
         });
     }
     case 'arrange': return organize(h);

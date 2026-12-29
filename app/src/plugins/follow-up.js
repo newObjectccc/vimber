@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { closed, reviewBasis } from './inbox.js';
 
 // A personal request is independent of the engineering work. Keep the
@@ -32,7 +33,7 @@ export async function setAnswered(h, reminder, done) {
   const state = h.state, key = responseKey(reminder.item);
   const current = h.data.runs.find(r => r.id === reminder.run.id);
   if (!current || !reminders(current,state).some(m => responseKey(m.item) === key)) {
-    throw new Error('原文已更新，请先查看最新要求。');
+    throw new Error(tr('Source updated. Read the latest requirements first.'));
   }
   const before = state.pluginResponses;
   state.pluginResponses = { ...before };
@@ -42,6 +43,6 @@ export async function setAnswered(h, reminder, done) {
   catch (error) { state.pluginResponses = before; throw error; }
   h.undoResponse = done ? reminder : null;
   h.paint(); h.host.render();
-  if (!done) h.notice('已放回今天。');
-  else if (h.panel !== 'today') h.notice('已在本机标记处理完毕，可以在这里恢复。');
+  if (!done) h.notice(tr('Restored to Today.'));
+  else if (h.panel !== 'today') h.notice(tr('Marked as handled locally. Restore it here.'));
 }

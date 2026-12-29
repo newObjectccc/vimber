@@ -35,7 +35,7 @@ pub(super) fn validate(source: &str) -> Result<(), String> {
     if matches!(source, LINEAR | OUTLOOK | FEISHU) || source.strip_prefix("file.").is_some_and(files::name) {
         Ok(())
     } else {
-        Err("未知数据源".into())
+        Err(crate::language::text("Unknown data source", "未知数据源").into())
     }
 }
 
@@ -51,7 +51,7 @@ pub fn sync(home: &Path, request: Sync) -> Result<Value, String> {
     let previous = db::feed(&conn, source)?;
     if source == LINEAR && previous.as_ref().is_some_and(|s| s.oauth) {
         if request.token.as_ref().is_some_and(|s| !s.is_empty()) {
-            return Err("已通过浏览器授权，请先断开后再换账号".into());
+            return Err(crate::language::text("Already authorized in the browser. Disconnect before switching accounts.", "已通过浏览器授权，请先断开后再换账号").into());
         }
         return linear::sync(home, &mut conn, previous.unwrap());
     }
@@ -91,7 +91,7 @@ fn fetch_remote(
 ) -> Result<providers::Batch, String> {
     let account = providers::identity(client, &request.source)?;
     if !state.account.is_empty() && state.account != account {
-        return Err("检测到另一个账号，请先断开原账号再连接。已派任务保留原账号记录".into());
+        return Err(crate::language::text("Different account detected. Disconnect the original account first. Dispatched tasks keep their original account records.", "检测到另一个账号，请先断开原账号再连接。已派任务保留原账号记录").into());
     }
     state.account = account;
     state.source.clone_from(&request.source);
@@ -99,7 +99,7 @@ fn fetch_remote(
         let folder = request.folder.as_deref().unwrap_or(&state.folder).trim();
         let folder = if folder.is_empty() { "inbox" } else { folder };
         if folder.len() > 512 {
-            return Err("文件夹 ID 过长".into());
+            return Err(crate::language::text("Folder ID too long", "文件夹 ID 过长").into());
         }
         *full |= folder != state.folder;
         state.folder = folder.to_string();
@@ -134,9 +134,9 @@ pub fn reread(home: &Path, old: &Item) -> Result<Item, String> {
     }
     validate(&old.source)?;
     let _lock = files::lock(home, &old.source)?;
-    let state = db::feed(&conn, &old.source)?.ok_or("来源已断开，请重新连接原账号")?;
+    let state = db::feed(&conn, &old.source)?.ok_or(crate::language::text("Source disconnected. Reconnect the original account.", "来源已断开，请重新连接原账号"))?;
     if old.account != state.account {
-        return Err("来源账号已改变，已暂停".into());
+        return Err(crate::language::text("Source account changed. Paused.", "来源账号已改变，已暂停").into());
     }
     if old.source.starts_with("file.") {
         return providers::local(home, &old.source)?
@@ -144,7 +144,7 @@ pub fn reread(home: &Path, old: &Item) -> Result<Item, String> {
             .into_iter()
             .map(|x| x.0)
             .find(|i| i.id == old.id)
-            .ok_or("原任务已不在文件中".into());
+            .ok_or(crate::language::text("Original task no longer in file", "原任务已不在文件中").into());
     }
     if old.source == LINEAR && state.oauth {
         return linear::reread(home, &state, old);

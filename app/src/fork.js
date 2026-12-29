@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
 import { keyHint, originalLabel, shortcut } from './bindings/runtime.js';
@@ -52,23 +53,23 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
   const find = (id) => allCards(state).find((c) => c.id === id);
 
   function family(card, parent) {
-    if (!card) return notify('请先选中一张会话卡');
+    if (!card) return notify(tr('Select a session card first'));
     const jump = (c) => {
-      if (!c) return notify('原卡已移除 · :origin 可查看分叉快照');
+      if (!c) return notify(tr('Parent card removed · :origin to view the fork snapshot'));
       if (state.archive.includes(c)) keyboard.reopen(c.id);
       go(c);
       rt.pane = 'canvas';
       render();
     };
-    if (parent) return card.fork ? jump(find(card.fork.parent)) : notify('当前卡片没有上游分叉');
+    if (parent) return card.fork ? jump(find(card.fork.parent)) : notify(tr('This card has no parent fork'));
     const children = allCards(state).filter((x) => x.fork?.parent === card.id);
-    if (!children.length) return notify(`还没有子卡 · ${shortcut('menu.fork')} 从此处分叉`);
+    if (!children.length) return notify(tr('No child cards yet · {0} to fork here', shortcut('menu.fork')));
     if (children.length === 1) return jump(children[0]);
     dialogs.choose(
-      '选择分叉 · ' + card.title,
+      `${tr('Choose fork ·')} ` + card.title,
       children.map((c) => ({
         name: tabName(c.agent) + ' · ' + c.title,
-        text: forkLabel(c.fork) + (c.archivedAt ? ' · 已收起' : ''),
+        text: forkLabel(c.fork) + (c.archivedAt ? ` ${tr('· Archived')}` : ''),
         c,
       })),
       (row) => jump(row.c),
@@ -77,18 +78,18 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
   }
 
   function origin(card) {
-    if (!card?.fork) return notify('当前会话没有分叉快照');
+    if (!card?.fork) return notify(tr('This session has no fork snapshot'));
     const f = card.fork;
     dialogs.enter();
     modal.open(
-      '分叉快照',
+      tr('Fork snapshot'),
       `<section class="kb-paper fork-paper fork-archive" data-phase="origin" tabindex="-1" data-autofocus>
-      <header><span class="kb-type">ORIGIN</span><strong>分叉快照 · ${esc(card.title)}</strong><button>返回 ${esc(shortcut('snapshot.exit'))}</button></header>
-      <div class="fork-details"><b>${esc(find(f.parent)?.title || '原卡已移除')}</b>　${esc(forkLabel(f))} · ${esc(f.messages)} 条 · ${size(f.bytes)}
-      <div>来源　${esc(f.parentSid || f.parent)}　截止　${esc(f.through)}</div>
-      <div>目录　${esc(tilde(card.cwd || card.ws))}　${f.branch ? esc(f.branch + ' @ ' + f.base.slice(0, 9)) : '共享'}</div></div>
-      <pre tabindex="0">正在读取本地快照…</pre>
-      <footer>仅显示分叉时选中的文字，原卡后续消息不会改变这份快照。<i></i><button>定位原卡 ${esc(shortcut('snapshot.parent'))}</button></footer>
+      <header><span class="kb-type">ORIGIN</span><strong>${tr('Fork snapshot · {0}', esc(card.title))}</strong><button>${tr('Back {0}', esc(shortcut('snapshot.exit')))}</button></header>
+      <div class="fork-details"><b>${esc(find(f.parent)?.title || tr('Parent card removed'))}</b>　${tr('{0} · Entries {1} · {2}', esc(forkLabel(f)), esc(f.messages), size(f.bytes))}
+      <div>${tr('From　{0}　Through　{1}', esc(f.parentSid || f.parent), esc(f.through))}</div>
+      <div>${tr('Folder　{0}　{1}', esc(tilde(card.cwd || card.ws)), f.branch ? esc(f.branch + ' @ ' + f.base.slice(0, 9)) : tr('Shared'))}</div></div>
+      <pre tabindex="0">${tr('Reading local snapshot…')}</pre>
+      <footer>${tr('This snapshot contains only the text selected at fork time. Later messages on the parent card won’t change it.')}<i></i><button>${tr('Go to parent {0}', esc(shortcut('snapshot.parent')))}</button></footer>
     </section>`,
       (e) => {
         if (['Escape', 'q'].includes(e.key)) dialogs.close();
@@ -114,18 +115,18 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
   }
 
   async function open(card, names = [], point = null) {
-    if (!card || isNote(card)) return notify('请先选择有对话记录的 Agent 卡片');
-    if (isCover(state, card) && rt.pane !== 'side') return notify(`请先按 ${shortcut('canvas.read')} 展开分组，选中具体会话`);
-    if (!card.sid && !card.fork) return notify('这张卡还没有会话记录，请先完成一轮对话');
-    if (rt.recording) return notify(`请先按 ${shortcut('canvas.record')} 结束宏录制`);
-    if (rt.starting.has(card.id)) return notify('会话启动中，请稍后再分叉');
+    if (!card || isNote(card)) return notify(tr('Choose an agent card with conversation history'));
+    if (isCover(state, card) && rt.pane !== 'side') return notify(tr('Press {0} to expand the group and select a session', shortcut('canvas.read')));
+    if (!card.sid && !card.fork) return notify(tr('No session history yet. Finish one turn first.'));
+    if (rt.recording) return notify(tr('Press {0} to finish recording the macro', shortcut('canvas.record')));
+    if (rt.starting.has(card.id)) return notify(tr('Session starting. Try forking again shortly.'));
     const item = asItem(card);
     const reading = reader.card === card && rt.mode === 'read';
     const from = rt.pane;
     const available = (id) => !!agents().find((a) => a.id === id)?.available;
     const wanted = names.length ? names : [card.agent];
     const unknown = wanted.find((x) => !targets.some(([id]) => id === x));
-    if (unknown) return notify(`暂不支持 ${unknown} 分叉 · 可选 codex / pi / claude / droid / grok`);
+    if (unknown) return notify(tr('Can’t fork {0} yet · Choose codex / pi / claude / droid / grok', unknown));
     let busy = false,
       discarded = false;
     function cancel() {
@@ -138,9 +139,9 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     }
     dialogs.enter();
     modal.open(
-      '读取分叉历史',
-      `<section class="kb-prompt fork-loading" data-phase="fork-loading"><h3>分叉会话</h3>
-      <p role="status">正在核对 ${esc(tabName(card.agent))} 会话和已完成的回合…</p><button>取消 ${esc(shortcut('loading.cancel'))}</button></section>`,
+      tr('Loading fork history'),
+      `<section class="kb-prompt fork-loading" data-phase="fork-loading"><h3>${tr('Fork session')}</h3>
+      <p role="status">${tr('Checking the {0} session and completed turns…', esc(tabName(card.agent)))}</p><button>${tr('Cancel {0}', esc(shortcut('loading.cancel')))}</button></section>`,
       (e) => {
         if (e.key === 'Escape' || e.key === 'q') cancel();
         return true;
@@ -154,7 +155,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     } catch (err) {
       if (!loading.isConnected) return;
       loading.querySelector('p').textContent = String(err);
-      loading.querySelector('button').textContent = '返回 ' + shortcut('loading.cancel');
+      loading.querySelector('button').textContent = `${tr('Back')} ` + shortcut('loading.cancel');
       return;
     }
     if (!loading.isConnected) return;
@@ -179,7 +180,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       if (!discarded && (prompt.value.trim() || summaries.size)) {
         discarded = true;
         status.classList.add('problem');
-        status.textContent = `后续指令或摘要尚未保存。再按 ${shortcut('fork.exit')} 丢弃编辑，或按 ${shortcut('fork.save')} 保存。`;
+        status.textContent = tr('Your instructions or summary have unsaved edits. Press {0} again to discard or {1} to save.', shortcut('fork.exit'), shortcut('fork.save'));
         return;
       }
       cancel();
@@ -244,36 +245,36 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       return true;
     };
     modal.open(
-      '分叉会话',
+      tr('Fork session'),
       `<section class="kb-paper fork-paper" data-phase="fork" tabindex="-1" data-autofocus>
-      <header><span class="kb-type">FORK</span><strong>分叉会话</strong><span class="fork-from">${esc(tabName(card.agent))}　/　${esc(card.title)}</span><button id="fork-close">取消 Esc</button></header>
+      <header><span class="kb-type">FORK</span><strong>${tr('Fork session')}</strong><span class="fork-from">${esc(tabName(card.agent))}　/　${esc(card.title)}</span><button id="fork-close">${tr('Cancel Esc')}</button></header>
       <div class="fork-grid">
-        <section class="fork-history"><div class="fork-heading"><b>分叉位置</b><span id="fork-position"></span></div>
-          <input id="fork-filter" placeholder="/ 搜索对话或输入轮次" aria-label="搜索对话或输入轮次" autocomplete="off" spellcheck="false"/>
-          <div class="fork-turns" role="group" aria-label="按时间排序的回合"></div>
+        <section class="fork-history"><div class="fork-heading"><b>${tr('Fork point')}</b><span id="fork-position"></span></div>
+          <input id="fork-filter" placeholder="${tr('/ Search messages or enter a turn number')}" aria-label="${tr('Search messages or enter a turn number')}" autocomplete="off" spellcheck="false"/>
+          <div class="fork-turns" role="group" aria-label="${tr('Turns in chronological order')}"></div>
           <div class="fork-help"></div>
         </section>
         <section class="fork-settings">
-          <div class="fork-heading"><b>交给谁</b><span>可多选 · 每个 Agent 一张卡</span></div>
+          <div class="fork-heading"><b>${tr('Assign to')}</b><span>${tr('Choose one or more · One card per agent')}</span></div>
           <div class="fork-agents">${targets.map(([agent, title, key]) => `<button data-target="${agent}" ${available(agent) ? '' : 'disabled'}>${kb(key)}<b>${title}</b><small></small></button>`).join('')}</div>
-          <div class="fork-heading"><b>带走的上下文</b><button id="fork-view">预览原文 ${kb('v')}</button></div>
+          <div class="fork-heading"><b>${tr('Context to include')}</b><button id="fork-view">${tr('Preview text {0}', kb('v'))}</button></div>
           <div class="fork-group">${Object.entries(scopeName)
             .map(([key, title], i) => `<button data-scope="${key}">${kb(i + 1)}${title}</button>`)
             .join('')}</div>
           <div class="fork-capture"><div id="fork-count"></div><div class="fork-teaser"></div>
-          <div class="fork-summary" hidden><label for="fork-summary">本地摘录，可编辑。只交接下方文字。</label><textarea id="fork-summary" rows="5" spellcheck="false"></textarea></div></div>
-          <div class="fork-methods"><button id="fork-native">原生分叉 ${kb('n')}</button><button id="fork-draft">改成交接草稿 ${kb('t')}</button></div>
-          <div class="fork-heading"><b>代码目录</b><span>${kb('w')} 切换</span></div>
-          <div class="fork-group"><button data-tree="shared">共享当前目录</button><button data-tree="separate" ${data.base ? '' : 'disabled'}>独立 Worktree</button></div>
+          <div class="fork-summary" hidden><label for="fork-summary">${tr('Editable local excerpt. Only the text below will be transferred.')}</label><textarea id="fork-summary" rows="5" spellcheck="false"></textarea></div></div>
+          <div class="fork-methods"><button id="fork-native">${tr('Native fork {0}', kb('n'))}</button><button id="fork-draft">${tr('Use a handoff draft {0}', kb('t'))}</button></div>
+          <div class="fork-heading"><b>${tr('Code directory')}</b><span>${tr('{0} Switch', kb('w'))}</span></div>
+          <div class="fork-group"><button data-tree="shared">${tr('Share current folder')}</button><button data-tree="separate" ${data.base ? '' : 'disabled'}>${tr('New worktree')}</button></div>
           <div class="fork-cwd"></div>
-          <div class="fork-heading"><b><label for="fork-prompt">后续指令</label> ${kb('i')}</b>
-            <span>选填 · 保存为草稿</span><button id="fork-recall" title="插入一条可编辑的核对问题，不会自动发送">填入核对问题 ${kb('r')}</button></div>
-          <textarea id="fork-prompt" rows="3" placeholder="例如，按照刚才确认的约束，检查另一种实现。" spellcheck="false"></textarea>
+          <div class="fork-heading"><b><label for="fork-prompt">${tr('Follow-up instructions')}</label> ${kb('i')}</b>
+            <span>${tr('Optional · Saved as a draft')}</span><button id="fork-recall" title="${tr('Insert an editable verification question without sending')}">${tr('Insert a check {0}', kb('r'))}</button></div>
+          <textarea id="fork-prompt" rows="3" placeholder="${tr('For example, check another implementation against the constraints we agreed on.')}" spellcheck="false"></textarea>
           <div class="fork-warning"></div>
         </section>
       </div>
       <section class="fork-inspect" hidden><div class="fork-details"></div><pre tabindex="0"></pre></section>
-      <footer><span role="status"></span><i></i><button id="fork-review">保存并预览发送 ${kb('⇧⌘↵')}</button><button id="fork-save"></button></footer>
+      <footer><span role="status"></span><i></i><button id="fork-review">${tr('Save and preview {0}', kb('⇧⌘↵'))}</button><button id="fork-save"></button></footer>
     </section>`,
       rowKey
     );
@@ -318,10 +319,10 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
               last = t.messages.findLast((m) => m.role === 'assistant');
             return `<button data-turn="${i}" ${t.complete ? '' : 'disabled'}>
           <span class="fork-index">${String(i + 1).padStart(2, '0')}</span><span><b>${esc(short(titleOf(t), 80))}</b>
-          <small>${esc(t.complete ? short(last?.text || '', 72) || '已完成' : '未完成 · 不可作为分叉点')}</small></span><span class="fork-tick"></span>
+          <small>${esc(t.complete ? short(last?.text || '', 72) || tr('Complete') : tr('Incomplete · Unavailable as a fork point'))}</small></span><span class="fork-tick"></span>
         </button>`;
           })
-          .join('') || '<div class="fork-none">没有匹配的回合</div>';
+          .join('') || `<div class="fork-none">${tr('No matching turns')}</div>`;
       paintRows();
     }
     function paintRows() {
@@ -392,19 +393,19 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       const has = (method) => chosen.some((t) => t.method === method);
       const asNote = has('draft');
       const reasons = [];
-      if (!live) reasons.push(turns.some((t) => t.complete) ? '请先在左侧选择截止回合' : '还没有已完成的回合');
-      else if (!chosen.length) reasons.push('请选择接手的 Agent');
-      else if (!ms.length) reasons.push(opt.scope === 'summary' ? '请填写摘要' : '请勾选要交接的回合');
-      else if (opt.scope === 'summary' && bytes(opt.summary) > 65536) reasons.push('摘要超过 64 KiB');
+      if (!live) reasons.push(turns.some((t) => t.complete) ? tr('Choose the final turn on the left first') : tr('No completed turns yet'));
+      else if (!chosen.length) reasons.push(tr('Choose a receiving agent'));
+      else if (!ms.length) reasons.push(opt.scope === 'summary' ? tr('Enter a summary') : tr('Select the turns to include'));
+      else if (opt.scope === 'summary' && bytes(opt.summary) > 65536) reasons.push(tr('Summary exceeds 64 KiB'));
       else if (asNote && bytes(handover(context, card.agent, prompt.value)) > 65536)
-        reasons.push('交接草稿超过 64 KiB，请缩小范围');
-      $('#fork-position').textContent = live ? `截至 ${opt.end + 1} / ${turns.length} 轮` : '待选择';
+        reasons.push(tr('Handoff draft exceeds 64 KiB. Select less content.'));
+      $('#fork-position').textContent = live ? tr('Through turn {0} of {1}', opt.end + 1, turns.length) : tr('Choose a turn');
       $('.fork-help').textContent =
-        opt.scope === 'selected' ? 'j k 移动 · 空格勾选 · 1 重选截止位置' : 'j k 选截止位置 · g G 首尾';
+        opt.scope === 'selected' ? tr('j k to move · Space to check · 1 to reset the fork point') : tr('j k to choose the last turn · g G for first / last');
       for (const el of all('[data-target]')) {
         const id = el.dataset.target;
         pressed(el, selected.has(id));
-        el.querySelector('small').textContent = el.disabled ? '未安装' : methodName[route(id, data, opt)];
+        el.querySelector('small').textContent = el.disabled ? tr('Not installed') : methodName[route(id, data, opt)];
       }
       for (const el of all('[data-scope]')) {
         el.disabled = !live;
@@ -419,40 +420,40 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       const local = tilde(item.cwd);
       const dir = $('.fork-cwd');
       dir.textContent = isolated
-        ? `每个分叉从 HEAD ${data.base.slice(0, 8)} 单独建树。${data.dirty ? '当前有改动，' : ''}不含未提交文件，不回退到历史代码。`
+        ? tr('Each fork gets a separate worktree at HEAD {0}. {1}Uncommitted files are excluded. No historical checkout is performed.', data.base.slice(0, 8), data.dirty ? tr('There are local changes. ') : '')
         : local +
-          (selected.size > 1 ? ' · 多个 Agent 将操作同一份文件。' : ' · 使用此刻的文件。') +
-          (!data.base ? ' 独立树需要已提交的 Git 根目录。' : '');
+          (selected.size > 1 ? ` ${tr('· Multiple agents will edit the same files.')}` : ` ${tr('· Use the files as they are now.')}`) +
+          (!data.base ? ` ${tr('A separate worktree requires a Git root with a commit.')}` : '');
       dir.classList.toggle('caution', isolated ? data.dirty : selected.size > 1);
       dir.title = dir.textContent;
-      const counts = `${opt.scope === 'summary' ? '摘要' : context.length + ' 轮'} · ${ms.length} 条 · ${size(length)}`;
+      const counts = tr('{0} · Entries {1} · {2}', opt.scope === 'summary' ? tr('Summary') : context.length + ` ${tr('turns')}`, ms.length, size(length));
       const after = turns.length - (opt.end + 1);
       $('#fork-count').textContent = live
-        ? counts + (after ? ` · 排除后续 ${after} 轮` : '')
-        : '当前画面无法准确定位回合，请手动选择。';
+        ? counts + (after ? ` ${tr('· Excludes {0} later turns', after)}` : '')
+        : tr('Can’t identify a turn from the current view. Choose one manually.');
       $('.fork-summary').hidden = opt.scope !== 'summary';
       const teaser = $('.fork-teaser');
       teaser.hidden = opt.scope === 'summary';
       teaser.textContent = live ? `#${cursor + 1}　${short(turns[cursor].messages.at(-1)?.text || '', 140)}` : '';
       const notes = [];
-      if (missing.length) notes.push(missing.join('、') + ' 未安装，已跳过。');
-      if (has('native')) notes.push('Codex 沿用本机原生历史，包括工具记录。');
-      if (has('replay')) notes.push('逐轮仅传可见文字，排除附件、工具日志与授权。');
+      if (missing.length) notes.push(missing.join(tr(',')) + ` ${tr('is unavailable and will be skipped.')}`);
+      if (has('native')) notes.push(tr('Codex uses local native history, including tool activity.'));
+      if (has('replay')) notes.push(tr('Only visible text is transferred per turn. Attachments, tool logs and permissions are excluded.'));
       if (chosen.some((t) => t.agent === 'claude' && t.method === 'replay') && ms.at(-1)?.role === 'assistant')
-        notes.push('Claude 另加历史边界提示。');
-      if (asNote) notes.push('交接草稿把原文合成一条消息，确认发送后才交接。');
-      if (turns.slice(0, opt.end + 1).some((t) => t.compacted)) notes.push('记录经过压缩，无法保证压缩前内容齐全。');
-      if (length > 128 * 1024) notes.push('长历史可能超过目标模型的上下文窗口。');
-      if (!notes.length) notes.push(`可按 ${shortcut('fork.preview')} 核对将要带走的历史。`);
+        notes.push(tr('Claude also receives a history boundary notice.'));
+      if (asNote) notes.push(tr('A handoff draft combines the text into one message and waits for your confirmation to send.'));
+      if (turns.slice(0, opt.end + 1).some((t) => t.compacted)) notes.push(tr('History was compacted. Some earlier content may be missing.'));
+      if (length > 128 * 1024) notes.push(tr('Long histories may exceed the target model’s context window.'));
+      if (!notes.length) notes.push(tr('Press {0} to review the included history.', shortcut('fork.preview')));
       const warning = $('.fork-warning');
       warning.textContent = notes.join(' ');
       discarded = false;
       const draftOnly = asNote && !has('native') && !has('replay');
       status.textContent = failed || reasons[0] ||
-        (draftOnly ? '先保存草稿，预览并确认后才发送' : '仅保存在本机，启动后才交给目标 CLI');
+        (draftOnly ? tr('Save as a draft first. Send only after preview and confirmation.') : tr('Saved locally. Passed to the target CLI on startup.'));
       status.classList.toggle('problem', !!failed || !!reasons.length);
       action.disabled = busy || !!reasons.length;
-      action.innerHTML = `保存${chosen.length > 1 ? ' ' + chosen.length + ' 个' : ''}分叉 ${kb('⌘↵')}`;
+      action.innerHTML = (chosen.length > 1 ? tr('Save {0} forks', chosen.length) : tr('Save fork')) + ' ' + kb('⌘↵');
       send.disabled = action.disabled || !prompt.value.trim();
       pop.disabled = !ms.length;
       paintRows();
@@ -463,20 +464,21 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       $('.fork-grid').hidden = review;
       $('.fork-inspect').hidden = !review;
       $('footer').hidden = review;
-      close.textContent = review ? '返回 ' + shortcut('snapshot.exit') : '取消 ' + shortcut('fork.exit');
-      $('header strong').textContent = review ? '将要带走的文字' : '分叉会话';
+      close.textContent = review ? `${tr('Back')} ` + shortcut('snapshot.exit') : `${tr('Cancel')} ` + shortcut('fork.exit');
+      $('header strong').textContent = review ? tr('Text to transfer') : tr('Fork session');
       if (review) {
         const ctx = current(),
           tools = ctx.reduce((n, t) => n + (t.tools || 0), 0),
           attachments = ctx.reduce((n, t) => n + (t.attachments || 0), 0);
         const selection = selectedList()
           .map((x) => tabName(x.agent) + ' · ' + methodName[x.method])
-          .join('，');
+          .join(tr(', '));
         $('.fork-inspect .fork-details').textContent =
           selection +
           '　' +
           $('#fork-count').textContent +
-          `\n文字迁移不含 ${tools} 条工具活动和 ${attachments} 个非文字项目。请检查敏感内容，必要时返回缩小范围或改写摘要。`;
+          `
+${tr('Text transfer excludes {0} tool events and {1} non-text items. Check for sensitive content. Go back to narrow the selection or edit the summary if needed.', tools, attachments)}`;
         pre.textContent = dialogue(ctx, card.agent);
         pre.scrollTop = 0;
       }
@@ -487,7 +489,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     async function save(andSend) {
       if (busy || review || action.disabled || (andSend && send.disabled)) return;
       if (!find(card.id) || JSON.stringify(asItem(card)) !== JSON.stringify(item)) {
-        failed = '原卡会话已变，请退出后重新打开';
+        failed = tr('The parent session changed. Close and reopen the fork.');
         return paint();
       }
       const context = current(),
@@ -505,7 +507,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       shell.setAttribute('aria-busy', 'true');
       $('.fork-grid').inert = true;
       close.disabled = action.disabled = send.disabled = true;
-      status.textContent = isolated ? '正在核对前文并创建独立工作树…' : '正在核对分叉点并保存快照…';
+      status.textContent = isolated ? tr('Checking history and creating a worktree…') : tr('Checking fork point and saving snapshot…');
       let result;
       try {
         result = await invoke('create_forks', { item, choice });
@@ -534,12 +536,12 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
       rt.mode = 'busy';
       const saved = await persist();
       rt.mode = 'normal';
-      if (!saved) return notify('分叉已留在画布，布局写盘失败 · :w 重试 · 未发送');
-      if (result.errors.length) return notify(`已保存 ${cards.length} 张，未发送 · ${result.errors.join(' · ')}`);
+      if (!saved) return notify(tr('Fork kept on the canvas. Couldn’t save layout · :w to retry · Nothing sent'));
+      if (result.errors.length) return notify(tr('Saved {0} without sending · {1}', cards.length, result.errors.join(' · ')));
       if (andSend) return keyboard.send(cards);
-      const next = cards.every((c) => c.fork.method === 'draft') ? 'i 预览发送 · cc 编辑草稿'
-        : instruction.trim() ? `${shortcut('menu.send')} 预览发送` : `${shortcut('canvas.interact')} 进入 · ${shortcut('canvas.draft')} 写草稿`;
-      notify(`已保存 ${cards.length} 个分叉 · ${next} · :origin 查看快照`);
+      const next = cards.every((c) => c.fork.method === 'draft') ? tr('i to preview send · cc to edit draft')
+        : instruction.trim() ? tr('{0} to preview send', shortcut('menu.send')) : tr('{0} to open · {1} to draft', shortcut('canvas.interact'), shortcut('canvas.draft'));
+      notify(tr('Forks saved · {0} · {1} · :origin for snapshot', cards.length, next));
     }
     close.onclick = () => (review ? flipReview() : dismiss());
     pop.onclick = flipReview;
@@ -570,7 +572,7 @@ export function createForks({ state, rt, reader, keyboard, agents, render, persi
     recall.onclick = () => {
       if (prompt.value) return;
       prompt.value =
-        '请仅根据此前对话核对上下文，不调用工具或执行任务。只答三行，每行用一句话并引用一句简短原文。第一行写最初目标，第二行写一项中途更正及最终约定，第三行写一项仍有效的限制。没有依据就写未知。';
+        tr('Check the context using only the preceding conversation. Do not use tools or perform tasks. Reply in three lines, each with one sentence and a short quote. State the original goal, one correction and the final agreement, then one remaining constraint. Write “unknown” if unsupported.');
       prompt.dispatchEvent(new Event('input', { bubbles: true }));
       prompt.focus();
       prompt.select();

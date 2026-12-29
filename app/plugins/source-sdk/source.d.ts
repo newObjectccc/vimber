@@ -1,5 +1,8 @@
 /** Vimber 0.2.1 · Work Station sources v1. Author-side declarations, no runtime imports. */
 export interface SourceContext<T = unknown> {
+  /** Interface preference. Defaults to English on older hosts. Localize
+   * feedback only. Keep IDs, snapshot data and user content stable. */
+  language?: 'en' | 'zh-CN'
   /** Only input:snapshot can receive a file. null means no input yet. */
   snapshot: T | null
 }

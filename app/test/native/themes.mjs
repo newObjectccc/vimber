@@ -31,7 +31,7 @@ seed.workspaces[0].name = 'checkout';
 seed.cards.forEach((card,i) => Object.assign(card, { agent:['codex','claude','pi','codex'][i],
   title:['核对退款入口','复审退款修复','整理对账记录','检查重复回调'][i], x:(i%2)*384, y:Math.floor(i/2)*246,
   preview:['\x1b[34mcheckout\x1b[0m · PAY-248', '\x1b[32m✓\x1b[0m  已跑完 12 项测试'] }));
-write('state.json', JSON.stringify(seed));
+write('state.json', JSON.stringify({...seed,language:'zh-CN'}));
 write('config','include my-kitty.conf\n');
 write('my-kitty.conf','background #171622\nforeground #f1eff9\ncolor6 #c3a0ed\nfont_size 14\nbackground_opacity 0.91\nbackground_blur 0\n');
 write('themes/Ocean.conf','background #182838\nforeground #fafafe\ncolor6 #88bbbb\nfont_size 52\nbackground_opacity 0\n');

@@ -1,3 +1,4 @@
+import { tr, language } from '../../i18n.js';
 import { dutyAdapter } from './duty.js';
 
 // The adapter is a versioned SDK, not a security sandbox. Only releases
@@ -12,11 +13,11 @@ export function driverContext(h, slot, service, editors) {
   const { signal } = controller;
   const enabled = () => !signal.aborted && h.registry.active.some(p => p.id === slot.id && p.view.kind === slot.kind);
   const invoke = (cmd, args) => {
-    if (signal.aborted) return Promise.reject(Error('插件已停用'));
+    if (signal.aborted) return Promise.reject(Error(tr('Plugin disabled')));
     return h.host.invoke(cmd, args);
   };
   const call = (op, args) => {
-    if (signal.aborted) return Promise.reject(Error('插件已停用'));
+    if (signal.aborted) return Promise.reject(Error(tr('Plugin disabled')));
     return h.rpc(op, args);
   };
   const forward = (target, names) => Object.fromEntries(names.map(key =>
@@ -27,6 +28,7 @@ export function driverContext(h, slot, service, editors) {
       'byId','sessionEvent','sessionWarning','read','terminal','render','addWorkspace','canvas']),
   };
   const context = {
+    get language() { return language; },
     host, signal,
     get enabled() { return enabled(); },
     get acting() { return h.acting; },
@@ -54,13 +56,13 @@ export function driverContext(h, slot, service, editors) {
     host.copy = text => invoke('clipboard_write',{text});
     host.latestReply = args => invoke('latest_reply',args);
     host.directory = (cmd, {input}) => {
-      if (!['complete_dir','resolve_dir'].includes(cmd)) throw Error('不支持的目录操作');
+      if (!['complete_dir','resolve_dir'].includes(cmd)) throw Error(tr('Unsupported directory operation'));
       return invoke(cmd,{input});
     };
     context.workflow = (op, args = {}) => {
-      if (!workflow.has(op) || Object.hasOwn(args,'api') || Object.hasOwn(args,'op')) throw Error('未知的流程操作');
+      if (!workflow.has(op) || Object.hasOwn(args,'api') || Object.hasOwn(args,'op')) throw Error(tr('Unknown workflow action'));
       return call(op,args);
     };
-  } else throw Error('不支持的插件服务');
+  } else throw Error(tr('Unsupported plugin service'));
   return { context, revoke: () => controller.abort() };
 }

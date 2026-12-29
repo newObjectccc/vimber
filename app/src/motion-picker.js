@@ -1,3 +1,4 @@
+import { tr, localize } from './i18n.js';
 import { esc } from './ansi.js';
 import { shortcut } from './bindings/runtime.js';
 import { statusChip } from './canvas-dom.js';
@@ -5,40 +6,50 @@ import { createHighlight, motionStyle, motionStyles } from './motion-style.js';
 import { icon } from './plugins/ui.js';
 import './motion-picker.css';
 
-const examples = [
-  ['接口回归', 'done', '本轮结束'],
-  ['登录页面', 'working', 'working'],
-  ['索引优化', 'waiting', '等你确认'],
-];
+let examples;
+localize(() => {
+  examples = [
+    [tr('API regression'), 'done', tr('Turn complete')],
+    [tr('Sign-in page'), 'working', 'working'],
+    [tr('Index optimization'), 'waiting', tr('Needs confirmation')],
+  ];
+});
 
 export function createMotionPicker(dialog, host) {
   const $ = selector => dialog.querySelector(selector);
-  dialog.innerHTML = `
-    <header><h2 id="motion-title">画布动效</h2><small></small>
-      <button data-cancel aria-label="取消预览">${icon('x',18)}</button></header>
-    <div class="motion-stage">
-      <div class="motion-tools"><span>移动预览</span>
-        <button data-slow aria-pressed="false">慢放</button>
-        <button data-replay>${icon('sync',14)} 重播 <kbd></kbd></button>
+  let choices, frame, highlight, replay, slow, apply, note, error;
+  localize(() => {
+    dialog.innerHTML = `
+      <header><h2 id="motion-title">${tr('Canvas motion')}</h2><small></small>
+        <button data-cancel aria-label="${tr('Cancel preview')}">${icon('x',18)}</button></header>
+      <div class="motion-stage">
+        <div class="motion-tools"><span>${tr('Motion preview')}</span>
+          <button data-slow aria-pressed="false">${tr('Slow motion')}</button>
+          <button data-replay>${tr('{0} Replay', icon('sync',14))} <kbd></kbd></button>
+        </div>
+        <div class="motion-track" aria-hidden="true">
+          <div class="focus-frame"><i></i><b></b><b></b></div>
+          ${examples.map(([name,status,text]) =>
+            `<div class="motion-sample"><strong>${name}</strong><span class="s-${status}">${statusChip(status,text)}</span>
+              <i></i><i></i></div>`).join('')}
+        </div>
       </div>
-      <div class="motion-track" aria-hidden="true">
-        <div class="focus-frame"><i></i><b></b><b></b></div>
-        ${examples.map(([name,status,text]) =>
-          `<div class="motion-sample"><strong>${name}</strong><span class="s-${status}">${statusChip(status,text)}</span>
-            <i></i><i></i></div>`).join('')}
+      <div class="motion-choices" role="radiogroup" aria-label="${tr('Movement and focus highlights')}">
+        ${motionStyles.map(s => `<button role="radio" data-style="${s.id}">
+          <span><kbd></kbd>${s.name}${icon('check')}</span><small>${s.detail}</small>
+        </button>`).join('')}
       </div>
-    </div>
-    <div class="motion-choices" role="radiogroup" aria-label="移动与选框高亮">
-      ${motionStyles.map(s => `<button role="radio" data-style="${s.id}">
-        <span><kbd></kbd>${s.name}${icon('check')}</span><small>${s.detail}</small>
-      </button>`).join('')}
-    </div>
-    <p role="status" hidden></p><p role="alert" hidden></p>
-    <footer><small></small><button data-cancel>取消</button><button data-apply></button></footer>`;
-  const choices = [...dialog.querySelectorAll('[data-style]')];
-  const frame = $('.focus-frame'), highlight = createHighlight(frame);
-  const replay = $('[data-replay]'), slow = $('[data-slow]'), apply = $('[data-apply]');
-  const note = $('[role=status]'), error = $('[role=alert]');
+      <p role="status" hidden></p><p role="alert" hidden></p>
+      <footer><small></small><button data-cancel>${tr('Cancel')}</button><button data-apply></button></footer>`;
+    choices = [...dialog.querySelectorAll('[data-style]')];
+    frame = $('.focus-frame');
+    highlight = createHighlight(frame);
+    replay = $('[data-replay]');
+    slow = $('[data-slow]');
+    apply = $('[data-apply]');
+    note = $('[role=status]');
+    error = $('[role=alert]');
+  });
   let selected, previousFocus, saving = false, slide, index = 0, direction = 1;
 
   function stop() {
@@ -48,8 +59,8 @@ export function createMotionPicker(dialog, host) {
   function availability(enabled, reason) {
     if (!enabled) stop();
     note.hidden = !reason;
-    note.textContent = reason === 'off' ? '动效已关闭。可保存方案，用 :set motion=auto 恢复跟随系统。'
-      : reason === 'reduce' ? '系统已开启「减弱动态效果」。可保存方案，关闭系统选项后生效。' : '';
+    note.textContent = reason === 'off' ? tr('Motion is off. You can save a style and use :set motion=auto to follow the system.')
+      : reason === 'reduce' ? tr('Reduce Motion is on. Save your style now. It will take effect when you turn off Reduce Motion.') : '';
     slow.disabled = replay.disabled = !enabled;
   }
   function preview() {
@@ -80,16 +91,16 @@ export function createMotionPicker(dialog, host) {
     const hint = id => shortcut('motion.' + id,false,'');
     choices.forEach((button,i) => { button.querySelector('kbd').textContent = hint(motionStyles[i].id); });
     replay.querySelector('kbd').textContent = hint('replay');
-    apply.innerHTML = '应用 <kbd>' + esc(hint('apply')) + '</kbd>';
+    apply.innerHTML = `${tr('Apply')} <kbd>` + esc(hint('apply')) + '</kbd>';
     const arrows = [hint('previous'),hint('next')].filter(Boolean).join(' / ');
-    $('footer small').textContent = [arrows && arrows + ' 预览',hint('cancel') && hint('cancel') + ' 取消'].filter(Boolean).join(' · ');
+    $('footer small').textContent = [arrows && arrows + ` ${tr('Preview')}`,hint('cancel') && hint('cancel') + ` ${tr('Cancel')}`].filter(Boolean).join(' · ');
   }
   function open() {
     if (!host.available()) return;
     host.prepare();
     previousFocus = document.activeElement;
     const current = motionStyle(host.state.motionStyle);
-    $('header small').textContent = '当前 · ' + current.name;
+    $('header small').textContent = `${tr('Current ·')} ` + current.name;
     error.hidden = true;
     hints();
     dialog.showModal();
@@ -114,7 +125,7 @@ export function createMotionPicker(dialog, host) {
     if (!ok) {
       host.state.motionStyle = before;
       error.hidden = false;
-      error.textContent = '动效未保存，已保留原方案。请检查磁盘后重试。';
+      error.textContent = tr('Couldn’t save motion settings. The previous style is still active. Check disk space and retry.');
       return;
     }
     close();

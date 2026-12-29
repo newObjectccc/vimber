@@ -47,6 +47,11 @@
     const command = v => { key(':'); $('#cmdi').value = v; $('#cmdi').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles:true })); };
     assert(h.host.home.includes('/station.'), 'run only in private fixture home');
     assert(h.registry.active.length, 'init failed ' + h.error);
+    if (!h.real.runs.length) {
+      assert(state.language === 'en','new profile should start in English');
+      command('language zh-CN');
+      await until(() => state.language === 'zh-CN','Chinese brief regression');
+    }
     if (h.real.runs.length) {
       assert(state.workspaces.length === 2, 'new workspaces lost on restart');
       assert(state.cards.length === 2 && h.real.runs.length === 2, 'projected cards duplicated on restart');
@@ -316,9 +321,9 @@
     await until(() => h.registry.byKey('w')?.opts.workspaceByProject.PAY === 'checkout', 'override');
     await snap('manager');
     await click('[data-op=toggle][data-id=work-station]');
-    await until(() => !h.registry.byCommand('work'), 'disable');
+    await until(() => !h.acting && !h.registry.byCommand('work'), 'disable');
     await click('[data-op=toggle][data-id=daily]');
-    await until(() => !h.registry.byCommand('daily'), 'disable legacy view');
+    await until(() => !h.acting && !h.registry.byCommand('daily'), 'disable legacy view');
     await doIt('manage-run'); await phase('draft');
     assert(h.run.attached && $(op('cancel')), 'disabled plugin hid active task');
     await doIt('back');

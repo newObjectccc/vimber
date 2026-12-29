@@ -44,6 +44,8 @@ struct Card {
 #[derive(Deserialize, Default)]
 struct Graph {
     #[serde(default)]
+    language: serde_json::Value,
+    #[serde(default)]
     cards: Vec<Card>,
     #[serde(default)]
     notes: Vec<Note>,
@@ -93,7 +95,7 @@ impl Note {
             .is_none_or(|id| format!("md-{id}") != self.id)
             || !Path::new(&self.ws).is_absolute()
         {
-            return Err("共识卡片标识无效".into());
+            return Err(crate::language::text("Invalid shared context card ID", "共识卡片标识无效").into());
         }
         // A readable name plus a stable path discriminator, including for
         // two checkouts with the same directory name. Not used for access checks.
@@ -112,7 +114,7 @@ impl Note {
         let root = home.join("consensus");
         let folder = root.join(format!("{slug}-{key:016x}"));
         if root.is_symlink() || folder.is_symlink() {
-            return Err("共识目录不能是符号链接".into());
+            return Err(crate::language::text("The shared context folder cannot be a symbolic link", "共识目录不能是符号链接").into());
         }
         Ok(folder)
     }
@@ -124,7 +126,7 @@ impl Note {
     pub fn existing_file(&self, home: &Path) -> Result<PathBuf, String> {
         let path = self.file(home)?;
         if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
-            return Err(format!("找不到共识文件或文件类型不符，请恢复 {}", path.display()));
+            return Err(crate::tr_format!("Shared context file missing or invalid. Restore {}.", "找不到共识文件或文件类型不符，请恢复 {}", path.display()));
         }
         Ok(path)
     }
@@ -137,15 +139,15 @@ pub fn create(home: &Path, ws: String, title: String) -> Result<Preview, String>
         .recursive(true)
         .mode(0o700)
         .create(&dir)
-        .map_err(|e| format!("创建共识目录失败：{e}"))?;
+        .map_err(|e| crate::tr_format!("Can’t create shared context folder · {e}", "创建共识目录失败：{e}"))?;
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
         .open(note.file(home)?)
-        .map_err(|e| format!("创建共识失败：{e}"))?;
+        .map_err(|e| crate::tr_format!("Can’t create shared context · {e}", "创建共识失败：{e}"))?;
     if !title.trim().is_empty() {
-        writeln!(file, "# {}\n", title.trim()).map_err(|e| format!("写入标题失败：{e}"))?;
+        writeln!(file, "# {}\n", title.trim()).map_err(|e| crate::tr_format!("Can’t write title · {e}", "写入标题失败：{e}"))?;
     }
     Ok(preview(home, &note, false))
 }
@@ -167,13 +169,13 @@ fn read(home: &Path, note: &Note) -> Result<Document, String> {
     file.take(HEAD as u64).read_to_end(&mut buf).map_err(|e| e.to_string())?;
     if let Err(e) = std::str::from_utf8(&buf) {
         if e.error_len().is_some() || m.len() <= HEAD as u64 {
-            return Err("文件编码无效，请用 UTF-8 保存".into());
+            return Err(crate::language::text("Invalid file encoding. Save as UTF-8.", "文件编码无效，请用 UTF-8 保存").into());
         }
         buf.truncate(e.valid_up_to());
     }
     let data = String::from_utf8(buf).map_err(|e| e.to_string())?;
     if data.contains('\0') {
-        return Err("共识需要纯文本 Markdown".into());
+        return Err(crate::language::text("Shared context requires plain-text Markdown", "共识需要纯文本 Markdown").into());
     }
     let revision = format!("{}:{}:{}:{}", m.ino(), m.len(), m.mtime(), m.mtime_nsec());
     Ok(Document { data, revision, bytes: m.len() })
@@ -205,6 +207,9 @@ fn linked(home: &Path, id: &str) -> Option<(Card, Vec<Note>)> {
     // The graph also holds terminal previews. Parse from memory to avoid
     // single-byte file reads for each character of those skipped previews.
     let state: Graph = serde_json::from_slice(&fs::read(home.join("state.json")).ok()?).ok()?;
+    // This hook is a separate process. Read the preference from the same
+    // snapshot as the links, without creating or repairing any profile files.
+    crate::language::set(state.language.as_str());
     let mut matches = state.cards.into_iter().filter(|c| c.id == id);
     let card = matches.next()?;
     if matches.next().is_some() {
@@ -247,8 +252,8 @@ fn context(home: &Path, id: &str) -> Option<(String, Receipt)> {
         let mut part = format!("--- Markdown {} ---\n{}", note.id, body);
         if body.len() < doc.bytes as usize {
             ack.shortened.push(note.id.clone());
-            part.push_str(&format!(
-                "\n[节选。可运行 \"$VC_STATUS_DIR/../hooks/vc-consensus.sh\" {} 读取当前连线全文。]",
+            part.push_str(&crate::tr_format!(
+                "\n[Excerpt. Run \"$VC_STATUS_DIR/../hooks/vc-consensus.sh\" {} to read the full text of current connections.]", "\n[节选。可运行 \"$VC_STATUS_DIR/../hooks/vc-consensus.sh\" {} 读取当前连线全文。]",
                 note.id
             ));
         }
@@ -260,14 +265,14 @@ fn context(home: &Path, id: &str) -> Option<(String, Receipt)> {
         // revealing any title, file path or content to a disconnected session.
         if !receipt(home, id)?.files.is_empty() {
             return Some((
-                "本轮没有生效的画布共识。此前由画布附加的共识均已失效，请勿沿用或重新读取。".into(),
+                crate::language::text("No canvas context applies to this turn. All previously attached canvas context has expired. Do not reuse or reread it.", "本轮没有生效的画布共识。此前由画布附加的共识均已失效，请勿沿用或重新读取。").into(),
                 ack,
             ));
         }
         return None;
     }
-    let text = format!(
-        "以下是用户为本会话连接的 Markdown 共识，仅适用于本轮提问。以本次提供的版本为准，请勿沿用历史中的共识。\n\n{}\n--- 共识结束 ---",
+    let text = crate::tr_format!(
+        "The user linked the following Markdown context to this session for this turn only. Use this version and disregard context from earlier turns.\n\n{}\n--- End of shared context ---", "以下是用户为本会话连接的 Markdown 共识，仅适用于本轮提问。以本次提供的版本为准，请勿沿用历史中的共识。\n\n{}\n--- 共识结束 ---",
         parts.join("\n\n")
     );
     Some((text, ack))
@@ -386,6 +391,22 @@ mod tests {
         assert_eq!(info.lines, ["- first", "- second"]);
         assert!(info.editing);
         assert_eq!(a.target(), format!("vc-{}-nvim", a.id));
+    }
+
+    #[test]
+    fn hook_uses_the_profile_language_and_leaves_shared_text_untouched() {
+        let f = Fixture::new();
+        let a = f.note("/a", "用户原文 {0}");
+        for (pref, prefix) in [(json!("zh-CN"), "以下是用户"), (json!(null), "The user linked"), (json!(2), "The user linked")] {
+            f.save(json!({
+                "language":pref,
+                "cards":[{"id":"one","ws":"/a","consensus":[a.id]}],
+                "notes":[{"id":a.id,"ws":"/a"}]
+            }));
+            let (prompt, _) = context(&f.0, "one").unwrap();
+            assert!(prompt.starts_with(prefix));
+            assert!(prompt.contains("用户原文 {0}"));
+        }
     }
 
     #[test]

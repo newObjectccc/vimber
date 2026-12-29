@@ -1,3 +1,4 @@
+import { tr, localize } from './i18n.js';
 import { text } from './canvas-dom.js';
 import { rowWindow, revealRow, followingRow, rowPosition } from './list-window.js';
 
@@ -19,8 +20,8 @@ export function diskView(disk) {
   const level = available < Math.min(5 * GB, total * .02) ? 'critical' :
     available < Math.min(10 * GB, total * .05) ? 'low' : 'normal';
   return {
-    total: `共 ${bytes(total)}`, free: `可用 ${bytes(available)}`, used, level,
-    caption: level === 'normal' ? `已用 ${Math.floor((total - available) * 100 / total)}%` : level === 'low' ? '空间偏低' : '空间不足',
+    total: tr('{0} total', bytes(total)), free: tr('{0} free', bytes(available)), used, level,
+    caption: level === 'normal' ? tr('{0}% used', Math.floor((total - available) * 100 / total)) : level === 'low' ? tr('Low space') : tr('Disk full'),
   };
 }
 
@@ -33,7 +34,7 @@ export function memoryView(cards, titleOf, statusOf, snaps, fresh, projects = ne
     if (card.kind || card.archivedAt) continue;
     const snap = snaps.get(card.id);
     const memory = fresh && snap?.memory;
-    const title = titleOf(card) || '未命名会话';
+    const title = titleOf(card) || tr('Untitled session');
     const row = { card, title, label: title, project: projects.get(card.ws) || card.ws };
     if (!names.has(title)) names.set(title, []);
     names.get(title).push(row);
@@ -45,9 +46,9 @@ export function memoryView(cards, titleOf, statusOf, snaps, fresh, projects = ne
       row.value = (memory.partial ? '≥' : '') + bytes(memory.bytes);
     } else {
       const status = statusOf(card);
-      row.value = status === 'planned' ? '待启动' : status === 'starting' ? '启动中' :
-        !fresh || memory || !snap ? '—' : snap.dead ? '已退出' : status === 'saved' ? '休眠' :
-        status === 'done' && !snap.exists ? '已结束' : '—';
+      row.value = status === 'planned' ? tr('Not started') : status === 'starting' ? tr('Starting') :
+        !fresh || memory || !snap ? '—' : snap.dead ? tr('Exited') : status === 'saved' ? tr('Suspended') :
+        status === 'done' && !snap.exists ? tr('Ended') : '—';
       incomplete ||= row.value === '—';
     }
     rows.push(row);
@@ -60,7 +61,7 @@ export function memoryView(cards, titleOf, statusOf, snaps, fresh, projects = ne
       distinct(row => row.card.agent) ? row => row.card.agent : (_, i) => '#' + (i + 1);
     group.forEach((row, i) => { row.label = `${prefix(row, i)} · ${row.title}`; });
   }
-  const total = measured ? (incomplete ? '≥' : '') + bytes(sum) : rows.length ? '—' : '暂无会话';
+  const total = measured ? (incomplete ? '≥' : '') + bytes(sum) : rows.length ? '—' : tr('No sessions');
   return { rows, total };
 }
 
@@ -142,17 +143,23 @@ export function resourceMonitor(root, invoke, locate) {
     if (pendingDisk || performance.now() < nextDisk) return;
     pendingDisk = true;
     nextDisk = performance.now() + 3000;
-    let view;
-    try { view = diskView(await invoke('disk_usage')); }
-    catch { view = null; }
+    try { reading = await invoke('disk_usage'); }
+    catch { reading = null; }
     finally { pendingDisk = false; }
+    paintDisk();
+  }
+  function paintDisk() {
+    const view = diskView(reading);
     if (disk.dataset.level !== (view?.level || 'unknown')) disk.dataset.level = view?.level || 'unknown';
     text(disk.querySelector('#disk-total'), view?.total || '—');
-    text(disk.querySelector('#disk-free'), view?.free || '暂时无法读取');
+    text(disk.querySelector('#disk-free'), view?.free || tr('Unavailable right now'));
     text(disk.querySelector('#disk-state'), view?.caption || '');
     if (view) track.firstElementChild.style.transform = `scaleX(${view.used})`;
   }
 
+  // Reformat the previous sample immediately, even when the next poll is throttled.
+  let reading;
+  localize(() => { if (reading !== undefined) paintDisk(); });
   function update(state, titleOf, statusOf, snaps) {
     const projects = new Map(state.workspaces.map(w => [w.path, w.name]));
     const info = memoryView(state.cards, titleOf, statusOf, snaps, sampledAt != null, projects);
@@ -207,9 +214,9 @@ export function resourceMonitor(root, invoke, locate) {
       if (row.el.dataset.memoryCard !== id) row.el.dataset.memoryCard = id;
       text(row.name, label);
       text(row.value, value);
-      const detail = memory ? `RSS ${value} · ${memory.processes} 个进程${memory.partial ? '（部分进程无法读取）' : ''}` :
-        value === '—' ? '暂无读数' : value;
-      const hint = `${title} · ${agent} · ${project} (${card.ws})\n${detail}\n点击定位会话`;
+      const detail = memory ? tr('RSS {0} · {1} processes{2}', value, memory.processes, memory.partial ? tr('(some processes unavailable)') : '') :
+        value === '—' ? tr('No reading yet') : value;
+      const hint = tr('{0} · {1} · {2} ({3})\n{4}\nClick to locate session', title, agent, project, card.ws, detail);
       if (row.el.title !== hint) row.el.title = hint;
       row.el.classList.toggle('inactive', !memory);
       if (memory) {

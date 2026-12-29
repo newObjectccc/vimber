@@ -1,3 +1,4 @@
+import './fixtures/zh-CN.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { demoClient } from '../pocket/src/demo.js';

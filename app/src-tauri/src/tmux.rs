@@ -69,7 +69,7 @@ impl Tmux {
     }
 
     pub fn bin() -> Result<PathBuf, String> {
-        env::which("tmux").ok_or_else(|| "找不到 tmux（brew install tmux）".into())
+        env::which("tmux").ok_or_else(|| crate::language::text("tmux not found (brew install tmux)", "找不到 tmux（brew install tmux）").into())
     }
 
     pub fn base_args(&self) -> Vec<String> {
@@ -119,7 +119,7 @@ impl Tmux {
             "" => Ok(PaneState::Missing),
             "0" => Ok(PaneState::Live),
             "1" => Ok(PaneState::Dead),
-            _ => Err(format!("无法确认 tmux 会话 {name} 的运行状态")),
+            _ => Err(crate::tr_format!("Can’t verify whether tmux session {name} is running", "无法确认 tmux 会话 {name} 的运行状态")),
         }
     }
 

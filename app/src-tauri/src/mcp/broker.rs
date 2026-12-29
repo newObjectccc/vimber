@@ -67,13 +67,13 @@ impl Profile {
     ) -> Result<(Self, String), String> {
         if name.trim().is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control)
         {
-            return Err("请填写 1–60 字的客户端名称".into());
+            return Err(crate::language::text("Enter a client name of 1–60 characters", "请填写 1–60 字的客户端名称").into());
         }
         if projects.is_empty()
             || projects.len() > 100
             || projects.iter().any(|p| Uuid::parse_str(p).is_err())
         {
-            return Err("请选择 1–100 个项目".into());
+            return Err(crate::language::text("Choose 1–100 projects", "请选择 1–100 个项目").into());
         }
         match role.as_str() {
             "session"
@@ -84,7 +84,7 @@ impl Profile {
                 ()
             }
             "reader" | "planner" if session.is_none() => (),
-            _ => return Err("请核对授权角色、项目和会话".into()),
+            _ => return Err(crate::language::text("Check the role, projects and sessions", "请核对授权角色、项目和会话").into()),
         }
         let key = format!("vc_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
         Ok((
@@ -266,7 +266,7 @@ impl Listener {
             .custom_flags(libc::O_NOFOLLOW)
             .open(path.with_extension("lock"))?;
         lock.try_lock()
-            .map_err(|_| io::Error::new(io::ErrorKind::AddrInUse, "另一窗口正在提供 MCP 服务"))?;
+            .map_err(|_| io::Error::new(io::ErrorKind::AddrInUse, crate::language::text("Another window is serving MCP", "另一窗口正在提供 MCP 服务")))?;
         if path.exists() {
             fs::remove_file(&path)?;
         }
@@ -329,7 +329,7 @@ pub(crate) struct Broker {
 impl Broker {
     pub(super) fn new(home: &Path, requests: Channel<Value>) -> Result<Self, String> {
         let grants = Grants::load(home)
-            .map_err(|e| format!("无法读取 mcp-clients.json，MCP 已停用 · {e}"))?;
+            .map_err(|e| crate::tr_format!("Can’t read mcp-clients.json. MCP disabled · {e}", "无法读取 mcp-clients.json，MCP 已停用 · {e}"))?;
         Ok(Self {
             home: home.into(),
             shared: Arc::new(Shared {
@@ -351,7 +351,7 @@ impl Broker {
         if self.listener.is_none() && !grants.paused && !grants.profiles.is_empty() {
             self.listener = Some(
                 Listener::start(&self.home, self.shared.clone())
-                    .map_err(|e| format!("无法启动本机 MCP · {e}"))?,
+                    .map_err(|e| crate::tr_format!("Can’t start local MCP · {e}", "无法启动本机 MCP · {e}"))?,
             );
         }
         Ok(())
@@ -369,7 +369,7 @@ impl Broker {
                 if saved.paused || saved.profiles.is_empty() {
                     self.listener.take();
                 }
-                return Err(format!("未更改权限，请检查存储空间 · {e}"));
+                return Err(crate::tr_format!("Permissions unchanged. Check storage · {e}", "未更改权限，请检查存储空间 · {e}"));
             }
             *saved = grants;
         }

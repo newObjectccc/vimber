@@ -343,16 +343,16 @@ fn idle_tail(bytes: &[u8], partial: bool, sid: &str) -> bool {
 // turn. A path picked from the directory alone is insufficient: /new and
 // /resume can switch the conversation without changing the pane PID.
 pub fn idle_revision(pid: u32, sid: &str, cwd: &Path) -> Result<String, String> {
-    let root = history::root("grok").ok_or("找不到 Grok 会话目录")?;
+    let root = history::root("grok").ok_or(crate::language::text("Grok session folder not found", "找不到 Grok 会话目录"))?;
     let files = crate::session_log::lsof(&[pid]);
     let (_, path) = files
         .get(&pid)
         .and_then(|f| owned(&root, cwd, f, sid))
-        .ok_or("Grok 当前会话无法核实，请到原终端检查")?;
+        .ok_or(crate::language::text("Can’t verify the active Grok session. Check the original terminal.", "Grok 当前会话无法核实，请到原终端检查"))?;
     if !path.exists() && empty(&path, sid) {
         return Ok(format!("grok:{sid}:empty"));
     }
-    let check = "Grok 尚未完成本轮或记录不完整，请到原终端核对";
+    let check = crate::language::text("Grok is still working or its record is incomplete. Check the original terminal.", "Grok 尚未完成本轮或记录不完整，请到原终端核对");
     let mut file = File::open(&path).map_err(|_| check)?;
     let meta = file.metadata().map_err(|_| check)?;
     let start = meta.len().saturating_sub(256 * 1024);
@@ -386,6 +386,7 @@ mod tests {
 
     #[test]
     fn grok_matches_only_the_original_workspace_and_session() {
+        crate::language::set(Some("zh-CN"));
         let root = std::env::temp_dir()
             .canonicalize()
             .unwrap()

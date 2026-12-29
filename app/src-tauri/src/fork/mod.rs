@@ -12,7 +12,7 @@ use crate::{agents, env, history, poll, run, station::git, App, Core};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, path::Path, sync::Mutex};
 use tauri::State;
-use transcript::{messages, Turn, INVALID};
+use transcript::{messages, Turn, msg_invalid};
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
@@ -57,7 +57,7 @@ struct Plan {
 impl Plan {
     fn check(&self, agent: &str, cwd: &str) -> Result<(), String> {
         if self.agent != agent || self.cwd != cwd {
-            return Err("分叉目标或工作目录已改变，保留历史和草稿".into());
+            return Err(crate::language::text("Fork target or working folder changed. History and draft kept.", "分叉目标或工作目录已改变，保留历史和草稿").into());
         }
         Ok(())
     }
@@ -74,7 +74,7 @@ pub(crate) struct Preview {
 fn source(home: &Path, item: &poll::Item) -> Result<(Vec<Turn>, bool), String> {
     let previous = run::Run::load(&home.join("status"), &item.id)?;
     if previous.as_ref().is_some_and(|p| !p.agrees(item)) {
-        return Err("原卡与会话记录不符，请先接回核对".into());
+        return Err(crate::language::text("Original card differs from the session record. Reconnect to verify first.", "原卡与会话记录不符，请先接回核对").into());
     }
     let plan = if item.id.starts_with("fork-") {
         let p = store::load(home, &item.id)?;
@@ -89,9 +89,9 @@ fn source(home: &Path, item: &poll::Item) -> Result<(Vec<Turn>, bool), String> {
                 return Ok((p.turns, false));
             }
         }
-        return Err("这张卡尚无可核实的会话，请先完成一轮对话".into());
+        return Err(crate::language::text("No verifiable session on this card yet. Complete a turn first.", "这张卡尚无可核实的会话，请先完成一轮对话").into());
     };
-    let root = history::root(&item.agent).ok_or("仅支持有本地历史的内置 Agent")?;
+    let root = history::root(&item.agent).ok_or(crate::language::text("Only built-in agents with local history are supported", "仅支持有本地历史的内置 Agent"))?;
     let path = history::locate(&root, &item.agent, sid, Path::new(&item.cwd))?;
     if item.agent == "codex" {
         let mut turns = codex::read(sid, &item.cwd)?;
@@ -109,7 +109,7 @@ fn source(home: &Path, item: &poll::Item) -> Result<(Vec<Turn>, bool), String> {
 fn preview(home: &Path, item: &poll::Item) -> Result<Preview, String> {
     let (mut turns, native) = source(home, item)?;
     if turns.is_empty() {
-        return Err("没有可分叉的可见对话，请先完成一轮".into());
+        return Err(crate::language::text("No visible conversation to fork. Complete a turn first.", "没有可分叉的可见对话，请先完成一轮").into());
     }
     transcript::seal(&mut turns)?;
     let base = git::prepare(&item.cwd, true).ok().map(|e| e.base);
@@ -148,13 +148,13 @@ pub(crate) struct Choice {
 
 impl Choice {
     fn select(&self, turns: &mut Vec<Turn>) -> Result<usize, String> {
-        let changed = "分叉点或前文已变化，请重新打开并核对";
+        let changed = crate::language::text("The fork point or previous messages changed. Reopen and check.", "分叉点或前文已变化，请重新打开并核对");
         let i = turns.iter().position(|t| t.id == self.through).ok_or(changed)?;
         if self.seal.is_empty() || self.seal != turns[i].seal {
             return Err(changed.into());
         }
         if !turns[i].complete {
-            return Err("请选择已完成的回合".into());
+            return Err(crate::language::text("Choose a completed turn", "请选择已完成的回合").into());
         }
         turns.truncate(i + 1);
         match self.scope {
@@ -162,7 +162,7 @@ impl Choice {
             Scope::Selected => {
                 let indices: HashSet<_> = self.selected.iter().copied().collect();
                 if indices.is_empty() || indices.iter().any(|&x| x > i) {
-                    return Err("只可选择分叉点及以前的回合".into());
+                    return Err(crate::language::text("Choose turns up to and including the fork point", "只可选择分叉点及以前的回合").into());
                 }
                 let mut n = 0;
                 turns.retain(|_| {
@@ -172,14 +172,14 @@ impl Choice {
             }
             Scope::Summary => {
                 if self.summary.trim().is_empty() || self.summary.len() > 65536 {
-                    return Err("请提供 64 KiB 以内的摘要".into());
+                    return Err(crate::language::text("Provide a summary up to 64 KiB", "请提供 64 KiB 以内的摘要").into());
                 }
                 *turns = vec![Turn {
                     id: format!("summary-{}", Uuid::new_v4()),
                     complete: true,
                     messages: vec![transcript::Message::new(
                         true,
-                        format!("【分叉摘要 · 仅供参考】\n{}", self.summary.trim()),
+                        crate::tr_format!("[Fork summary · Reference only]\n{}", "【分叉摘要 · 仅供参考】\n{}", self.summary.trim()),
                     )],
                     ..Default::default()
                 }];
@@ -189,10 +189,10 @@ impl Choice {
     }
     fn validate(&self, native: bool, base: Option<&str>) -> Result<(), String> {
         if self.base.is_some() && self.base.as_deref() != base {
-            return Err("Git 基线已变化，请重新预览".into());
+            return Err(crate::language::text("Git baseline changed. Preview again.", "Git 基线已变化，请重新预览").into());
         }
         if self.targets.is_empty() {
-            return Err("请选择目标 Agent".into());
+            return Err(crate::language::text("Choose a target agent", "请选择目标 Agent").into());
         }
         let mut seen = HashSet::new();
         for t in &self.targets {
@@ -201,10 +201,10 @@ impl Choice {
                 || (t.method == Method::Native && (!native || self.scope != Scope::Full || t.agent != "codex"))
                 || (matches!(t.agent.as_str(), "droid" | "grok") && t.method != Method::Draft)
             {
-                return Err("目标或分叉方式不支持，请重新选择".into());
+                return Err(crate::language::text("Unsupported target or fork mode. Choose again.", "目标或分叉方式不支持，请重新选择").into());
             }
             if env::which(&t.agent).is_none() {
-                return Err(format!("找不到 {}，请检查安装", t.agent));
+                return Err(crate::tr_format!("{} not found. Check the installation.", "找不到 {}，请检查安装", t.agent));
             }
         }
         Ok(())
@@ -236,7 +236,7 @@ fn create(home: &Path, item: poll::Item, choice: Choice) -> Result<Created, Stri
     let count = messages(&turns).count();
     let bytes = messages(&turns).map(|m| m.text.len()).sum::<usize>();
     if count == 0 || bytes > transcript::MAX_TEXT {
-        return Err(transcript::TOO_LARGE.into());
+        return Err(transcript::msg_too_large().into());
     }
 
     let one = |target: &Target| -> Result<Child, String> {
@@ -247,7 +247,7 @@ fn create(home: &Path, item: poll::Item, choice: Choice) -> Result<Created, Stri
         if let Some(base) = &choice.base {
             let mut evidence = git::prepare(&item.cwd, true)?;
             if &evidence.base != base {
-                return Err("Git 基线已改变，请重新预览".into());
+                return Err(crate::language::text("Git baseline changed. Preview again.", "Git 基线已改变，请重新预览").into());
             }
             let (dir, name) = git::destination(home, &item.cwd, &nonce)?;
             cwd = dir;
@@ -325,7 +325,7 @@ pub(crate) fn prepare(core: &Core, id: &str, agent: &str, cwd: &str) -> Result<(
     if !id.starts_with("fork-") {
         return Ok(());
     }
-    let _guard = IMPORT_LOCK.lock().map_err(|_| "历史导入中断")?;
+    let _guard = IMPORT_LOCK.lock().map_err(|_| crate::language::text("History import interrupted", "历史导入中断"))?;
     if run::Run::load(&core.status_dir(), id)?.is_some() {
         return Ok(());
     }
@@ -336,11 +336,11 @@ pub(crate) fn prepare(core: &Core, id: &str, agent: &str, cwd: &str) -> Result<(
         return Ok(());
     }
     if !Path::new(cwd).is_dir() {
-        return Err("分叉工作目录不存在，已保留快照".into());
+        return Err(crate::language::text("Fork working folder missing. Snapshot kept.", "分叉工作目录不存在，已保留快照").into());
     }
     let origin = &p.fork;
     let sid = match (agent, origin.method) {
-        ("codex", Method::Native) => codex::fork(origin.parent_sid.as_deref().ok_or(INVALID)?, cwd, &p.turns)?,
+        ("codex", Method::Native) => codex::fork(origin.parent_sid.as_deref().ok_or(msg_invalid())?, cwd, &p.turns)?,
         ("codex", Method::Replay) => codex::inject(cwd, &p.turns)?,
         ("pi", Method::Replay) => import::pi(
             cwd,
@@ -350,12 +350,12 @@ pub(crate) fn prepare(core: &Core, id: &str, agent: &str, cwd: &str) -> Result<(
             &origin.through,
         )?,
         ("claude", Method::Replay) => import::claude(cwd, &p.turns, &origin.parent_agent)?,
-        _ => return Err("不支持的分叉方式".into()),
+        _ => return Err(crate::language::text("Unsupported fork mode", "不支持的分叉方式").into()),
     };
     if Some(&sid) == origin.parent_sid.as_ref() || !history::valid_id(&sid) {
-        return Err(INVALID.into());
+        return Err(msg_invalid().into());
     }
-    let root = history::root(agent).ok_or(INVALID)?;
+    let root = history::root(agent).ok_or(msg_invalid())?;
     let file = history::locate(&root, agent, &sid, Path::new(cwd))?;
     store::bind(home, id, &sid, &file)
 }
@@ -366,11 +366,11 @@ pub(crate) fn first_sid(core: &Core, item: &poll::Item) -> Result<Option<String>
     if p.fork.method == Method::Draft {
         return Ok(None);
     }
-    let seed = store::bound(&core.home, &item.id)?.ok_or("没有通过核对的分叉会话，未启动")?;
+    let seed = store::bound(&core.home, &item.id)?.ok_or(crate::language::text("No verified fork session. Nothing started.", "没有通过核对的分叉会话，未启动"))?;
     if Some(&seed.sid) == p.fork.parent_sid.as_ref() {
-        return Err(INVALID.into());
+        return Err(msg_invalid().into());
     }
-    let root = history::root(&item.agent).ok_or(INVALID)?;
+    let root = history::root(&item.agent).ok_or(msg_invalid())?;
     let file = history::locate(&root, &item.agent, &seed.sid, Path::new(&item.cwd))?;
     seed.verify(&file)?;
     Ok(Some(seed.sid))

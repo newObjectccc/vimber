@@ -1,3 +1,4 @@
+import { tr, localize } from '../i18n.js';
 import palettes from './palettes.json' with { type: 'json' };
 import { parseConfig, lightBackground } from '../config.js';
 
@@ -20,7 +21,10 @@ function preset({ id, name, mode, nvim, background, foreground, cursor, selectio
 }
 
 export const BUILTINS = palettes.map(preset);
-export const CLASSIC = { id: 'classic', name: 'Vimber 经典', mode: 'dark', values: {} };
+export let CLASSIC;
+localize(() => {
+  CLASSIC = { id: 'classic', name: tr('Vimber Classic'), mode: 'dark', values: {} };
+});
 const DEFAULT = { dark: 'tokyonight-moon', light: 'catppuccin-latte' };
 const aliases = new Map([
   ['tokyonight', 'tokyonight-moon'], ['catppuccin', 'catppuccin-mocha'], ['gruvbox', 'gruvbox-dark'],
@@ -28,7 +32,7 @@ const aliases = new Map([
 ]);
 const normalize = s => s.normalize('NFD').replace(/[\u0300-\u036f\s·_-]/g, '').toLowerCase();
 export const matchesTheme = (item, query) =>
-  [item.id, item.name, item.mode === 'light' ? '浅色 light' : '深色 dark'].some(x => normalize(x).includes(normalize(query)));
+  [item.id, item.name, item.mode === 'light' ? tr('Light mode') : tr('Dark mode')].some(x => normalize(x).includes(normalize(query)));
 
 export function findTheme(catalog, name) {
   const id = aliases.get(name.toLowerCase()) || name;
@@ -42,7 +46,7 @@ export function localThemes(files) {
   const themes = [], issues = [];
   for (const { name, text } of files) {
     if (typeof text !== 'string') {
-      issues.push(name + ' 读取失败或超过 32 KiB');
+      issues.push(name + ` ${tr('Read failed or file exceeds 32 KiB')}`);
       continue;
     }
     const lines = text.split(/\r?\n/).map((text, i) => ({ text, line: i + 1, file: name, included: true }))
@@ -50,7 +54,7 @@ export function localThemes(files) {
     const { values, errors } = parseConfig(lines);
     const { background, foreground } = values;
     if (errors.length || !background || !foreground || background === foreground) {
-      issues.push(errors[0] || name + ' 需要不同的前景和背景色');
+      issues.push(errors[0] || name + ` ${tr('Foreground and background must be different')}`);
       continue;
     }
     const mode = lightBackground(background) ? 'light' : 'dark';
@@ -66,7 +70,7 @@ export function catalogFor(config, local = []) {
   const file = filter(config, true);
   const result = [CLASSIC, ...local, ...BUILTINS];
   if (Object.keys(file).length) result.unshift({
-    id: 'config', name: '我的配置', mode: lightBackground(file.background) ? 'light' : 'dark', values: file,
+    id: 'config', name: tr('My configuration'), mode: lightBackground(file.background) ? 'light' : 'dark', values: file,
   });
   return result;
 }

@@ -1,10 +1,14 @@
+import { tr, localize } from '../i18n.js';
 import { SERVICES, targetFor } from './registry.js';
 
-export const phaseName = {
-  draft: '草稿待发送', doing: '开发中', working: '开发中', checking: '核对交付', paused: '已暂停',
-  reviewDraft: '复审待发送', reviewing: '独立复审中', reviewLive: '复审中', verdict: '等你验收',
-  accepted: '已验收', returned: '已退回', cancelling: '正在停止', cancelled: '已停止', uncertain: '需核对',
-};
+export let phaseName;
+localize(() => {
+  phaseName = {
+    draft: tr('Draft ready to send'), doing: tr('In development'), working: tr('In development'), checking: tr('Verify delivery'), paused: tr('Paused'),
+    reviewDraft: tr('Review ready to send'), reviewing: tr('Independent review in progress'), reviewLive: tr('Under review'), verdict: tr('Awaiting acceptance'),
+    accepted: tr('Accepted'), returned: tr('Returned'), cancelling: tr('Stopping'), cancelled: tr('Stopped'), uncertain: tr('Needs verification'),
+  };
+});
 export { statusLabel } from '../../plugins/driver-sdk/session.js';
 // Session pairs remain ordinary, archivable cards after launch.
 export const closed = r => ['linked', 'accepted', 'cancelled', 'returned'].includes(r.phase);
@@ -12,11 +16,11 @@ export const worker = r => ['working', 'checking', 'reviewing', 'cancelling'].in
 export const halted = r => ['paused', 'uncertain'].includes(r.phase);
 export const reviewing = r => ['reviewDraft', 'reviewing', 'reviewLive'].includes(r.phase);
 export const reviewConcern = r => r.reviewStatus === 'changes' || r.reviewStatus === 'blocked';
-export const reviewLabel = r => r.reviewStatus === 'changes' ? '需修改' : r.reviewStatus === 'blocked' ? '复审受阻' : '已复审';
+export const reviewLabel = r => r.reviewStatus === 'changes' ? tr('Changes needed') : r.reviewStatus === 'blocked' ? tr('Review blocked') : tr('Reviewed');
 export const progress = r => r.phase === 'verdict' && reviewConcern(r) ? reviewLabel(r) : phaseName[r.phase];
 export const badge = r => halted(r) || (r.phase === 'verdict' && reviewConcern(r)) ? 'alert'
   : r.phase === 'cancelled' || r.phase === 'returned' ? 'dim' : ['accepted', 'verdict'].includes(r.phase) ? 'good' : 'live';
-export const sourceName = source => Object.hasOwn(SERVICES, source) ? SERVICES[source] : source === 'manual' ? '手动' : source.replace(/^file\./, '');
+export const sourceName = source => Object.hasOwn(SERVICES, source) ? SERVICES[source] : source === 'manual' ? tr('Manual') : source.replace(/^file\./, '');
 export const itemCode = i => i.code && i.code !== sourceName(i.source) ? i.code : sourceName(i.source);
 export const brief = i => (i.code && i.code !== sourceName(i.source) ? i.code + ' · ' : '') + i.title;
 export const emptyData = () => ({ items: [], feeds: [], hidden: [], runs: [] });
@@ -99,9 +103,9 @@ export function defaults(spec, row, state) {
 
 export function plan(spec, form, state, data) {
   const card = form.target === 'existing' && choices(state, data, form.workspace).find(c => c.id === form.card);
-  if (!state.workspaces.some(w => w.path === form.workspace)) throw new Error('请选择目标工作区');
-  if (!card && form.target === 'existing') throw new Error('请选择原会话，或切换到新会话');
-  if (form.auto && (card || form.agent !== 'codex')) throw new Error('自动模式需要新的 Codex 会话');
+  if (!state.workspaces.some(w => w.path === form.workspace)) throw new Error(tr('Choose a destination workspace'));
+  if (!card && form.target === 'existing') throw new Error(tr('Select the original session or switch to a new one'));
+  if (form.auto && (card || form.agent !== 'codex')) throw new Error(tr('Automatic mode requires a new Codex session'));
   return { id: form.id, plugin: spec.id, items: [form.item, ...form.related], workspace: form.workspace,
     agent: card?.agent || form.agent, card: card?.id || null, sid: card?.sid || null, notes: form.notes,
     expectedCwd: card?.cwd || null, review: form.review, auto: form.auto, isolated: form.auto && !!form.isolated };
@@ -110,16 +114,16 @@ export function plan(spec, form, state, data) {
 export function stages(r) {
   const sent = r.phase !== 'draft', delivered = !!r.delivery;
   const stop = halted(r), done = closed(r);
-  const development = delivered ? '已交付' : r.phase === 'cancelled' ? '已停止' : stop ? '需核对' : sent ? '开发中' : '草稿待发送';
-  const review = r.verdict ? reviewLabel(r) : r.phase === 'cancelled' ? '已停止' : stop ? '已暂停'
-    : r.phase === 'reviewDraft' ? '草稿待发送' : reviewing(r) ? '复审中' : delivered ? '核对原文' : '等待开发';
-  const final = done ? phaseName[r.phase] : r.phase === 'verdict' ? reviewConcern(r) ? '等你处理' : '等你验收' : '等待交付';
+  const development = delivered ? tr('Delivered') : r.phase === 'cancelled' ? tr('Stopped') : stop ? tr('Needs verification') : sent ? tr('In development') : tr('Draft ready to send');
+  const review = r.verdict ? reviewLabel(r) : r.phase === 'cancelled' ? tr('Stopped') : stop ? tr('Paused')
+    : r.phase === 'reviewDraft' ? tr('Draft ready to send') : reviewing(r) ? tr('Under review') : delivered ? tr('Verify original') : tr('Awaiting development');
+  const final = done ? phaseName[r.phase] : r.phase === 'verdict' ? reviewConcern(r) ? tr('Needs attention') : tr('Awaiting acceptance') : tr('Waiting for delivery');
   return [
-    { icon: 'doc', role: itemCode(r.inputs[0]), title: '原始任务', note: r.inputs.length > 1 ? r.inputs.length + ' 个来源' : '版本 ' + r.inputs[0].version.slice(0, 7), tone: 'ready' },
-    { icon: 'terminal', role: r.agent, title: development, note: (r.attached ? '接续会话' : '新会话') + (r.sid ? ' · ' + r.sid.slice(0, 8) : ''), tone: delivered ? 'good' : stop ? 'alert' : !done ? 'live' : 'dim', edge: sent ? '已派发' : '待发送' },
-    ...(r.review ? [{ icon: 'shield', role: r.agent, title: review, note: r.reviewCard ? (r.auto ? '独立 · 只读' : '独立会话') : '计划节点 · 未启动',
-      edge: stop ? '已暂停' : r.reviewCard ? '已重读' : '等交付',
+    { icon: 'doc', role: itemCode(r.inputs[0]), title: tr('Original task'), note: r.inputs.length > 1 ? r.inputs.length + ` ${tr('sources')}` : `${tr('Version')} ` + r.inputs[0].version.slice(0, 7), tone: 'ready' },
+    { icon: 'terminal', role: r.agent, title: development, note: (r.attached ? tr('Resume session') : tr('New session')) + (r.sid ? ' · ' + r.sid.slice(0, 8) : ''), tone: delivered ? 'good' : stop ? 'alert' : !done ? 'live' : 'dim', edge: sent ? tr('Assigned') : tr('Unsent') },
+    ...(r.review ? [{ icon: 'shield', role: r.agent, title: review, note: r.reviewCard ? (r.auto ? tr('Independent · Read only') : tr('Independent session')) : tr('Planned · Not started'),
+      edge: stop ? tr('Paused') : r.reviewCard ? tr('Reread') : tr('Awaiting delivery'),
       tone: stop || reviewConcern(r) ? 'alert' : r.verdict ? 'good' : r.reviewCard && !done ? 'live' : 'dim' }] : []),
-    { icon: 'user', role: '我', title: final, note: '手动确认', edge: r.phase === 'accepted' ? '已确认' : '验收', tone: r.phase === 'accepted' ? 'good' : r.phase === 'verdict' ? 'live' : 'dim' },
+    { icon: 'user', role: tr('Me'), title: final, note: tr('Manual confirmation'), edge: r.phase === 'accepted' ? tr('Confirmed') : tr('Acceptance'), tone: r.phase === 'accepted' ? 'good' : r.phase === 'verdict' ? 'live' : 'dim' },
   ];
 }

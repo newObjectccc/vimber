@@ -2,6 +2,7 @@
 """Offline isolated real Tauri, tmux, nvim. No user credentials or agent binaries."""
 
 import json
+import os
 import tempfile
 import sys
 import time
@@ -11,7 +12,7 @@ import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-APP = HERE.parents[1] / "src-tauri/target/release/vim-canvas"
+APP = Path(os.environ.get("VC_TEST_BINARY", HERE.parents[1] / "src-tauri/target/release/vim-canvas")).resolve()
 if sys.platform != "darwin" or not APP.exists():
     raise SystemExit(
         "Build the macOS Tauri binary with tauri/custom-protocol,e2e first."
@@ -150,6 +151,7 @@ printf '__VC_ENV__\\0'
         data / "state.json",
         json.dumps(
             dict(
+                language="zh-CN",
                 ws=str(ws),
                 workspaces=[dict(path=str(ws), name="atlas", color="#fc9867")],
                 cards=cards,

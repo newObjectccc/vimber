@@ -1,6 +1,6 @@
 use super::{
     pipe::Pipe,
-    transcript::{self, Message, Turn, INVALID, MARKER},
+    transcript::{self, Message, Turn, msg_invalid, MARKER},
 };
 use crate::{env, history};
 use serde_json::{json, Value};
@@ -14,12 +14,12 @@ use std::{
 use uuid::Uuid;
 
 fn verify(agent: &str, cwd: &str, sid: &str, turns: &[Turn]) -> Result<(), String> {
-    let root = history::root(agent).ok_or(INVALID)?;
+    let root = history::root(agent).ok_or(msg_invalid())?;
     let path = history::locate(&root, agent, sid, Path::new(cwd))?;
     let actual = transcript::local(&path, agent, sid, true)?;
     if transcript::messages(&actual).ne(transcript::messages(turns)) {
-        return Err(format!(
-            "{agent} 保存的历史与预览不一致，未发送。请检查 CLI 版本或改用摘要"
+        return Err(crate::tr_format!(
+            "History saved by {agent} differs from the preview. Nothing sent. Check the CLI version or use a summary.", "{agent} 保存的历史与预览不一致，未发送。请检查 CLI 版本或改用摘要"
         ));
     }
     Ok(())
@@ -28,7 +28,7 @@ fn verify(agent: &str, cwd: &str, sid: &str, turns: &[Turn]) -> Result<(), Strin
 // Public Pi JSONL v3. Generate a new linear tree with no provider choices,
 // capabilities or previous tool extensions. The CLI opens the exact new path.
 pub(super) fn pi(cwd: &str, turns: &[Turn], source: &str, parent: &str, anchor: &str) -> Result<String, String> {
-    let mut dir = history::root("pi").ok_or(INVALID)?;
+    let mut dir = history::root("pi").ok_or(msg_invalid())?;
     if !env::login_env()
         .get("PI_CODING_AGENT_SESSION_DIR")
         .is_some_and(|p| Path::new(p).is_absolute())
@@ -40,9 +40,9 @@ pub(super) fn pi(cwd: &str, turns: &[Turn], source: &str, parent: &str, anchor: 
         .recursive(true)
         .mode(0o700)
         .create(&dir)
-        .map_err(|_| "不能创建 Pi 会话目录")?;
+        .map_err(|_| crate::language::text("Can’t create Pi session folder", "不能创建 Pi 会话目录"))?;
     if dir.is_symlink() {
-        return Err("Pi 会话目录不能是符号链接".into());
+        return Err(crate::language::text("Pi session folder can’t be a symbolic link", "Pi 会话目录不能是符号链接").into());
     }
     let now = time::OffsetDateTime::now_utc();
     let stamp = format!(
@@ -60,7 +60,7 @@ pub(super) fn pi(cwd: &str, turns: &[Turn], source: &str, parent: &str, anchor: 
     let mut buf = Vec::new();
     let millis = now.unix_timestamp_nanos() as i64 / 1_000_000;
     let mut append = |v: Value| -> Result<(), String> {
-        serde_json::to_writer(&mut buf, &v).map_err(|_| INVALID)?;
+        serde_json::to_writer(&mut buf, &v).map_err(|_| msg_invalid())?;
         buf.push(b'\n');
         Ok(())
     };
@@ -90,10 +90,10 @@ pub(super) fn pi(cwd: &str, turns: &[Turn], source: &str, parent: &str, anchor: 
         .create_new(true)
         .mode(0o600)
         .open(&path)
-        .map_err(|_| "不能新建 Pi 会话")?;
+        .map_err(|_| crate::language::text("Can’t create Pi session", "不能新建 Pi 会话"))?;
     file.write_all(&buf)
         .and_then(|_| file.sync_all())
-        .map_err(|_| "保存 Pi 历史失败，请检查磁盘空间")?;
+        .map_err(|_| crate::language::text("Couldn’t save Pi history. Check disk space.", "保存 Pi 历史失败，请检查磁盘空间"))?;
     verify("pi", cwd, &sid, turns)?;
     Ok(sid)
 }
@@ -133,7 +133,7 @@ fn compatible(bytes: &[u8]) -> bool {
 
 pub(super) fn claude(cwd: &str, turns: &[Turn], source: &str) -> Result<String, String> {
     let sid = Uuid::new_v4().to_string();
-    let bin = env::which("claude").ok_or("找不到 Claude Code")?;
+    let bin = env::which("claude").ok_or(crate::language::text("Claude Code not found", "找不到 Claude Code"))?;
     // History import runs independently of the authenticated, interactive
     // resume. No provider credentials, project settings, MCP, or tools. A CLI
     // regression that tries to query a model must fail locally.
@@ -152,7 +152,7 @@ pub(super) fn claude(cwd: &str, turns: &[Turn], source: &str) -> Result<String, 
         cmd
     };
     if !env::output(command().arg("--version"), 5).is_some_and(|x| compatible(&x)) {
-        return Err("逐轮导入需要 Claude Code 2.1.311 或兼容的 2.x 新版，请升级或选择文字草稿".into());
+        return Err(crate::language::text("Turn-by-turn import requires Claude Code 2.1.311 or a compatible newer 2.x version. Upgrade or use a text draft.", "逐轮导入需要 Claude Code 2.1.311 或兼容的 2.x 新版，请升级或选择文字草稿").into());
     }
     let pipe = Pipe::start(
         command().args([
@@ -175,7 +175,7 @@ pub(super) fn claude(cwd: &str, turns: &[Turn], source: &str) -> Result<String, 
     )?;
     // A pipe close after an assistant event can lose that answer. Flush it
     // with one labelled, non-query user boundary, then verify the actual log.
-    let marker = Message::new(true, MARKER.into());
+    let marker = Message::new(true, crate::language::text(transcript::EN_MARKER, MARKER).into());
     let end = turns
         .last()
         .and_then(|t| t.messages.last())
@@ -189,7 +189,7 @@ pub(super) fn claude(cwd: &str, turns: &[Turn], source: &str) -> Result<String, 
                 match v["type"].as_str() {
                     Some("result") if v["subtype"] == "success" => break,
                     Some("result" | "assistant" | "control_request") => {
-                        return Err("Claude Code 未按只读历史处理，已停止导入".into())
+                        return Err(crate::language::text("Import stopped because Claude Code didn’t treat the history as read-only", "Claude Code 未按只读历史处理，已停止导入").into())
                     }
                     _ => {}
                 }

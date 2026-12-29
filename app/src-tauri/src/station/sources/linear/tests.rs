@@ -166,6 +166,7 @@ fn consent_is_read_only_pkce_and_sync_uses_only_the_selected_account() {
 
 #[test]
 fn discussion_requires_a_current_item_in_the_connected_account_before_auth() {
+    crate::language::set(Some("zh-CN"));
     let home = crate::station::test_dir();
     let mut conn = db::open(&home).unwrap();
     let item = Item {

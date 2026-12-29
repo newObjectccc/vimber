@@ -368,6 +368,7 @@ fn stale_items_and_claim_collisions_roll_back_the_whole_plan() {
 }
 #[test]
 fn preview_is_read_only_and_stale_revisions_cannot_dispatch() {
+    crate::language::set(Some("zh-CN"));
     let lab = Lab::new();
     let mut plan = lab.plan();
     plan.auto = true;

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { build as bundle } from 'esbuild';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -15,7 +16,7 @@ export async function build(dir = process.cwd()) {
   });
   if (Object.values(result.metafile.outputs).some(f => f.imports.length) ||
       Object.keys(result.metafile.inputs).some(file => relative(dir, resolve(dir, file)).startsWith('..')))
-    throw Error('插件必须独立打包，不能引用仓库外的文件');
+    throw Error(tr('Bundle the plugin independently. Files outside the repository are not allowed.', '插件必须独立打包，不能引用仓库外的文件'));
   const output = ext => result.outputFiles.find(f => f.path.endsWith('/driver.' + ext))?.text;
   const noticesFile = join(dir, 'THIRD_PARTY_NOTICES.md');
   const notices = existsSync(noticesFile) ? readFileSync(noticesFile,'utf8') : undefined;
@@ -23,7 +24,7 @@ export async function build(dir = process.cwd()) {
     ...manifest, version, code: output('js'), css: output('css') || '', notices,
   }));
   if (Buffer.byteLength(JSON.stringify({ format: FORMAT, payload, signature: 'x'.repeat(88) })) + 1 > LIMIT)
-    throw Error('签名包超过 512 KiB');
+    throw Error(tr('Signed package exceeds 512 KiB', '签名包超过 512 KiB'));
   const base = join(dir, 'dist', manifest.id + '-' + version);
   mkdirSync(join(dir, 'dist'), { recursive: true });
   writeFileSync(base + '.json', payload);

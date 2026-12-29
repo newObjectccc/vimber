@@ -1,3 +1,4 @@
+import { tr, localize } from '../i18n.js';
 import { pluginEditors, sessionActions } from '../plugins/contributions.js';
 import { targets } from '../fork-model.js';
 import { notation } from './notation.js';
@@ -11,24 +12,27 @@ const terms = 'agent tool config external';
 const dialog = 'prompt choose file editor cardEditor review fork forkInput forkRead origin loading';
 const browse = 'list help';
 const global = menu + ' ' + terms + ' read';
-const movement = [
-  ['left','h','焦点向左'], ['down','j','焦点向下'], ['up','k','焦点向上'], ['right','l','焦点向右'],
-  ['next','w','按阅读顺序前进'], ['previous','b','按阅读顺序后退'],
-  ['moveLeft','H','向左移动卡片'], ['moveDown','J','向下移动卡片'],
-  ['moveUp','K','向上移动卡片'], ['moveRight','L','向右移动卡片'],
-];
-const choose = [['down','j <Down>','下一项'], ['up','k <Up>','上一项']];
-const arrows = [['down','<Down> <C-n>','下一项'], ['up','<Up> <C-p>','上一项']];
-const half = [['halfDown','<C-d>','向下半页'], ['halfUp','<C-u>','向上半页']];
-const pages = [['pageDown','<PageDown>','向下翻页'], ['pageUp','<PageUp>','向上翻页']];
-const search = [['search','/','搜索'], ['match','n','下个匹配'], ['previousMatch','N','上个匹配']];
-const cancel = ['cancel','<Esc>','取消 / 返回'];
-const accept = ['accept','<CR>','确认'];
-const both = [['group','V','选择当前组'], ['block','<C-v>','从当前卡片框选']];
-const sideActions = [
-  ['rename','r','重命名'], ['copy','c','复制会话或便签'], ['archive','a','收起卡片'],
-  ['stop','s','停止进程（需确认）'], ['delete','d','删除卡片（需确认）'],
-];
+let movement, choose, arrows, half, pages, search, cancel, accept, both, sideActions;
+localize(() => {
+  movement = [
+    ['left','h',tr('Focus left')], ['down','j',tr('Focus down')], ['up','k',tr('Focus up')], ['right','l',tr('Focus right')],
+    ['next','w',tr('Next in reading order')], ['previous','b',tr('Previous in reading order')],
+    ['moveLeft','H',tr('Move card left')], ['moveDown','J',tr('Move card down')],
+    ['moveUp','K',tr('Move card up')], ['moveRight','L',tr('Move card right')],
+  ];
+  choose = [['down','j <Down>',tr('Next item')], ['up','k <Up>',tr('Previous item')]];
+  arrows = [['down','<Down> <C-n>',tr('Next item')], ['up','<Up> <C-p>',tr('Previous item')]];
+  half = [['halfDown','<C-d>',tr('Half page down')], ['halfUp','<C-u>',tr('Half page up')]];
+  pages = [['pageDown','<PageDown>',tr('Page down')], ['pageUp','<PageUp>',tr('Page up')]];
+  search = [['search','/',tr('Search')], ['match','n',tr('Next match')], ['previousMatch','N',tr('Previous match')]];
+  cancel = ['cancel','<Esc>',tr('Cancel / back')];
+  accept = ['accept','<CR>',tr('Confirm')];
+  both = [['group','V',tr('Select current group')], ['block','<C-v>',tr('Start box selection at current card')]];
+  sideActions = [
+    ['rename','r',tr('Rename')], ['copy','c',tr('Copy session or note')], ['archive','a',tr('Archive card')],
+    ['stop','s',tr('Stop process (confirm)')], ['delete','d',tr('Delete card (confirm)')],
+  ];
+});
 
 export function catalog(agents = [], plugins = []) {
   const rows = [];
@@ -38,217 +42,220 @@ export function catalog(agents = [], plugins = []) {
       rows.push({ id, section, scopes: scopes.split(' '), value, label, ...extra });
     }
   }
-  group('app', '通用', global, [
-    ['settings','<D-,>','查找设置和快捷键'], ['theme','<D-S-,>','选择主题'],
-    ['back','<D-;>','收起卡片 / 回画布 / 接回上一次交互或草稿', { scopes:[...global.split(' '), 'cardEditor', ...pluginEditors] }],
+  group('app', tr('General'), global, [
+    ['settings','<D-,>',tr('Search settings and shortcuts')], ['theme','<D-S-,>',tr('Choose theme')],
+    ['back','<D-;>',tr('Collapse card / return to canvas / resume last interaction or draft'), { scopes:[...global.split(' '), 'cardEditor', ...pluginEditors] }],
   ]);
-  group('app', '通用', menu + ' agent tool read finder', [['find','<D-k>','跨项目查找会话 / 关闭搜索']]);
-  group('app', '通用', [global, ...pluginEditors, dialog].join(' ') + ' ' + browse + ' visual links linkFind picker flash confirm command readFind helpFind path',
-    [['help','<D-/>','显示 / 关闭帮助']]);
-  group('app', '通用', menu + ' visual read links picker flash confirm list help path', [['hint','?','按键帮助']]);
+  group('app', tr('General'), menu + ' agent tool read finder', [['find','<D-k>',tr('Find sessions across projects / close search')]]);
+  group('app', tr('General'), [global, ...pluginEditors, dialog].join(' ') + ' ' + browse + ' visual links linkFind picker flash confirm command readFind helpFind path',
+    [['help','<D-/>',tr('Toggle help')]]);
+  group('app', tr('General'), menu + ' visual read links picker flash confirm list help path', [['hint','?',tr('Keyboard help')]]);
   for (const a of sessionActions(plugins)) {
     group('app', a.title, 'canvas side read agent tool', [[a.command,a.shortcut,a.label,{sessionPlugin:a.plugin.id}]]);
-    group('actions', '侧栏操作菜单', 'actions', [[a.command,a.key,a.label]]);
+    group('actions', tr('Sidebar actions'), 'actions', [[a.command,a.key,a.label]]);
   }
-  group('menu', '前缀菜单', menu, [
-    ['config','<Leader>,','编辑配置文件'], ['help','<Leader>? <Leader>h','打开帮助'],
-    ['theme','<Leader>C','选择主题'], ['opacity','<Leader>t','切换不透明度'], ['sidebar','<Leader>e','显示 / 隐藏侧栏'],
-    ['plugins','<Leader>P','管理插件'],
+  group('menu', tr('Leader menu'), menu, [
+    ['config','<Leader>,',tr('Edit configuration')], ['help','<Leader>? <Leader>h',tr('Open help')],
+    ['theme','<Leader>C',tr('Choose theme')], ['opacity','<Leader>t',tr('Toggle opacity')], ['sidebar','<Leader>e',tr('Toggle sidebar')],
+    ['plugins','<Leader>P',tr('Manage plugins')],
   ]);
-  group('menu', '前缀菜单', boards, [
-    ['new','<Leader>n','新建会话'], ['plan','<Leader>p','先写草稿'], ['note','<Leader>o','新建便签'],
-    ['consensus','<Leader>d','新建共识 Markdown'], ['links','<Leader>l','管理共识连线'],
-    ['drafts','<Leader>c','找回草稿'], ['send','<Leader>s','预览发送'], ['template','<Leader>T','选择模板'],
-    ['handoff','<Leader>a','交给新会话'], ['clone','<Leader>D','复制会话配置'],
-    ['fork','<Leader>F','分叉会话'], ['archive','<Leader>x','收起卡片'],
-    ['search','<Leader>f','搜索会话'], ['list','<Leader>b','列出会话'], ['mini','<Leader>m','显示 / 隐藏小地图'],
+  group('menu', tr('Leader menu'), boards, [
+    ['new','<Leader>n',tr('Create session')], ['plan','<Leader>p',tr('Start with a draft')], ['note','<Leader>o',tr('Create note')],
+    ['consensus','<Leader>d',tr('New shared Markdown')], ['links','<Leader>l',tr('Manage context links')],
+    ['drafts','<Leader>c',tr('Recover drafts')], ['send','<Leader>s',tr('Preview send')], ['template','<Leader>T',tr('Choose template')],
+    ['handoff','<Leader>a',tr('Hand off to a new session')], ['clone','<Leader>D',tr('Copy session settings')],
+    ['fork','<Leader>F',tr('Fork session')], ['archive','<Leader>x',tr('Archive card')],
+    ['search','<Leader>f',tr('Search sessions')], ['list','<Leader>b',tr('List sessions')], ['mini','<Leader>m',tr('Toggle minimap')],
   ]);
-  group('project', '画布与侧栏', boards, [
-    ['command',':','输入命令'], ['sidebar','<C-h>','进入项目栏'], ['canvas','<C-l>','回画布'],
-    ['next','gt }','下个项目'], ['previous','gT {','上个项目'], ['links','gl','管理共识连线'],
-    ['back','<C-o>','跳转历史后退'], ['forward','<C-i>','跳转历史前进'],
-    ['pending',']a','下个待处理'], ['lastPending','[a','上个待处理'],
-    ['done',']d','下一条回复'], ['lastDone','[d','上一条回复'],
-    ['parent','[f','回到原卡'], ['child',']f','选择子卡'],
-    ['jump',"'",'跳到标记 · 后接 a-z / A-Z', { arg:'mark' }],
+  group('project', tr('Canvas and sidebar'), boards, [
+    ['command',':',tr('Enter a command')], ['sidebar','<C-h>',tr('Focus sidebar')], ['canvas','<C-l>',tr('Back to canvas')],
+    ['next','gt }',tr('Next project')], ['previous','gT {',tr('Previous project')], ['links','gl',tr('Manage context links')],
+    ['back','<C-o>',tr('Jump back')], ['forward','<C-i>',tr('Jump forward')],
+    ['pending',']a',tr('Next pending session')], ['lastPending','[a',tr('Previous pending session')],
+    ['done',']d',tr('Next reply')], ['lastDone','[d',tr('Previous reply')],
+    ['parent','[f',tr('Go to parent card')], ['child',']f',tr('Select child card')],
+    ['jump',"'",tr('Jump to mark · then a–z / A–Z'), { arg:'mark' }],
   ]);
-  group('canvas', '画布 · 导航与视图', 'canvas', [
-    ...movement, ...half, ...search, ['first','gg','第一张卡片'], ['last','G','最后一张 / 按编号跳转'],
-    ['rowStart','0','行首'], ['rowEnd','$','行尾'], ['flash','s','字母直达'],
-    ['mark','m','设置标记 · 后接 a-z / A-Z',{ arg:'mark' }],
-    ['zoom','Z','在画布上放大卡片'], ['zoomIn','zi','放大 / 进入交互'], ['zoomOut','zo','缩小 / 展开当前组'],
-    ['fit','za','适应画布'], ['center','zz','居中'], ['clear','<Esc>','清除搜索'],
+  group('canvas', tr('Canvas · Navigation and view'), 'canvas', [
+    ...movement, ...half, ...search, ['first','gg',tr('First card')], ['last','G',tr('Last card / jump by number')],
+    ['rowStart','0',tr('Start of row')], ['rowEnd','$',tr('End of row')], ['flash','s',tr('Jump by letter')],
+    ['mark','m',tr('Set mark · then a–z / A–Z'),{ arg:'mark' }],
+    ['zoom','Z',tr('Zoom card on canvas')], ['zoomIn','zi',tr('Zoom in / interact')], ['zoomOut','zo',tr('Zoom out / expand current group')],
+    ['fit','za',tr('Fit canvas')], ['center','zz',tr('Center')], ['clear','<Esc>',tr('Clear search')],
   ]);
-  group('canvas', '画布 · 会话与编辑', 'canvas', [
-    ['new','o','下方新建会话'], ['newAbove','O','上方新建会话'], ['read','<CR>','只读查看 / 展开'],
-    ['interact','i a','进入交互 / 编辑便签'], ['nvim','e','打开 Neovim'], ['yazi','-','打开 yazi'],
-    ['rename','r','卡片或分组改名'], ['draft','cc','编辑草稿或便签'], ['append','A','另起一行追加'],
-    ['archive','dd','收起，保留进程'], ['undo','u','撤销'], ['redo','<C-r>','重做'],
-    ['visual','v','多选'], ...both, ['repeat','.','重复上次编辑'],
-    ['record','q','录制宏 · 后接 a-z，再按本键结束',{arg:'record'}],
-    ['play','@','回放宏 · 后接 a-z，重复本键回放上一个',{arg:'macro'}],
-    ['register','"','选择寄存器 · 后接 a-z 或 + 和复制 / 追加操作',{arg:'register'}],
-    ['yank','yy','复制回答或便签'], ['preview','yv','复制卡片预览'], ['copyDraft','yd','复制草稿'],
-    ['paste','p','追加寄存器到草稿'],
-    ...[['change','c','编辑'],['copy','y','复制'],['shelve','d','收起']].flatMap(([name, op, verb]) =>
-      [['Card','c','当前卡片'], ['Group','g','所在组'], ['Project','p','项目内所有卡片']]
+  group('canvas', tr('Canvas · Sessions and editing'), 'canvas', [
+    ['new','o',tr('New session below')], ['newAbove','O',tr('New session above')], ['read','<CR>',tr('Read / expand')],
+    ['interact','i a',tr('Interact / edit note')], ['nvim','e',tr('Open Neovim')], ['yazi','-',tr('Open yazi')],
+    ['rename','r',tr('Rename card or group')], ['draft','cc',tr('Edit draft or note')], ['append','A',tr('Append on a new line')],
+    ['archive','dd',tr('Archive without stopping')], ['undo','u',tr('Undo')], ['redo','<C-r>',tr('Redo')],
+    ['visual','v',tr('Multi-select')], ...both, ['repeat','.',tr('Repeat last edit')],
+    ['record','q',tr('Record macro · then a–z. Press again to stop.'),{arg:'record'}],
+    ['play','@',tr('Play macro · then a–z. Press twice for the last macro.'),{arg:'macro'}],
+    ['register','"',tr('Choose register · then a–z or + followed by copy / append'),{arg:'register'}],
+    ['yank','yy',tr('Copy reply or note')], ['preview','yv',tr('Copy card preview')], ['copyDraft','yd',tr('Copy draft')],
+    ['paste','p',tr('Append register to draft')],
+    ...[['change','c',tr('Edit')],['copy','y',tr('Copy')],['shelve','d',tr('Collapse')]].flatMap(([name, op, verb]) =>
+      [['Card','c',tr('Current card')], ['Group','g',tr('Containing group')], ['Project','p',tr('All cards in project')]]
         .map(([suffix, key, area]) => [name + suffix, op + 'i' + key, verb + area])),
   ]);
-  group('canvas', '画布 · 布局与分组', 'canvas', [
-    ['snap','==','吸附到空位'], ['arrange','=a','排列项目内卡片'],
-    ['swapLeft','<C-w>H','向左交换'], ['swapDown','<C-w>J','向下交换'],
-    ['swapUp','<C-w>K','向上交换'], ['swapRight','<C-w>L','向右交换'],
-    ['makeGroup','zf','创建 / 命名分组'], ['fold','zc','折叠组'], ['expand','zO','展开组'], ['ungroup','zd','解散组'],
+  group('canvas', tr('Canvas · Layout and groups'), 'canvas', [
+    ['snap','==',tr('Snap to empty space')], ['arrange','=a',tr('Arrange project cards')],
+    ['swapLeft','<C-w>H',tr('Swap left')], ['swapDown','<C-w>J',tr('Swap down')],
+    ['swapUp','<C-w>K',tr('Swap up')], ['swapRight','<C-w>L',tr('Swap right')],
+    ['makeGroup','zf',tr('Create / name group')], ['fold','zc',tr('Fold group')], ['expand','zO',tr('Expand group')], ['ungroup','zd',tr('Ungroup')],
   ]);
-  group('visual', '多选与框选', 'visual', [
-    ...movement, ...both, ['exit','v <Esc>','退出选区'], ['toggle','<Space>','勾选 / 取消勾选'],
-    ['all','a','全选'], ['arrange','=','排列选区'], ['makeGroup','g zf','创建分组'],
-    ['ungroup','D zd','移出分组'], ['draft','c','共同草稿'], ['template','t','套用模板'],
-    ['send','S','预览分发'], ['archive','d','收起所选'], ['yank','y','复制所选回答'],
-    ['paste','p','追加寄存器'], ['undo','u','撤销'], ['redo','<C-r>','重做'],
+  group('visual', tr('Multi-select and box selection'), 'visual', [
+    ...movement, ...both, ['exit','v <Esc>',tr('Exit selection')], ['toggle','<Space>',tr('Check / uncheck')],
+    ['all','a',tr('Select all')], ['arrange','=',tr('Arrange selection')], ['makeGroup','g zf',tr('Create group')],
+    ['ungroup','D zd',tr('Remove from group')], ['draft','c',tr('Shared draft')], ['template','t',tr('Apply template')],
+    ['send','S',tr('Preview distribution')], ['archive','d',tr('Archive selected')], ['yank','y',tr('Copy selected replies')],
+    ['paste','p',tr('Append register')], ['undo','u',tr('Undo')], ['redo','<C-r>',tr('Redo')],
   ]);
-  group('side', '项目栏', 'side', [
+  group('side', tr('Project sidebar'), 'side', [
     ...half,
-    ['down','j','下一行'], ['up','k','上一行'], ['first','gg','首行'], ['last','G','末行'],
-    ['left','h','折叠 / 到项目'], ['right','l','展开 / 放回 / 进入画布'], ['fold','za','切换项目折叠'],
-    ['toggle','x','显示 / 隐藏项目'], ['only','X','只看此项目'], ['open','<CR>','打开 / 只读查看'],
-    ['sessions','t','切换只看会话'], ['filter','f','按会话状态筛选项目栏'],
-    ['interact','i','进入交互'], ['new','o','在项目中新建'], ['exit','q <Esc>','回画布'],
-    ['menu','m','更多操作'], ...sideActions,
+    ['down','j',tr('Next row')], ['up','k',tr('Previous row')], ['first','gg',tr('First row')], ['last','G',tr('Last row')],
+    ['left','h',tr('Collapse / go to project')], ['right','l',tr('Expand / restore / enter canvas')], ['fold','za',tr('Toggle project fold')],
+    ['toggle','x',tr('Show / hide project')], ['only','X',tr('Isolate project')], ['open','<CR>',tr('Open / read')],
+    ['sessions','t',tr('Toggle sessions only')], ['filter','f',tr('Filter sidebar by session status')],
+    ['interact','i',tr('Start interacting')], ['new','o',tr('New in project')], ['exit','q <Esc>',tr('Back to canvas')],
+    ['menu','m',tr('More actions')], ...sideActions,
   ]);
-  group('actions', '侧栏操作菜单', 'actions', [
-    ...choose, ['first','<Home>','第一项'], ['last','<End>','最后一项'],
-    ['accept','<CR> <Space>','执行'], ['close','<Esc> q <Tab> m','关闭菜单'],
-    ...sideActions, ['restore','l','放回画布'],
+  group('actions', tr('Sidebar actions'), 'actions', [
+    ...choose, ['first','<Home>',tr('First item')], ['last','<End>',tr('Last item')],
+    ['accept','<CR> <Space>',tr('Run')], ['close','<Esc> q <Tab> m',tr('Close menu')],
+    ...sideActions, ['restore','l',tr('Restore to canvas')],
   ]);
-  group('read', '只读浏览', 'read', [
-    ['previous','h','上个会话'], ['next','l','下个会话'], ['down','j','下一行'], ['up','k','上一行'],
-    ...half, ['top','gg','顶部'], ['end','G','到底并跟随输出'], ...search, ['fork','F','从当前回合分叉'],
-    ['switch','<Tab>','切换终端和对话'], ['interact','i','进入交互 / 编辑'], ['markdown','e','编辑共识'],
-    ['exit','q','返回画布'], ['cancel','<Esc>','清除搜索 / 返回画布'],
+  group('read', tr('Read-only view'), 'read', [
+    ['previous','h',tr('Previous session')], ['next','l',tr('Next session')], ['down','j',tr('Next row')], ['up','k',tr('Previous row')],
+    ...half, ['top','gg',tr('Top')], ['end','G',tr('Go to bottom and follow output')], ...search, ['fork','F',tr('Fork at current turn')],
+    ['switch','<Tab>',tr('Switch terminal / conversation')], ['interact','i',tr('Interact / edit')], ['markdown','e',tr('Edit shared context')],
+    ['exit','q',tr('Return to canvas')], ['cancel','<Esc>',tr('Clear search / return to canvas')],
   ]);
-  group('terminal', '终端 · 应用控制', terms, [
-    ['history','<D-u>','进入 tmux 历史'], ['newline','<S-CR>','发送换行 Ctrl+J'],
+  group('terminal', tr('Terminal · App controls'), terms, [
+    ['history','<D-u>',tr('Open tmux history')], ['newline','<S-CR>',tr('Send newline Ctrl+J')],
   ]);
-  group('terminal', '终端 · 应用控制', 'agent tool', [
-    ['agent','<D-i>','切到 Agent'], ['nvim','<D-e>','切到 Neovim'], ['yazi','<D-y>','切到 yazi'],
+  group('terminal', tr('Terminal · App controls'), 'agent tool', [
+    ['agent','<D-i>',tr('Switch to agent')], ['nvim','<D-e>',tr('Switch to Neovim')], ['yazi','<D-y>',tr('Switch to yazi')],
   ]);
-  group('terminal', '终端 · 应用控制', 'agent', [
-    ['restart','<D-r>','确认重启 Agent'], ['back','<C-\\><C-n>','从 Agent 回画布'],
+  group('terminal', tr('Terminal · App controls'), 'agent', [
+    ['restart','<D-r>',tr('Confirm agent restart')], ['back','<C-\\><C-n>',tr('Return to canvas from agent')],
   ]);
-  group('config', '配置文件', 'config', [
-    ['appearance','<D-1>','外观与透明度'], ['keys','<D-2>','快捷键'], ['legacy','<D-3>','原有 config'],
+  group('config', tr('Configuration file'), 'config', [
+    ['appearance','<D-1>',tr('Appearance and opacity')], ['keys','<D-2>',tr('Shortcuts')], ['legacy','<D-3>',tr('Existing config')],
   ]);
-  group('settings', '查找设置', 'settings', [
-    ...arrows, ...pages, ['open','<CR>','在 Neovim 编辑'], ['next','<Tab>','下一个分类'],
-    ['previous','<S-Tab>','上一个分类'], ['close','<Esc> <D-,>','关闭查找设置'],
+  group('settings', tr('Find settings'), 'settings', [
+    ...arrows, ...pages, ['open','<CR>',tr('Edit in Neovim')], ['next','<Tab>',tr('Next category')],
+    ['previous','<S-Tab>',tr('Previous category')], ['close','<Esc> <D-,>',tr('Close settings search')],
   ]);
-  group('theme', '主题 · 预览', 'theme', [
-    ['down','j <Down> <C-n>','下一套配色'], ['up','k <Up> <C-p>','上一套配色'],
-    ['search','/','搜索主题'], ['first','g <Home>','第一套配色'], ['last','G <End>','最后一套配色'],
-    ['light','h <Left>','选择浅色方案'], ['dark','l <Right>','选择深色方案'],
-    ['apply','<CR>','应用主题'], ['cancel','<Esc> q','取消预览'],
+  group('theme', tr('Themes · Preview'), 'theme', [
+    ['down','j <Down> <C-n>',tr('Next color scheme')], ['up','k <Up> <C-p>',tr('Previous color scheme')],
+    ['search','/',tr('Search themes')], ['first','g <Home>',tr('First color scheme')], ['last','G <End>',tr('Last color scheme')],
+    ['light','h <Left>',tr('Choose light scheme')], ['dark','l <Right>',tr('Choose dark scheme')],
+    ['apply','<CR>',tr('Apply theme')], ['cancel','<Esc> q',tr('Cancel preview')],
   ]);
-  group('themeFind', '主题 · 搜索', 'themeFind', [...arrows, ['apply','<CR>','应用主题'], ['cancel','<Esc>','取消预览']]);
-  group('motion', '画布动效', 'motion', [
-    ['previous','<Left> h <Up> k','上一套动效'], ['next','<Right> l <Down> j','下一套动效'],
-    ['glide','1','预览流光'], ['spring','2','预览轻弹'], ['echo','3','预览叠影'],
-    ['replay','<Space>','重播动效'], ['apply','<CR>','应用画布动效'], ['cancel','<Esc> q','取消动效预览'],
+  group('themeFind', tr('Themes · Search'), 'themeFind', [...arrows, ['apply','<CR>',tr('Apply theme')], ['cancel','<Esc>',tr('Cancel preview')]]);
+  group('motion', tr('Canvas motion'), 'motion', [
+    ['previous','<Left> h <Up> k',tr('Previous motion')], ['next','<Right> l <Down> j',tr('Next motion')],
+    ['glide','1',tr('Preview Glow')], ['spring','2',tr('Preview Bounce')], ['echo','3',tr('Preview Trail')],
+    ['replay','<Space>',tr('Replay motion')], ['apply','<CR>',tr('Apply canvas motion')], ['cancel','<Esc> q',tr('Cancel motion preview')],
   ]);
-  group('picker', '新建会话 · 选择 Agent', 'picker', [
-    ['down','<Down> <Tab> <C-n>','下一项'], ['up','<Up> <C-p>','上一项'], accept, ['scan','<C-r>','重新检测'],
-    ['close','<Esc> q','取消新建'],
+  group('picker', tr('New session · Choose agent'), 'picker', [
+    ['down','<Down> <Tab> <C-n>',tr('Next item')], ['up','<Up> <C-p>',tr('Previous item')], accept, ['scan','<C-r>',tr('Rescan')],
+    ['close','<Esc> q',tr('Cancel creation')],
   ]);
-  group('agent', '新建会话 · 直达 Agent', 'picker', agents.map(a => [
+  group('agent', tr('New session · Jump to agent'), 'picker', agents.map(a => [
     encodeURIComponent(a.id), a.key && !['q','?'].includes(a.key) ? notation(a.key) : 'none',
-    '选择 ' + a.id, { agent:a.id },
+    `${tr('Select')} ` + a.id, { agent:a.id },
   ]));
-  group('links', '共识连线', 'links', [
-    ['search','/','查找会话或共识'], ['down','j <Down> <Tab> <C-n>','下一项'], ['up','k <Up> <C-p>','上一项'],
-    ['toggle','<Space> <CR>','连接 / 断开'], ['exit','<Esc> q','返回'],
+  group('links', tr('Context links'), 'links', [
+    ['search','/',tr('Find session or context')], ['down','j <Down> <Tab> <C-n>',tr('Next item')], ['up','k <Up> <C-p>',tr('Previous item')],
+    ['toggle','<Space> <CR>',tr('Link / unlink')], ['exit','<Esc> q',tr('Back')],
   ]);
-  group('linkFind', '共识连线 · 搜索', 'linkFind', [
-    ['down','<Down> <C-n> <Tab>','下一项'], ['up','<Up> <C-p> <S-Tab>','上一项'],
-    ['toggle','<CR>','连接 / 断开'], ['cancel','<Esc>','退出搜索'],
+  group('linkFind', tr('Context links · Search'), 'linkFind', [
+    ['down','<Down> <C-n> <Tab>',tr('Next item')], ['up','<Up> <C-p> <S-Tab>',tr('Previous item')],
+    ['toggle','<CR>',tr('Link / unlink')], ['cancel','<Esc>',tr('Exit search')],
   ]);
-  group('confirm', '操作确认', 'confirm', [['yes','y','确认操作'], ['no','n <Esc>','取消操作']]);
-  group('flash','字母直达','flash',[cancel]);
-  group('path','共识文件位置','path',[cancel]);
-  group('finder','跨项目查找会话','finder',[...arrows, ['read','<CR>','只读查看'], ['locate','<D-CR>','画布定位'], cancel]);
-  group('command','命令行与查找','command readFind',[accept,cancel]);
-  group('command','命令行与查找','command',[
-    ...arrows, ['into','<Tab>','补全 / 进入目录'], ['parent','<C-w> <S-Tab>','上级目录'],
+  group('confirm', tr('Confirm operation'), 'confirm', [['yes','y',tr('Confirm action')], ['no','n <Esc>',tr('Cancel action')]]);
+  group('flash',tr('Jump by letter'),'flash',[cancel]);
+  group('path',tr('Shared context file location'),'path',[cancel]);
+  group('finder',tr('Find sessions across projects'),'finder',[...arrows, ['read','<CR>',tr('Open read-only view')], ['locate','<D-CR>',tr('Locate on canvas')], cancel]);
+  group('command',tr('Command line and search'),'command readFind',[accept,cancel]);
+  group('command',tr('Command line and search'),'command',[
+    ...arrows, ['into','<Tab>',tr('Complete / enter folder')], ['parent','<C-w> <S-Tab>',tr('Parent folder')],
   ]);
-  group('popup', '帮助与列表', browse, [
-    ...choose, ...half, ...pages, ['first','g','首行'], ['last','G','末行'], ['close','q <Esc>','关闭'],
+  group('popup', tr('Help and lists'), browse, [
+    ...choose, ...half, ...pages, ['first','g',tr('First row')], ['last','G',tr('Last row')], ['close','q <Esc>',tr('Close')],
   ]);
-  group('popup','帮助与列表','list',[['command',':','输入命令']]);
-  group('help','按键帮助','help',[
-    ['search','/ <D-f>','搜索帮助'], ['match','n','下一条匹配'], ['previousMatch','N','上一条匹配'],
+  group('popup',tr('Help and lists'),'list',[['command',':',tr('Enter a command')]]);
+  group('help',tr('Keyboard help'),'help',[
+    ['search','/ <D-f>',tr('Search help')], ['match','n',tr('Next result')], ['previousMatch','N',tr('Previous result')],
   ]);
-  group('helpFind','帮助 · 搜索','helpFind',[
-    ['down','<Down> <C-n> <Tab>','下一条匹配'], ['up','<Up> <C-p> <S-Tab>','上一条匹配'],
-    ['locate','<CR>','在帮助原文中定位'], ['select','<D-f>','选中搜索词'], ['cancel','<Esc>','退出搜索'],
+  group('helpFind',tr('Help · Search'),'helpFind',[
+    ['down','<Down> <C-n> <Tab>',tr('Next result')], ['up','<Up> <C-p> <S-Tab>',tr('Previous result')],
+    ['locate','<CR>',tr('Locate in full help')], ['select','<D-f>',tr('Select search term')], ['cancel','<Esc>',tr('Exit search')],
   ]);
-  group('prompt','名称与文本输入','prompt',[accept, cancel]);
-  group('choose','模板与列表选择','choose',[
-    ['down','j <Down> <Tab>','下一项'], ['up','k <Up> <S-Tab>','上一项'], accept, ['cancel','<Esc> q','取消'],
+  group('prompt',tr('Name and text input'),'prompt',[accept, cancel]);
+  group('choose',tr('Templates and lists'),'choose',[
+    ['down','j <Down> <Tab>',tr('Next item')], ['up','k <Up> <S-Tab>',tr('Previous item')], accept, ['cancel','<Esc> q',tr('Cancel')],
   ]);
-  group('file','插入项目路径','file',[...arrows, ['into','<Tab>','进入目录'], ['insert','<CR>','插入路径'], cancel]);
-  group('editor','草稿与便签编辑器','editor cardEditor',[
-    ['save','<D-s> <C-s>','保存并返回'], ['send','<D-CR>','预览分发 / 切换待办'],
-    ['nvim','<D-e>','在 Neovim 编辑'], ['file','<D-p>','插入路径'],
-    ['template','<D-t>','套用模板'], ['saveTemplate','<D-S-t>','保存为模板'],
-    ['close','<Esc>','在 Vim 普通模式收起'],
+  group('file',tr('Insert project path'),'file',[...arrows, ['into','<Tab>',tr('Enter folder')], ['insert','<CR>',tr('Insert path')], cancel]);
+  group('editor',tr('Draft and note editor'),'editor cardEditor',[
+    ['save','<D-s> <C-s>',tr('Save and return')], ['send','<D-CR>',tr('Preview distribution / toggle to-do')],
+    ['nvim','<D-e>',tr('Edit in Neovim')], ['file','<D-p>',tr('Insert path')],
+    ['template','<D-t>',tr('Apply template')], ['saveTemplate','<D-S-t>',tr('Save as template')],
+    ['close','<Esc>',tr('Collapse in Vim normal mode')],
   ]);
-  group('review','发送预览与回执','review',[
-    ...choose, ...pages, ['toggle','<Space>','切换勾选'], ['copy','<D-y>','复制当前条目'],
-    ['submit','<D-CR>','确认发送'], ['done','<CR>','关闭回执'], cancel,
+  group('review',tr('Send preview and receipts'),'review',[
+    ...choose, ...pages, ['toggle','<Space>',tr('Toggle check')], ['copy','<D-y>',tr('Copy current item')],
+    ['submit','<D-CR>',tr('Confirm send')], ['done','<CR>',tr('Close receipt')], cancel,
   ]);
-  group('fork','分叉会话','fork',[
-    ...choose, ['first','g <Home>','首条'], ['last','G <End>','末条'], ['choose','<Space> <CR>','选择截止回合 / 勾选'],
-    ['search','/','搜索回合'], ['prompt','i','编辑后续指令'], ['recall','r','插入核对问题'],
-    ['preview','v','查看带走的文字'], ['workspace','w','切换工作目录'], ['native','n','原生分叉'], ['draft','t','交接草稿'],
-    ['full','1','完整对话'], ['selected','2','自选回合'], ['summary','3','摘要'],
-    ...targets.map(([id,name,k]) => [id,k,'切换目标 ' + name]),
-    ['exit','<Esc> q','清除搜索 / 返回'],
+  group('fork',tr('Fork session'),'fork',[
+    ...choose, ['first','g <Home>',tr('First entry')], ['last','G <End>',tr('Last entry')], ['choose','<Space> <CR>',tr('Select final turn / check')],
+    ['search','/',tr('Search turns')], ['prompt','i',tr('Edit follow-up instructions')], ['recall','r',tr('Insert verification questions')],
+    ['preview','v',tr('Review included text')], ['workspace','w',tr('Switch working directory')], ['native','n',tr('Native fork')], ['draft','t',tr('Handoff draft')],
+    ['full','1',tr('Full conversation')], ['selected','2',tr('Choose turns')], ['summary','3',tr('Summary')],
+    ...targets.map(([id,name,k]) => [id,k,`${tr('Switch target')} ` + name]),
+    ['exit','<Esc> q',tr('Clear search / return')],
   ]);
-  group('fork','分叉会话','fork forkInput',[
-    ['save','<D-CR> <C-CR>','保存分叉'], ['send','<D-S-CR> <C-S-CR>','保存并预览发送'],
+  group('fork',tr('Fork session'),'fork forkInput',[
+    ['save','<D-CR> <C-CR>',tr('Save fork')], ['send','<D-S-CR> <C-S-CR>',tr('Save and preview send')],
   ]);
-  group('forkInput','分叉输入','forkInput',[['cancel','<Esc>','返回回合列表'], ['accept','<CR>','定位搜索结果'],
-    ['down','<Down>','下一条匹配'], ['up','<Up>','上一条匹配']]);
-  group('snapshot','分叉预览与快照','forkRead origin',[
-    ...choose, ['first','g <Home>','首行'], ['last','G <End>','末行'],
-    ['pageDown','<PageDown> <Space>','向下翻页'], pages[1], ['exit','<Esc> q','返回'],
+  group('forkInput',tr('Fork input'),'forkInput',[['cancel','<Esc>',tr('Back to turns')], ['accept','<CR>',tr('Locate search result')],
+    ['down','<Down>',tr('Next result')], ['up','<Up>',tr('Previous result')]]);
+  group('snapshot',tr('Fork preview and snapshot'),'forkRead origin',[
+    ...choose, ['first','g <Home>',tr('First row')], ['last','G <End>',tr('Last row')],
+    ['pageDown','<PageDown> <Space>',tr('Page down')], pages[1], ['exit','<Esc> q',tr('Back')],
   ]);
-  group('snapshot','分叉预览与快照','forkRead',[['close','v','关闭预览']]);
-  group('snapshot','分叉预览与快照','origin',[['parent','[f','定位原卡']]);
-  group('loading','读取分叉历史','loading',[['cancel','<Esc> q','取消读取']]);
-  group('plugin','插件入口',menu,plugins.map(p => [p.id, p.keys.open ? '<Leader>' + p.keys.open.at(-1) : 'none',
-    '打开 ' + p.view.title, { plugin:p.id }]));
-  group('station','插件与工作台',work,[
-    ['back','<Esc> q','返回上一级'], ['side','<C-h>','到项目栏'], ['command',':','输入命令'],
+  group('snapshot',tr('Fork preview and snapshot'),'forkRead',[['close','v',tr('Close preview')]]);
+  group('snapshot',tr('Fork preview and snapshot'),'origin',[['parent','[f',tr('Locate parent card')]]);
+  group('loading',tr('Loading fork history'),'loading',[['cancel','<Esc> q',tr('Cancel loading')]]);
+  group('plugin',tr('Plugin entry'),menu,plugins.map(p => [p.id, p.keys.open ? '<Leader>' + p.keys.open.at(-1) : 'none',
+    `${tr('Open')} ` + p.view.title, { plugin:p.id }]));
+  group('station',tr('Plugins and Work Station'),work,[
+    ['back','<Esc> q',tr('Go up a level')], ['side','<C-h>',tr('Go to sidebar')], ['command',':',tr('Enter a command')],
   ]);
-  group('station','插件与工作台','today inbox',[
-    ...choose, ['enter','<CR>','下一步 / 定位'], ['search','/','搜索全部资料'], ['add','a','添加需求'],
+  group('station',tr('Plugins and Work Station'),'today inbox',[
+    ...choose, ['enter','<CR>',tr('Next step / locate')], ['search','/',tr('Search all materials')], ['add','a',tr('Add request')],
   ]);
-  group('station','插件与工作台','today',[
-    ['paste','<D-v>','粘贴内容并预览'], ['arrange','g','整理今天'], ['source','l','查看原文或会话'], ['later','s','稍后再看'],
+  group('station',tr('Plugins and Work Station'),'today',[
+    ['paste','<D-v>',tr('Paste and preview')], ['arrange','g',tr('Organize today')], ['source','l',tr('View original or session')], ['later','s',tr('Review later')],
   ]);
-  group('station','插件与工作台','inbox handoff stationInput',[['preview','<D-CR>','预览派发']]);
-  group('station','插件与工作台','stationInput',[['blur','<Esc>','离开输入框'],['locate','<CR>','定位搜索结果']]);
-  group('station','插件与工作台','stationDialog',[['submit','<D-CR>','提交当前表单']]);
+  group('station',tr('Plugins and Work Station'),'inbox handoff stationInput',[['preview','<D-CR>',tr('Preview assignment')]]);
+  group('station',tr('Plugins and Work Station'),'stationInput',[['blur','<Esc>',tr('Leave input')],['locate','<CR>',tr('Locate search result')]]);
+  group('station',tr('Plugins and Work Station'),'stationDialog',[['submit','<D-CR>',tr('Submit current form')]]);
   return rows;
 }
 
-export const notes = [
-  '次数与参数 · 2j 移动两次。标记名、寄存器名、宏名、直达字母是操作参数。',
-  '未完成的连续按键可按 <Esc> 或 <C-[> 取消。命令行空白时退格取消。',
-  '终端内普通键由前台程序处理，应用只接管上方终端与通用组合键。',
-  'Agent · Enter 提交 / 确认，Esc 传给 Agent。Grok 还有 Ctrl+C 中断、Shift+Tab 切换模式、Ctrl+X 帮助。',
-  'Neovim · i 插入，Esc 普通模式，:w 保存，:wq 保存退出，:q! 放弃退出。其余按键在自己的 init.lua 中设置。',
-  'yazi · hjkl 浏览，Enter 打开，Space 多选，/ 查找，q 退出。其余按键在 yazi 的 keymap.toml 中设置。',
-  'tmux 历史 · hjkl 移动，Ctrl+u / Ctrl+d 半页，g / G 首尾，/ 或 ? 搜索，n / N 匹配，v 选择，y 复制，q 或 Esc 退出。',
-  '编辑器内部保留 Vim 的普通、插入与可视模式，:w 保存，:wq 返回。系统剪贴板与输入法按键仍由系统处理。',
-];
+export let notes;
+localize(() => {
+  notes = [
+    tr('Counts and arguments · 2j moves twice. Mark, register and macro names and jump letters are arguments.'),
+    tr('Cancel an unfinished chord with <Esc> or <C-[>. Backspace cancels an empty command line.'),
+    tr('The foreground program handles normal terminal input. Vimber intercepts only the terminal and global shortcuts above.'),
+    tr('Agent · Enter submits / confirms. Esc passes through. In Grok, Ctrl+C interrupts, Shift+Tab changes mode, and Ctrl+X opens help.'),
+    tr('Neovim · i inserts, Esc returns to normal mode, :w saves, :wq saves and quits, and :q! discards and quits. Set other keys in init.lua.'),
+    tr('yazi · hjkl to navigate, Enter to open, Space to select, / to search, q to quit. Set other keys in yazi’s keymap.toml.'),
+    tr('tmux history · hjkl to move, Ctrl+u / Ctrl+d for half pages, g / G for first / last, / or ? to search, n / N for matches, v to select, y to copy, q or Esc to exit.'),
+    tr('The editor supports Vim normal, insert and visual modes. Use :w to save or :wq to return. The system handles clipboard and input method shortcuts.'),
+  ];
+});

@@ -1,23 +1,27 @@
+import { tr, localize, language } from '../../i18n.js';
 import { Channel } from '@tauri-apps/api/core';
 import nacl from 'tweetnacl';
 import publishers from '../../../plugins/official-keys.json' with {type:'json'};
 import { readSource, POINT, DOMAIN, manifest, compatibility, signed } from '../../../plugins/source-sdk/protocol.js';
 import { packageCall } from '../packages/catalog.js';
 
-const changed = '该来源已变更，请刷新后重试';
+let changed;
+localize(() => {
+  changed = tr('Source changed. Refresh and try again.');
+});
 export const binding = ({id,revision}) => ({id,revision});
 export function verifySource(raw, expected) {
   const pkg = readSource(raw);
-  if (expected && pkg.manifest.id !== expected) throw Error('请选择标识为 ' + expected + ' 的来源包');
+  if (expected && pkg.manifest.id !== expected) throw Error(`${tr('Choose the source package for')} ` + expected + ` ${tr('to continue')}`);
   if (signed(pkg.manifest.id)) {
     const decode = (b64,n) => {
       const a = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-      if (a.length !== n) throw Error('发布签名长度无效');
+      if (a.length !== n) throw Error(tr('Invalid release signature length'));
       return a;
     };
     const message = new TextEncoder().encode(DOMAIN + pkg.envelope.payload);
     if (!nacl.sign.detached.verify(message,decode(pkg.envelope.signature,64),decode(publishers['work-station'].publicKey,32)))
-      throw Error(pkg.manifest.name+' 来源签名无效，请重新下载');
+      throw Error(sourceLabels(pkg.manifest).name+` ${tr('source signature is invalid. Download it again.')}`);
   }
   return pkg;
 }
@@ -27,21 +31,39 @@ export const provider = h => ({
   pack:h.official?.get('work-station')?.pack,
 });
 
+// Only exact legacy labels may be normalized. Unknown package metadata
+// and all source content (subjects, comments and titles) stay untouched.
+const legacy = {
+  'source-linear':['Linear','Issue','读取分给我的未关闭 Issue、项目和评论。沿用已连接的账号，所有操作只读。','Linear','Issue','Read open issues assigned to me, projects and comments from the connected Linear account. Read-only.'],
+  'source-outlook':['Outlook','邮件','指定文件夹里的标旗邮件，只读主题、预览和截止日。','Outlook','Mail','Read subjects, previews and due dates of flagged mail in a chosen folder.'],
+  'source-feishu':['飞书','任务','读取任务中心「我负责的」未完成任务，不读取群消息。','Feishu','Tasks','Read open tasks assigned to me in Task Center. Group messages are excluded.'],
+};
+export function sourceLabels(m) {
+  if (m.locales?.[language]) return m.locales[language];
+  const { name, description } = m, { noun } = m.contributes[POINT];
+  const old = Object.hasOwn(legacy, m.id) && legacy[m.id];
+  if (old && language === 'en' && !m.locales)
+    return { name:name===old[0]?old[3]:name, noun:noun===old[1]?old[4]:noun, description:description===old[2]?old[5]:description };
+  return { name, noun, description };
+}
+
 export function sourceInfo(row, host) {
   const m = manifest(row.manifest);
   if (m.id !== row.id || typeof row.revision !== 'string') throw Error(changed);
-  const { input, capabilities, noun } = m.contributes[POINT];
-  const blocked = compatibility(m,host);
-  return { ...binding(row),name:m.name,noun,description:m.description,version:m.version,
+  const { input, capabilities } = m.contributes[POINT];
+  return { ...binding(row),version:m.version,
+    get name() { return sourceLabels(m).name; },
+    get noun() { return sourceLabels(m).noun; },
+    get description() { return sourceLabels(m).description; },
     api:1,source:input === 'linear.mcp' ? 'linear.mine' : 'ext.'+m.id,
-    enabled:row.enabled && !row.removed,removed:!!row.removed,active:!!(row.enabled && !blocked && !row.removed),
-    blocked,bundled:!!row.bundled,overridden:!!row.overridden,previous:row.previous,input,capabilities,
+    enabled:row.enabled && !row.removed,removed:!!row.removed,active:!!(row.enabled && !compatibility(m,host) && !row.removed),
+    get blocked() { return compatibility(m,host); }, bundled:!!row.bundled,overridden:!!row.overridden,previous:row.previous,input,capabilities,
     official:signed(m.id),authorization:input==='linear.mcp' ? 'browser' : signed(m.id) ? 'token' : 'local' };
 }
 
 export async function loadSources(h) {
   const rows = await packageCall(h,'extensions');
-  if (!Array.isArray(rows)) throw Error('请更新 Vimber 以加载工作台来源');
+  if (!Array.isArray(rows)) throw Error(tr('Update Vimber to load Work Station sources'));
   const host = provider(h);
   return rows.map(row=>{
     try {
@@ -72,7 +94,7 @@ export function sourceAPI(h, enabled) {
         let result;
         try {
           current(b);
-          result=await worker.step({start,data});
+          result=await worker.step({start, data:start ? {...data, language} : data});
           current(b);
         } catch(e) { result={error:String(e.message || e)}; }
         // The native side consumes each unpredictable ticket once and times
@@ -108,8 +130,8 @@ export function sourceAPI(h, enabled) {
       return new Promise(resolve=>{
         let result={cancelled:true};
         const warning=feed && p.input==='outlook.flagged'
-          ? '<p class="vc-sub">更换邮件文件夹会重新建立列表，原有 AI 值班和 MCP 客户端需要重新选择范围。</p>' : '';
-        h.ask('连接 '+p.name,connectionFields(p.input,feed)+warning,'连接并同步',async values=>{
+          ? `<p class="vc-sub">${tr('Changing mail folders rebuilds the list. Select scopes again for AI monitoring and MCP clients.')}</p>` : '';
+        h.ask(`${tr('Connect')} `+p.name,connectionFields(p.input,feed)+warning,tr('Connect and sync'),async values=>{
           result=await run(p,null,true,{
             token:values.get('token'),remember:values.has('remember'),folder:values.get('folder'),
           });

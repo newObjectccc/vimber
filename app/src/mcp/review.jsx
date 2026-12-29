@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { tr, language } from '../i18n.js';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   CircleCheck,
@@ -22,8 +23,8 @@ import { outcomeText, resultNames, reasonNames } from './config.js';
 import { projectName } from './clients.jsx';
 
 const time = (t) =>
-  new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const actor = (api, id) => api.service.settings.profiles.find((p) => p.id === id)?.name || '已撤销客户端';
+  new Date(t).toLocaleString(language, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const actor = (api, id) => api.service.settings.profiles.find((p) => p.id === id)?.name || tr('Revoked client');
 
 function MiniCanvas({ cards, changed, large = false, focus }) {
   const viewport = useRef(null);
@@ -43,7 +44,7 @@ function MiniCanvas({ cards, changed, large = false, focus }) {
     observer.observe(root);
     return () => observer.disconnect();
   }, [large, focus]);
-  if (!cards.length) return <div class="mc-map-empty">暂无会话或共识</div>;
+  if (!cards.length) return <div class="mc-map-empty">{tr('No sessions or shared context yet')}</div>;
   const { x1, y1, x2, y2 } = bbox(cards);
   const labels = new Map(cards.map((c) => [c.id, c]));
   const titleOf = cardTitles(cards);
@@ -62,7 +63,7 @@ function MiniCanvas({ cards, changed, large = false, focus }) {
       <svg
         viewBox={[x1 - 40, y1 - 40, width, height].join(' ')}
         role="img"
-        aria-label="会话、共识、分组和连线"
+        aria-label={tr('Sessions, shared context, groups and links')}
         style={large ? { width: width * 0.36, height: height * 0.36 } : undefined}
       >
         {[...grouped].map(([id, cards]) => {
@@ -99,7 +100,7 @@ function MiniCanvas({ cards, changed, large = false, focus }) {
         {cards.map((c) => {
           const title = titleOf(c);
           const number = title && title !== c.title ? ' ' + title.split(' ')[0] : '';
-          const letters = Array.from(c.title || '未命名');
+          const letters = Array.from(c.title || tr('Untitled'));
           return (
             <g
               key={c.id}
@@ -174,8 +175,7 @@ function Maps({ ctx, plan }) {
     <>
       <div class="mc-map-bar" ref={bar}>
         <small>
-          {large ? '黄框为当前卡片' : '会话与共识'} · <span>蓝框标出变更</span> · 虚线为分组
-        </small>
+          {large ? tr('Yellow marks the current card') : tr('Sessions and context')} · <span>{tr('Blue marks changes')}</span>{` ${tr('· Dashed outlines indicate groups')}`}</small>
         <button
           aria-expanded={large}
           data-mcp-expand
@@ -186,34 +186,29 @@ function Maps({ ctx, plan }) {
           }}
         >
           {large ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-          {large ? '并排对比' : '放大查看'}
+          {large ? tr('Compare side by side') : tr('Zoom in to inspect')}
         </button>
       </div>
       {large ? (
         <div class="mc-maps large">
           <figure>
             <figcaption>
-              <button aria-pressed={original} onClick={() => setOriginal(true)}>
-                当前 · {before.length} 张
-              </button>
-              <button aria-pressed={!original} onClick={() => setOriginal(false)}>
-                应用后 · {after.length} 张
-              </button>
+              <button aria-pressed={original} onClick={() => setOriginal(true)}>{`${tr('Current ·')} `}{before.length}{` ${tr('cards')}`}</button>
+              <button aria-pressed={!original} onClick={() => setOriginal(false)}>{`${tr('After ·')} `}{after.length}{` ${tr('cards')}`}</button>
               <div class="mc-map-steps">
                 <button
                   data-mcp-prev
-                  aria-label="上一张变更卡片"
+                  aria-label={tr('Previous changed card')}
                   disabled={affected.length < 2}
                   onClick={() => change(-1)}
                 >
                   <ChevronLeft size={14} />
                 </button>
-                <small>
-                  变更 {index + 1} / {affected.length}
+                <small>{`${tr('Changes')} `}{index + 1} / {affected.length}
                 </small>
                 <button
                   data-mcp-next
-                  aria-label="下一张变更卡片"
+                  aria-label={tr('Next changed card')}
                   disabled={affected.length < 2}
                   onClick={() => change(1)}
                 >
@@ -222,7 +217,7 @@ function Maps({ ctx, plan }) {
               </div>
             </figcaption>
             <div class="mc-map-target" aria-live="polite">
-              <span>{!card ? '本次新增，原图中无此卡' : isConsensus(card) ? '共识' : card.agent}</span> {title}
+              <span>{!card ? tr('New card, absent from the original') : isConsensus(card) ? tr('Shared context') : card.agent}</span> {title}
             </div>
             <MiniCanvas
               key={original ? 'before' : 'after'}
@@ -236,12 +231,12 @@ function Maps({ ctx, plan }) {
       ) : (
         <div class="mc-maps">
           <figure>
-            <figcaption>当前 · {before.length} 张</figcaption>
+            <figcaption>{`${tr('Current ·')} `}{before.length}{` ${tr('cards')}`}</figcaption>
             <MiniCanvas cards={before} changed={new Set()} />
           </figure>
           <ArrowRight size={16} />
           <figure>
-            <figcaption>应用后 · {after.length} 张</figcaption>
+            <figcaption>{`${tr('After ·')} `}{after.length}{` ${tr('cards')}`}</figcaption>
             <MiniCanvas cards={after} changed={touched} />
           </figure>
         </div>
@@ -264,24 +259,24 @@ function Attachment({ api, profile, workspace, note }) {
       const doc = await readDocument(api.ctx, grant, workspace, note.id);
       if (request.current !== id) return;
       setResult(
-        doc.revision === note.revision ? { text: doc.markdown } : { error: '共识已修改，请拒绝并重新提案。' }
+        doc.revision === note.revision ? { text: doc.markdown } : { error: tr('Context has changed. Reject this proposal and submit a new one.') }
       );
     } catch {
-      if (request.current === id) setResult({ error: '无法读取这份共识，请核对文件和授权。' });
+      if (request.current === id) setResult({ error: tr('Can’t read this context. Check the file and permissions.') });
     }
   }
   return (
     <details data-mcp-attachment onToggle={toggle}>
       <summary>
         <FileText size={14} /> {note.title}
-        <span>查看已保存的共识</span>
+        <span>{tr('View saved context')}</span>
       </summary>
       {!result ? (
-        <small>正在核对文件版本…</small>
+        <small>{tr('Checking file version…')}</small>
       ) : result.error ? (
         <p role="alert">{result.error}</p>
       ) : (
-        <pre>{result.text || '空白文档'}</pre>
+        <pre>{result.text || tr('Empty document')}</pre>
       )}
     </details>
   );
@@ -296,7 +291,7 @@ function Effect({ step, i }) {
       </h4>
       {step.recipients?.length > 0 && (
         <details data-mcp-recipients open={step.recipients.length <= 3}>
-          <summary>已连接的会话</summary>
+          <summary>{tr('Linked sessions')}</summary>
           {step.recipients.map((c) => (
             <p key={c.id}>
               {c.label}　<code>{c.id}</code>
@@ -307,11 +302,11 @@ function Effect({ step, i }) {
       {step.before !== undefined && (
         <div class="mc-compare">
           <details open>
-            <summary>原文</summary>
-            <pre>{step.before || '空白文档'}</pre>
+            <summary>{tr('Original')}</summary>
+            <pre>{step.before || tr('Empty document')}</pre>
           </details>
           <details open>
-            <summary>替换为</summary>
+            <summary>{tr('Replace with')}</summary>
             <pre>{step.body}</pre>
           </details>
         </div>
@@ -319,12 +314,10 @@ function Effect({ step, i }) {
       {step.before === undefined && step.body && <pre>{step.body}</pre>}
       {step.history && (
         <details>
-          <summary>将带入的 {step.history.length} 轮对话</summary>
+          <summary>{`${tr('Including')} `}{step.history.length}{` ${tr('conversation turns')}`}</summary>
           {step.history.map((t, n) => (
             <details key={t.id}>
-              <summary>
-                第 {n + 1} 轮 · {t.messages.length} 条
-              </summary>
+              <summary>{tr('Turn {0} · Messages {1}', n + 1, t.messages.length)}</summary>
               {t.messages.map((m) => (
                 <pre>
                   {m.role} {m.text}
@@ -349,13 +342,13 @@ export function Review({ api }) {
   const blocked = !plan
     ? ''
     : api.ctx.rt.mode !== 'normal'
-      ? '回到画布后再审阅。'
+      ? tr('Return to the canvas before reviewing.')
       : !w
-        ? '原项目已移除，请拒绝此提案。'
+        ? tr('The project was removed. Reject this proposal.')
         : !shownPaths(api.ctx.state).includes(w.path)
-          ? '项目已隐藏。请从侧栏恢复后再审阅。'
+          ? tr('Project hidden. Restore it in the sidebar before reviewing.')
           : revision(api.ctx, w) !== plan.revision
-            ? '画布已变化，请拒绝后让客户端重新读取。'
+            ? tr('Canvas changed. Reject and ask the client to read it again.')
             : '';
   async function decide(yes) {
     if (busy || !r) return;
@@ -378,11 +371,8 @@ export function Review({ api }) {
     return (
       <div class="mc-welcome">
         <FileCheck2 size={29} />
-        <h2>暂无待审阅的提案</h2>
-        <p>
-          允许提案的客户端可以请求创建、排列、分叉或发送。新提案会在底栏标记，15
-          分钟后过期。你可以随时关闭面板，稍后回来处理。
-        </p>
+        <h2>{tr('No proposals awaiting review')}</h2>
+        <p>{tr('Authorized clients can propose creating, arranging, forking or sending. New proposals appear in the bottom bar and expire in 15 minutes. Close the panel and return at any time.')}</p>
       </div>
     );
   return (
@@ -400,12 +390,11 @@ export function Review({ api }) {
               <span>{actor(api, item.profile)}</span>
               <small>
                 {projectName(api, item.workspaceId)} ·{' '}
-                {Math.max(1, Math.ceil((item.expiresAt - Date.now()) / 60000))} 分钟
-              </small>
+                {Math.max(1, Math.ceil((item.expiresAt - Date.now()) / 60000))}{` ${tr('min')}`}</small>
             </button>
           ))
         ) : (
-          <p>没有其他待审提案</p>
+          <p>{tr('No other pending proposals')}</p>
         )}
       </aside>
       {plan && ['pending', 'applying'].includes(r.status) ? (
@@ -422,23 +411,16 @@ export function Review({ api }) {
             </p>
             {plan.send && (
               <div class="mc-caution">
-                <Send size={15} />
-                确认后将
-                {plan.send.target.fresh
-                  ? '启动新 CLI 并发送首条消息。首条内容可能出现在启动参数中。'
-                  : '向原会话发送一次消息。'}
-                请核对下方全文和工作目录。
-              </div>
+                <Send size={15} />{tr('Confirmation will')}{plan.send.target.fresh
+                  ? tr('start a CLI and send the first message. The message may appear in process arguments.')
+                  : tr('send one message to the original session.')}{tr('Check the full text and working directory below.')}</div>
             )}
             {plan.send && (
-              <p>
-                目标卡片　<code>{plan.send.target.id}</code>
+              <p>{`${tr('Target card')}　`}<code>{plan.send.target.id}</code>
               </p>
             )}
             {(plan.send || plan.fork || plan.added[0]?.cwd) && (
-              <p>
-                执行目录　
-                {api.ctx.tilde(
+              <p>{tr('Working directory')}{api.ctx.tilde(
                   plan.send?.target.cwd || plan.fork?.item.cwd || plan.added[0]?.cwd || plan.workspace
                 )}
               </p>
@@ -449,23 +431,21 @@ export function Review({ api }) {
               ))}
             {blocked ? <p role="alert">{blocked}</p> : <Maps ctx={api.ctx} plan={plan} />}
             {!blocked && plan.preview.map((step, i) => <Effect step={step} i={i} key={i} />)}
-            <small>请求标识　{r.requestId}</small>
+            <small>{`${tr('Request ID')}　`}{r.requestId}</small>
             {error && <p role="alert">{error}</p>}
           </div>
           <footer>
             <small>
-              {plan.send ? '确认后无法撤回发送' : plan.replace ? '确认后将替换磁盘原文' : '仅保存变更，未启动 CLI'}
+              {plan.send ? tr('Sending cannot be undone') : plan.replace ? tr('Confirmation replaces the file on disk') : tr('Save changes only, without starting a CLI')}
             </small>
-            <button disabled={busy} data-mcp-reject onClick={() => decide(false)}>
-              拒绝
-            </button>
+            <button disabled={busy} data-mcp-reject onClick={() => decide(false)}>{tr('Reject')}</button>
             <button
               class={plan.send ? 'mc-warn' : 'mc-primary'}
               disabled={busy || !!blocked}
               data-mcp-approve
               onClick={() => decide(true)}
             >
-              {busy ? '核对中…' : plan.send ? '确认并发送' : plan.replace ? '确认替换' : '确认应用'}
+              {busy ? tr('Verifying…') : plan.send ? tr('Confirm and send') : plan.replace ? tr('Confirm replacement') : tr('Confirm and apply')}
             </button>
           </footer>
         </div>
@@ -478,7 +458,7 @@ export function Review({ api }) {
           <p>
             {outcomeText(r)} {error}
           </p>
-          {pending.length > 0 && <button onClick={() => choose(pending[0].proposalId)}>审阅下一个</button>}
+          {pending.length > 0 && <button onClick={() => choose(pending[0].proposalId)}>{tr('Review next')}</button>}
         </div>
       )}
     </div>
@@ -488,9 +468,9 @@ export function Activity({ api }) {
   const { records } = api.service.queue;
   return (
     <div class="mc-log">
-      <h3>提案回执</h3>
-      <p>保留最近 200 条结果，不记录提案正文。重启时未确认的提案自动过期。</p>
-      {!records.length && <p>还没有提案。</p>}
+      <h3>{tr('Proposal receipts')}</h3>
+      <p>{tr('Keeps the last 200 results without proposal text. Unconfirmed proposals expire on restart.')}</p>
+      {!records.length && <p>{tr('No proposals yet.')}</p>}
       {records.map((r) => (
         <details key={r.proposalId}>
           <summary>
@@ -501,8 +481,8 @@ export function Activity({ api }) {
           <code>{r.requestId}</code>
         </details>
       ))}
-      <h3>本次运行的调用</h3>
-      <p>仅显示最近 80 条方法名、时间、客户端和结果。</p>
+      <h3>{tr('Calls this run')}</h3>
+      <p>{tr('Shows the last 80 calls with method, time, client and result only.')}</p>
       {api.service.calls.map((log) => (
         <div class="mc-line">
           <small>{time(log.at)}</small>

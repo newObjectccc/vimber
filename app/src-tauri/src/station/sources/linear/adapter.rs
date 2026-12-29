@@ -16,7 +16,7 @@ pub(in crate::station) fn read(
         let tools = session.tools()?;
         let (account, user, legacy) = issues::identity(&mut session, &tools)?;
         if db::feed(&db::open(home)?, LINEAR)?.is_some_and(|f| f.account != account) {
-            return Err("账号已变化，请先断开原账号".into());
+            return Err(crate::language::text("Account changed. Disconnect the original account first.", "账号已变化，请先断开原账号").into());
         }
         let ctx = json!({"tools":tools,"user":user,"legacy":legacy});
         let mut call = |tool: &str, args: Value| {
@@ -33,7 +33,7 @@ pub(in crate::station) fn read(
                         args["view"]["userId"] != user || args["view"]["facet"] != "assigned"
                     })
             {
-                return Err("该工具未向来源开放".into());
+                return Err(crate::language::text("This tool isn’t available to the source", "该工具未向来源开放").into());
             }
             source.check(home)?;
             session.call(tool, args)
@@ -47,13 +47,13 @@ pub(in crate::station) fn read(
     }
     let _lease = files::lock(home, LINEAR)?;
     let mut conn = db::open(home)?;
-    let state = db::feed(&conn, LINEAR)?.ok_or("请先连接 Linear")?;
+    let state = db::feed(&conn, LINEAR)?.ok_or(crate::language::text("Connect Linear first", "请先连接 Linear"))?;
     if !state.oauth {
         // Keep the older GraphQL credential slot isolated until reauthorization.
         let token = auth::read(home, LINEAR, state.remembered)?;
         let client = http::Client::new(LINEAR, &token)?;
         if super::super::providers::identity(&client, LINEAR)? != state.account {
-            return Err("账号已变化".into());
+            return Err(crate::language::text("Account changed", "账号已变化").into());
         }
         let mut state = state;
         let items = super::super::providers::fetch(&client, &mut state)?;
@@ -62,7 +62,7 @@ pub(in crate::station) fn read(
     }
     let (account, items) = authorized(home, &state, query)?;
     if state.account != account {
-        return Err("账号已变化".into());
+        return Err(crate::language::text("Account changed", "账号已变化").into());
     }
     check()?;
     source.commit(home, || commit(&mut conn, state, items))

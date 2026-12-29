@@ -1,3 +1,4 @@
+import { tr, language } from '../i18n.js';
 import { catalog } from './catalog.js';
 import { compile, defaultMap, isMap, keyFile, mapTemplate, parseMaps, resolve, suggestions } from './map.js';
 import { display, displayStroke, eventStroke } from './notation.js';
@@ -5,7 +6,7 @@ import { display, displayStroke, eventStroke } from './notation.js';
 // Live ES binding shared by host-owned labels. Replacing the whole map keeps
 // help, prefix suggestions and event dispatch on the same successful revision.
 export let keymap = defaultMap();
-export const shortcut = (id, all = false, empty = '未绑定') => keymap.label(id,all,empty);
+export const shortcut = (id, all = false, empty = tr('Unbound')) => keymap.label(id,all,empty);
 export function keyHint(id, fallback, all = false) {
   const row = keymap.byId.get(id);
   return row && (row.input || keymap.inputs.has('mapleader') && row.value.includes('<Leader>')) ? shortcut(id,all) : fallback;
@@ -20,7 +21,7 @@ export function createBindings() {
   let registry = [], errors = [], pending = null;
   function update(lines,agents,plugins) {
     const keys = lines.filter(isMap);
-    const raw = JSON.stringify([keys, agents.map(a => [a.id,a.key]),plugins.map(p => [p.id,p.keys.open,p.view.kind,p.view.title])]);
+    const raw = JSON.stringify([language, keys, agents.map(a => [a.id,a.key]),plugins.map(p => [p.id,p.keys.open,p.view.kind,p.view.title])]);
     if (raw === last) return false;
     last = raw;
     registry = catalog(agents,plugins);
@@ -68,8 +69,8 @@ export function createBindings() {
     let result = resolve(keymap,scope,buffer,recording);
     // Some Chinese layouts report a full-width comma or space even outside
     // text fields. An explicit binding for that character still wins.
-    if (!result && navigation && (token === '，' || token === '　')) {
-      buffer[buffer.length - 1] = token === '，' ? ',' : ' ';
+    if (!result && navigation && (token === tr(', ') || token === '　')) {
+      buffer[buffer.length - 1] = token === tr(', ') ? ',' : ' ';
       result = resolve(keymap,scope,buffer,recording);
     }
     if (result?.count && buffer.length > 3) buffer.pop();
@@ -119,4 +120,4 @@ export function guideLabels(scope, hints) {
 }
 
 export const bindingText = (row, factory = false) =>
-  (factory ? row.defaults : row.keys).map(display).join(' / ') || '未绑定';
+  (factory ? row.defaults : row.keys).map(display).join(' / ') || tr('Unbound');

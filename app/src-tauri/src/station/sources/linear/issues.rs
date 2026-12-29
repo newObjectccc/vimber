@@ -6,12 +6,18 @@ use crate::station::{
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-const BAD: &str = "Linear 返回的 Issue 不完整，已保留上次结果";
-const UNSUPPORTED: &str = "Linear 未提供所需的只读工具，请检查工作区授权";
-const PAGES: &str = "Linear 返回了重复或过多的分页，已保留上次完整结果";
+fn msg_bad() -> &'static str {
+    crate::language::text("Incomplete Linear issues. Kept previous results.", "Linear 返回的 Issue 不完整，已保留上次结果")
+}
+fn msg_unsupported() -> &'static str {
+    crate::language::text("Linear didn’t provide the required read-only tools. Check workspace permissions.", "Linear 未提供所需的只读工具，请检查工作区授权")
+}
+fn msg_pages() -> &'static str {
+    crate::language::text("Linear returned duplicate or excessive pages. Kept the last complete results.", "Linear 返回了重复或过多的分页，已保留上次完整结果")
+}
 
 fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
-    v[key].as_str().filter(|s| !s.is_empty()).ok_or_else(|| BAD.to_owned())
+    v[key].as_str().filter(|s| !s.is_empty()).ok_or_else(|| msg_bad().to_owned())
 }
 fn text(v: &Value) -> &str {
     v.as_str()
@@ -47,10 +53,10 @@ fn parse(v: &Value, account: &str) -> Result<Item, String> {
         .as_str()
         .or_else(|| v["status"]["name"].as_str())
         .or_else(|| v["state"]["name"].as_str())
-        .ok_or(BAD)?;
+        .ok_or(msg_bad())?;
     let url = field(v, "url")?;
     if !url::Url::parse(url).is_ok_and(|u| u.scheme() == "https" && u.host_str() == Some("linear.app")) {
-        return Err(BAD.into());
+        return Err(msg_bad().into());
     }
     Ok(Item {
         external: field(v, "id")?.into(),
@@ -96,7 +102,7 @@ fn discussions(rpc: &mut Session<'_>, tool: &str, batch: &mut Batch, account: &s
     for chunk in incomplete.chunks_mut(10) {
         let ids: Vec<_> = chunk.iter().map(|i| json!({"id":i.external})).collect();
         let response = rpc.call(tool, json!({"issues":ids,"include":["comments"],"limit":1}))?;
-        let results = response["results"].as_array().ok_or(BAD)?;
+        let results = response["results"].as_array().ok_or(msg_bad())?;
         for issue in chunk {
             let Some(entry) = results
                 .iter()
@@ -148,7 +154,7 @@ pub(super) fn identity(
         ))
     } else {
         let reply = rpc.call(
-            tool(tools, "GetUser").ok_or(UNSUPPORTED)?,
+            tool(tools, "GetUser").ok_or(msg_unsupported())?,
             json!({"query":"me"}),
         )?;
         let id = field(&reply, "id")?.to_owned();
@@ -160,7 +166,7 @@ pub(super) fn read(http: &Http, token: &str) -> Result<(String, Batch), String> 
     let mut rpc = Session::connect(http, token)?;
     let tools = rpc.tools()?;
     let find = |s: &str| tool(&tools, s);
-    let list = find("ListIssues").ok_or(UNSUPPORTED)?;
+    let list = find("ListIssues").ok_or(msg_unsupported())?;
     let (account, user, legacy) = identity(&mut rpc, &tools)?;
     let mut seen = HashSet::new();
     let mut cursor = Value::Null;
@@ -176,10 +182,10 @@ pub(super) fn read(http: &Http, token: &str) -> Result<(String, Batch), String> 
             list_args(&user, seen.len())
         };
         let page = rpc.call(list, args)?;
-        let rows = page["issues"].as_array().or_else(|| page.as_array()).ok_or(BAD)?;
+        let rows = page["issues"].as_array().or_else(|| page.as_array()).ok_or(msg_bad())?;
         for v in rows {
             if !seen.insert(field(v, "id")?.to_owned()) {
-                return Err(PAGES.into());
+                return Err(msg_pages().into());
             }
             let kind = text(&v["statusType"]);
             if matches!(kind, "completed" | "canceled" | "duplicate")
@@ -196,7 +202,7 @@ pub(super) fn read(http: &Http, token: &str) -> Result<(String, Batch), String> 
                 if let Some(name) = find("GetIssue") {
                     let full = rpc.call(name, json!({"id":item.external}))?;
                     if field(&full, "id")? != item.external {
-                        return Err(BAD.into());
+                        return Err(msg_bad().into());
                     }
                     item.body = text(&full["description"]).into();
                     if full.get("project").is_some() || full.get("projectId").is_some() {
@@ -210,7 +216,7 @@ pub(super) fn read(http: &Http, token: &str) -> Result<(String, Batch), String> 
         let more = if legacy {
             page["hasNextPage"].as_bool().unwrap_or(false)
         } else {
-            page["page"]["hasMore"].as_bool().ok_or(BAD)?
+            page["page"]["hasMore"].as_bool().ok_or(msg_bad())?
         };
         if !more {
             if let Some(name) = find("QueryIssueActivity") {
@@ -219,13 +225,13 @@ pub(super) fn read(http: &Http, token: &str) -> Result<(String, Batch), String> 
             return Ok((account, batch));
         }
         if rows.is_empty() {
-            return Err(PAGES.into());
+            return Err(msg_pages().into());
         }
         if legacy {
             cursor = Value::String(field(&page, "cursor")?.to_owned());
         }
     }
-    Err(PAGES.into())
+    Err(msg_pages().into())
 }
 
 #[cfg(test)]

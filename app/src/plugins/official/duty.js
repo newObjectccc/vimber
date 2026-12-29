@@ -1,3 +1,4 @@
+import { tr } from '../../i18n.js';
 import { makeCard } from '../../canvas.js';
 import { builtinAgents } from '../../agent-status.js';
 
@@ -16,30 +17,30 @@ export function dutyAdapter(h, enabled) {
     if (!enabled() || !visible(b.workspace) || !eligible(c,b.workspace) || c.agent !== b.agent ||
         !api.state.cards.includes(c) || b.sid && c.sid !== b.sid ||
         !b.sid && (c.startedAt || 0) !== b.startedAt)
-      throw Error('值班会话或项目已变化，请重新选择');
+      throw Error(tr('The monitored session or project changed. Choose again.'));
     return c;
   }
   function wait(b) {
     const c = card(b);
-    if (c.deliveryPending) return '上次投递需核对，请打开原会话并用 :checked 确认';
-    if (c.draft || api.state.external?.ids?.includes(c.id)) return '会话有草稿，等你处理后再发';
-    if (api.inputBusy(c) || api.dutyBusy?.(c)) return '你正在使用这个会话，空闲后再发';
+    if (c.deliveryPending) return tr('Check the previous delivery in the original session and confirm with :checked');
+    if (c.draft || api.state.external?.ids?.includes(c.id)) return tr('Handle the existing draft before sending');
+    if (api.inputBusy(c) || api.dutyBusy?.(c)) return tr('You’re using this session. Send when idle.');
     if (!c.startedAt && !c.sid && c.planned) return '';
     if (!c.sid || !c.startedAt || ['error','exited','saved','blocked'].includes(api.status(c)))
-      return '请打开并接回原会话，空闲后再发';
-    if (!['idle','done','interrupted'].includes(api.status(c))) return '会话正忙或等待确认，空闲后再发';
+      return tr('Open and reattach the original session. Send when idle.');
+    if (!['idle','done','interrupted'].includes(api.status(c))) return tr('Session busy or awaiting confirmation. Send when idle.');
     return '';
   }
   function bind(path,id,agent,title) {
-    if (!enabled() || !visible(path)) throw Error('请先在侧栏显示这个项目');
+    if (!enabled() || !visible(path)) throw Error(tr('Show this project in the sidebar first'));
     let c = id && api.byId(id);
     if (!id) {
-      if (!agents().includes(agent)) throw Error('请先安装并启用内置 CLI');
+      if (!agents().includes(agent)) throw Error(tr('Install and enable a built-in CLI first'));
       // Share cards but keep the user's focus, chosen agent and camera.
       c = makeCard({ ...api.state, ws:path }, {x:0,y:0}, agent, title, undefined, {planned:true});
     }
     if (!eligible(c,path) || !api.state.cards.includes(c) || c.deliveryPending)
-      throw Error('此会话暂时不能值班，请核对终端或选择其他会话');
+      throw Error(tr('This session is unavailable for monitoring. Check the terminal or choose another.'));
     return {card:c.id,agent:c.agent,sid:c.sid || null,startedAt:c.startedAt || 0,workspace:path};
   }
   async function send(b,text,check,{source,revision,account,team,issueId,version}) {
@@ -52,9 +53,9 @@ export function dutyAdapter(h, enabled) {
     const c = verify();
     const target = {id:c.id,agent:c.agent,cwd:c.ws,sid:c.sid || null,fresh:!c.sid && !c.startedAt,text};
     const token = await api.invoke('review_delivery',{target});
-    if (verify() !== c) throw Error('会话已更换');
+    if (verify() !== c) throw Error(tr('Session replaced'));
     await api.invoke('driver_packages',{request:{op:'require',id:'work-station'}});
-    if (verify() !== c) throw Error('会话已更换');
+    if (verify() !== c) throw Error(tr('Session replaced'));
     // The caller has durably checkpointed its ticket before review. Keep
     // the ordinary card's uncertainty interlock as well until acknowledged.
     c.deliveryPending = true;
@@ -63,7 +64,7 @@ export function dutyAdapter(h, enabled) {
       await api.flush();
       check();
       if (card(b) !== c || api.inputBusy(c) || api.dutyBusy?.(c) || c.draft || !c.deliveryPending)
-        throw Error('会话已变化，未发送');
+        throw Error(tr('Session changed. Nothing sent.'));
       submitted = true;
       const sent = await api.invoke('deliver_watch',{target,token,account,team,...(source && {source,revision}),item:{id:issueId,version}});
       if (sent.launched) {

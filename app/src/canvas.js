@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Editing operates on card IDs. A card keeps the same live tmux session and
 // native session ID while it moves between the canvas and the shelf.
 import { W, H, STEP, order, bbox, nearest, freeSpot } from './model.js';
@@ -14,10 +15,19 @@ export const isCover = (state, c) => !!groupOf(state, c)?.folded;
 
 // Use layout order, not spatial order, so moving a card cannot swap its
 // number with a namesake. Titles in storage and in prompts stay untouched.
+// Never translate a user/agent title, even if it looks exactly like a
+// generated name. Earlier releases saved default labels in either language.
+function displayTitle(c) {
+  if (c.named !== false || c.kind || !c.agent) return c.title;
+  if (c.title === '新会话 · ' + c.agent || c.title === 'New session · ' + c.agent)
+    return tr('New session ·') + ' ' + c.agent;
+  return c.title;
+}
+
 export function cardTitles(cards) {
   const seen = new Map(), numbered = new Map();
   for (const card of cards) {
-    const key = JSON.stringify([card.ws, card.kind || 'session', card.kind ? null : card.agent, card.title]);
+    const key = JSON.stringify([card.ws, card.kind || 'session', card.kind ? null : card.agent, displayTitle(card)]);
     const group = seen.get(key);
     if (!group) {
       seen.set(key, { first: card, count: 1 });
@@ -26,7 +36,7 @@ export function cardTitles(cards) {
     if (group.count === 1) numbered.set(group.first, 1);
     numbered.set(card, ++group.count);
   }
-  return card => numbered.has(card) ? `#${numbered.get(card)} ${card.title}` : card.title;
+  return card => numbered.has(card) ? `#${numbered.get(card)} ${displayTitle(card)}` : displayTitle(card);
 }
 
 export function visible(state, ws = state.ws) {
@@ -73,7 +83,7 @@ export function makeCard(state, cam, agent, title = '', dy = H + STEP, extra = {
     id: 'c' + uniqueId().replaceAll('-', ''),
     ws: state.ws,
     agent,
-    title: title || '新会话 · ' + agent,
+    title: title || `${tr('New session ·')} ` + agent,
     named: !!title,
     ...pos,
     preview: [],
@@ -260,10 +270,10 @@ export function draftList(state) {
   function add(cards, text) {
     if (!cards.length || !cards.every(Boolean) || !text?.trim()) return;
     const archived = cards.filter((c) => state.archive.includes(c)).length;
-    const kind = cards.length === 1 ? cards[0].agent : '共同草稿 · ' + cards.length + ' 张';
+    const kind = cards.length === 1 ? cards[0].agent : `${tr('Shared draft ·')} ` + cards.length + ` ${tr('cards')}`;
     const name = [
-      archived ? '已收起 ' + archived + ' 张' : '',
-      cards.some((c) => c.deliveryPending) ? '待核对' : '',
+      archived ? `${tr('Archived')} ` + archived + ` ${tr('cards')}` : '',
+      cards.some((c) => c.deliveryPending) ? tr('Needs review') : '',
       kind,
       cards.map((c) => c.title).join(' / '),
     ]
@@ -280,10 +290,10 @@ export function draftList(state) {
 }
 
 export const interpolate = (text, c) =>
-  text.replace(/\{\{(项目|标题|agent)\}\}/g, (_, key) => ({ 项目: c.ws, 标题: c.title, agent: c.agent })[key]);
+  text.replace(/\{\{(project|title|项目|标题|agent)\}\}/g, (_, key) => ({ project: c.ws, title: c.title, 项目: c.ws, 标题: c.title, agent: c.agent })[key]);
 export function distribute(cards, text) {
-  if (!text.trim() || !cards.length) throw new Error('草稿为空');
-  if (cards.some(c => c.kind)) throw new Error('请只选择会话，便签与共识可通过 yy 复制');
+  if (!text.trim() || !cards.length) throw new Error(tr('Draft is empty'));
+  if (cards.some(c => c.kind)) throw new Error(tr('Select sessions only. Use yy to copy notes or shared context.'));
   for (const card of cards) card.draft = appendText(card.draft, interpolate(text, card));
 }
 

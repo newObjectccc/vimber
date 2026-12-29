@@ -116,12 +116,15 @@ async function run() {
     const stale = current();
     const envelope=JSON.parse(payload);
     const parsed=JSON.parse(envelope.payload);
-    parsed.manifest.version='1.1.0';
+    const originalVersion = parsed.manifest.version;
+    const [major,minor,patch] = originalVersion.split('.').map(Number);
+    const nextVersion = `${major}.${minor}.${patch+1}`;
+    parsed.manifest.version=nextVersion;
     parsed.code=parsed.code.replace('t.subject,',"'新版 · '+t.subject,");
     envelope.payload=JSON.stringify(parsed);
     payload=JSON.stringify(envelope);
     await press('u'); await submit('更新来源');
-    assert(current().version==='1.1.0' && current().previous.version==='1.0.0','independent revision');
+    assert(current().version===nextVersion && current().previous.version===originalVersion,'independent revision');
     let rejected=false;
     try {await menu.api.sync(stale);} catch {rejected=true;}
     assert(rejected,'old worker refused');
@@ -131,7 +134,7 @@ async function run() {
     assert(active().length===1 && active()[0].item.title==='新版 · 新清单' && active()[0].unread?.count===1,'read changed input and recognize new reply');
     await snapshot('source-updated');
     await press('b'); await submit('回退');
-    assert(current().version==='1.0.0','rollback');
+    assert(current().version===originalVersion,'rollback');
     await press('r'); await until(()=>!s.busy,'sync rollback');
     assert(active()[0].item.title==='新清单','original normalization');
     const version=active()[0].item.version;

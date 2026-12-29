@@ -1,10 +1,14 @@
+import { tr, localize } from './i18n.js';
 // The camera, card and focus frame share one travel curve. Only the small
 // decorations of the frame can overshoot or lag behind the selection.
-export const motionStyles = [
-  { id:'glide', name:'流光', detail:'一道亮光掠过选框边缘', duration:136, ease:'cubic-bezier(.2,.82,.22,1)' },
-  { id:'spring', name:'轻弹', detail:'四角轻弹，贴合卡片', duration:174, ease:'cubic-bezier(.32,.9,.28,1)' },
-  { id:'echo', name:'叠影', detail:'两道轮廓依次淡出', duration:116, ease:'cubic-bezier(.14,.68,.22,1)' },
-];
+export let motionStyles;
+localize(() => {
+  motionStyles = [
+    { id:'glide', name:tr('Glow'), detail:tr('A light sweeps along the focus border'), duration:136, ease:'cubic-bezier(.2,.82,.22,1)' },
+    { id:'spring', name:tr('Bounce'), detail:tr('The corners spring into place around the card'), duration:174, ease:'cubic-bezier(.32,.9,.28,1)' },
+    { id:'echo', name:tr('Trail'), detail:tr('Two outlines fade out in sequence'), duration:116, ease:'cubic-bezier(.14,.68,.22,1)' },
+  ];
+});
 
 export const motionStyle = id => motionStyles.find(s => s.id === id) || motionStyles[0];
 
