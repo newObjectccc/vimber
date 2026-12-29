@@ -45,11 +45,6 @@ function mount(doc, html) {
           (name === 'src' && !(el.localName === 'img' && attr.value.startsWith('data:image/'))))
         el.removeAttributeNode(attr);
     }
-    if (el.matches('a[data-vimber-anchor],a[data-vimber-photo],img[src],img[data-vimber-image]') &&
-        !el.parentElement?.closest('a[data-vimber-anchor],a[data-vimber-photo]')) {
-      el.setAttribute('role', el.hasAttribute('data-vimber-anchor') ? 'link' : 'button');
-      el.setAttribute('tabindex', '0');
-    }
   }
   for (const attr of [...input.documentElement.attributes]) doc.documentElement.setAttribute(attr.name, attr.value);
   while (input.head.firstChild) doc.head.append(input.head.firstChild);
@@ -62,6 +57,59 @@ function jump(doc, hash) {
   try { doc.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView(); } catch { /* malformed fragment */ }
 }
 
+function bindActions(doc, activate, back) {
+  // WebKit also suppresses parent-installed DOM listeners in a scriptless
+  // sandbox. Check the behavior directly, without granting scripts access.
+  let listens = false;
+  const probe = () => { listens = true; };
+  doc.addEventListener('pocket-probe', probe);
+  doc.dispatchEvent(new Event('pocket-probe'));
+  doc.removeEventListener('pocket-probe', probe);
+
+  const links = 'a[data-vimber-anchor],a[data-vimber-photo]';
+  const actions = [...doc.querySelectorAll(links + ',img[src],img[data-vimber-image]')]
+    .filter(el => !el.parentElement?.closest(links));
+  if (!listens) {
+    // A native disclosure toggles even with scripts blocked. Observe just
+    // the wrappers we add, leaving the report's own disclosures untouched.
+    const observer = new MutationObserver(records => {
+      for (const { target } of records) {
+        if (!target.open) continue;
+        target.open = false;
+        const action = target.firstElementChild?.firstElementChild;
+        if (action) activate(action);
+      }
+    });
+    for (const el of actions) {
+      const details = doc.createElement('details'), summary = doc.createElement('summary');
+      details.style.cssText = summary.style.cssText = 'display:contents!important';
+      el.replaceWith(details);
+      details.append(summary);
+      summary.append(el);
+      observer.observe(details, { attributes: true, attributeFilter: ['open'] });
+    }
+    return () => observer.disconnect();
+  }
+  for (const el of actions) {
+    el.setAttribute('role', el.hasAttribute('data-vimber-anchor') ? 'link' : 'button');
+    el.setAttribute('tabindex', '0');
+  }
+  const click = e => {
+    const action = e.target.closest(links) || e.target.closest('img');
+    if (action) { e.preventDefault(); activate(action); }
+  };
+  function keydown(e) {
+    if (e.key === 'Escape') { e.preventDefault(); back.current?.(); }
+    else if (e.key === 'Enter' || e.key === ' ') click(e);
+  }
+  doc.addEventListener('click', click, true);
+  doc.addEventListener('keydown', keydown);
+  return () => {
+    doc.removeEventListener('click', click, true);
+    doc.removeEventListener('keydown', keydown);
+  };
+}
+
 function PageFrame({ page, openImage, back, title }) {
   const ref = useRef(), applied = useRef(0);
   const [doc, setDoc] = useState(null);
@@ -71,29 +119,15 @@ function PageFrame({ page, openImage, back, title }) {
   latest.current = images;
   useLayoutEffect(() => {
     if (!doc) return;
-    function click(e) {
-      const anchor = e.target.closest('a,area');
-      if (anchor) {
-        e.preventDefault();
-        if (anchor.dataset.vimberAnchor) return jump(doc, anchor.dataset.vimberAnchor);
-      }
-      const photo = latest.current[Number(anchor?.dataset.vimberPhoto) - 1] || e.target.closest('img')?.getAttribute('src');
+    function activate(el) {
+      if (el.dataset.vimberAnchor) return jump(doc, el.dataset.vimberAnchor);
+      const img = el.localName === 'img' ? el : el.querySelector('img');
+      const photo = latest.current[Number(el.dataset.vimberPhoto) - 1] || img?.getAttribute('src');
       if (photo?.startsWith('data:image/')) openImage(photo);
     }
-    function keydown(e) {
-      if (e.key === 'Escape') { e.preventDefault(); back.current?.(); }
-      else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('a[tabindex],img[tabindex]')) {
-        e.preventDefault();
-        click(e);
-      }
-    }
-    doc.addEventListener('click', click, true);
-    doc.addEventListener('keydown', keydown);
+    const unbind = bindActions(doc, activate, back);
     jump(doc, page.file.link.match(/#.*/)?.[0]);
-    return () => {
-      doc.removeEventListener('click', click, true);
-      doc.removeEventListener('keydown', keydown);
-    };
+    return unbind;
   }, [doc]);
   useLayoutEffect(() => {
     if (!doc) return;
