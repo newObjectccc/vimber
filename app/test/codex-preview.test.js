@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { codexImagePane } from '../src/codex-preview.js';
+import { codexDocumentPane } from '../src/codex-preview.js';
 
 const unavailable = 'Image preview unavailable in this terminal';
 
@@ -32,7 +32,7 @@ function terminal({ tabs = 'exec-aa…1de.png ×', active = 0, meta = 'PNG · 15
 }
 
 test('uses the actual cell divider, source dimensions and abbreviated tab from Codex', () => {
-  assert.deepEqual(codexImagePane(terminal()), {
+  assert.deepEqual(codexDocumentPane(terminal()), {
     tab: { label: 'exec-aa…1de.png', format: 'PNG', width: 1536, height: 1024 },
     edge: 110, end: 5, bottom: 31,
   });
@@ -40,17 +40,17 @@ test('uses the actual cell divider, source dimensions and abbreviated tab from C
 
 test('respects selected tabs, wrapped messages and desktop actions below the image', () => {
   const tabs = 'first.png ×   设计 图.webp ×';
-  const pane = codexImagePane(terminal({ tabs, active: 1, meta: 'WEBP · 80 × 120',
+  const pane = codexDocumentPane(terminal({ tabs, active: 1, meta: 'WEBP · 80 × 120',
     message: ['Image preview unavailable', 'in this terminal', '', 'Open in Preview', 'Show in Finder'] }));
   assert.deepEqual(pane.tab, { label: '设计 图.webp', format: 'WEBP', width: 80, height: 120 });
   assert.equal(pane.end, 6);
   assert.equal(pane.bottom, 7);
-  assert.equal(codexImagePane(terminal({ tabs, active: 0 })).tab.label, 'first.png');
-  assert.equal(codexImagePane(terminal({ tabs, active: -1 })), undefined);
+  assert.equal(codexDocumentPane(terminal({ tabs, active: 0 })).tab.label, 'first.png');
+  assert.equal(codexDocumentPane(terminal({ tabs, active: -1 })), undefined);
 });
 
 test('supports a full-width document on a narrow terminal and ignores stale cells after resize', () => {
-  const pane = codexImagePane(terminal({ cols: 65, edge: -1 }));
+  const pane = codexDocumentPane(terminal({ cols: 65, edge: -1 }));
   assert.equal(pane.edge, -1);
   assert.equal(pane.tab.height, 1024);
   assert.equal(pane.bottom, 31);
@@ -61,5 +61,32 @@ test('does not cover a native image, a path popover, ordinary output or unsuppor
     { message: [] }, { message: ['Image preview unavailable', 'see notes'] },
     { meta: 'File path' }, { meta: 'PNG · 0 × 80' }, { meta: 'SVG · 80 × 80' },
     { tabs: 'README.md ×' }, { tabs: 'exec-…ab.png' }, { tabs: 'exec-…ab.png ×', cols: 117 },
-  ]) assert.equal(codexImagePane(terminal(change)), undefined);
+  ]) assert.equal(codexDocumentPane(terminal(change)), undefined);
+});
+
+test('identifies a Codex HTML tab by selected cells, visible source and two-line footer', () => {
+  const pane = codexDocumentPane(terminal({
+    tabs: 'test/i….html ×  bo…rag/in…ml ×', active: 1, meta: '1 <!doctype html>',
+    message: ['4 <title>看板 · 方案</title>', '5   <style>', '   body{color:blue}'],
+    footer: ['esc close · c copy path · p show path · ↑/↓ read', 'f3 find · Tab link · ⌃x [ select'],
+  }));
+  assert.deepEqual(pane, {
+    html: true, edge: 110, bottom: 30,
+    tab: { label: 'bo…rag/in…ml', lines: [[1, '<!doctype html>'], [4, '<title>看板 · 方案</title>'], [5, '<style>']] },
+  });
+});
+
+test('retains text samples in a wrapped gutterless HTML reader and uses only the visible tab', () => {
+  const options = { tabs: '项目.HTM ×', meta: '<html lang="zh-CN"><meta   ↑',
+    message: ['charset="utf-8">'], cols: 112, edge: 74,
+    footer: ['esc close · c copy path', 'p show path · ↑/↓ read · f3 find …'] };
+  assert.deepEqual(codexDocumentPane(terminal(options)).tab, {
+    label: '项目.HTM', lines: [[0, '<html lang="zh-CN"><meta'], [0, 'charset="utf-8">']],
+  });
+  assert.equal(codexDocumentPane(terminal({ ...options, cols: 93, edge: -1 })).edge, -1);
+  for (const change of [
+    { tabs: 'index.html.txt ×' }, { tabs: 'index.html ×  readme.md ×', active: 1 },
+    { footer: ['p/esc hide path · c copy path'] }, { footer: ['Find in file'] },
+    { meta: '', message: [] }, { tabs: 'x.html ×   y.htm ×', active: -1 },
+  ]) assert.equal(codexDocumentPane(terminal({ ...options, ...change })), undefined);
 });

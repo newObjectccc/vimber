@@ -1,5 +1,5 @@
-//! Codex's tmux sidebar can show a file tab and dimensions but no pixels.
-//! Treat that terminal text only as a filter, never as a path to open.
+//! Local previews for document tabs in the Codex terminal. Treat terminal
+//! text only as a filter, never as a path to open.
 use crate::{history, reader, run::Run, App};
 use imagesize::ImageType;
 use regex::Regex;
@@ -16,6 +16,8 @@ const MAX_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_CANDIDATES: usize = 8;
 const UNAVAILABLE: &str = "unavailable";
 
+pub mod html;
+
 #[cfg(test)]
 mod tests;
 
@@ -27,16 +29,35 @@ pub struct Tab {
     height: usize,
 }
 
+fn valid_label(label: &str) -> bool {
+    !label.is_empty()
+        && label.len() <= 128
+        && !label.contains(['/', '\\', ':'])
+        && !label.chars().any(char::is_control)
+        && label.matches('…').count() <= 1
+        && !label.starts_with(['.', '…'])
+}
+
+fn matches_label(label: &str, path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    match label.split_once('…') {
+        Some((prefix, suffix)) => {
+            name.len() > prefix.len() + suffix.len()
+                && name.starts_with(prefix)
+                && name.ends_with(suffix)
+        }
+        None => name == label,
+    }
+}
+
 impl Tab {
     fn valid(&self) -> bool {
         (1..=16384).contains(&self.width)
             && (1..=16384).contains(&self.height)
             && self.width * self.height <= 24_000_000
-            && self.label.len() <= 128
-            && !self.label.contains(['/', '\\', ':'])
-            && !self.label.chars().any(char::is_control)
-            && self.label.matches('…').count() <= 1
-            && !self.label.starts_with(['.', '…'])
+            && valid_label(&self.label)
             && self.label.rsplit_once('.').is_some_and(|(_, ext)| {
                 matches!(
                     (ext.to_ascii_uppercase().as_str(), self.format.as_str()),
@@ -46,20 +67,6 @@ impl Tab {
                         | ("GIF", "GIF")
                 )
             })
-    }
-
-    fn matches(&self, path: &Path) -> bool {
-        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-            return false;
-        };
-        match self.label.split_once('…') {
-            Some((prefix, suffix)) => {
-                name.len() > prefix.len() + suffix.len()
-                    && name.starts_with(prefix)
-                    && name.ends_with(suffix)
-            }
-            None => name == self.label,
-        }
     }
 
     fn accepts(&self, bytes: &[u8]) -> bool {
@@ -84,21 +91,26 @@ impl Tab {
     }
 }
 
-fn project_target(cwd: &Path, link: &str) -> Option<PathBuf> {
+fn local_path(link: &str) -> Option<PathBuf> {
     let value = percent_encoding::percent_decode_str(link)
         .decode_utf8()
         .ok()?;
     if value.len() > 4096
+        || value.starts_with("//")
         || value.contains(['\\', ':', '?', '#'])
         || value.chars().any(char::is_control)
     {
         return None;
     }
-    let path = Path::new(value.as_ref());
+    Some(PathBuf::from(value.as_ref()))
+}
+
+fn project_target(cwd: &Path, link: &str) -> Option<PathBuf> {
+    let path = local_path(link)?;
     let relative = if path.is_absolute() {
         path.strip_prefix(cwd).ok()?
     } else {
-        path.strip_prefix(".").unwrap_or(path)
+        path.strip_prefix(".").unwrap_or(&path)
     };
     relative
         .components()
@@ -106,9 +118,8 @@ fn project_target(cwd: &Path, link: &str) -> Option<PathBuf> {
         .then(|| cwd.join(relative))
 }
 
-// Only follow Markdown targets in visible answers from this thread. Never
-// search the workspace or open network URLs, hidden files or parent paths.
-fn project_images(log: File, cwd: &Path, tab: &Tab, found: &mut HashSet<PathBuf>) -> Option<()> {
+// Only follow Markdown targets in visible answers from this thread.
+fn answer_links(log: File, mut visit: impl FnMut(&str) -> Option<()>) -> Option<()> {
     static LINK: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"\[[^\]\r\n]*\]\(\s*<?((?:[^<>\r\n()]|\([^()\r\n]*\))*?)>?\s*\)").unwrap()
     });
@@ -132,12 +143,7 @@ fn project_images(log: File, cwd: &Path, tab: &Tab, found: &mut HashSet<PathBuf>
             continue;
         };
         for link in LINK.captures_iter(&text) {
-            if let Some(path) = project_target(cwd, &link[1]).filter(|p| tab.matches(p)) {
-                found.insert(path);
-                if found.len() > MAX_CANDIDATES {
-                    return None;
-                }
-            }
+            visit(&link[1])?;
         }
     }
     Some(())
@@ -155,14 +161,14 @@ fn open_local(path: &Path) -> Option<File> {
     (meta.is_file() && meta.nlink() == 1).then_some(file)
 }
 
-fn read_image(path: &Path) -> Option<Vec<u8>> {
+fn read_local(path: &Path, limit: u64) -> Option<Vec<u8>> {
     let file = open_local(path)?;
     let meta = file.metadata().ok()?;
-    if meta.len() > MAX_BYTES {
+    if meta.len() > limit {
         return None;
     }
     let mut bytes = Vec::with_capacity(meta.len() as usize);
-    file.take(MAX_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    file.take(limit + 1).read_to_end(&mut bytes).ok()?;
     (bytes.len() as u64 == meta.len()).then_some(bytes)
 }
 
@@ -177,7 +183,7 @@ fn resolve(tab: &Tab, generated: &Path, cwd: &Path, log: File) -> Option<Vec<u8>
                 return None;
             }
             let path = entry.ok()?.path();
-            if tab.matches(&path) {
+            if matches_label(&tab.label, &path) {
                 paths.insert(path);
                 if paths.len() > MAX_CANDIDATES {
                     return None;
@@ -185,10 +191,15 @@ fn resolve(tab: &Tab, generated: &Path, cwd: &Path, log: File) -> Option<Vec<u8>
             }
         }
     }
-    project_images(log, cwd, tab, &mut paths)?;
+    answer_links(log, |link| {
+        if let Some(path) = project_target(cwd, link).filter(|p| matches_label(&tab.label, p)) {
+            paths.insert(path);
+        }
+        (paths.len() <= MAX_CANDIDATES).then_some(())
+    })?;
     let mut image = None;
     for path in paths {
-        let bytes = read_image(&path)?;
+        let bytes = read_local(&path, MAX_BYTES)?;
         if tab.accepts(&bytes) {
             // Two different images can produce the same abbreviated tab.
             if image.is_some() {
@@ -200,12 +211,7 @@ fn resolve(tab: &Tab, generated: &Path, cwd: &Path, log: File) -> Option<Vec<u8>
     image
 }
 
-#[tauri::command(async)]
-pub fn codex_image_preview(
-    app: State<'_, App>,
-    client: u32,
-    tab: Tab,
-) -> Result<Response, &'static str> {
+fn bound_session(app: &App, client: u32) -> Result<(PathBuf, String, File), &'static str> {
     let core = app.core().map_err(|_| UNAVAILABLE)?;
     let target = app.clients.target(client).ok_or(UNAVAILABLE)?;
     let card = target.strip_prefix("vc-").ok_or(UNAVAILABLE)?;
@@ -215,24 +221,32 @@ pub fn codex_image_preview(
         .filter(|r| r.agent == "codex")
         .ok_or(UNAVAILABLE)?;
     // A first reply can paint before the session monitor has bound the ID.
-    let sid = run.sid.as_deref().ok_or("pending")?;
+    let sid = run.sid.ok_or("pending")?;
     let log = core
         .monitor
         .lock()
         .map_err(|_| UNAVAILABLE)?
-        .bound_log(&target, sid)
+        .bound_log(&target, &sid)
         .ok_or("pending")?;
+    Ok((
+        PathBuf::from(run.cwd),
+        sid,
+        open_local(&log).ok_or(UNAVAILABLE)?,
+    ))
+}
+
+#[tauri::command(async)]
+pub fn codex_image_preview(
+    app: State<'_, App>,
+    client: u32,
+    tab: Tab,
+) -> Result<Response, &'static str> {
+    let (cwd, sid, log) = bound_session(&app, client)?;
     let generated = history::root("codex")
         .ok_or(UNAVAILABLE)?
         .with_file_name("generated_images")
         .join(sid);
-    let bytes = resolve(
-        &tab,
-        &generated,
-        Path::new(&run.cwd),
-        open_local(&log).ok_or(UNAVAILABLE)?,
-    )
-    .ok_or(UNAVAILABLE)?;
+    let bytes = resolve(&tab, &generated, &cwd, log).ok_or(UNAVAILABLE)?;
     if app.clients.target(client).is_none() {
         return Err(UNAVAILABLE);
     }

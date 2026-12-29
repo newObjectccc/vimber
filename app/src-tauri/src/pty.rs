@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{mpsc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,10 +11,12 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::env;
+use crate::codex_preview::html::Page;
 use crate::tmux::Tmux;
 
 struct Client {
     target: String,
+    preview: Option<Arc<Page>>,
     master: Box<dyn MasterPty + Send>,
     input: mpsc::Sender<Vec<u8>>,
     child: Box<dyn Child + Send + Sync>,
@@ -115,12 +117,31 @@ impl Clients {
         });
 
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
-        self.map.lock().unwrap().insert(id, Client { target: target.into(), master: pair.master, input, child });
+        self.map.lock().unwrap().insert(id, Client { target: target.into(), preview: None, master: pair.master, input, child });
         Ok(id)
     }
 
     pub fn target(&self, id: u32) -> Option<String> {
         self.map.lock().ok()?.get(&id).map(|client| client.target.clone())
+    }
+
+    // One lease per attached terminal. Detach also revokes outstanding URLs.
+    pub fn show_page(&self, id: u32, page: Page) -> Option<()> {
+        self.map.lock().ok()?.get_mut(&id)?.preview = Some(Arc::new(page));
+        Some(())
+    }
+
+    pub fn page(&self, key: &str) -> Option<Arc<Page>> {
+        self.map.lock().ok()?.values().filter_map(|c| c.preview.as_ref())
+            .find(|p| p.owns(key)).cloned()
+    }
+
+    pub fn close_page(&self, id: u32, key: &str) {
+        if let Some(c) = self.map.lock().unwrap().get_mut(&id) {
+            if c.preview.as_ref().is_some_and(|p| p.owns(key)) {
+                c.preview = None;
+            }
+        }
     }
 
     pub fn write(&self, id: u32, data: Vec<u8>) {

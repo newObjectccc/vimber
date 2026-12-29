@@ -478,6 +478,14 @@ Droid 主对话默认隐藏画布钩子的成功记录。执行时可能短暂�
 
 支持当前会话生成的图片，以及最近可见的最终回复里用 Markdown 链接引用的项目内图片。支持 PNG、JPEG、GIF 和 WebP，每张最多 16 MiB、2400 万像素，单边最多 16384 像素。Vimber 只在 Codex 提示终端无法预览时补上图片。文件名缩写有歧义、路径超出范围或图片无法解码时，保留原来的路径操作。预览不会请求远程图片。
 
+## Codex 网页预览
+
+在 AGENT 模式点击 Codex 回复里的本地 `.html` 或 `.htm` 链接，右栏就会显示排版后的网页。按 `⌘Enter` 展开，按 `Esc` 收回。焦点在终端时，用 `↑` / `↓` 滚动页面，`←` / `→` 切换标签，`p` 查看路径。点「查看源码」可使用 Codex 原来的文本阅读器。
+
+默认不执行网页脚本。遇到可信的交互原型，可以点「启用交互」，点「停用脚本」会重新加载静态页面。预览支持页内跳转、打开本地原图和加载本地样式，禁止访问远程服务和跳转到其他页面。桌面看板等宽页面建议展开后操作。
+
+Vimber 会用当前标签、可见源码和本次会话近期最终回复中的链接核对文件。支持项目内的普通网页、项目或主目录下各仓库的 `.report/<任务>/` 报告，以及 `~/.local/share/agent-reports/<项目>/<任务>/` 中的报告。网页需使用 UTF-8，最大 2 MiB。配套资源建议放在网页旁的 `assets/` 目录。文件不符合条件或无法区分同名页面时，保留 Codex 的源码视图。
+
 ## yazi 图片预览
 
 终端支持 sixel 和 iTerm2 图片协议，yazi 里直接预览图片，不需要装 chafa。yazi 只在启动时探测终端能力：改过版本后，已经开着的 yazi 按 `q` 退出，再按 `⌘y` 打开。
@@ -600,6 +608,8 @@ python3 -B test/fork/comprehension.py --artifacts "$out" --port 35871 --model qw
 npm run build
 (cd src-tauri && cargo build --release --locked --features tauri/custom-protocol,e2e)
 python3 test/native/keyboard.py
+VC_TEST_BINARY=src-tauri/target/release/vim-canvas python3 -B test/agents/html_preview.py ../.e2e/runs/html-preview
+VC_TEST_BINARY=src-tauri/target/release/vim-canvas python3 -B test/agents/image_preview.py ../.e2e/runs/image-preview
 python3 -B test/native/resources.py src-tauri/target/release/vim-canvas
 node test/reader.e2e.mjs
 node test/native/motion.mjs src-tauri/target/release/vim-canvas 96

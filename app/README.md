@@ -63,6 +63,14 @@ While interacting, the agent receives ordinary typing, including shifted punctua
 
 Use `h/l` to move between sessions in reading order. Archived entries cycle separately. `j/k` scroll one line, `Ctrl D/U` scroll half a page and counts such as `3j` work. `gg` jumps to the top. `G` clears search and follows the latest output. Enter `/`, type and press Enter for a case-insensitive literal search. `n/N` move between matches and Esc clears search. Tab switches local history and terminal records when available. `i` goes interactive and `q` returns with the selection retained.
 
+### Preview a Codex HTML report
+
+In AGENT mode, click a local `.html` or `.htm` link in a Codex reply. Read the formatted page next to the conversation. Press `⌘Enter` to expand it and `Esc` to return. With the terminal focused, use `↑` and `↓` to scroll, `←` and `→` to switch tabs, or `p` to see the file path. **View source** returns to the Codex text reader.
+
+Page scripts start off. For a prototype you trust, choose **Enable interaction**. **Stop scripts** reloads the static page. This offline view supports local styles, images and in-page links. It blocks requests to remote services and opening other pages. Use the expand button to try layouts intended for a desktop.
+
+Vimber matches the current tab to recent links in this session's final answers. Supported files include UTF-8 pages up to 2 MiB inside the project, reports in `.report/<run>/` under the project or home folder, and local agent reports in `~/.local/share/agent-reports/<project>/<run>/`. Keep supporting files in the page's `assets/` directory. When a file cannot be identified safely, Codex keeps showing its source.
+
 ### Resume or stop
 
 `:resume` reconnects the current card. `:resume all` targets exited, suspended or failed sessions in the current project. `:restart` or `⌘r` in the terminal asks before restarting the selected process with its saved conversation. `:stop` retains the card and draft. Check the scope before confirming `:kill` or `:shutdown`. Stop legacy automatic workflows from their own page. A completed turn reports CLI activity, not a verified outcome.

@@ -5,10 +5,10 @@ use std::os::unix::fs::symlink;
 const PNG: &[u8] = include_bytes!("../../icons/128x128.png");
 const OTHER_SIZE: &[u8] = include_bytes!("../../icons/32x32.png");
 
-struct Folder(PathBuf);
+pub(super) struct Folder(pub(super) PathBuf);
 
 impl Folder {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         fs::create_dir_all(root.join("project")).unwrap();
         fs::create_dir_all(root.join("generated_images/thread")).unwrap();
@@ -42,7 +42,7 @@ fn tab(label: &str) -> Tab {
     }
 }
 
-fn reply(text: &str) -> String {
+pub(super) fn reply(text: &str) -> String {
     json!({"type":"response_item", "payload":{"type":"message", "role":"assistant",
         "content":[{"type":"output_text", "text":text}]}})
     .to_string()

@@ -1,9 +1,7 @@
-// Injected after driver.js by image_preview.py. Click the real terminal link,
-// including when the previous text contains double-width characters.
+// Injected after driver.js by image_preview.py.
 async function run() {
-  const card = await open('codex', '图片预览');
+  const click = await openPreview('图片预览', 'Image preview', '下载高清原图');
   const text = () => term.text();
-  const review = () => /Continue without trusting|Hooks need review/.test(text());
   const preview = () => document.querySelector('.codex-preview');
   const showing = (width, height) => {
     const img = preview()?.querySelector('img');
@@ -15,34 +13,6 @@ async function run() {
     const reason = await invoke('codex_image_preview', { client, tab }).then(() => null, error => error);
     assert(reason === 'unavailable', 'unexpected file access ' + label);
   };
-  const click = label => {
-    const t = term.term, b = t.buffer.active;
-    const screen = t.element.querySelector('.xterm-screen').getBoundingClientRect();
-    const y = text().split('\n').findIndex(s => s.includes(label));
-    assert(y >= 0, 'missing link ' + label);
-    const row = b.getLine(b.viewportY + y);
-    let x = 0;
-    while (x < t.cols && !row.translateToString(true, x).startsWith(label)) x++;
-    assert(x < t.cols, 'missing cell ' + label);
-    const clientX = screen.left + (x + 1.5) * screen.width / t.cols;
-    const clientY = screen.top + (y + .5) * screen.height / t.rows;
-    const element = document.elementFromPoint(clientX, clientY);
-    for (const type of ['mousemove', 'mousedown', 'mouseup', 'click']) {
-      element.dispatchEvent(new MouseEvent(type, { bubbles:true, cancelable:true, clientX, clientY,
-        button:0, buttons:type === 'mousedown' ? 1 : 0, view:window }));
-    }
-  };
-  await until(() => review() || /Ask Codex|OpenAI Codex/.test(text()), 'CLI ready');
-  await wait(650);
-  if (review()) {
-    term.send('\x1b');
-    await until(() => !review(), 'skip optional hooks');
-  }
-  term.send('Image preview');
-  await until(() => text().includes('Image preview'), 'input committed');
-  await wait(650); // let the CLI's paste detector settle before Enter
-  term.send('\r');
-  await until(() => text().includes('下载高清原图') && card.sid, 'bound local reply');
   await snapshot('01-reply');
   click('下载高清原图');
   await until(sample, 'generated file preview');

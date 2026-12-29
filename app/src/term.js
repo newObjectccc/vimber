@@ -111,7 +111,10 @@ export class TerminalView {
     }
     this.client = client;
     if (tool === 'agent' && agent === 'codex') {
-      this.preview = mountCodexPreview(term, tab => invoke('codex_image_preview', { client, tab }));
+      this.preview = mountCodexPreview(term, tab => invoke('codex_image_preview', { client, tab }), {
+        open: tab => invoke('codex_html_preview', { client, tab }),
+        close: id => invoke('close_html_preview', { client, id }),
+      });
     }
     this.fit();
     invoke('pty_resize', { client, ...this.size() });

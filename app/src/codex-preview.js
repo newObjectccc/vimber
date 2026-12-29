@@ -1,6 +1,7 @@
 import { tr } from './i18n.js';
+import { htmlPane, htmlViewer } from './codex-html.js';
 // tmux doesn't forward local file links as OSC 8. Match the *visible* Codex
-// image tab, including its selection attributes, and leave native images alone.
+// document tab, including its selection attributes, and leave native images alone.
 const MIME = { PNG: 'image/png', JPEG: 'image/jpeg', JPG: 'image/jpeg', GIF: 'image/gif', WEBP: 'image/webp' };
 
 function selectedLabel(header, start, cols) {
@@ -19,11 +20,11 @@ function selectedLabel(header, start, cols) {
     }
   }
   const active = tabs.length === 1 ? tabs : tabs.filter(t => t.selected);
-  if (active.length !== 1 || !/\.(?:png|jpe?g|gif|webp)$/i.test(active[0].name)) return;
+  if (active.length !== 1) return;
   return active[0].name;
 }
 
-export function codexImagePane({ buffer, cols, rows }) {
+export function codexDocumentPane({ buffer, cols, rows }) {
   const b = buffer.active;
   const line = y => b.getLine(b.viewportY + y);
   const header = line(0);
@@ -36,10 +37,12 @@ export function codexImagePane({ buffer, cols, rows }) {
   // In a narrow card Codex dedicates the entire terminal to the document.
   if (cols - edge < 18 || (edge >= 0 && line(1)?.getCell(edge)?.getChars() !== '│')) return;
   const body = y => line(y)?.translateToString(true, edge + 1, cols).trim() || '';
-  const match = /^(PNG|JPEG|JPG|GIF|WEBP) · ([1-9]\d{0,4}) × ([1-9]\d{0,4})$/.exec(body(1));
-  if (!match) return;
   const label = selectedLabel(header, edge + 1, cols);
   if (!label) return;
+  if (/(?:\.html?|…(?:html?|tml?|ml|tm))$/i.test(label)) return htmlPane(label, edge, body, rows);
+  if (!/\.(?:png|jpe?g|gif|webp)$/i.test(label)) return;
+  const match = /^(PNG|JPEG|JPG|GIF|WEBP) · ([1-9]\d{0,4}) × ([1-9]\d{0,4})$/.exec(body(1));
+  if (!match) return;
   // The message can wrap. Reserve the footer and any native file actions
   // below it. Path popovers, help, copy mode etc. must reveal the real buffer.
   let message = '', end = 2;
@@ -54,8 +57,9 @@ export function codexImagePane({ buffer, cols, rows }) {
   return { tab, edge, end, bottom };
 }
 
-export function mountCodexPreview(term, load) {
+export function mountCodexPreview(term, load, documents) {
   const screen = term.element.querySelector('.xterm-screen');
+  const html = htmlViewer(term, screen, documents);
   const button = document.createElement('button');
   button.className = 'codex-preview';
   button.type = 'button';
@@ -124,8 +128,9 @@ export function mountCodexPreview(term, load) {
     }
   }
   function update() {
-    const pane = codexImagePane(term);
-    if (!pane) {
+    const pane = codexDocumentPane(term);
+    html.update(pane?.html ? pane : null);
+    if (!pane || pane.html) {
       if (current) clear();
       return;
     }
@@ -168,11 +173,12 @@ export function mountCodexPreview(term, load) {
   };
   term.element.addEventListener('keydown', keydown, true);
   const render = term.onRender(({ start }) => {
-    if (start < 8 || current) update();
+    if (start < 8 || current || html.active) update();
   });
   update();
   return { dispose() {
     render.dispose();
+    html.dispose();
     term.element.removeEventListener('keydown', keydown, true);
     clear();
   } };
