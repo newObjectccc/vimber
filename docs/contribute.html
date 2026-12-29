@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" data-page="contribute">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contribute · Vimber</title>
+  <meta name="description" content="Start with a reproducible user action, a test for a keyboard interaction, a clearer example or an independent plugin. Pick the repository that owns the behavior.">
+  <link rel="alternate" hreflang="zh-CN" href="zh/contribute.html">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <script defer src="assets/search-en.js"></script>
+
+  <script defer src="assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="wrap">
+      <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
+      <nav class="wide-nav"><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a><a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a><a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a><a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a><a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a></nav>
+      <div class="tools">
+        <button type="button" class="search" aria-label="Search the docs"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><span>Search</span><kbd>⌘ K</kbd></button>
+        <a class="language" href="zh/contribute.html" lang="zh-CN">中文</a>
+        <a class="repo" href="https://github.com/newObjectccc/vimber">GitHub <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+        <button type="button" class="nav-switch icon" aria-expanded="false" aria-label="Menu" aria-controls="nav-list"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h18"/></svg></button>
+      </div>
+    </div>
+    <nav id="nav-list" hidden><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a><a href="https://github.com/newObjectccc/vimber"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg>GitHub</a></nav>
+  </header>
+  <noscript><nav class="wrap fallback"><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a></nav></noscript>
+  <main class="reading wrap" id="main">
+      <aside class="side"><span class="nav-label">Handbook</span><nav><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a></nav></aside>
+      <article>
+        <div class="chapter-mark">08 &nbsp; / &nbsp; Contribute</div>
+        <h1>Contribute to Vimber</h1>
+        <div class="dek"><p>Start with a reproducible user action, a test for a keyboard interaction, a clearer example or an independent plugin. Pick the repository that owns the behavior.</p>
+</div>
+        <details class="toc-small"><summary>On this page</summary><a href="#repositories">Find the right repository</a><a href="#test">Test the desktop</a><a href="#plugin">Share a plugin</a><a href="#site">Edit this site</a><a href="#report">Send a useful report</a></details>
+
+
+        <div class="prose"><section id="repositories"><h2><a href="#repositories">Find the right repository</a></h2>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>Repository</th>
+<th>Maintains</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/newObjectccc/vimber">vimber</a></td>
+<td>Canvas, terminals, Pocket, relay, plugin APIs and this site</td>
+</tr>
+<tr>
+<td><a href="https://github.com/newObjectccc/vimber-workstation">vimber-workstation</a></td>
+<td>Task sources UI, delegation, review and retries</td>
+</tr>
+<tr>
+<td><a href="https://github.com/newObjectccc/vimber-codediff">vimber-codediff</a></td>
+<td>Reviewing and staging Git changes</td>
+</tr>
+<tr>
+<td><a href="https://github.com/newObjectccc/vimber-source-example">vimber-source-example</a></td>
+<td>Offline example and test fixtures</td>
+</tr>
+<tr>
+<td><a href="https://github.com/newObjectccc/vimber-source-linear">vimber-source-linear</a></td>
+<td>Mapping Linear issues and discussions</td>
+</tr>
+<tr>
+<td><a href="https://github.com/newObjectccc/vimber-source-outlook">vimber-source-outlook</a></td>
+<td>Mapping flagged mail in one folder</td>
+</tr>
+<tr>
+<td><a href="https://github.com/newObjectccc/vimber-source-feishu">vimber-source-feishu</a></td>
+<td>Mapping your incomplete tasks</td>
+</tr>
+</tbody>
+</table></div>
+</section>
+<section id="test"><h2><a href="#test">Test the desktop</a></h2>
+<p>Use the <a href="start.html#build">desktop prerequisites</a> from the main checkout. Use fictional records in screenshots and tests. For a first documentation or UI change, start with the following checks.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>(cd app &amp;&amp; npm ci --ignore-scripts &amp;&amp; npm test &amp;&amp; npm run build)
+node scripts/docs/build.mjs --check
+node scripts/docs/examples.mjs</code></pre></div>
+<p>For a Rust, protocol, mobile or relay change, run the related checks in <a href="https://github.com/newObjectccc/vimber/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>. Independent drivers and sources have their own test instructions. Normal development requires no publisher private key.</p>
+</section>
+<section id="plugin"><h2><a href="#plugin">Share a plugin</a></h2>
+<p>Start with a <a href="plugins.html#choose">tested starter</a> and keep its repository independent. Use the main repository’s <strong>Plugin showcase</strong> issue template to propose a listing. Describe a complete user action and include the following details.</p>
+<ul>
+<li>A source repository, versioned package, checksums, license and maintainer contact.</li>
+<li>Minimum supported host, API and dependency versions.</li>
+<li>Every permission, what is stored, any network destinations and behavior if access is denied.</li>
+<li>A fictional sample, installation, update, rollback and removal instructions.</li>
+</ul>
+<p>A listing is a documentation contribution. Signing and privileged host capabilities have a separate review. For a new capability, explain the smallest host change and the behavior of old packages before writing code.</p>
+</section>
+<section id="site"><h2><a href="#site">Edit this site</a></h2>
+<p>Edit both language files in <code>guides/</code>. Preserve paired section IDs so the language link keeps readers in the same section. Build the static output from the repository root.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>node scripts/docs/build.mjs
+node scripts/docs/build.mjs --check
+open docs/index.html</code></pre></div>
+<p>Check a narrow screen, keyboard focus and the other language. Commit the sources and generated files together. The site uses relative links and works from a local copy of <code>docs/</code>.</p>
+</section>
+<section id="report"><h2><a href="#report">Send a useful report</a></h2>
+<p>Include the versions, platform, starting state, steps, expected result, observed result and a small test case. For visual changes include a clean before/after pair. Explain how to undo storage or permission changes.</p>
+<p>Do not publish logs with tokens, prompts, project paths, names or live task content. Use the <a href="https://github.com/newObjectccc/vimber/blob/main/SECURITY.md">private reporting process</a> for sensitive issues.</p>
+</section></div>
+        <div class="pager">
+          <span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m6 6-6-6 6-6"/></svg><a href="pocket.html">Pocket</a></span>
+          <span></span>
+        </div>
+      </article>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#repositories">Find the right repository</a><a href="#test">Test the desktop</a><a href="#plugin">Share a plugin</a><a href="#site">Edit this site</a><a href="#report">Send a useful report</a></nav></aside>
+    </main>
+  <footer class="wrap">
+    <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
+    <span>macOS &nbsp; · &nbsp; v0.2.2</span>
+    <a href="contribute.html">Contribute</a>
+    <a href="assets/license.txt">Apache 2.0</a>
+    <a href="assets/theme-licenses.txt">Theme credits</a>
+    <a href="https://github.com/newObjectccc/vimber">GitHub <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+  </footer>
+  <dialog class="finder" aria-label="Search the docs">
+    <div><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" autocomplete="off" autofocus placeholder="Search the docs" aria-label="Search the docs"><button class="close icon" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>
+    <nav></nav><small>↑ ↓ &nbsp; Move　 Enter &nbsp; Open　 Esc &nbsp; Close</small>
+  </dialog>
+  <dialog class="lightbox" aria-label="Full-size image"><button class="close icon" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 19 19 5"/></svg></button><a title="Open original"><img alt=""></a></dialog>
+  <div class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

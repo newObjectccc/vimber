@@ -43,6 +43,8 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 窗口顶部的「会话」汇总所有项目的会话，含已收起的记录，便签和共识文档不计入。点「待处理」集中查看等待回答、确认、登录或遇到异常的会话。点「进行中」看正在启动和执行的会话。这两个数字统计的是 Agent 会话，Work Station 侧栏显示有新动态或流程需要处理的任务数加上待决定的值班建议数，悬停可以看两项分别有多少。
 
+Codex 运行时也可能排队等你回答问题。这时同一会话会同时出现在「待处理」和「进行中」里。「待答 2」表示这个会话里有两个问题，待处理会话只计一次。进入该会话的 AGENT 模式，按 `Shift ←` 查看并回答。无需先停止任务。
+
 按 `⌘K` 或点标题栏中间的搜索框。试试输入 `checkout pi 退款`，可组合匹配标题、项目名、路径、分支、Agent 和状态。搜索在本地完成，不查终端正文和草稿，搜索词不写入布局。
 
 - 用 `↑ ↓` 或 `⌃p ⌃n` 选择。点结果或按 `Enter` 只读查看，需要交互再按 `i`。`⌘Enter` 在画布定位，已收起的会话只提供查看。
@@ -281,7 +283,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 需要安装并启用 Work Station。若入口缺失，请先到 `:plugins` 安装或恢复随附版本。
 
-Linear 随主程序提供。在 Work Station 1.4.1 中按 `s` 打开数据来源，再按 `a` 选择 Outlook、飞书或「从文件安装」。选择 Outlook 后按 `Enter` 查看读取范围，确认「安装并继续」后，提供 Microsoft Graph 用户访问令牌即可同步指定文件夹中的标旗邮件。也可以取消连接，稍后再试。
+Linear 随主程序提供。在 Work Station 1.5.0 中按 `s` 打开数据来源，再按 `a` 选择 Outlook、飞书或「从文件安装」。选择 Outlook 后按 `Enter` 查看读取范围，确认「安装并继续」后，提供 Microsoft Graph 用户访问令牌即可同步指定文件夹中的标旗邮件。也可以取消连接，稍后再试。
 
 本版主程序提供 Outlook 和飞书的离线签名包。若只更新插件，旧版主程序仍会提示选择相应的 `.vimber` 文件。选择「全部来源」即可跨来源搜索和派发。仅声明相应能力的任务显示项目、评论或附件。按 `⇧A` 查看附件文件名及目标站点，确认后才会打开链接。
 
@@ -659,10 +661,16 @@ python3 -B test/agents/context.py --artifacts ../.e2e/runs/shared-context  # 用
 ```sh
 npm run tauri build -- --debug --features e2e --no-bundle
 node test/reader.e2e.mjs src-tauri/target/debug/vim-canvas ../.e2e/runs/reader
-# 下列 linear.py、relay.py 需要已签名的 Work Station。新测试目录首次放入 1.1 版。
-npm run plugin:seed -- src-tauri/target/debug/Plugins /path/to/work-station-1.1.0.vimber
+# 纯主程序即可验证新建目录和侧栏设置，设置测试需要 Neovim
+E2E_BIN="$PWD/src-tauri/target/debug/vim-canvas"
+node test/native/add-project.mjs "$E2E_BIN" ../.e2e/runs/add-project
+node test/native/settings.mjs ../.e2e/runs/settings
+# 会话切换测试在检查 Codex 待答问题后进入工作台，语言测试还会打开 Codediff。
+# 把以下两个变量设为签名安装包路径，在新的测试目录中执行一次。
+node plugins/seed.mjs src-tauri/target/debug/Plugins "$WORK_STATION_PACKAGE" "$CODEDIFF_PACKAGE"
+node test/native/language.mjs ../.e2e/runs/language
 python3 -B test/agents/linear.py --artifacts ../.e2e/runs/linear
-# 以下在 --binary 旁的 Plugins/ 中使用 1.3.0 或相应测试签名包
+# 值班和 MCP 测试使用同一份预装驱动的测试程序。升级测试另需前后两个版本。
 python3 -B test/agents/linear_watch.py --binary "$E2E_BIN" --artifacts ../.e2e/runs/watch
 python3 -B test/mcp/run.py --binary "$E2E_BIN" --station --output ../.e2e/runs/station-mcp
 python3 -B test/agents/driver_updates.py --binary "$E2E_BIN" --previous "$PREVIOUS" --upgrade "$UPGRADE" --artifacts ../.e2e/runs/updates

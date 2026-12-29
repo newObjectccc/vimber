@@ -25,6 +25,10 @@ jobs:
         working-directory: app
       - run: npm test
         working-directory: app
+      - name: Verify the offline handbook and plugin tutorials
+        run: |
+          node scripts/docs/build.mjs --check
+          node scripts/docs/examples.mjs
       - run: npm run build
         working-directory: app/pocket
       - run: npm ci --ignore-scripts && npm test

@@ -6,7 +6,7 @@ The desktop, Pocket, two drivers and four source projects have independent versi
 
 ## Choose a build
 
-The standalone desktop uses only this repository. It includes three source packages that require Work Station to use. For a preloaded build, obtain verified releases of [Work Station](https://github.com/newObjectccc/vimber-workstation/releases/latest) and [Codediff](https://github.com/newObjectccc/vimber-codediff/releases/latest). Both build modes produce a standalone plugin kit with bilingual guides.
+The standalone desktop uses only this repository. It includes three source packages that require Work Station to use. For a preloaded build, obtain verified releases of [Work Station](https://github.com/newObjectccc/vimber-workstation/releases) and [Codediff](https://github.com/newObjectccc/vimber-codediff/releases). Both build modes produce a standalone plugin kit with bilingual guides.
 
 Use a clean checkout on Apple silicon with Node.js 22.14+ in the 22.x series, stable Rust, Xcode, Python 3 and tmux. Run the contributor checks. Ensure the three desktop version fields agree. Pocket has a separate version.
 
@@ -73,3 +73,7 @@ node scripts/macos-release.mjs verify "$download" "$tag"
 ```
 
 Review the draft and downloaded files before manual publication. The [read-only workflow](.github/workflows/release.yml) downloads and verifies assets after publication or on manual rerun. It has no publish permission. For a faulty release, pause distribution, document affected versions, retain evidence and ship a new version with fresh checksums. Never silently replace same-name assets.
+
+## Review the handbook separately
+
+Before tagging, compare archive names, versions, CLI support and example commands with [the handbook](guides/README.md). Run `node scripts/docs/build.mjs --check` and `node scripts/docs/examples.mjs` after installing the app dependencies. Review both languages and the contents of `docs/`. [Publishing GitHub Pages](scripts/docs/README.md#publish-only-after-release-approval) is an independent decision. Check any public URLs before adding them to the READMEs.

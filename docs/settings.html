@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en" data-page="settings">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configuration · Vimber</title>
+  <meta name="description" content="Start with ⌘, . Search by action, shortcut, file or name to check your current value. Try a temporary change on the canvas, then save it only if it feels right.">
+  <link rel="alternate" hreflang="zh-CN" href="zh/settings.html">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <script defer src="assets/search-en.js"></script>
+  <script defer src="assets/appearance.js"></script>
+  <script defer src="assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="wrap">
+      <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
+      <nav class="wide-nav"><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a><a href="settings.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a><a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a><a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a><a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a></nav>
+      <div class="tools">
+        <button type="button" class="search" aria-label="Search the docs"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><span>Search</span><kbd>⌘ K</kbd></button>
+        <a class="language" href="zh/settings.html" lang="zh-CN">中文</a>
+        <a class="repo" href="https://github.com/newObjectccc/vimber">GitHub <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+        <button type="button" class="nav-switch icon" aria-expanded="false" aria-label="Menu" aria-controls="nav-list"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h18"/></svg></button>
+      </div>
+    </div>
+    <nav id="nav-list" hidden><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="settings.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a><a href="https://github.com/newObjectccc/vimber"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg>GitHub</a></nav>
+  </header>
+  <noscript><nav class="wrap fallback"><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="settings.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a></nav></noscript>
+  <main class="reading wrap" id="main">
+      <aside class="side"><span class="nav-label">Handbook</span><nav><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="settings.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a></nav></aside>
+      <article>
+        <div class="chapter-mark">02 &nbsp; / &nbsp; Configuration</div>
+        <h1>Configure Vimber</h1>
+        <div class="dek"><p>Start with <code>⌘,</code>. Search by action, shortcut, file or name to check your current value. Try a temporary change on the canvas, then save it only if it feels right.</p>
+</div>
+        <details class="toc-small"><summary>On this page</summary><a href="#files">Find a setting</a><a href="#appearance">Adjust opacity, sidebar width and motion</a><a href="#reference">Check appearance settings</a><a href="#colors">Choose a color source</a><a href="#keymaps">Change a shortcut</a><a href="#agents">Add an agent CLI</a><a href="#notes">Reuse a Markdown note</a><a href="#mcp">Connect a local MCP client</a></details>
+
+        <template id="appearance-controls">
+      <form class="config-widget">
+        <strong>appearance.conf</strong><button type="button">Reset example</button>
+        <p>Tune the example, then copy the text below. Changes stay on this page.</p>
+        <label>Opacity<output></output><input name="background_opacity" type="range" min="0" max="1" step="0.01"></label>
+        <label>Blur<output></output><input name="background_blur" type="range" min="0" max="100" step="1"></label>
+        <label>Font size<output></output><input name="font_size" type="range" min="6" max="72" step="1"></label>
+        <label>Padding<output></output><input name="window_padding_width" type="range" min="0" max="200" step="1"></label>
+        <label>Sidebar width<output></output><input name="sidebar_width" type="range" min="200" max="480" step="1"></label>
+        <label>Motion
+          <select name="motion"><option value="auto">Follow macOS</option><option value="off">Off</option></select>
+        </label>
+      </form>
+    </template>
+    <template id="appearance-check">
+      <div class="inspector">
+        <div class="check-head">
+          <label for="check-text">appearance.conf</label>
+          <button type="button" data-example>Load example above</button>
+          <button type="button" data-clear>Clear</button>
+        </div>
+        <textarea id="check-text" autocomplete="off" autocapitalize="none" spellcheck="false" rows="6" aria-describedby="privacy"></textarea>
+        <output for="check-text" aria-live="polite" aria-atomic="true"></output>
+        <small id="privacy">Local check only. No upload, storage or file access. Omit private values.</small>
+      </div>
+    </template>
+        <div class="prose"><section id="files"><h2><a href="#files">Find a setting</a></h2>
+<p>Press <code>Space ,</code> on the canvas to edit with your own Neovim. Use <code>:w</code> to save and allow about a second for reload. <code>:wq</code> saves and closes. <code>:q!</code> discards unsaved edits. You can also use another editor.</p>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>Editor key</th>
+<th>In <code>~/.vim-canvas/</code></th>
+<th>What goes here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>⌘1</code></td>
+<td><code>appearance.conf</code></td>
+<td>Font, sidebar width, padding, opacity, motion and colors</td>
+</tr>
+<tr>
+<td><code>⌘2</code></td>
+<td><code>keymaps.conf</code></td>
+<td>Actions grouped by mode, installed agents and enabled plugins</td>
+</tr>
+<tr>
+<td><code>⌘3</code></td>
+<td><code>config</code></td>
+<td>Legacy kitty-style values and includes</td>
+</tr>
+<tr>
+<td>Separate file</td>
+<td><code>agents.json</code></td>
+<td>Custom CLI commands</td>
+</tr>
+<tr>
+<td>Separate folders</td>
+<td><code>plugins/</code> and <code>feeds/</code></td>
+<td>Local JSON views and input snapshots</td>
+</tr>
+</tbody>
+</table></div>
+<p>The paths are relative to your Vimber data directory. If you use <code>VIM_CANVAS_HOME</code>, work there instead. Keep the contents private. A profile can include conversations, local paths and account-specific data.</p>
+</section>
+<section id="appearance"><h2><a href="#appearance">Adjust opacity, sidebar width and motion</a></h2>
+<p>Type this on the <strong>canvas</strong>. Use <code>:set</code> to inspect the effective values and <code>:set opacity&amp;</code> to return to the configured opacity.</p>
+<div class="snippet"><div class="code-kind"><small>VIM</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>:set opacity=0.85</code></pre></div>
+<p>Open <code>:appearance</code>. For a more opaque workspace, edit the matching entries in <code>appearance.conf</code>. The default terminal font size is 13 and the default opacity is 0.5. A value of 1 is opaque.</p>
+<div class="snippet"><div class="code-kind"><small>CONF</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>background_opacity 0.85
+background_blur 8
+font_size 15
+window_padding_width 14
+sidebar_width 320
+motion auto</code></pre></div>
+<p>Use the <a href="#reference">settings check</a> to test individual lines. Use <code>:motion</code> to preview focus movement. <code>motion auto</code> respects Reduce Motion in macOS. Try <code>:set motion=off</code> for this run, or save <code>motion off</code> in the file. Remove a setting or comment it out with <code>#</code> to restore its inherited value.</p>
+<p><strong>More room for project names.</strong> On the canvas, try <code>:set sidebar_width=320</code>. Check the configured width with <code>:set sidebar_width?</code> and undo the trial with <code>:set sidebar_width&amp;</code>. To keep the change, search for <strong>Sidebar width</strong> in <code>⌘,</code>, edit <code># sidebar_width 250</code> to read <code>sidebar_width 320</code> in <code>appearance.conf</code> and save with <code>:w</code>. A narrow window leaves 600 px for the canvas and restores the chosen width as space returns.</p>
+</section>
+<section id="reference"><h2><a href="#reference">Check appearance settings</a></h2>
+<p>The interactive handbook uses Vimber’s parser to check a fragment of <code>appearance.conf</code>. Try <code>80</code> for <code>font_size</code> and then change it to <code>15</code>. The check covers individual settings. Verify included files and installed fonts on your Mac. If you are reading the Markdown version, use <code>⌘,</code> in the app to check active values and errors.</p>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>Setting</th>
+<th>Values</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>background_opacity</code></td>
+<td>0 to 1</td>
+<td>Window opacity, initially 0.5</td>
+</tr>
+<tr>
+<td><code>background_blur</code></td>
+<td>Integer from 0 to 100 or <code>auto</code></td>
+<td>Background blur, 0 turns it off</td>
+</tr>
+<tr>
+<td><code>window_padding_width</code></td>
+<td>0 to 200 or <code>auto</code></td>
+<td>Padding on all four edges in pixels</td>
+</tr>
+<tr>
+<td><code>sidebar_width</code></td>
+<td>Integer from 200 to 480</td>
+<td>Project and resource sidebar width in pixels, initially 250</td>
+</tr>
+<tr>
+<td><code>motion</code></td>
+<td><code>auto</code> or <code>off</code></td>
+<td>Follow macOS or turn transitions off</td>
+</tr>
+<tr>
+<td><code>font_family</code></td>
+<td>Font name</td>
+<td>For example, <code>Sarasa Mono SC</code></td>
+</tr>
+<tr>
+<td><code>font_size</code></td>
+<td>6 to 72 or <code>auto</code></td>
+<td>Auto uses 13 px in terminals and 14 px in read mode</td>
+</tr>
+<tr>
+<td><code>foreground</code> and <code>background</code></td>
+<td>Hex colors</td>
+<td>Text and window background</td>
+</tr>
+<tr>
+<td><code>cursor</code> and <code>cursor_text_color</code></td>
+<td>Hex colors</td>
+<td>Cursor and text under it</td>
+</tr>
+<tr>
+<td><code>selection_background</code></td>
+<td>Color or <code>auto</code></td>
+<td>Terminal selection</td>
+</tr>
+<tr>
+<td><code>color0</code> through <code>color15</code></td>
+<td>One color per line</td>
+<td>Regular and bright ANSI colors</td>
+</tr>
+</tbody>
+</table></div>
+<p>Colors accept <code>#abc</code> and <code>#aabbcc</code>. Both <code>opacity</code> and <code>transparent</code> stand for <code>background_opacity</code>. Shorter names for blur, font family, font size and padding are <code>blur</code>, <code>font</code>, <code>size</code> and <code>padding</code>. When valid entries repeat a setting, the last one wins. Back up your file and change only the lines you need.</p>
+</section>
+<section id="colors"><h2><a href="#colors">Choose a color source</a></h2>
+<p>Vimber reads <code>config</code> and its kitty includes first. Active entries in <code>appearance.conf</code> take precedence. An included file can supply terminal colors, for example if you already use kitty.</p>
+<div class="snippet"><div class="code-kind"><small>CONF</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>include ~/.config/kitty/kitty.conf</code></pre></div>
+<p>A <a href="themes.html">built-in theme</a> replaces those colors while keeping your configured font, padding, blur and opacity. Return to your files with <code>:colo config</code>. Use <code>:colo classic</code> for the classic Vimber palette. A new theme also clears temporary color overrides.</p>
+</section>
+<section id="keymaps"><h2><a href="#keymaps">Change a shortcut</a></h2>
+<p>Search <code>:keys canvas.draft</code>, then edit <code>keymaps.conf</code>. Default entries begin with <code>#</code>. Keep one active declaration per action. The example gives the draft action the sequence <code>Space j</code> with the default leader.</p>
+<div class="snippet"><div class="code-kind"><small>CONF</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>map canvas.draft &lt;Leader&gt;j
+map canvas.down j &lt;Down&gt;
+map read.down J</code></pre></div>
+<p>Letters are case sensitive. Adjacent keys form a sequence. Spaces separate alternatives. <code>&lt;D-x&gt;</code>, <code>&lt;C-x&gt;</code>, <code>&lt;A-x&gt;</code> and <code>&lt;S-Tab&gt;</code> stand for Command, Control, Option and Shift combinations. <code>none</code> unbinds an action.</p>
+<figure><a href="media/keys.webp" data-zoom><img src="media/keys.webp" alt="The settings search confirms the new key for canvas.draft." loading="lazy"></a><figcaption>The settings search confirms the new key for canvas.draft.</figcaption></figure>
+<p>For a comma leader, add <code>mapleader ,</code>. The draft shortcut becomes <code>,j</code> and the settings editor becomes <code>,,</code>. This also changes leader-based plugin shortcuts.</p>
+<blockquote>
+<p>If a key or prefix conflicts in one mode, Vimber reports the line and retains the last valid set. On the first load it can fall back to defaults. Comment out the conflicting entry, save, and check <code>⌘,</code> again. The Settings button remains available.</p>
+</blockquote>
+</section>
+<section id="agents"><h2><a href="#agents">Add an agent CLI</a></h2>
+<p>Try <code>o</code> first. The picker includes recognized commands on your login PATH. To add a custom command, edit <code>agents.json</code>. For an existing file, add an object to the array. This example assumes <code>aider</code> is installed and <code>a</code> is free.</p>
+<div class="snippet"><div class="code-kind"><small>JSON</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>[
+  { &quot;id&quot;: &quot;aider&quot;, &quot;key&quot;: &quot;a&quot;, &quot;command&quot;: [&quot;aider&quot;], &quot;resume&quot;: [] }
+]</code></pre></div>
+<p>Use argument arrays. Choose a distinct ID without whitespace and a unique key other than <code>q</code>. Reopen Vimber and check the picker. With an empty <code>resume</code>, you can reconnect to a live process. To restore history after exit, the CLI must support the same session ID in both commands through <code>{id}</code>. Status for commands without hooks is estimated from terminal activity.</p>
+</section>
+<section id="notes"><h2><a href="#notes">Reuse a Markdown note</a></h2>
+<p>Use <code>Space d</code> to create a shared note in Neovim. Save it and press <code>Space l</code> to link sessions in the same project. Edit the note once, then check the linked card before the next question. Only saved content is eligible. Linking does not send a prompt.</p>
+<p>Start the CLI from Vimber. It connects the new process without changing your own CLI configuration. Pick the route that matches your CLI.</p>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>CLI</th>
+<th>When a linked note reaches a prompt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude Code, Droid, Pi</td>
+<td>A hook adds the saved text before each prompt</td>
+</tr>
+<tr>
+<td>Codex</td>
+<td>Review and trust the hook once in <code>/hooks</code></td>
+</tr>
+<tr>
+<td>GitHub Copilot 1.0.111+, Qwen Code 0.14.0+</td>
+<td>A hook adds the text on supported versions</td>
+</tr>
+<tr>
+<td>OpenCode 1.2.9+, MiMo Code (tested on 0.1.0)</td>
+<td>The CLI rereads linked files on each prompt</td>
+</tr>
+<tr>
+<td>Kimi Code, Gemini CLI, ZCode</td>
+<td><a href="https://github.com/newObjectccc/vimber/blob/main/app/README.md#add-the-hook-once">Configure the hook once</a>, then start a new session</td>
+</tr>
+<tr>
+<td>Grok Build, Aider, DeepSeek Harness, Devin, Cursor Agent, Crush and other commands without an integration</td>
+<td>Select the note, run <code>:mdpath</code> and ask the CLI to read the file. Repeat after edits</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Check the link status.</strong> A hook can report delivery to the CLI. OpenCode and MiMo cannot confirm a read. For a note over 32 KB they receive a command to read the full note on demand. An existing <code>OPENCODE_CONFIG_CONTENT</code> or <code>MIMOCODE_CONFIG_CONTENT</code> takes precedence and prevents this connection for the corresponding CLI.</p>
+<p>If the link says <strong>Not connected</strong>, check the version in your login shell and start a <strong>new</strong> session with <code>o</code>. Link the note again. Removing a link affects future prompts only. Review notes for secrets before linking them to a CLI that sends prompts to a provider.</p>
+</section>
+<section id="mcp"><h2><a href="#mcp">Connect a local MCP client</a></h2>
+<p>Open <code>:mcp</code>. Choose read-only access to a single session first. Copy the generated client configuration privately, keep the desktop running, and check <code>get_capabilities</code> in the client. Project scope broadens what the client can read. Proposal access lets it propose changes for review in Vimber.</p>
+<p>Inspect the action and target before approving. Check the access log and revoke unused clients. Never paste the generated configuration into an issue, screenshot or public repository.</p>
+</section></div>
+        <div class="pager">
+          <span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m6 6-6-6 6-6"/></svg><a href="start.html">Get started</a></span>
+          <span><a href="keys.html">Shortcuts</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
+        </div>
+      </article>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#files">Find a setting</a><a href="#appearance">Adjust opacity, sidebar width and motion</a><a href="#reference">Check appearance settings</a><a href="#colors">Choose a color source</a><a href="#keymaps">Change a shortcut</a><a href="#agents">Add an agent CLI</a><a href="#notes">Reuse a Markdown note</a><a href="#mcp">Connect a local MCP client</a></nav></aside>
+    </main>
+  <footer class="wrap">
+    <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
+    <span>macOS &nbsp; · &nbsp; v0.2.2</span>
+    <a href="contribute.html">Contribute</a>
+    <a href="assets/license.txt">Apache 2.0</a>
+    <a href="assets/theme-licenses.txt">Theme credits</a>
+    <a href="https://github.com/newObjectccc/vimber">GitHub <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+  </footer>
+  <dialog class="finder" aria-label="Search the docs">
+    <div><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" autocomplete="off" autofocus placeholder="Search the docs" aria-label="Search the docs"><button class="close icon" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>
+    <nav></nav><small>↑ ↓ &nbsp; Move　 Enter &nbsp; Open　 Esc &nbsp; Close</small>
+  </dialog>
+  <dialog class="lightbox" aria-label="Full-size image"><button class="close icon" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 19 19 5"/></svg></button><a title="Open original"><img alt=""></a></dialog>
+  <div class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

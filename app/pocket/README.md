@@ -29,7 +29,9 @@ Both devices need outbound access to the same [private relay](../../relay/README
 
 ## Add a project
 
-Like desktop `:add`, **Add project** registers an existing Mac folder. This action creates no directory, uploads no phone data and starts no agent. In the demo, try **Add project → Trip Photos → Add “Trip Photos”**.
+In Pocket, **Add project** registers an **existing** Mac folder. To create a missing folder, use `:add` on the Mac. Adding a project from the phone uploads no phone data and starts no agent. In the demo, try **Add project → Trip Photos → Add “Trip Photos”**.
+
+<img src="../../docs/media/pocket-confirm-en.webp" width="260" alt="Check the folder on the final button. The example uses Trip Photos and affects only the demo.">
 
 1. On the Mac open **Mobile → Permissions** for the device. Enable **Allow adding projects**, choose a parent such as `~/Projects` and save. Existing pairings default to off. You can change this without pairing again.
 2. In Pocket tap **Add project** beside **Projects**. Tap a folder to descend, use the back arrow to go up, filter child folders by name or refresh the directory. Verify the folder shown on the bottom button before adding. You can reopen an existing project.

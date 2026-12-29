@@ -50,6 +50,23 @@ node test/native/official-plugins.mjs "$sandbox"
 
 测试二进制包含脚本执行入口，严禁对外分发。更多场景见[桌面手册](app/README.zh-CN.md)。对照[发行指南](RELEASING.zh-CN.md)从干净源码重新构建发布版。
 
+## 更新双语手册
+
+成对修改[中英文原稿](guides/README.md)，保留相同的章节 ID。在 `app/` 装好依赖后，从主仓根目录运行以下命令。
+
+```sh
+node scripts/docs/build.mjs
+node scripts/docs/build.mjs --check
+node scripts/docs/examples.mjs
+open docs/zh/index.html
+```
+
+检查中英文切换、搜索、窄屏和改过的例子。原稿和生成产物一起提交。[维护说明](scripts/docs/README.md)列出了离线检查和单独发布 Pages 的步骤。
+
+## 推荐社区插件
+
+使用[社区插件展示模板](.github/ISSUE_TEMPLATE/plugin-showcase.md)，说明兼容版本、权限、数据去向、虚构测试用例、校验值和回退方法。详见[插件贡献指南](guides/zh/contribute.md#plugin)。收录文档不会授予原生权限或官方签名。
+
 ## 提交前
 
 - 一个 PR 解决一个问题，说明用户会看到的变化和验证结果。界面变动请附无个人信息的截图，注明键盘和触控板操作是否一致。

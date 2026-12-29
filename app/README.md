@@ -50,6 +50,8 @@ In the sidebar enable **Sessions only** to hide notes and shared documents. Choo
 | Read, interact or zoom | Enter, `i` or `Z` |
 | Switch agent, Neovim or yazi in a session | `⌘i`, `⌘e` or `⌘y` |
 | Add a line in the agent prompt | `Shift Enter` |
+| Answer a queued Codex question while work continues | `Shift ←` in the Codex terminal |
+| Preview a local HTML report from any agent | `⌘P` in AGENT mode |
 | Paste text or an image while interacting | `⌘V`, then inspect the attachment or path before sending |
 | Move a card | `H J K L` |
 | Archive and undo | `dd` and `u` |
@@ -64,6 +66,14 @@ While interacting, the agent receives ordinary typing, including shifted punctua
 ### Read without sending
 
 Use `h/l` to move between sessions in reading order. Archived entries cycle separately. `j/k` scroll one line, `Ctrl D/U` scroll half a page and counts such as `3j` work. `gg` jumps to the top. `G` clears search and follows the latest output. Enter `/`, type and press Enter for a case-insensitive literal search. `n/N` move between matches and Esc clears search. Tab switches local history and terminal records when available. `i` goes interactive and `q` returns with the selection retained.
+
+### Paste a screenshot or inspect a Codex image
+
+Copy the image itself and focus the AGENT prompt. Press `⌘V` once. For Codex, Claude Code, Grok, Droid and Pi, Vimber forwards `Ctrl V` and the CLI reads the clipboard. Check the attachment or local path before sending. If it is missing, try the same CLI and its image shortcut in a regular terminal.
+
+Click a local image link in a Codex reply. When Codex reports it cannot display the image, Vimber can preview images generated in the current session and project images linked from recent visible final replies. Use `⌘Enter` to expand, `←` / `→` to browse, `p` to see the path and `Esc` to shrink or close the tab. A narrow window uses the whole terminal.
+
+Supported PNG, JPEG, GIF and WebP images are limited to 16 MiB, 24 megapixels and 16,384 pixels per side. Remote images are never fetched. Ambiguous paths, files outside the allowed locations and unreadable images keep their normal path actions.
 
 ### Preview local HTML in any agent
 
@@ -236,13 +246,23 @@ npm run build
 (cd src-tauri && cargo test --locked --features e2e -- --test-threads=4)
 (cd src-tauri && cargo build --locked --features e2e,tauri/custom-protocol)
 node test/native/add-project.mjs src-tauri/target/debug/vim-canvas
+# With Neovim, check the sidebar width, validation and restart behavior
+node test/native/settings.mjs "$(mktemp -d)"
 python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html
 # With Claude Code and Pi installed, check both CLIs using a local model stub
 python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html-installed --installed
 ```
 
-To check English defaults, Chinese persistence and signed plugins in a native window, place verified `work-station.vimber` and `codediff.vimber` in a `Plugins/` folder beside the test binary. Then run `node test/native/language.mjs "$(mktemp -d)"`.
+The full session-switcher test covers a running Codex session with queued questions, then opens a Work Station brief. The language test also exercises Codediff. Use signed drivers for these two checks. With the debug build above, point `WORK_STATION_PACKAGE` and `CODEDIFF_PACKAGE` at the two signed files. Prepare a temporary full build to leave your standalone binary intact.
 
-To check [shared context](#clis-that-support-shared-context) with the CLIs on your PATH, build with `cargo build --release --features e2e,tauri/custom-protocol` in `src-tauri/`, then run `python3 -B test/agents/context.py --artifacts "$(mktemp -d)"`. It needs Python 3.9 or later, tmux and Neovim. It links, edits and unlinks a document on the canvas and compares what each CLI sends to a local stand-in model, inside a temporary home folder and a private tmux server. Droid is left out because it needs a login. Use `--only qwen kimi` to choose CLIs and `--cli "zcode=node /path/to/zcode.cjs"` to test another version or command.
+```sh
+sandbox="$(mktemp -d)"
+cp src-tauri/target/debug/vim-canvas "$sandbox/Vimber"
+node plugins/seed.mjs "$sandbox/Plugins" "$WORK_STATION_PACKAGE" "$CODEDIFF_PACKAGE"
+VC_TEST_BINARY="$sandbox/Vimber" node test/native/session-switcher.mjs "$sandbox"
+VC_TEST_BINARY="$sandbox/Vimber" node test/native/language.mjs "$sandbox"
+```
+
+To check [shared context](#clis-that-support-shared-context) with supported versions of CLIs on your PATH, run `python3 -B test/agents/context.py --binary src-tauri/target/debug/vim-canvas --artifacts "$(mktemp -d)"` with the debug build above. It needs Python 3.9 or later, tmux and Neovim. It links, edits and unlinks a document on the canvas and compares what each CLI sends to a local stand-in model, inside a temporary home folder and a private tmux server. Droid is left out because it needs a login. Use `--only qwen kimi` to choose CLIs and `--cli "zcode=node /path/to/zcode.cjs"` to test another version or command.
 
 See the [Pocket checks](pocket/README.md#local-regression), [MCP checks](MCP.md#test-from-the-app-directory) and [official driver checks](plugins/DRIVERS.md#native-checks) for other flows.

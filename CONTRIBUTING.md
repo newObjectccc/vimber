@@ -41,6 +41,23 @@ node test/native/official-plugins.mjs "$sandbox"
 
 E2E binaries execute test scripts. Keep them local. See [the desktop guide](app/README.md) for other workflows. Rebuild distribution binaries from clean sources using the [release guide](RELEASING.md).
 
+## Update the handbook
+
+Edit the [English and Chinese chapters](guides/README.md) together. Keep the section IDs aligned. After installing dependencies in `app/`, run the following from the repository root.
+
+```sh
+node scripts/docs/build.mjs
+node scripts/docs/build.mjs --check
+node scripts/docs/examples.mjs
+open docs/index.html
+```
+
+Try the language switch, search, narrow screens and the example you changed. Commit the source and generated files together. See [site maintenance](scripts/docs/README.md) for offline checks and the separate Pages review.
+
+## Share a plugin
+
+Use [Plugin showcase](.github/ISSUE_TEMPLATE/plugin-showcase.md) to propose a listing. Include the supported versions, permissions, data handling, a fictional test case, checksums and a rollback path. Follow the [plugin contribution guide](guides/en/contribute.md#plugin). A listing grants no native access or publisher signature.
+
 ## Before sending a change
 
 - Keep each pull request focused. Describe the visible behavior, reproduction steps and checks. Remove personal data from screenshots. Cover keyboard and pointer input for interactive changes.

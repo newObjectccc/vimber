@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN" data-page="start">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>安装与入门 · Vimber</title>
+  <meta name="description" content="把项目放上画布，离开正在运行的终端，再接回同一张卡片。只管理会话时，桌面主程序就够用。需要接工单或审阅 Git 改动时，再安装对应驱动。">
+  <link rel="alternate" hreflang="en" href="../start.html">
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script defer src="../assets/search-zh.js"></script>
+
+  <script defer src="../assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="mast">
+    <div class="wrap">
+      <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>
+      <nav class="wide-nav"><a href="start.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>安装与入门</a><a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>配置指南</a><a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>快捷键</a><a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>主题画廊</a><a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>开发插件</a></nav>
+      <div class="tools">
+        <button type="button" class="search" aria-label="搜索文档"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><span>搜索</span><kbd>⌘ K</kbd></button>
+        <a class="language" href="../start.html" lang="en">EN</a>
+        <a class="repo" href="https://github.com/newObjectccc/vimber">GitHub <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+        <button type="button" class="nav-switch icon" aria-expanded="false" aria-label="菜单" aria-controls="nav-list"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h18"/></svg></button>
+      </div>
+    </div>
+    <nav id="nav-list" hidden><a href="start.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>安装与入门</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>配置指南</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>快捷键</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>主题画廊</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>工单与代码审阅</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>开发插件</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>手机与平板</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>参与贡献</a><a href="https://github.com/newObjectccc/vimber"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg>GitHub</a></nav>
+  </header>
+  <noscript><nav class="wrap fallback"><a href="start.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>安装与入门</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>配置指南</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>快捷键</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>主题画廊</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>工单与代码审阅</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>开发插件</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>手机与平板</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>参与贡献</a></nav></noscript>
+  <main class="reading wrap" id="main">
+      <aside class="side"><span class="nav-label">使用手册</span><nav><a href="start.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>安装与入门</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>配置指南</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>快捷键</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>主题画廊</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>工单与代码审阅</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>开发插件</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>手机与平板</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>参与贡献</a></nav></aside>
+      <article>
+        <div class="chapter-mark">01 &nbsp; / &nbsp; 安装与入门</div>
+        <h1>在 Mac 上开始</h1>
+        <div class="dek"><p>把项目放上画布，离开正在运行的终端，再接回同一张卡片。只管理会话时，桌面主程序就够用。需要接工单或审阅 Git 改动时，再安装对应驱动。</p>
+</div>
+        <details class="toc-small"><summary>本页目录</summary><a href="#tools">准备本机工具</a><a href="#build">从源码构建</a><a href="#archives">选择安装包</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#resume">接回原终端</a><a href="#help">遇到问题时</a></details>
+
+
+        <div class="prose"><section id="tools"><h2><a href="#tools">准备本机工具</a></h2>
+<p>arm64 安装包适用于 Apple 芯片 Mac。先在平时用的登录终端检查 <strong>tmux</strong> 和一个已配置的 Agent CLI。下面以 Codex 为例，可以换成你自己的命令。</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>tmux -V
+command -v codex
+codex --version</code></pre></div>
+<p>用 Homebrew 可以执行 <code>brew install tmux</code>。请先单独启动 CLI，完成它自己的登录。Vimber 沿用这个账号和额度。需要编辑设置与共识时再装 Neovim，浏览文件时可选装 yazi。</p>
+</section>
+<section id="build"><h2><a href="#build">从源码构建</a></h2>
+<p>手头已有主仓源码时，从这里开始。准备 Xcode 命令行工具、稳定版 Rust 和 Node.js 22.14 或更新的 22.x。以下命令从仓库根目录执行，无需克隆其他仓库或持有发布密钥。</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>cd app
+npm ci --ignore-scripts
+npm run tauri -- build --bundles app -- --locked
+open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
+<p>这里构建的是纯主程序。新用户会看到空画布，老用户仍从 <code>~/.vim-canvas/</code> 读取已有项目。启动前请先关闭使用同一份数据的其他版本。</p>
+</section>
+<section id="archives"><h2><a href="#archives">选择安装包</a></h2>
+<p>维护者发布 <a href="https://github.com/newObjectccc/vimber/releases">Release</a> 后，按用途选择附件。GitHub 自动生成的源码压缩包仍需按上一步构建。</p>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>文件</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Vimber-&lt;版本&gt;-arm64.zip</code></td>
+<td>画布、便签与终端</td>
+</tr>
+<tr>
+<td><code>Vimber-&lt;版本&gt;-full-arm64.zip</code></td>
+<td>主程序预装 Work Station 和 Codediff</td>
+</tr>
+<tr>
+<td><code>Vimber-Plugin-Kit-&lt;版本&gt;.zip</code></td>
+<td><a href="plugins.html">插件开发</a>所需的 Node.js 工具与示例，不含桌面程序</td>
+</tr>
+</tbody>
+</table></div>
+<p>将 ZIP 和同一发行页的 <code>SHA256SUMS.txt</code> 放在一起。在下载目录把示例文件名换成实际文件名，逐字核对同名文件的完整摘要。</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.2-arm64.zip</code></pre></div>
+<p>摘要不符就停止安装。核对后解压，把 Vimber 拖入「应用程序」再打开。遇到无法验证开发者的提示，先核对发布者和构建说明。本地签名的测试包可能没有经过 Apple 公证，也可以选择从已审阅的源码构建。</p>
+</section>
+<section id="language"><h2><a href="#language">先切换到中文</a></h2>
+<p>未保存过语言偏好的用户会看到英文界面。在 <strong>Settings → Language</strong> 选择「简体中文」，或在画布输入 <code>:language zh-CN</code>。输入 <code>:language en</code> 切回英文。改动立即生效，重启后保留。项目名、草稿和终端输出保持原文。</p>
+<p>Work Station 1.5.0、Codediff 1.1.0 和 1.1.0 版任务来源会跟随主程序。如果插件仍显示旧语言，在 <code>:plugins</code> 核对个人安装和版本锁定。<a href="pocket.html#language">Pocket 在手机上单独设置语言</a>。</p>
+</section>
+<section id="session"><h2><a href="#session">第一个会话</a></h2>
+<ol>
+<li>在画布输入 <code>:add ~/Projects/Atlas</code>，<strong>先核对高亮项再按回车</strong>。没有匹配时会创建目标及缺少的上级目录。有匹配时默认添加选中的目录。若要按输入的名称新建，从第一条候选按 <code>↑</code> 选「创建并添加」。</li>
+<li>按 <code>o</code> 选择 CLI，按 <code>Enter</code>。终端会在这个项目里打开。发送真实请求会使用你的 CLI 账号。</li>
+<li>按 <code>⌘;</code> 离开终端。用 <code>h j k l</code> 选卡片，<code>Enter</code> 只读浏览，<code>q</code> 返回，<code>i</code> 进入交互。</li>
+<li>在画布按 <code>Shift Z</code> 原地放大，处理完按 <code>⌘;</code> 收回。卡片应留在原来的位置。</li>
+</ol>
+<p>选目录时可用 <code>Tab</code> 进入子目录，<code>Ctrl W</code> 返回上一级，<code>Esc</code> 取消。相对路径从用户主目录算起。添加项目不会自动初始化 Git 或启动 Agent。遇到同名文件时换个路径即可。<a href="pocket.html#projects">从 Pocket 添加</a>只能选已有目录。</p>
+<figure><a href="../media/zoom.webp" data-zoom><img src="../media/zoom.webp" alt="画布上原地放大了询问回滚方案的卡片，左边的测试仍在运行。终端使用模拟数据，两个插件入口需另行安装或使用预装版。" loading="lazy"></a><figcaption>画布上原地放大了询问回滚方案的卡片，左边的测试仍在运行。终端使用模拟数据，两个插件入口需另行安装或使用预装版。</figcaption></figure>
+</section>
+<section id="pending"><h2><a href="#pending">找到正在等你的会话</a></h2>
+<p>用 <code>⌘K</code> 跨项目搜索。「待处理」包含提问、审批、登录提示与异常，「进行中」包含正在启动或执行的任务。同一 Codex 会话有两个待答问题时，可能同时出现在两个筛选里，每边都只计一个会话。选中卡片按 <code>i</code>，再在 Codex 里按 <code>Shift ←</code>，无需停下任务就能回答。</p>
+<p>要边看结果边追问，可以<a href="keys.html#reports">打开本地 HTML 报告</a>。给多个会话同步需求时，先看<a href="settings.html#notes">共识怎样送达</a>。</p>
+</section>
+<section id="resume"><h2><a href="#resume">接回原终端</a></h2>
+<p>关闭再打开 Vimber，选中原卡片按 <code>i</code>。会话运行在 Vimber 的独立 tmux 服务中。只要 Mac 保持运行，退出应用后终端进程仍会继续。</p>
+<p>如果进程已经退出，支持恢复的 CLI 会先核对已保存的会话 ID、项目和本地记录。恢复对话无法重建进程里尚未保存的操作。可以先按 <code>Enter</code> 看预览，再决定是否接回。</p>
+</section>
+<section id="help"><h2><a href="#help">遇到问题时</a></h2>
+<ul>
+<li><strong>找不到 CLI。</strong> 先检查登录终端的 PATH，并确认 CLI 能正常启动。改了 PATH 或代理后重新打开 Vimber。已运行的进程仍使用原环境。</li>
+<li><strong>找不到 Space w 或 Space g。</strong> 在 <code>:plugins</code> 查看驱动是否已安装并启用。可安装签名包或使用预装版。接下来可以<a href="workflows.html#ticket">试用离线工单</a>。</li>
+<li><strong>卡片还有预览，找不到记录。</strong> 保留卡片和文件，找回匹配的本地记录后再按 <code>i</code>。普通终端接入可能只能接回存活的进程。</li>
+<li><strong>快捷键和示例不一样。</strong> 按 <code>⌘,</code> 搜操作名，查看当前生效的键位。<a href="keys.html">快捷键手册</a>列的是默认值。</li>
+</ul>
+</section></div>
+        <div class="pager">
+          <span></span>
+          <span><a href="settings.html">配置指南</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
+        </div>
+      </article>
+      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#tools">准备本机工具</a><a href="#build">从源码构建</a><a href="#archives">选择安装包</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#resume">接回原终端</a><a href="#help">遇到问题时</a></nav></aside>
+    </main>
+  <footer class="wrap">
+    <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>
+    <span>macOS &nbsp; · &nbsp; v0.2.2</span>
+    <a href="contribute.html">参与贡献</a>
+    <a href="../assets/license.txt">Apache 2.0</a>
+    <a href="../assets/theme-licenses.txt">主题许可</a>
+    <a href="https://github.com/newObjectccc/vimber">GitHub <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+  </footer>
+  <dialog class="finder" aria-label="搜索文档">
+    <div><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" autocomplete="off" autofocus placeholder="搜索文档" aria-label="搜索文档"><button class="close icon" aria-label="关闭"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>
+    <nav></nav><small>↑ ↓ &nbsp; 选择　 Enter &nbsp; 打开　 Esc &nbsp; 关闭</small>
+  </dialog>
+  <dialog class="lightbox" aria-label="查看大图"><button class="close icon" aria-label="关闭"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 19 19 5"/></svg></button><a title="打开原图"><img alt=""></a></dialog>
+  <div class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

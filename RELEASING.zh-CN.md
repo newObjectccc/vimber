@@ -9,7 +9,7 @@
 | 要交付的内容 | 准备工作 |
 | --- | --- |
 | 纯主程序 | 只需本仓库。三个随附来源仍在宿主中，使用它们需要 Work Station。 |
-| 纯主程序和预装版 | 另备独立发行的 [Work Station](https://github.com/newObjectccc/vimber-workstation/releases/latest) 和 [Codediff](https://github.com/newObjectccc/vimber-codediff/releases/latest) 签名安装包。 |
+| 纯主程序和预装版 | 另备独立发行的 [Work Station](https://github.com/newObjectccc/vimber-workstation/releases) 和 [Codediff](https://github.com/newObjectccc/vimber-codediff/releases) 签名安装包。 |
 | 插件开发包 | 两种构建均自动生成。解压后的根目录有说明、SDK、示例和本机校验器。 |
 
 在 Apple 芯片的 Mac 上打开一个干净的发布检出。需要 Node.js 22.14 或更高的 22.x、Rust stable、Xcode、Python 3 和 tmux。请先运行[贡献指南](CONTRIBUTING.zh-CN.md)的检查，确认三份桌面版本一致。不要把 Pocket 与桌面版本号绑在一起。
@@ -79,3 +79,7 @@ node scripts/macos-release.mjs verify "$download" "$tag"
 在草稿里说明平台、预装插件版本、升级兼容性、已知限制和 SHA-256 校验方法。核对草稿附件和下载实测后，由维护者手动发布。发布后 [只读工作流](.github/workflows/release.yml) 会从 GitHub 重新下载并验证，也可选中对应标签手动重跑。它没有发布权限。
 
 正式版出现问题时，先暂停推荐和下载，说明受影响版本与已知风险，保留原始证据。需要修复时发布新版本和新校验值，切勿静默替换同名资产。
+
+## 5. 单独核对手册
+
+打标签前，核对[手册](guides/README.md)中的文件名、版本、CLI 支持情况和命令示例。安装完主程序依赖后，运行 `node scripts/docs/build.mjs --check` 和 `node scripts/docs/examples.mjs`，逐项审阅两个语言版本及 `docs/` 中的公开内容。[启用 GitHub Pages](scripts/docs/README.md#publish-only-after-release-approval)单独确认。公开地址验证通过后再加入各仓库首页。
