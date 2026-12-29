@@ -139,7 +139,7 @@ function layout(ctx, w, plan, ops) {
           on = op === 'link_consensus';
         if (on && !supported(c)) fail('AGENT_UNAVAILABLE', {
           message: 'This CLI cannot receive automatic consensus updates.',
-          next: 'Omit the link or choose a Codex, Claude, Pi or Droid session.',
+          next: 'Omit the link or choose a session of a CLI listed for link_consensus.',
         });
         if (on && ctx.files.get(n.id)?.error) fail('DOCUMENT_UNAVAILABLE');
         if (!setLinked(graph, c, n, on)) fail('NO_CHANGE');

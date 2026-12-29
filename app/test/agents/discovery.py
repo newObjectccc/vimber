@@ -27,7 +27,12 @@ done""")
 
     kimi = home / ".kimi-code/bin/kimi"
     cli(kimi)
-    cli(local / "copilot")
+    # Opening a session asks some CLIs for their release. Answer with one that is too old for shared context.
+    cli(local / "copilot", r'''if [ "$*" = --version ]; then
+  echo asked >> "$HOME/versions"
+  echo "GitHub Copilot CLI 1.0.60."
+  exit
+fi''')
     cli(local / "agent")
     cli(local / "dsh", "# distributed shell")
     cli(home / "Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin")
@@ -35,7 +40,7 @@ done""")
 
     def event(line):
         if line.startswith("install "):
-            assert not (home / "launched").exists(), "discovery executed an agent"
+            assert not (home / "launched").exists() and not (home / "versions").exists(), "discovery executed an agent"
             cli(home / ".local/bin/zcode")
             cli(local / "dsh", "# @deepseek-ai/dsh")
         elif line.startswith("profile "):
@@ -59,7 +64,8 @@ done""")
             f"{agent}|{args}|{app.cwd}" for agent, args in
             [("kimi", ""), ("zcode", ""), ("dsh", "tui"), ("devin", ""), ("mimo", ""), ("copilot", "")]
         ]
-        print("PASS 6 exact launches in project cwd, no probes or implicit restarts")
+        assert (home / "versions").read_text().splitlines() == ["asked"]
+        print("PASS 6 exact launches in project cwd, one version check on open, no probes or implicit restarts")
     finally:
         app.cleanup()
 

@@ -1,7 +1,7 @@
 import './fixtures/zh-CN.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connected, connections, consensusGraph, delivery, fromLayout, toLayout, filterLinkTargets, linkRows, linkPath, noteBody, pair, setLinked, supported, targets } from '../src/consensus.js';
+import { connected, connections, consensusGraph, delivery, deliveryHint, deliveryState, deliverySummary, fromLayout, toLayout, filterLinkTargets, linkRows, linkPath, noteBody, pair, setLinked, supported, targets } from '../src/consensus.js';
 import { cardTitles, EditHistory, shelve, draftList, distribute } from '../src/canvas.js';
 
 function fixture() {
@@ -96,7 +96,9 @@ test('only active cards in the same workspace can be connected', () => {
   b.agent = 'local-custom-cli';
   assert.equal(setLinked(state, b, n, true), false);
   assert.match(linkRows(n, targets(state, n), b.id, new Map(), new Map()), /disabled.*此 CLI 暂不支持/);
-  for (const agent of ['claude', 'codex', 'droid', 'pi']) assert.ok(supported({ agent }));
+  for (const agent of ['claude', 'codex', 'droid', 'pi', 'qwen', 'copilot', 'opencode', 'mimo', 'kimi', 'gemini', 'zcode']) assert.ok(supported({ agent }));
+  for (const agent of ['grok', 'dsh', 'devin', 'cursor-agent', 'crush', 'aider', 'constructor', undefined]) assert.equal(supported({ agent }), false);
+  assert.equal(supported({ agent: 'claude', kind: 'markdown' }), false);
   state.notes = [];
   assert.equal(setLinked(state, a, m, true), false);
 });
@@ -147,6 +149,78 @@ test('a delivery receipt matches both the saved revision and this link generatio
   assert.equal(check(), '等待保存');
   file.error = 'deleted';
   assert.equal(check(), '文件不可读');
+});
+
+test('every CLI reports how it really receives context and what the user still has to do', () => {
+  const { state, a: card, n } = fixture();
+  const file = { title: 'saved', revision: '1' };
+  setLinked(state, card, n, true);
+  const check = (agent, snap) => {
+    card.agent = agent;
+    const args = [card, n, file, { exists: true, contextReady: true, ...snap }];
+    return [deliveryState(...args), delivery(...args), deliveryHint(...args)];
+  };
+  const receipt = { version: card.linkVersion, files: { n: '1' } };
+  for (const agent of ['qwen', 'copilot', 'kimi', 'gemini', 'zcode']) {
+    assert.deepEqual(check(agent), ['next_prompt', '下次提问生效', undefined]);
+    assert.equal(check(agent, { receipt })[0], 'supplied');
+  }
+  // These CLIs reread the files and never confirm a revision.
+  for (const agent of ['opencode', 'mimo']) {
+    assert.deepEqual(check(agent, { sharedFiles: { n: true } }), ['live', '每次提问自动读取', undefined]);
+    assert.equal(check(agent, { sharedFiles: { n: false } })[0], 'on_demand');
+    assert.equal(check(agent, { sharedFiles: { other: true } })[0], 'next_prompt');
+    assert.equal(check(agent)[0], 'next_prompt');
+  }
+  const closed = { contextReady: false, sharedFiles: { n: true } };
+  for (const agent of ['qwen', 'copilot', 'opencode', 'mimo']) {
+    const [state, label, hint] = check(agent, closed);
+    assert.equal(state, 'reopen_required');
+    assert.doesNotMatch(label, /:restart/);
+    assert.match(hint, /另开会话.*README/);
+  }
+  for (const agent of ['kimi', 'gemini', 'zcode']) {
+    const [state, label, hint] = check(agent, closed);
+    assert.equal(state, 'setup_required');
+    assert.match(label, /hook/);
+    assert.match(hint, /README/);
+  }
+  for (const agent of ['claude', 'codex', 'droid', 'pi']) assert.equal(check(agent, closed)[0], 'restart_required');
+  // After exit, only a session with an ID can come back. A planned one has not started yet.
+  for (const ended of [{ dead: true }, { exists: false }]) {
+    assert.equal(check('opencode', ended)[0], 'inactive');
+    card.startedAt = 1;
+    assert.equal(check('opencode', ended)[0], 'reopen_required');
+    assert.equal(deliveryState(card, n, file, undefined), 'inactive');
+    card.sid = 'known';
+    assert.equal(check('claude', ended)[0], 'inactive');
+    card.startedAt = card.sid = undefined;
+  }
+  // The hook ran, so this wrapper is connected whatever its launch looked like.
+  assert.equal(check('kimi', { contextReady: false, receipt })[0], 'supplied');
+  assert.match(check('grok')[2], /手动/);
+});
+
+test('a session header names what still needs attention before what already works', () => {
+  const { a: card } = fixture();
+  card.agent = 'opencode';
+  const notes = ['full', 'long', 'new', 'gone'].map(id => ({ id, ws: card.ws, kind: 'markdown' }));
+  const files = new Map(notes.map(({ id }) => [id, id === 'gone' ? { error: 'deleted' } : { title: id, revision: '1' }]));
+  const snap = { exists: true, contextReady: true, sharedFiles: { full: true, long: false } };
+  const summary = ids => {
+    card.consensus = ids;
+    return deliverySummary(card, notes.filter(note => ids.includes(note.id)), files, snap);
+  };
+  assert.equal(summary(['full']), '每次提问自动读取');
+  assert.equal(summary(['full', 'long']), '内容较长 · 按需读取');
+  assert.equal(summary(['full', 'long', 'new']), '下次提问生效');
+  assert.equal(summary(['full', 'long', 'gone']), '文件不可读');
+  assert.equal(summary([]), undefined);
+  card.agent = 'claude';
+  card.linkVersion = 'v';
+  snap.receipt = { version: 'v', files: { full: '1', long: '1' }, shortened: ['long'] };
+  assert.equal(summary(['full']), '已提供给 CLI');
+  assert.equal(summary(['full', 'long']), '已提供 · 含节选');
 });
 
 test('link search combines title and agent terms, preserves visual order and respects project and unlink scope', () => {

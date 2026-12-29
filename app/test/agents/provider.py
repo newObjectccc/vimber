@@ -1,6 +1,7 @@
 """Small loopback provider for installed-CLI smoke tests. Discard request bodies."""
 
 import json
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -82,6 +83,13 @@ def completions():
         }
 
 
+def gemini():
+    yield {
+        "candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": TEXT}]}, "finishReason": "STOP"}],
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 4, "totalTokenCount": 14},
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -92,8 +100,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("content-length", 0)))
         route = self.path.partition("?")[0]
-        kind = route.rsplit("/", 1)[-1]
-        events = {"messages": anthropic, "responses": responses, "completions": completions}.get(kind)
+        kind = re.split("[/:]", route)[-1]
+        events = {
+            "messages": anthropic,
+            "responses": responses,
+            "completions": completions,
+            "streamGenerateContent": gemini,
+        }.get(kind)
         if events is None:
             self.send_error(404)
             return
@@ -111,6 +124,14 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(
                 b'{"type":"error","error":{"message":"invalid api key (test)","type":"authentication_error","code":"invalid_api_key"}}'
             )
+            return
+        if kind == "completions" and not json.loads(body).get("stream"):
+            # Titles and suggestions of some CLIs. They cannot read a stream.
+            choice = {"index": 0, "message": {"role": "assistant", "content": TEXT}, "finish_reason": "stop"}
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"id": "chatcmpl-mock", "object": "chat.completion", "created": 1,
+                                         "model": "fixture-model", "choices": [choice]}).encode())
             return
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()

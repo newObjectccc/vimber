@@ -53,13 +53,16 @@ test('custom values and warnings are escaped and private arguments stay out of t
   assert.doesNotMatch(agentName({agent:malicious.id}), /<img>/);
 });
 
-test('local discovery grants no automatic consensus, mobile launch or MCP dispatch capability', () => {
+test('local discovery grants no mobile launch or MCP dispatch, and names the CLIs that can use shared context', () => {
   const ids = ['kimi','zcode','dsh','mimo','devin','cursor-agent','opencode','copilot','crush','aider','gemini','qwen'];
   const ctx = { agents: () => [agents[1], ...ids.map(id => ({id, available:true, command:['/bin/' + id], detected:id}))] };
   assert.deepEqual(availableAgents(ctx), ['codex']);
   assert.doesNotThrow(() => requireAgent(ctx, 'codex'));
   for (const agent of ids) {
-    assert.equal(supported({ agent }), false);
     assert.throws(() => requireAgent(ctx, agent), { code:'AGENT_UNAVAILABLE' });
+    const menu = agentMenu([{id:agent, available:true, command:[agent], detected:agent}], {}, '');
+    assert.match(menu, ['kimi','zcode','gemini'].includes(agent) ? /自行添加一次 hook 后支持共识/
+      : supported({ agent }) ? /支持共识（版本要求见 README）/ : /未启用自动发送和共识注入/);
   }
+  assert.deepEqual(ids.filter(agent => !supported({ agent })), ['dsh','devin','cursor-agent','crush','aider']);
 });

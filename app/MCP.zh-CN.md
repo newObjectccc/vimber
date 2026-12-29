@@ -51,7 +51,7 @@
 | 额外授权 | `get_turn` | 只读所选已完成回合的用户和助手可见文字，排除工具日志和审批。 |
 | 可提案 | `create_session` · `rename_session` | 新建待启动卡和可选草稿，或只改画布标题。 |
 | 可提案 | `create_consensus` · `update_consensus` | 新建独立 Markdown。替换整份文件时还需当前 `documentRevision`，先读完全文，退出画布 nvim。 |
-| 可提案 | `link_consensus` · `unlink_consensus` | 下一次提问提供共识，或停止后续提供。适用于 Codex、Claude Code、Pi 和 Droid。Grok 暂不支持自动注入共识。 |
+| 可提案 | `link_consensus` · `unlink_consensus` | 下一次提问提供共识，或停止后续提供。适用于 Codex、Claude Code、Pi、Droid、Qwen、Copilot、OpenCode 和 MiMo。Kimi、Gemini 和 ZCode 需用户先加一次 hook。Grok 等暂不支持，见[支持共识的 CLI](README.zh-CN.md#支持共识的-cli)。 |
 | 可提案 | `group_cards` · `ungroup_cards` | 组合或拆分，不移动。已有分组需完整选中，含个人便签时请用户在桌面处理。 |
 | 可提案 | `arrange_canvas` · `place_cards` | 给出所选 ID 和列数自动避让，或给出每张的左上角绝对坐标。支持互换，拒绝碰撞。 |
 | 可提案 | `propose_changes` | 同项目内最多 24 步。新建、重命名、连线、分组和排列可以一起确认。发送、分叉、替换已有文件要单独审阅。 |
@@ -83,7 +83,7 @@
 }
 ```
 
-批准后从回执的 `aliases` 取得真实 ID。检查 `get_session.consensusDelivery`。`supplied` 和 `excerpt` 分别表示 Hook 提供了当前版本的全文或节选。`inactive`、`next_prompt`、`check_hooks` 和 `restart_required` 等状态会附带下一步。不能从「已连线」推断 CLI 已收到内容，也不能据此推断任务验收已经通过。
+批准后从回执的 `aliases` 取得真实 ID。检查 `get_session.consensusDelivery`。`supplied` 和 `excerpt` 分别表示 Hook 提供了当前版本的全文或节选。OpenCode 和 MiMo 自己读取文件，不会回报：`live` 表示每次提问都会读取全文，`on_demand` 表示文档较长、只提供读取命令。`inactive`、`next_prompt`、`check_hooks`、`restart_required`、`setup_required` 和 `reopen_required` 等状态会附带下一步。不能从「已连线」推断 CLI 已收到内容，也不能据此推断任务验收已经通过。
 
 ### 回执与恢复
 

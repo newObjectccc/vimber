@@ -700,6 +700,17 @@ test('get_session distinguishes links, old receipts, excerpts and current CLI de
   assert.equal((await delivery())[0].state, 'next_prompt');
   snap.contextReady = false;
   assert.equal((await delivery())[0].state, 'restart_required');
+  for (const [agent, state, next] of [['qwen', 'reopen_required', /new session/], ['kimi', 'setup_required', /only the user/]]) {
+    c.agent = agent;
+    assert.equal((await delivery())[0].state, state);
+    assert.match((await delivery())[0].next, next);
+  }
+  c.agent = 'opencode';
+  snap.contextReady = true;
+  snap.sharedFiles = { md1: true };
+  assert.equal((await delivery())[0].state, 'live');
+  snap.sharedFiles.md1 = false;
+  assert.match((await delivery())[0].next, /get_consensus/);
   c.consensus = [];
   assert.deepEqual(await delivery(), []);
 });

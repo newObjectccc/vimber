@@ -118,7 +118,7 @@ const session = object(sessionFields);
 const delivery = object({
   consensusId: str,
   state: choice(
-    ['unavailable', 'empty', 'inactive', 'restart_required', 'excerpt', 'supplied', 'check_hooks', 'next_prompt'],
+    ['unavailable', 'empty', 'inactive', 'restart_required', 'setup_required', 'reopen_required', 'excerpt', 'supplied', 'live', 'on_demand', 'check_hooks', 'next_prompt'],
     'Only supplied or excerpt acknowledges the current saved revision at the CLI hook. This does not prove model comprehension.'
   ),
   next: str,
@@ -220,7 +220,7 @@ localize(() => {
     ],
     link_consensus: [
       tr('Link context'),
-      'Share the saved document with a Codex, Claude, Pi or Droid session on its next prompt. Does not send a prompt.',
+      'Share the saved document with a session on its next prompt. Works with Codex, Claude, Pi, Droid, Qwen, Copilot, OpenCode and MiMo, and with Kimi, Gemini and ZCode once the user has added a hook. Does not send a prompt.',
       { sessionId: ref, consensusId: ref },
     ],
     unlink_consensus: [

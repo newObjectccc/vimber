@@ -27,6 +27,7 @@ Move Vimber to Applications. Keep the existing `~/.vim-canvas/` profile when upg
 1. Type `:add ~/Projects/example`. Enter adds the selected folder or creates it when nothing matches. Press `o` to choose a CLI.
 2. Use `h j k l` to move, Enter to read, `i` to interact and `Shift Z` to zoom. Press `⌘;` to return to the canvas.
 3. Use **Sessions only** in the sidebar, choose **Pending** or **Running**, or press `⌘K` to find a conversation across projects. Press `?` on the canvas for the available keys.
+4. Press `Space d` to write a shared document, then `Space l` to link it to sessions. Their next prompts include it. See [which CLIs support this](app/README.md#clis-that-support-shared-context).
 
 Connect [Vimber Pocket](app/pocket/README.md) to continue a conversation on Android, iPhone or iPad. The Mac user chooses which actions and folders to share. To register another existing Mac folder from the phone, grant **Allow adding projects** and use [Add project](app/pocket/README.md#add-a-project).
 

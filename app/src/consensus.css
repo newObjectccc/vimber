@@ -68,7 +68,8 @@
 .md-links .receipt{font-size:11px;color:var(--dim)}
 .md-links [aria-pressed=true] .tick{color:var(--ink);background:var(--magenta);border-color:var(--magenta)}
 .md-links [aria-pressed=true] .receipt{color:var(--magenta)}
-.md-links p{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;line-height:1.6;font-size:12px}
+/* Two lines, so that a longer hint for the selected row does not move the list. */
+.md-links p{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;line-height:1.6;font-size:12px;min-height:calc(3.2em + 11px);box-sizing:border-box}
 #pop.md-links .keys{padding:0;margin-top:8px;color:var(--dim);font-size:11px;white-space:normal}
 @media (max-width:1090px){#winbar .ws-path{display:none}#tabs .tab{padding:1px 5px}#tabs .path{max-width:26%}}
 @media (max-width:1160px),(max-height:760px){

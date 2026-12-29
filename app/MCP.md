@@ -40,7 +40,7 @@ A session grant covers the chosen card and its currently linked, saved Markdown.
 | Extra grant | `get_turn` | User and assistant text for a completed turn, excluding tool logs and approval prompts |
 | Proposal | `create_session`, `rename_session` | Create a pending card with an optional draft, or change its canvas title |
 | Proposal | `create_consensus`, `update_consensus` | Create Markdown, or replace an existing document after reading it and closing the canvas editor. Supply its revision. |
-| Proposal | `link_consensus`, `unlink_consensus` | Change delivery on future prompts. Codex, Claude Code, Pi and Droid support automatic delivery. Grok currently does not. |
+| Proposal | `link_consensus`, `unlink_consensus` | Change delivery on future prompts. Works with Codex, Claude Code, Pi, Droid, Qwen, Copilot, OpenCode and MiMo, and with Kimi, Gemini and ZCode after the user adds a hook. Grok and some others are [not supported yet](README.md#clis-that-support-shared-context). |
 | Proposal | `group_cards`, `ungroup_cards` | Preserve positions. Select complete existing groups. Handle personal notes on the desktop. |
 | Proposal | `arrange_canvas`, `place_cards` | Auto-arrange by columns or specify top-left positions. Swaps are allowed, collisions are rejected. |
 | Proposal | `propose_changes` | Up to 24 compatible steps in one project. Sending, forking and replacing existing files require separate review. |
@@ -70,7 +70,7 @@ Replace the IDs and call `propose_changes`. The aliases refer to earlier operati
 }
 ```
 
-After approval read real IDs from `aliases`. In `get_session.consensusDelivery`, `supplied` indicates complete text and `excerpt` an excerpt. Inspect other states before assuming the CLI has the latest document.
+After approval read real IDs from `aliases`. In `get_session.consensusDelivery`, `supplied` indicates complete text and `excerpt` an excerpt. OpenCode and MiMo read the files themselves and send no receipt: `live` means they read the full text on every prompt, `on_demand` that a long document is only offered as a command. `inactive`, `next_prompt`, `check_hooks`, `restart_required`, `setup_required` and `reopen_required` come with a next step. Inspect them before assuming the CLI has the latest document.
 
 ### Receipts and recovery
 

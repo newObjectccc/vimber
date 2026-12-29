@@ -44,6 +44,7 @@
       await log('Hidden WebView: using timers for screenshot frames');
     }
     const { state, rt, term, snaps, graph, reader } = window.__vc;
+    if (state.language !== 'zh-CN') await cmd('language zh-CN');
     const activeNote = () => graph.notes.find(n => n.id === state.cur);
     const ready = () => rt.mode === 'session' && term.client !== null && term.text().trim().length;
     const links = () => [...document.querySelectorAll('.link-row')];

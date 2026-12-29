@@ -163,6 +163,11 @@ pub fn spawn(
     };
     let program = env::which(&argv[0]).ok_or_else(|| crate::tr_format!("Executable {} not found. Check PATH.", "找不到可执行的 {}，请检查 PATH", argv[0]))?;
     argv[0] = program.display().to_string();
+    // Built-in CLIs already carry their hook. Flags must precede the prompt.
+    let extra = agents::attach(&item.agent, &program, home, &item.id);
+    let attached = if def.command.is_empty() { context } else { extra.is_some() };
+    let extra = extra.unwrap_or_default();
+    argv.extend(extra.args);
 
     if let Some(initial) = prompt {
         if item.agent == "codex" {
@@ -201,13 +206,14 @@ pub fn spawn(
         },
         started_at: poll::now_ms(),
     };
-    let vars = [
+    let mut vars = vec![
         ("VC_SESSION", run.key.clone()),
-        ("VC_CONTEXT_VERSION", if context { "1" } else { "0" }.into()),
+        ("VC_CONTEXT_VERSION", agents::context_version(&item.agent, attached).to_string()),
         ("VC_CARD_ID", item.id.clone()),
         ("VC_AGENT", item.agent.clone()),
         ("VC_STATUS_DIR", dir.display().to_string()),
     ];
+    vars.extend(extra.vars);
     let tmp = run.prepare(&dir, &item.id)?;
     if exists {
         tmux.kill(&name)?;

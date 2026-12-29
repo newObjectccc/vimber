@@ -381,10 +381,100 @@ Linear 随主程序提供。在 Work Station 1.4.1 中按 `s` 打开数据来源
 
 **生效范围**
 
-- Claude Code、Droid、Codex 使用 `UserPromptSubmit`，Pi 使用 `before_agent_start`。连线绑定画布中的会话卡 ID，每次启动再核对当前进程。工作台自动执行的独立进程不读取画布连线。旧版已在运行的进程若显示 `需 :restart`，等手头任务完成后选中会话再重启。Grok 和自定义 CLI 暂不支持自动注入共识。
+- Claude Code、Droid、Codex 使用 `UserPromptSubmit`，Pi 使用 `before_agent_start`。连线绑定画布中的会话卡 ID，每次启动再核对当前进程。工作台自动执行的独立进程不读取画布连线。旧版已在运行的进程若显示 `需 :restart`，等手头任务完成后选中会话再重启。其他 CLI 见[支持共识的 CLI](#支持共识的-cli)。
 - Codex 启动时可能先显示 `Hooks need review`。选择 `Review hooks`，在 `UserPromptSubmit` 中核对应用数据目录下的 `hooks/vc-consensus.sh`，按 `t` 单独信任。也可稍后输入 `/hooks`。跳过或禁用 hook 时不会提供共识。应用不代为授信。
-- 每次最多直接附加 6,000 个正文字符，短文档剩余的额度由长文档使用。节选会带一个按当前连线重新校验的全文读取命令，执行还要遵循该 CLI 的工具权限。
-- 断开后，后续提问不再附加这份文件，原有全文命令也会失效。若所有共识都失效，曾收到共识的会话下次提问会收到一次不含文档内容的失效提示。CLI 仍可能保留或重发历史消息。连线只控制应用主动提供的上下文，无法阻止拥有本机文件权限的程序直接读取目录。
+- 通过 hook 每次最多直接附加 6,000 个正文字符，短文档剩余的额度由长文档使用。节选会带一个按当前连线重新校验的全文读取命令，执行还要遵循该 CLI 的工具权限。
+- 断开后，后续提问不再附加这份文件，原有全文命令也会失效。若所有共识都失效，曾通过 hook 收到共识的会话下次提问会收到一次不含文档内容的失效提示。CLI 仍可能保留或重发历史消息。连线只控制应用主动提供的上下文，无法阻止拥有本机文件权限的程序直接读取目录。
+
+### 支持共识的 CLI
+
+从画布打开会话时，Vimber 只给这一个进程接上共识。它不会修改你的 CLI 配置，你自己的 hook 和指令文件照常生效。
+
+| CLI | 需要做什么 | 接入方式 |
+| --- | --- | --- |
+| Claude Code、Droid、Pi | 无 | 每次提问前由 hook 附上 |
+| Codex | 首次在 `/hooks` 中信任 | 每次提问前由 hook 附上 |
+| GitHub Copilot | 使用 1.0.111 或更新版本 | 每次提问前由 hook 附上 |
+| Qwen Code | 使用 0.14.0 或更新版本 | 每次提问前由 hook 附上 |
+| OpenCode | 使用 1.2.9 或更新版本 | CLI 每次提问都重新读取已连接的文件 |
+| MiMo Code | 无，已用 0.1.0 验证 | CLI 每次提问都重新读取已连接的文件 |
+| Kimi Code、Gemini CLI、ZCode | [在自己的配置里加一次 hook](#添加一次-hook) | 每次提问前由 hook 附上 |
+| Grok Build、Aider、DeepSeek Harness、Devin、Cursor Agent、Crush | 见[手动办法](#手动提供共识) | 暂不支持自动附上 |
+
+- **版本检查**　打开 Copilot、Qwen 和 OpenCode 会话时，Vimber 会运行 `--version`。版本太旧时终端照常打开，但不接共识。
+- **OpenCode 和 MiMo**　它们读取文件后不会回报，所以连线面板显示 `每次提问自动读取`，不会显示 `已提供给 CLI`。单份超过 32 KB 时，只附上一条读取全文的命令，显示 `内容较长 · 按需读取`。登录环境中已设置 `OPENCODE_CONFIG_CONTENT` 或 `MIMOCODE_CONFIG_CONTENT` 时，Vimber 保留你的设置，这类会话收不到共识。
+- **显示 `未接入 · 需另开会话`**　会话启动时没有接上，或 CLI 已经退出。按 `o` 另开会话，再连接共识。新会话仍显示未接入时，请核对版本和上面的环境变量。旧版 Vimber 打开的会话也要另开。
+- **自定义命令**　`agents.json` 中的 `id` 和程序文件名都与原 CLI 一致时也能接入，例如给 `qwen` 加启动参数。换名的包装脚本不会接入。
+
+#### 添加一次 hook
+
+Kimi Code、Gemini CLI 和 ZCode 没有适合单次启动的选项，需要你把下面的内容加到自己的配置中。配置里已有 `hooks` 时请合并，保留原有内容。保存后另开会话。这条命令只在 Vimber 打开的对应会话中附上共识，平时使用这些 CLI 时不输出任何内容。已用 Kimi Code 2.11.1、Gemini CLI 0.74.1 和 ZCode 0.18.4 验证。
+
+Kimi Code 加到 `~/.kimi-code/config.toml` 末尾。
+
+```toml
+[[hooks]]
+event = "UserPromptSubmit"
+command = '[ "$VC_AGENT" != kimi ] || exec "$VC_STATUS_DIR/../hooks/vc-consensus.sh"'
+timeout = 5
+```
+
+Gemini CLI 加到 `~/.gemini/settings.json`。
+
+```json
+{
+  "hooks": {
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "name": "vimber-context",
+            "type": "command",
+            "command": "[ \"$VC_AGENT\" != gemini ] || exec \"$VC_STATUS_DIR/../hooks/vc-consensus.sh\"",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+ZCode 加到 `~/.zcode/cli/config.json`。
+
+```json
+{
+  "hooks": {
+    "enabled": true,
+    "events": {
+      "UserPromptSubmit": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "[ \"$VC_AGENT\" != zcode ] || exec \"$VC_STATUS_DIR/../hooks/vc-consensus.sh\"",
+              "timeoutMs": 5000
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+
+#### 手动提供共识
+
+下列 CLI 还没有可靠的自动接入方式。选中共识卡输入 `:mdpath`，复制文件路径，让 CLI 回答前先读取这个文件。编辑后要提醒它重新读取，画布不显示它是否读过。
+
+| CLI | 暂不支持的原因 |
+| --- | --- |
+| Grok Build | 提问 hook 会运行，但输出[不会交给模型](https://github.com/xai-org/plugin-marketplace/issues/342)。已用 1.0.116 验证 |
+| Aider | 没有提问 hook。启动参数 `--read` 会让你配置中的 `read` 列表失效。在会话里输入一次 `/read-only <文件路径>`，以后每次提问都会读取最新内容 |
+| DeepSeek Harness | 终端界面由第三方提供，插件接口仍是候选版本 0.4.0-rc.1 |
+| Devin | 启动参数 `--config` 会替换你的整份配置。需要登录，未实际验证 |
+| Cursor Agent | [提问 hook](https://cursor.com/docs/hooks) 只能放行或拦截，不能附加内容 |
+| Crush | 提问 hook 的输出会被忽略，上游的[相关改动](https://github.com/charmbracelet/crush/pull/3825)没有合并 |
 
 ## 设置与快捷键
 
@@ -517,7 +607,7 @@ Vimber 从当前终端以及能核实的本次会话近期可见回复里查找�
 - **检测范围**　启动、回到窗口、打开选择器和创建会话时会检测已知命令。选择器打开期间每 3 秒检查一次，切到其他窗口安装工具时也会更新。先查登录 Shell 的 PATH 中的绝对目录，再查 `~/.local/bin`、`~/.bun/bin`、各自的安装目录和 Devin.app 内的 CLI。悬停可看实际命令。检测不会启动候选程序、安装软件或验证登录。
 - **安装后没出现**　若安装脚本修改了 PATH，在选择器里按 `Ctrl+R` 或点击「重新检测」重新读取登录 Shell。未能读取时会保留原路径。只写在 Shell 里的别名或函数需要改成可执行文件，其他启动方式可用下方配置。
 - **DeepSeek Harness**　`dsh` 也可能是同名的分布式 Shell。自动识别要求有 DeepSeek 的包路径或启动器标记，且需先安装 `$DSH_HOME/profiles/tui`（默认 `~/.dsh/profiles/tui`）。仅有 Web 配置时不会自动打开网页。其他命名的终端配置可通过 `agents.json` 指定。
-- **终端接入**　CLI 在项目目录中使用原有终端界面，按 `⌘;` 返回画布、`i` 接回运行中的进程。进程退出后保留原卡，可另开卡片使用 CLI 自己的历史命令。状态按终端活动估计，暂不支持画布恢复历史、草稿自动发送、共识注入和 MCP 创建此类会话。草稿可复制到终端手动发送。上文列出的兼容 CLI 在 Work Station 中另有专用的首条提示与本地交接方式。
+- **终端接入**　CLI 在项目目录中使用原有终端界面，按 `⌘;` 返回画布、`i` 接回运行中的进程。进程退出后保留原卡，可另开卡片使用 CLI 自己的历史命令。状态按终端活动估计，暂不支持画布恢复历史、草稿自动发送和 MCP 创建此类会话。能否使用共识见[支持共识的 CLI](#支持共识的-cli)。草稿可复制到终端手动发送。上文列出的兼容 CLI 在 Work Station 中另有专用的首条提示与本地交接方式。
 
 ## 自定义 agent
 
@@ -555,7 +645,10 @@ VC_THEME_RUNTIME="$HOME/.local/share/nvim/lazy" node test/native/themes.mjs ../.
 npm run test:agents                 # 可重复的本地 CLI 测试程序，覆盖异常、并发、退出和恢复
 npm run test:agents -- --installed  # 额外调用 PATH 中的 claude、codex、pi、droid
 python3 -B test/agents/grok.py      # 复用上一步构建，单独运行已安装的 Grok Build，可用 --grok 指定路径
+python3 -B test/agents/context.py --artifacts ../.e2e/runs/shared-context  # 用已安装的 CLI 核对共识
 ```
+
+`context.py` 需要 nvim。它使用临时 HOME、独立 tmux 和本地模拟模型，在画布上连接、修改、断开共识，每一步都向 CLI 提问，再核对 CLI 实际发出的请求。同时检查长文读取、版本过旧时的提示、本文给出的 hook 配置，以及用户自己的 CLI 配置没有被 Vimber 改动。Droid 需要登录，不在其中。没有安装的 CLI 会跳过。用 `--only qwen kimi` 选择要测的 CLI，用 `--cli "zcode=node /path/to/zcode.cjs"` 指定其他版本或启动命令。
 
 `grok.py` 使用临时 HOME、GROK_HOME、独立 tmux 和本地模拟模型，实际启动已安装的 Grok Build。覆盖复用旧 tmux 时的代理继承、手机纯文字与带图新会话、断线重试、同项目双会话、对话阅读、侧栏复制、交接草稿确认、提问与审批、移动端宿主回复、401、中断、重启恢复与历史缺失。
 

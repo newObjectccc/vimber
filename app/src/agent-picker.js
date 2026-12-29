@@ -1,6 +1,7 @@
 import { tr } from './i18n.js';
 import { esc } from './ansi.js';
 import { keyHint, shortcut } from './bindings/runtime.js';
+import { needsHook, supported } from './consensus.js';
 
 const builtinNames = new Map([
   ['claude', 'Claude Code'], ['codex', 'Codex'], ['droid', 'Droid'], ['pi', 'Pi'], ['grok', 'Grok Build'],
@@ -39,7 +40,11 @@ export function agentMenu(agents, picker, last, refreshing, warning) {
     const hint = !a.available ? a.issue ? tr('Missing tui configuration') : tr('Not found')
       : a.detected ? a.id
       : a.command?.length ? tr('Custom') : tr('Built-in');
-    const title = [command, a.issue || (a.detected ? tr('Terminal only. Automatic sending and shared context are unavailable.') : '')].filter(Boolean).join('\n');
+    const limits = !a.detected ? ''
+      : needsHook(a.id) ? tr('Terminal only. Shared context needs a hook that you add once, see the README. Automatic sending is unavailable.')
+      : supported({ agent: a.id }) ? tr('Terminal only. Shared context is supported, see the README for required versions. Automatic sending is unavailable.')
+      : tr('Terminal only. Automatic sending and shared context are unavailable.');
+    const title = [command, a.issue || limits].filter(Boolean).join('\n');
     const active = selected === a.id;
     return `<button type="button" class="agent-option${active ? ' sel' : ''}" data-cli="${esc(a.id)}"
       title="${esc(title)}" aria-current="${active}" aria-disabled="${!plan && !a.available}">

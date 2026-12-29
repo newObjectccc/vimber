@@ -11,7 +11,9 @@ use serde_json::{json, Value};
 
 use crate::{codex, env, history};
 
+mod context;
 mod discovery;
+pub use context::{attach, context_version, reads_files};
 pub use discovery::unavailable;
 pub(crate) use discovery::{manual_pickup, MANUAL_PICKUP};
 
@@ -227,6 +229,7 @@ pub fn write_hooks(home: &Path) -> std::io::Result<Hooks> {
     events.push(("StopFailure", false));
     settings(&hooks.claude_failures, &events)?;
     install(&hooks.pi, PI_EXTENSION.as_bytes(), 0o600)?;
+    context::write_copilot_plugin(&dir.join("copilot"), &hooks.consensus)?;
     Ok(hooks)
 }
 

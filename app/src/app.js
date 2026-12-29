@@ -51,7 +51,7 @@ import { createForks } from './fork.js';
 import { forkLabel } from './fork-model.js';
 import { createKeyboard } from './keyboard.js';
 import { isConsensus, consensusGraph, toLayout, fromLayout, pair, connected, supported, setLinked,
-  delivery, connections, linkPath, noteBody, port } from './consensus.js';
+  delivery, deliverySummary, connections, linkPath, noteBody, port } from './consensus.js';
 import { createLinkPicker, LINK_MENU } from './link-picker.js';
 import './consensus.css';
 
@@ -2660,8 +2660,7 @@ function tabsHtml() {
   }
   const status = statusOf(c);
   const linked = connected(graph, c);
-  const states = linked.map(n => delivery(c, n, files.get(n.id), snaps.get(c.id)));
-  const receipt = states.find(label => !label.startsWith(tr('Provided'))) || states.find(label => label.includes(tr('Excerpt'))) || states[0];
+  const receipt = deliverySummary(c, linked, files, snaps.get(c.id));
   return `<span class="path workspace-name" style="--ws-color:${esc(w.color)}">${esc(titleOf(c))}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}${questionBadge(snaps.get(c.id))}</span><span class="spacer"></span>`
     + (linked.length ? `<span class="session-notes">${tr('Context {0} · {1}', linked.length, receipt)}</span>` : '')
     + plugins.canvas.badge(c)

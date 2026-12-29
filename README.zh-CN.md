@@ -30,7 +30,8 @@
 
 1. 输入 `:add ~/项目目录`，按 `Enter` 添加选中的目录。没有匹配项时会创建目录并添加项目。按 `o` 选择一个 CLI，创建会话。
 2. 在画布上用 `h j k l` 选择卡片。按 `Enter` 只读浏览，按 `i` 进入终端。按 `⌘;` 回到画布，终端继续运行。
-3. 按 `Space P` 或输入 `:plugins` 查看已安装的插件。没有选装插件时也能使用画布。若要连接手机，见 [Vimber Pocket](app/pocket/README.zh-CN.md) 和[中继服务](relay/README.zh-CN.md)。
+3. 按 `Space d` 写一份共识，再按 `Space l` 连到会话，下次提问就会带上它。见[支持共识的 CLI](app/README.zh-CN.md#支持共识的-cli)。
+4. 按 `Space P` 或输入 `:plugins` 查看已安装的插件。没有选装插件时也能使用画布。若要连接手机，见 [Vimber Pocket](app/pocket/README.zh-CN.md) 和[中继服务](relay/README.zh-CN.md)。
 
 ## 从一条工单到一次提交
 

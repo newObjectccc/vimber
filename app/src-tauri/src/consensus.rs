@@ -1,11 +1,13 @@
 //! A Markdown file is the source of truth for its contents. A prompt reads the most
 //! recent atomically saved graph by canvas card id, even after the GUI quits.
+//! CLIs without a prompt hook that reread instruction files get a folder of
+//! links to the same Markdown, kept in step with every saved graph.
 //! No project-wide instructions, per-agent file copies, or keystroke injection.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{symlink, DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -35,6 +37,8 @@ pub struct Preview {
 struct Card {
     id: String,
     ws: String,
+    #[serde(default)]
+    agent: String,
     #[serde(default)]
     consensus: Vec<String>,
     #[serde(default, rename = "linkVersion")]
@@ -202,7 +206,7 @@ pub fn preview(home: &Path, note: &Note, editing: bool) -> Preview {
     out
 }
 
-fn linked(home: &Path, id: &str) -> Option<(Card, Vec<Note>)> {
+fn graph(home: &Path) -> Option<Graph> {
     // This is a read-only hook: do not use store::load, which repairs broken files.
     // The graph also holds terminal previews. Parse from memory to avoid
     // single-byte file reads for each character of those skipped previews.
@@ -210,7 +214,11 @@ fn linked(home: &Path, id: &str) -> Option<(Card, Vec<Note>)> {
     // This hook is a separate process. Read the preference from the same
     // snapshot as the links, without creating or repairing any profile files.
     crate::language::set(state.language.as_str());
-    let mut matches = state.cards.into_iter().filter(|c| c.id == id);
+    Some(state)
+}
+
+fn linked<'a>(state: &'a Graph, id: &str) -> Option<(&'a Card, Vec<&'a Note>)> {
+    let mut matches = state.cards.iter().filter(|c| c.id == id);
     let card = matches.next()?;
     if matches.next().is_some() {
         return None;
@@ -218,19 +226,120 @@ fn linked(home: &Path, id: &str) -> Option<(Card, Vec<Note>)> {
     let mut seen = HashSet::new();
     let notes = state
         .notes
-        .into_iter()
-        .filter(|n| n.ws == card.ws && card.consensus.contains(&n.id) && seen.insert(n.id.clone()))
+        .iter()
+        .filter(|n| n.ws == card.ws && card.consensus.contains(&n.id) && seen.insert(&n.id))
         .collect::<Vec<_>>();
     Some((card, notes))
 }
 
+/// The folder a CLI reads by itself on every prompt. It exists only while
+/// something is linked to the card.
+pub fn folder(home: &Path, card: &str) -> PathBuf {
+    home.join("context").join(card)
+}
+
+const GUIDE: &str = "vimber.md";
+
+/// Take away what an earlier graph offered. Leave anything that is not ours.
+fn clear(dir: &Path, keep: &HashSet<&str>) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_str().unwrap_or_default();
+        let ours = name == GUIDE || name.starts_with("md-") || name.ends_with(".tmp");
+        if ours && !keep.contains(name) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Follow the graph that was just saved. Edits need no update, because each
+/// entry is a link to the original note.
+pub fn sync(home: &Path, state: &serde_json::Value) {
+    let state = Graph::deserialize(state).unwrap_or_default();
+    let root = home.join("context");
+    if root.is_symlink() {
+        return;
+    }
+    let mut kept = HashSet::new();
+    for card in state.cards.iter().filter(|c| crate::agents::reads_files(&c.agent) && crate::history::valid_card(&c.id)) {
+        let Some((_, notes)) = linked(&state, &card.id).filter(|(_, notes)| !notes.is_empty()) else { continue };
+        kept.insert(card.id.as_str());
+        let _ = share(home, &folder(home, &card.id), &notes);
+    }
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if !path.is_symlink() && !entry.file_name().to_str().is_some_and(|name| kept.contains(name)) {
+            clear(&path, &HashSet::new());
+            let _ = fs::remove_dir(path);
+        }
+    }
+}
+
+fn share(home: &Path, dir: &Path, notes: &[&Note]) -> std::io::Result<()> {
+    let files: Vec<_> = notes.iter().filter_map(|n| Some((format!("{}.md", n.id), n.file(home).ok()?, *n))).collect();
+    if dir.is_symlink() {
+        fs::remove_file(dir)?;
+    }
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    // Unlinking must take effect even if something below fails.
+    clear(dir, &files.iter().map(|(name, ..)| name.as_str()).chain([GUIDE]).collect());
+    // The CLI can read this folder at any moment. Only complete files get an .md name.
+    let write = |name: &str, text: &str| {
+        let path = dir.join(name);
+        if !path.is_symlink() && fs::read_to_string(&path).is_ok_and(|old| old == text) {
+            return Ok(());
+        }
+        let tmp = dir.join(format!("{}.tmp", Uuid::new_v4()));
+        fs::write(&tmp, text)?;
+        fs::rename(tmp, path)
+    };
+    write(GUIDE, crate::language::text(
+        "# Shared context from Vimber\n\nThe user linked the Markdown files in this folder to this session. Every prompt includes their current saved text. Follow the current text and disregard earlier versions. The user has unlinked any file that is no longer included. Do not reuse or reread it.\n",
+        "# Vimber 会话共识\n\n本文件夹里的 Markdown 由用户连接到本会话，每次提问都附上当前已保存的内容。请以当前内容为准，不沿用旧版本。没有再附上的文件表示用户已断开，请勿沿用或重新读取。\n",
+    ))?;
+    for (name, target, note) in files {
+        let path = dir.join(&name);
+        match read(home, note) {
+            // The canvas shows this note as unavailable. A CLI must not get it either.
+            Err(_) if fs::symlink_metadata(&target).is_ok() => {
+                let _ = fs::remove_file(path);
+            }
+            Ok(doc) if doc.bytes > HEAD as u64 => write(&name, &crate::tr_format!(
+                "This linked document is too long to include here. Before you answer, run \"$VC_STATUS_DIR/../hooks/vc-consensus.sh\" {} to read its current full text.\n", "这份共识较长，未直接附上。回答前请运行 \"$VC_STATUS_DIR/../hooks/vc-consensus.sh\" {} 读取当前全文。\n",
+                note.id
+            ))?,
+            // A missing note works again as soon as the user restores it.
+            _ if fs::read_link(&path).is_ok_and(|old| old == target) => {}
+            _ => {
+                let tmp = dir.join(format!("{}.tmp", Uuid::new_v4()));
+                symlink(&target, &tmp)?;
+                fs::rename(tmp, &path)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What the folder really offers right now. False marks a pointer to a long note.
+pub fn shared_files(home: &Path, card: &str) -> BTreeMap<String, bool> {
+    fs::read_dir(folder(home, card))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| Some((entry.file_name().to_str()?.strip_suffix(".md")?.to_owned(), entry.path().is_symlink())))
+        .filter(|(id, _)| id.starts_with("md-"))
+        .collect()
+}
+
 fn context(home: &Path, id: &str) -> Option<(String, Receipt)> {
-    let (card, notes) = linked(home, id)?;
-    let mut ack = Receipt { version: card.link_version, ..Default::default() };
+    let state = graph(home)?;
+    let (card, notes) = linked(&state, id)?;
+    let mut ack = Receipt { version: card.link_version.clone(), ..Default::default() };
     let docs = notes
         .into_iter()
         .filter_map(|note| {
-            let doc = read(home, &note).ok()?;
+            let doc = read(home, note).ok()?;
             (!doc.data.trim().is_empty()).then_some((note, doc))
         })
         .collect::<Vec<_>>();
@@ -258,7 +367,7 @@ fn context(home: &Path, id: &str) -> Option<(String, Receipt)> {
             ));
         }
         parts.push(part);
-        ack.files.insert(note.id, doc.revision);
+        ack.files.insert(note.id.clone(), doc.revision);
     }
     if parts.is_empty() {
         // Some CLIs replay past hook messages. Supersede those once, without
@@ -279,9 +388,12 @@ fn context(home: &Path, id: &str) -> Option<(String, Receipt)> {
 }
 
 // Droid reads the display flag and additionalContext from the same object.
-// With no links other agents still expect empty stdout.
-fn prompt_output(text: Option<&str>, droid: bool) -> Option<serde_json::Value> {
+// Copilot ignores the nested form. With no links other agents still expect
+// empty stdout.
+fn prompt_output(text: Option<&str>, agent: &str) -> Option<serde_json::Value> {
+    let droid = agent == "droid";
     let mut output = match text {
+        Some(text) if agent == "copilot" => json!({"additionalContext":text}),
         Some(text) => json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":text}}),
         None if droid => json!({}),
         None => return None,
@@ -312,7 +424,8 @@ pub fn emit(requested: Option<String>) {
         _ => return,
     }
     if let Some(wanted) = requested {
-        let Some((_, notes)) = linked(home, &id) else { return };
+        let Some(state) = graph(home) else { return };
+        let Some((_, notes)) = linked(&state, &id) else { return };
         let Some(note) = notes.iter().find(|n| n.id == wanted) else { return };
         if let Ok(path) = note.existing_file(home) {
             if let Ok(mut file) = File::open(path) {
@@ -321,9 +434,9 @@ pub fn emit(requested: Option<String>) {
         }
         return;
     }
-    let droid = std::env::var("VC_AGENT").as_deref() == Ok("droid");
+    let agent = std::env::var("VC_AGENT").unwrap_or_default();
     let prompt = context(home, &id);
-    let Some(payload) = prompt_output(prompt.as_ref().map(|(text, _)| text.as_str()), droid) else { return };
+    let Some(payload) = prompt_output(prompt.as_ref().map(|(text, _)| text.as_str()), &agent) else { return };
     if writeln!(std::io::stdout().lock(), "{payload}").is_ok() {
         if let Some((_, receipt)) = prompt {
             save_receipt(home, &id, &receipt);
@@ -334,7 +447,6 @@ pub fn emit(requested: Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::symlink;
 
     struct Fixture(PathBuf);
 
@@ -363,14 +475,19 @@ mod tests {
 
     #[test]
     fn only_droid_suppresses_success_with_or_without_prompt_context() {
-        assert_eq!(prompt_output(None, true), Some(json!({"suppressOutput":true})));
-        assert_eq!(prompt_output(None, false), None);
+        assert_eq!(prompt_output(None, "droid"), Some(json!({"suppressOutput":true})));
+        for agent in ["claude", "codex", "qwen", "copilot"] {
+            assert_eq!(prompt_output(None, agent), None);
+        }
         let text = "# 约定\n引号 \" 和 {括号} 原样保留。";
         let context = json!({"hookEventName":"UserPromptSubmit", "additionalContext":text});
-        assert_eq!(prompt_output(Some(text), true), Some(json!({
+        assert_eq!(prompt_output(Some(text), "droid"), Some(json!({
             "suppressOutput":true, "hookSpecificOutput":context
         })));
-        assert_eq!(prompt_output(Some(text), false), Some(json!({"hookSpecificOutput":context})));
+        for agent in ["claude", "codex", "qwen", "gemini", "kimi", "zcode"] {
+            assert_eq!(prompt_output(Some(text), agent), Some(json!({"hookSpecificOutput":context})));
+        }
+        assert_eq!(prompt_output(Some(text), "copilot"), Some(json!({"additionalContext":text})));
     }
 
     #[test]
@@ -441,6 +558,115 @@ mod tests {
         fs::remove_file(b.existing_file(&f.0).unwrap()).unwrap();
         assert!(context(&f.0, "other").is_none());
         assert_eq!(context(&f.0, "main").unwrap().1.files.len(), 1);
+    }
+
+    #[test]
+    fn files_read_by_a_cli_follow_the_saved_graph_and_the_original_note() {
+        let f = Fixture::new();
+        let a = f.note("/a", "共识甲");
+        let b = f.note("/a", "共识乙");
+        let c = f.note("/b", "其他项目");
+        let notes = json!([{"id":a.id,"ws":"/a"},{"id":b.id,"ws":"/a"},{"id":c.id,"ws":"/b"}]);
+        let save = |agent: &str, links: &[&str]| f.save(json!({
+            "cards":[{"id":"one","ws":"/a","agent":agent,"consensus":links},
+                {"id":"other","ws":"/a","agent":"mimo","consensus":[b.id]},
+                {"id":"plain","ws":"/a","agent":"opencode"}],
+            "notes":notes,
+            "archive":[{"id":"old","ws":"/a","agent":"opencode","consensus":[a.id]}]
+        }));
+        let dir = folder(&f.0, "one");
+        let text = |id: &str| fs::read_to_string(dir.join(format!("{id}.md"))).unwrap();
+        save("opencode", &[&a.id, &b.id, &c.id, "missing"]);
+        assert_eq!(shared_files(&f.0, "one"), BTreeMap::from([(a.id.clone(), true), (b.id.clone(), true)]));
+        assert_eq!(fs::metadata(&dir).unwrap().mode() & 0o077, 0);
+        assert!(text("vimber").starts_with("# Shared context from Vimber"));
+        assert!(text(&a.id).contains("共识甲"));
+        assert!(!folder(&f.0, "plain").exists() && !folder(&f.0, "old").exists());
+        // An editor may write in place or replace the file. Neither needs another save.
+        let note = a.existing_file(&f.0).unwrap();
+        fs::write(&note, "# edited\n").unwrap();
+        assert_eq!(text(&a.id), "# edited\n");
+        fs::write(note.with_extension("new"), "# replaced\n").unwrap();
+        fs::rename(note.with_extension("new"), &note).unwrap();
+        assert_eq!(text(&a.id), "# replaced\n");
+        save("opencode", &[&b.id]);
+        assert_eq!(shared_files(&f.0, "one"), BTreeMap::from([(b.id.clone(), true)]));
+        assert!(note.exists());
+        save("opencode", &[]);
+        assert!(!dir.exists() && folder(&f.0, "other").exists());
+        save("claude", &[&a.id]);
+        assert!(!dir.exists());
+        f.save(json!({"cards":"unreadable"}));
+        assert!(!folder(&f.0, "other").exists() && note.exists());
+    }
+
+    #[test]
+    fn unlinking_survives_foreign_entries_and_never_deletes_them() {
+        let f = Fixture::new();
+        let a = f.note("/a", "共识甲");
+        let b = f.note("/a", "共识乙");
+        let save = |links: &[&str]| f.save(json!({"cards":[{"id":"one","ws":"/a","agent":"opencode","consensus":links}],
+            "notes":[{"id":a.id,"ws":"/a"},{"id":b.id,"ws":"/a"}]}));
+        let dir = folder(&f.0, "one");
+        save(&[&a.id, &b.id]);
+        let foreign = [dir.join("0/notes.txt"), dir.join("own.md"), f.0.join("context/theirs/readme.md")];
+        for path in &foreign {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "theirs").unwrap();
+        }
+        save(&[&b.id]);
+        assert_eq!(shared_files(&f.0, "one"), BTreeMap::from([(b.id.clone(), true)]));
+        save(&[]);
+        assert!(shared_files(&f.0, "one").is_empty() && !dir.join(GUIDE).exists());
+        assert!(foreign.iter().all(|path| fs::read_to_string(path).unwrap() == "theirs"));
+
+        // A folder that points elsewhere, here at the notes themselves, is replaced and not followed.
+        let notes = a.existing_file(&f.0).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        symlink(notes.parent().unwrap(), &dir).unwrap();
+        save(&[]);
+        assert!(notes.exists() && b.existing_file(&f.0).is_ok());
+        save(&[&a.id]);
+        assert!(!dir.is_symlink() && b.existing_file(&f.0).is_ok());
+        assert_eq!(shared_files(&f.0, "one"), BTreeMap::from([(a.id.clone(), true)]));
+    }
+
+    #[test]
+    fn long_missing_and_redirected_notes_are_not_offered_as_full_text() {
+        let f = Fixture::new();
+        let a = f.note("/a", "长");
+        let path = a.existing_file(&f.0).unwrap();
+        let graph = json!({"cards":[{"id":"one","ws":"/a","agent":"opencode","consensus":[a.id]}],
+            "notes":[{"id":a.id,"ws":"/a"}]});
+        let entry = folder(&f.0, "one").join(format!("{}.md", a.id));
+        crate::language::set(Some("zh-CN"));
+        fs::write(&path, "长".repeat(HEAD)).unwrap();
+        f.save(graph.clone());
+        assert_eq!(shared_files(&f.0, "one"), BTreeMap::from([(a.id.clone(), false)]));
+        let pointer = fs::read_to_string(&entry).unwrap();
+        assert!(pointer.contains(&format!("vc-consensus.sh\" {} ", a.id)) && !pointer.contains("长长"));
+        assert!(fs::read_to_string(folder(&f.0, "one").join(GUIDE)).unwrap().starts_with("# Vimber 会话共识"));
+        fs::write(&path, "短").unwrap();
+        f.save(graph.clone());
+        assert_eq!(shared_files(&f.0, "one"), BTreeMap::from([(a.id.clone(), true)]));
+        assert_eq!(fs::read_to_string(&entry).unwrap(), "短");
+        fs::remove_file(&path).unwrap();
+        assert!(shared_files(&f.0, "one").is_empty());
+        fs::write(&path, "restored").unwrap();
+        assert_eq!(shared_files(&f.0, "one").len(), 1);
+        // The canvas calls this one unavailable, so nobody may read it.
+        fs::write(&path, b"\xff\xfe not UTF-8").unwrap();
+        assert!(preview(&f.0, &a, false).error.is_some());
+        f.save(graph.clone());
+        assert!(shared_files(&f.0, "one").is_empty() && !entry.is_symlink());
+        fs::remove_file(&path).unwrap();
+        symlink(f.0.join("state.json"), &path).unwrap();
+        f.save(graph.clone());
+        assert!(shared_files(&f.0, "one").is_empty() && !entry.is_symlink());
+        // Ids that are ambiguous or could leave the folder are never used as paths.
+        let item = &graph["cards"][0];
+        f.save(json!({"cards":[item, item, {"id":"../out","ws":"/a","agent":"opencode","consensus":[a.id]}],"notes":graph["notes"]}));
+        assert!(!folder(&f.0, "one").exists() && !f.0.join("out").exists());
     }
 
     #[test]

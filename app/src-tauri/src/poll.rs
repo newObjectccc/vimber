@@ -1,6 +1,6 @@
 //! One snapshot of every hosted agent: process state, last screen, hook event.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::tmux::Tmux;
-use crate::{codex, consensus, grok, history, run::Run, session_log};
+use crate::{agents, codex, consensus, grok, history, run::Run, session_log};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +43,9 @@ pub struct Snapshot {
     pub warning: Option<String>,
     pub context_ready: bool,
     pub receipt: Option<consensus::Receipt>,
+    // Notes a CLI reads by itself. False means it only gets a pointer to a long one.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub shared_files: BTreeMap<String, bool>,
 }
 
 #[derive(Serialize)]
@@ -66,7 +69,7 @@ struct Pane {
     activity: u64,
     pid: u32,
     copying: bool,
-    context_ready: bool,
+    context_version: u8,
 }
 
 fn panes(tmux: &Tmux) -> Result<HashMap<String, Pane>, String> {
@@ -83,7 +86,7 @@ fn panes(tmux: &Tmux) -> Result<HashMap<String, Pane>, String> {
                 activity: f.next()?.parse::<u64>().ok()? * 1000,
                 pid: f.next()?.parse().ok()?,
                 copying: f.next() == Some("copy-mode"),
-                context_ready: f.next() == Some("1"),
+                context_version: f.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             };
             Some((name, pane))
         })
@@ -413,9 +416,12 @@ impl Monitor {
                 if let Some(p) = panes.get(&name) {
                     snap.exists = true;
                     snap.dead = p.dead;
-                    snap.context_ready = p.context_ready;
+                    snap.context_ready = p.context_version == agents::context_version(&item.agent, true);
                     if !notes.is_empty() && history::valid_card(&item.id) {
                         snap.receipt = consensus::receipt(home, &item.id);
+                        if agents::reads_files(&item.agent) {
+                            snap.shared_files = consensus::shared_files(home, &item.id);
+                        }
                     }
                     snap.exit_code = p.exit_code;
                     snap.activity = p.activity;

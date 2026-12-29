@@ -25,8 +25,22 @@ pub fn load(home: &Path) -> Result<Option<Value>, String> {
     }
 }
 
+// The folders that some CLIs read must match the graph saved last.
+static ORDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn save(home: &Path, state: &Value) -> Result<(), String> {
-    save_json(home, "state.json", state)
+    let _order = ORDER.lock().unwrap_or_else(|e| e.into_inner());
+    save_json(home, "state.json", state)?;
+    crate::consensus::sync(home, state);
+    Ok(())
+}
+
+/// Notes or this app may have changed since the last save.
+pub fn sync(home: &Path) {
+    let _order = ORDER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Ok(Some(state)) = load(home) {
+        crate::consensus::sync(home, &state);
+    }
 }
 
 pub(crate) fn save_json(home: &Path, name: &str, state: &Value) -> Result<(), String> {

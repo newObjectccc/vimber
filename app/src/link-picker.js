@@ -1,5 +1,5 @@
 import { tr, localize } from './i18n.js';
-import { isConsensus, pair, targets, filterLinkTargets, linkRows } from './consensus.js';
+import { isConsensus, pair, targets, filterLinkTargets, linkRows, deliveryHint } from './consensus.js';
 import { html, text } from './canvas-dom.js';
 import { esc } from './ansi.js';
 import { shortcut, keyHint } from './bindings/runtime.js';
@@ -17,7 +17,7 @@ localize(() => {
       <button class="link-clear" aria-label="${tr('Clear search field')}" hidden>${icon('x', 14)}</button><kbd>/</kbd>
     </div>
     <div id="link-list" class="link-list" role="group"></div>
-    <p>${tr('Linked sessions read saved context on the next prompt. Unlinking keeps history.')}</p>
+    <p></p>
     <div class="keys"></div>`;
 });
 
@@ -62,6 +62,9 @@ export function createLinkPicker(pop, { rt, graph, files, snaps, titleOf, highli
       html(list, content);
       list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
     }
+    const { card, note } = pair(m.source, selected) || {};
+    text(find('p'), card && deliveryHint(card, note, files.get(note.id), snaps.get(card.id))
+      || tr('Linked sessions read saved context on the next prompt. Unlinking keeps history.'));
     const action = m.detachOnly ? tr('Disconnect') : tr('Link or unlink');
     const scope = m.searching ? 'linkFind' : 'links';
     const step = shortcut(scope + '.down') + ' ' + shortcut(scope + '.up');

@@ -104,6 +104,7 @@ fn init(app: State<'_, App>) -> Result<Init, String> {
     let core = app.core()?;
     let state = store::load(&core.home)?;
     language::restore(state.as_ref());
+    store::sync(&core.home);
     let (agents, warning) = agents::list(&core.home);
     Ok(Init {
         user_home: env::home_dir().display().to_string(),
@@ -167,9 +168,8 @@ fn plugin_host(app: State<'_, App>, request: station::Request) -> Result<Value, 
 
 #[tauri::command(async)]
 fn save_state(app: State<'_, App>, state: Value) -> Result<(), String> {
-    store::save(&app.core()?.home, &state)?;
     language::restore(Some(&state));
-    Ok(())
+    store::save(&app.core()?.home, &state)
 }
 
 #[tauri::command(async)]

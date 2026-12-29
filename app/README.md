@@ -99,7 +99,97 @@ Choose `Space F`, `:fork` or sidebar `c`. For example, use `:fork pi,claude`, se
 
 Write the next instruction in a draft, then preview the target and text before submitting. Keep personal notes private. For shared context create Markdown with `Space d` or `:md Release notes`. Use `e` to edit in Neovim, `:w` to save and `:wq` to save and quit. Only saved text is shared. Use `:mdpath` and `⌘C` to copy the path.
 
-Link from the document or session with `Space l`, `gl` or `:link`. `:unlink` lists existing links. Check the affected sessions before changing links. Automatic delivery depends on CLI hook support. Removing a link changes future prompts and cannot recall information already sent. Template fields accept English names such as `{{project}}` and `{{title}}` as well as their established Chinese equivalents. Keep custom template content unchanged when switching languages.
+Link from the document or session with `Space l`, `gl` or `:link`. `:unlink` lists existing links. Check the affected sessions before changing links. Automatic delivery depends on the CLI. See [which ones support it](#clis-that-support-shared-context). Removing a link changes future prompts and cannot recall information already sent. Template fields accept English names such as `{{project}}` and `{{title}}` as well as their established Chinese equivalents. Keep custom template content unchanged when switching languages.
+
+### CLIs that support shared context
+
+When you open a session from the canvas, Vimber connects shared context to that one process. It never edits your CLI configuration. Your own hooks and instruction files keep working.
+
+| CLI | What you need | How it works |
+| --- | --- | --- |
+| Claude Code, Droid, Pi | Nothing | A hook adds the text before every prompt |
+| Codex | Trust the hook once in `/hooks` | A hook adds the text before every prompt |
+| GitHub Copilot | 1.0.111 or later | A hook adds the text before every prompt |
+| Qwen Code | 0.14.0 or later | A hook adds the text before every prompt |
+| OpenCode | 1.2.9 or later | The CLI rereads the linked files on every prompt |
+| MiMo Code | Nothing, tested with 0.1.0 | The CLI rereads the linked files on every prompt |
+| Kimi Code, Gemini CLI, ZCode | [One hook in your own settings](#add-the-hook-once) | A hook adds the text before every prompt |
+| Grok Build, Aider, DeepSeek Harness, Devin, Cursor Agent, Crush | See [the manual way](#share-a-document-by-hand) | No automatic delivery yet |
+
+- **Version check**: Vimber runs `--version` when you open a Copilot, Qwen or OpenCode session. An older release still opens, without shared context.
+- **OpenCode and MiMo**: these CLIs do not report what they read. The link panel shows `Read on every prompt` and never `Provided to CLI`. A document over 32 KB is replaced by a command that prints the full text, shown as `Long · Read on demand`. If your login environment already sets `OPENCODE_CONFIG_CONTENT` or `MIMOCODE_CONFIG_CONTENT`, Vimber keeps your value and that session receives no shared context.
+- **`Not connected · Open a new session`**: the session started without shared context, or the CLI has exited. Press `o` to open a new one and link the document again. If that one is not connected either, check the version and the variables above. Sessions opened by an older Vimber also need a new one.
+- **Custom commands**: an entry in `agents.json` works when both its `id` and the program file name match the original CLI, for example to add flags to `qwen`. A wrapper with another name is not connected.
+
+#### Add the hook once
+
+Kimi Code, Gemini CLI and ZCode have no suitable option for a single launch, so add the following to your own settings. If the file already has `hooks`, merge them and keep what is there. Save, then open a new session. The command only adds context in the matching session opened by Vimber. It prints nothing when you use the CLI elsewhere. Tested with Kimi Code 2.11.1, Gemini CLI 0.74.1 and ZCode 0.18.4.
+
+For Kimi Code, append this to `~/.kimi-code/config.toml`.
+
+```toml
+[[hooks]]
+event = "UserPromptSubmit"
+command = '[ "$VC_AGENT" != kimi ] || exec "$VC_STATUS_DIR/../hooks/vc-consensus.sh"'
+timeout = 5
+```
+
+For Gemini CLI, add this to `~/.gemini/settings.json`.
+
+```json
+{
+  "hooks": {
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "name": "vimber-context",
+            "type": "command",
+            "command": "[ \"$VC_AGENT\" != gemini ] || exec \"$VC_STATUS_DIR/../hooks/vc-consensus.sh\"",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+For ZCode, add this to `~/.zcode/cli/config.json`.
+
+```json
+{
+  "hooks": {
+    "enabled": true,
+    "events": {
+      "UserPromptSubmit": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "[ \"$VC_AGENT\" != zcode ] || exec \"$VC_STATUS_DIR/../hooks/vc-consensus.sh\"",
+              "timeoutMs": 5000
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+
+#### Share a document by hand
+
+These CLIs have no reliable automatic route yet. Select the document, enter `:mdpath`, copy the path and ask the CLI to read that file before it answers. Ask again after you edit it. The canvas cannot show whether it was read.
+
+| CLI | Why it is not automatic |
+| --- | --- |
+| Grok Build | The prompt hook runs, but its output [never reaches the model](https://github.com/xai-org/plugin-marketplace/issues/342). Tested with 1.0.116. |
+| Aider | It has no prompt hook, and `--read` disables the `read` list in your own configuration. Enter `/read-only <file path>` once in the session. Every later prompt includes the latest text. |
+| DeepSeek Harness | The terminal UI comes from a third party and the plugin API is still a release candidate, 0.4.0-rc.1. |
+| Devin | `--config` replaces your whole configuration. It needs a login and has not been tested. |
+| Cursor Agent | A [prompt hook](https://cursor.com/docs/hooks) can allow or block a prompt but cannot add text. |
+| Crush | The output of the prompt hook is ignored. A [change upstream](https://github.com/charmbracelet/crush/pull/3825) was not merged. |
 
 ## Review with Codediff
 
@@ -151,4 +241,8 @@ python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html
 python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html-installed --installed
 ```
 
-To check English defaults, Chinese persistence and signed plugins in a native window, place verified `work-station.vimber` and `codediff.vimber` in a `Plugins/` folder beside the test binary. Then run `node test/native/language.mjs "$(mktemp -d)"`. See the [Pocket checks](pocket/README.md#local-regression), [MCP checks](MCP.md#test-from-the-app-directory) and [official driver checks](plugins/DRIVERS.md#native-checks) for other flows.
+To check English defaults, Chinese persistence and signed plugins in a native window, place verified `work-station.vimber` and `codediff.vimber` in a `Plugins/` folder beside the test binary. Then run `node test/native/language.mjs "$(mktemp -d)"`.
+
+To check [shared context](#clis-that-support-shared-context) with the CLIs on your PATH, build with `cargo build --release --features e2e,tauri/custom-protocol` in `src-tauri/`, then run `python3 -B test/agents/context.py --artifacts "$(mktemp -d)"`. It needs Python 3.9 or later, tmux and Neovim. It links, edits and unlinks a document on the canvas and compares what each CLI sends to a local stand-in model, inside a temporary home folder and a private tmux server. Droid is left out because it needs a login. Use `--only qwen kimi` to choose CLIs and `--cli "zcode=node /path/to/zcode.cjs"` to test another version or command.
+
+See the [Pocket checks](pocket/README.md#local-regression), [MCP checks](MCP.md#test-from-the-app-directory) and [official driver checks](plugins/DRIVERS.md#native-checks) for other flows.

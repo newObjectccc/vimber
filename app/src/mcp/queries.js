@@ -26,8 +26,12 @@ const deliveryNext = {
   empty: 'Check that a non-empty document has been saved in nvim.',
   inactive: 'The CLI is inactive. Wait for a user-approved start or resume.',
   restart_required: 'Ask the user to inspect :restart on the desktop before proceeding.',
+  setup_required: 'This CLI needs a hook that only the user can add. Point them to the shared context section of the Vimber README. Never edit CLI settings for them.',
+  reopen_required: 'This session ended or started without shared context and cannot receive it. Ask the user to open a new session, and to check the CLI version listed in the Vimber README if the state stays the same.',
   excerpt: 'The CLI received an excerpt. Use get_consensus to verify missing context.',
   supplied: 'The CLI hook supplied this revision. Verify the actual response separately.',
+  live: 'The CLI rereads the saved document for every prompt and sends no receipt. Verify the actual response separately.',
+  on_demand: 'The document is long, so the CLI only receives a command that prints it. Use get_consensus to verify missing context.',
   check_hooks: 'Ask the user to review /hooks in Codex. Never approve it automatically.',
   next_prompt: 'The current revision has not been acknowledged. Check again after a user-approved prompt.',
 };

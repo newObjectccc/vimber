@@ -2,6 +2,7 @@ import { tr, localize } from './i18n.js';
 import { W, H, center, order } from './model.js';
 import { esc } from './ansi.js';
 import { shortcut } from './bindings/runtime.js';
+import { builtinAgents } from './agent-status.js';
 
 export const isConsensus = node => node?.kind === 'markdown';
 // Canvas operations (including groups, ordering and undo) see every card.
@@ -41,7 +42,15 @@ export function fromLayout({ cards, notes, archive, archivedNotes, ...rest }) {
   return { ...rest, cards: join(cards, notes), archive: join(archive, archivedNotes) };
 }
 
-export const supported = card => !card?.kind && ['claude', 'droid', 'pi', 'codex'].includes(card?.agent);
+// Prompt hooks leave a receipt. OpenCode and MiMo reread linked files by
+// themselves. The last group needs a hook that only the user can add.
+const channels = new Map([
+  ...['claude', 'droid', 'pi', 'codex', 'qwen', 'copilot'].map(id => [id, 'hook']),
+  ...['opencode', 'mimo'].map(id => [id, 'files']),
+  ...['kimi', 'gemini', 'zcode'].map(id => [id, 'setup']),
+]);
+export const supported = card => !card?.kind && channels.has(card?.agent);
+export const needsHook = agent => channels.get(agent) === 'setup';
 
 export function pair(a, b) {
   if (!a || !b || a.ws !== b.ws || isConsensus(a) === isConsensus(b)) return null;
@@ -86,12 +95,19 @@ export function setLinked(state, a, b, on) {
   return true;
 }
 
-let deliveryNames;
+let deliveryNames, deliveryHints;
 localize(() => {
   deliveryNames = {
     unsupported:tr('Unsupported by this CLI'), unlinked:tr('Not linked'), unavailable:tr('File unavailable'),
     empty:tr('Waiting for save'), inactive:tr('Applies on reattach'), restart_required:tr('Older process · :restart required'),
     excerpt:tr('Provided · Includes excerpts'), supplied:tr('Provided to CLI'), check_hooks:tr('Trust via /hooks on first use'), next_prompt:tr('Applies to the next prompt'),
+    live:tr('Read on every prompt'), on_demand:tr('Long · Read on demand'),
+    setup_required:tr('One-time hook setup'), reopen_required:tr('Not connected · Open a new session'),
+  };
+  deliveryHints = {
+    unsupported:tr('This CLI cannot receive shared context automatically. The README lists a manual way.'),
+    setup_required:tr('Add the hook from the README to this CLI once, then open a new session.'),
+    reopen_required:tr('This session cannot receive shared context. Open a new one. If nothing changes, check the CLI version listed in the README.'),
   };
 });
 export function deliveryState(card, note, info, snap) {
@@ -99,15 +115,28 @@ export function deliveryState(card, note, info, snap) {
   if (!card.consensus?.includes(note.id)) return 'unlinked';
   if (info?.error) return 'unavailable';
   if (!info?.title && !info?.lines?.length) return 'empty';
-  if (!snap?.exists || snap.dead) return 'inactive';
-  if (!snap.contextReady) return 'restart_required';
+  // Like run.rs, which cannot resume a started session without its ID.
+  if (!snap?.exists || snap.dead) return snap && card.startedAt && !card.sid ? 'reopen_required' : 'inactive';
   if (card.linkVersion && info.revision && snap.receipt?.version === card.linkVersion && snap.receipt.files?.[note.id] === info.revision) {
     return snap.receipt.shortened?.includes(note.id) ? 'excerpt' : 'supplied';
   }
+  if (!snap.contextReady) return builtinAgents.includes(card.agent) ? 'restart_required'
+    : needsHook(card.agent) ? 'setup_required' : 'reopen_required';
+  if (channels.get(card.agent) === 'files' && snap.sharedFiles && note.id in snap.sharedFiles) return snap.sharedFiles[note.id] ? 'live' : 'on_demand';
   if (card.agent === 'codex' && !snap.receipt) return 'check_hooks';
   return 'next_prompt';
 }
 export const delivery = (...args) => deliveryNames[deliveryState(...args)];
+export const deliveryHint = (...args) => deliveryHints[deliveryState(...args)];
+
+// A session header shows one label for all of its links. Name whatever still
+// needs attention, then incomplete text, and only then a full delivery.
+const delivered = ['excerpt', 'on_demand', 'supplied', 'live'];
+export function deliverySummary(card, notes, files, snap) {
+  const rank = note => delivered.indexOf(deliveryState(card, note, files.get(note.id), snap));
+  const [first] = [...notes].sort((a, b) => rank(a) - rank(b));
+  return first && delivery(card, first, files.get(first.id), snap);
+}
 
 // Connect the nearest pair of edges. For aligned, distant cards, bend out
 // into the gutter instead of running underneath all intermediate cards.
