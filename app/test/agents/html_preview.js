@@ -5,7 +5,7 @@ async function run() {
   const pane = () => document.querySelector('.codex-html');
   const frame = () => pane()?.querySelector('iframe');
   const ready = () => pane()?.classList.contains('ready');
-  const action = () => pane()?.querySelector('.codex-html-interact');
+  const action = () => pane()?.querySelector('.html-page-interact');
   const denied = async (client, label) => {
     const tab = { label, lines:[[1, '<!doctype html>']] };
     const reason = await invoke('codex_html_preview', { client, tab }).then(() => null, error => error);

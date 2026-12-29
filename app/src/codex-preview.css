@@ -22,41 +22,44 @@
 
 .xterm-screen .codex-html {
   position:absolute; z-index:9; top:var(--top); left:var(--left); width:var(--width); height:var(--height);
+}
+.html-page {
+  --page-scale:1; position:relative;
   display:flex; flex-direction:column; container-type:inline-size; font:var(--ui-small)/1.3 var(--mono);
   color:var(--fg); background:rgb(var(--bar)); overflow:hidden; border-radius:7px;
 }
 .codex-html.expanded { inset:0; width:100%; height:100% }
-.codex-html-surface { flex:1; overflow:hidden; min-height:0 }
-.codex-html.expanded .codex-html-surface { --page-scale:1 }
-.codex-html iframe {
+.html-page-surface { flex:1; overflow:hidden; min-height:0 }
+.codex-html.expanded .html-page-surface { --page-scale:1 }
+.html-page iframe {
   display:block; border:0; background:white; color-scheme:light;
   width:calc(100% / var(--page-scale)); height:calc(100% / var(--page-scale));
   transform:scale(var(--page-scale)); transform-origin:0 0;
 }
-.codex-html > span {
+.html-page > span {
   position:absolute; bottom:8px; left:8px; right:8px; z-index:1; text-align:center;
   background:rgb(var(--panel)); border-radius:6px; color:var(--fg); padding:8px; pointer-events:none;
 }
-.codex-html:not(.ready) .codex-html-bar { display:none }
-.codex-html-bar {
+.html-page:not(.ready) .html-page-bar { display:none }
+.html-page-bar {
   display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:4px; background:rgb(var(--panel));
   border:1px solid var(--line); border-radius:7px 7px 0 0; white-space:nowrap;
 }
-.codex-html-bar button {
+.html-page-bar button {
   appearance:none; color:var(--fg); background:none; border:0; border-radius:4px;
   font:inherit; padding:5px 7px; cursor:pointer;
 }
-.codex-html-bar button:hover, .codex-html-bar button:focus-visible { color:var(--blue); background:var(--row-selected) }
-.codex-html-bar .codex-html-interact { color:var(--green); background:color-mix(in srgb,var(--green) 11%,transparent) }
-.codex-html-bar .codex-html-interact[aria-pressed=true] { color:var(--yellow); background:color-mix(in srgb,var(--yellow) 11%,transparent) }
-.codex-html-zoom { margin-left:auto }
-.codex-html-zoom kbd { color:var(--blue); font:600 var(--ui-small) var(--mono); margin-left:6px }
+.html-page-bar button:hover, .html-page-bar button:focus-visible { color:var(--blue); background:var(--row-selected) }
+.html-page-bar .html-page-interact { color:var(--green); background:color-mix(in srgb,var(--green) 11%,transparent) }
+.html-page-bar .html-page-interact[aria-pressed=true] { color:var(--yellow); background:color-mix(in srgb,var(--yellow) 11%,transparent) }
+.html-page-zoom { margin-left:auto }
+.html-page-zoom kbd { color:var(--blue); font:600 var(--ui-small) var(--mono); margin-left:6px }
 .codex-html.source { background:transparent; pointer-events:none; align-items:flex-end; justify-content:flex-end }
-.codex-html.source :is(.codex-html-surface,span,button:not(:first-child)) { display:none }
-.codex-html.source .codex-html-bar { padding:0; border:0; border-radius:4px; pointer-events:auto }
+.codex-html.source :is(.html-page-surface,span,button:not(:first-child)) { display:none }
+.codex-html.source .html-page-bar { padding:0; border:0; border-radius:4px; pointer-events:auto }
 .codex-html.source button { color:var(--blue); height:var(--row); padding:0 7px }
 @container (max-width:310px) {
-  .codex-html-bar { gap:2px; font-size:11px; padding:3px }
-  .codex-html-bar button { padding:5px 4px }
-  .codex-html-zoom kbd { display:none }
+  .html-page-bar { gap:2px; font-size:11px; padding:3px }
+  .html-page-bar button { padding:5px 4px }
+  .html-page-zoom kbd { display:none }
 }

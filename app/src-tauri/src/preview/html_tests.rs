@@ -1,5 +1,5 @@
 use super::*;
-use crate::codex_preview::tests::{reply, Folder};
+use crate::preview::tests::{reply, Folder};
 use std::{fs, os::unix::fs::symlink};
 
 const BOARD: &str = "<!doctype html>\n  <title>Board</title>\n<script src='main.js'></script>";

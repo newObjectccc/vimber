@@ -6,9 +6,10 @@ import { ImageAddon } from '@xterm/addon-image';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { PALETTE } from './ansi.js';
-import { mountCodexPreview } from './codex-preview.js';
+import { mountAgentPreview } from './agent-html.js';
 import '@xterm/xterm/css/xterm.css';
 import './codex-preview.css';
+import './agent-html.css';
 
 const NAMES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
 /* The window behind paints the background, so the terminal's stays clear. */
@@ -110,11 +111,8 @@ export class TerminalView {
       return;
     }
     this.client = client;
-    if (tool === 'agent' && agent === 'codex') {
-      this.preview = mountCodexPreview(term, tab => invoke('codex_image_preview', { client, tab }), {
-        open: tab => invoke('codex_html_preview', { client, tab }),
-        close: id => invoke('close_html_preview', { client, id }),
-      });
+    if (tool === 'agent') {
+      this.preview = mountAgentPreview(term, this.host.parentElement, agent, client, this.hooks.guide);
     }
     this.fit();
     invoke('pty_resize', { client, ...this.size() });

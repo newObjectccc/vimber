@@ -11,12 +11,13 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::env;
-use crate::codex_preview::html::Page;
+use crate::preview::{html::Page, links::Offer};
 use crate::tmux::Tmux;
 
 struct Client {
     target: String,
     preview: Option<Arc<Page>>,
+    offers: Vec<Offer>,
     master: Box<dyn MasterPty + Send>,
     input: mpsc::Sender<Vec<u8>>,
     child: Box<dyn Child + Send + Sync>,
@@ -117,12 +118,23 @@ impl Clients {
         });
 
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
-        self.map.lock().unwrap().insert(id, Client { target: target.into(), preview: None, master: pair.master, input, child });
+        self.map.lock().unwrap().insert(id, Client { target: target.into(), preview: None, offers: Vec::new(), master: pair.master, input, child });
         Ok(id)
     }
 
     pub fn target(&self, id: u32) -> Option<String> {
         self.map.lock().ok()?.get(&id).map(|client| client.target.clone())
+    }
+
+    // The UI can choose an opaque ID, never supply a file path. The list
+    // survives terminal reflow between opening the chooser and selecting.
+    pub fn offer_pages(&self, id: u32, offers: Vec<Offer>) -> Option<()> {
+        self.map.lock().ok()?.get_mut(&id)?.offers = offers;
+        Some(())
+    }
+
+    pub fn offered_page(&self, id: u32, key: &str) -> Option<Offer> {
+        self.map.lock().ok()?.get(&id)?.offers.iter().find(|o| o.id == key).cloned()
     }
 
     // One lease per attached terminal. Detach also revokes outstanding URLs.
@@ -134,6 +146,10 @@ impl Clients {
     pub fn page(&self, key: &str) -> Option<Arc<Page>> {
         self.map.lock().ok()?.values().filter_map(|c| c.preview.as_ref())
             .find(|p| p.owns(key)).cloned()
+    }
+
+    pub fn client_page(&self, id: u32, key: &str) -> Option<Arc<Page>> {
+        self.map.lock().ok()?.get(&id)?.preview.as_ref().filter(|p| p.owns(key)).cloned()
     }
 
     pub fn close_page(&self, id: u32, key: &str) {

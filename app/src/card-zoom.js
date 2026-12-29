@@ -139,10 +139,10 @@ export function zoomButton() {
   return `<button class="card-expand" type="button" tabindex="-1" aria-label="${tr('Zoom card')}"${keyAttrs('canvas.zoom')} title="${tr('Zoom card{0}', label ? ' · ' + label : '')}">${icon('expand', 14)} ${label}</button>`;
 }
 
-export function zoomHeader(title, label, status) {
+export function zoomHeader(title, label, status, preview = '') {
   return `<span class="zoom-tool">${icon('terminal', 15)}${esc(label)}</span>
     <strong class="zoom-title" title="${esc(title)}">${esc(title)}</strong><span class="spacer"></span>
-    <span class="zoom-status">${status}</span>
+    <span class="zoom-status">${status}</span>${preview}
     <button type="button" data-zoom="full" title="${tr('Switch to full view')}" aria-label="${tr('Switch to full view')}">${icon('expand', 15)}</button>
     <button type="button" data-zoom="close" title="${tr('Collapse to canvas')}"${keyAttrs('app.back')}>${tr('{0}Collapse', icon('contract', 15))} <kbd>${esc(shortcut('app.back',false,''))}</kbd></button>`;
 }

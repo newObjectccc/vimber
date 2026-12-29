@@ -65,13 +65,17 @@ While interacting, the agent receives ordinary typing, including shifted punctua
 
 Use `h/l` to move between sessions in reading order. Archived entries cycle separately. `j/k` scroll one line, `Ctrl D/U` scroll half a page and counts such as `3j` work. `gg` jumps to the top. `G` clears search and follows the latest output. Enter `/`, type and press Enter for a case-insensitive literal search. `n/N` move between matches and Esc clears search. Tab switches local history and terminal records when available. `i` goes interactive and `q` returns with the selection retained.
 
-### Preview a Codex HTML report
+### Preview local HTML in any agent
 
-In AGENT mode, click a local `.html` or `.htm` link in a Codex reply. Read the formatted page next to the conversation. Press `⌘Enter` to expand it and `Esc` to return. With the terminal focused, use `↑` and `↓` to scroll, `←` and `→` to switch tabs, or `p` to see the file path. **View source** returns to the Codex text reader.
+In the desktop AGENT view, click **HTML** or press `⌘P`. Pick a recent local page with `j` / `k` and Enter, or use **Choose HTML file…** to open a file on your Mac. This also works with a custom CLI that has no session log or file viewer.
 
-Page scripts start off. For a prototype you trust, choose **Enable interaction**. **Stop scripts** reloads the static page. This offline view supports local styles, images and in-page links. It blocks requests to remote services and opening other pages. Use the expand button to try layouts intended for a desktop.
+- Click a visible local `.html` or `.htm` path to go straight to the page. Vimber also checks styled Markdown labels against verified session replies. If several pages have the same label, select one by path.
+- Read beside the terminal, or below it in a narrow window. Press `⌘Enter` to expand. With the preview focused, `Esc` collapses it, then closes it. Click the terminal or press `⌘I` to type alongside the page. **View source** shows the same saved snapshot. **Reload** reads the file again.
+- Codex keeps its own document tabs and shortcuts. Click a Codex file link to use its tab. For the shared viewer, hold `⌘` and click a visible local path, or press `⌘P`. The original Codex text reader stays available when the tab cannot be matched.
 
-Vimber matches the current tab to recent links in this session's final answers. Supported files include UTF-8 pages up to 2 MiB inside the project, reports in `.report/<run>/` under the project or home folder, and local agent reports in `~/.local/share/agent-reports/<project>/<run>/`. Keep supporting files in the page's `assets/` directory. When a file cannot be identified safely, Codex keeps showing its source.
+Pages open with scripts off. Choose **Enable interaction** only for a page you trust. **Stop scripts** restores static reading. The offline preview supports local images, styles and in-page links. Remote requests and navigation to other pages are blocked.
+
+Vimber looks for links in the attached terminal and, when available, recent visible replies from the same session. Automatic discovery covers ordinary project files, `.report/<run>/` folders in the project or other checkouts under your home folder, and `~/.local/share/agent-reports/<project>/<run>/`. Use the file chooser for other locations. Save pages as UTF-8 up to 2 MiB and put supporting files in the adjacent `assets/` directory.
 
 ### Resume or stop
 
@@ -142,6 +146,9 @@ npm run build
 (cd src-tauri && cargo test --locked --features e2e -- --test-threads=4)
 (cd src-tauri && cargo build --locked --features e2e,tauri/custom-protocol)
 node test/native/add-project.mjs src-tauri/target/debug/vim-canvas
+python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html
+# With Claude Code and Pi installed, check both CLIs using a local model stub
+python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html-installed --installed
 ```
 
 To check English defaults, Chinese persistence and signed plugins in a native window, place verified `work-station.vimber` and `codediff.vimber` in a `Plugins/` folder beside the test binary. Then run `node test/native/language.mjs "$(mktemp -d)"`. See the [Pocket checks](pocket/README.md#local-regression), [MCP checks](MCP.md#test-from-the-app-directory) and [official driver checks](plugins/DRIVERS.md#native-checks) for other flows.

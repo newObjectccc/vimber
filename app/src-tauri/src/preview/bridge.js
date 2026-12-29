@@ -3,8 +3,13 @@
 (() => {
   const { port1, port2 } = new MessageChannel();
   const send = port1.postMessage.bind(port1);
+  let commands;
   // xterm keeps focus while reading, including its native tab & path keys.
   port1.onmessage = ({ data }) => {
+    if (data?.commands) {
+      commands = data.commands;
+      return;
+    }
     const page = Math.max(40, innerHeight - 48);
     if (data === 'Home') scrollTo(0, 0);
     if (data === 'End') scrollTo(0, document.documentElement.scrollHeight);
@@ -72,6 +77,15 @@
     if (e.key === 'Enter' && e.metaKey) {
       e.preventDefault();
       send('zoom');
+    }
+    // Once the reader clicks inside the frame, these keys no longer bubble
+    // to the host. Only return the two known actions, never the keystroke.
+    if (e.metaKey && commands && /^[a-z]$/i.test(e.key)) {
+      const key = '⌘' + e.key.toLowerCase();
+      if (commands.agent === key || commands.close === key) {
+        e.preventDefault();
+        send(commands.agent === key ? 'agent' : 'close');
+      }
     }
   });
 })();

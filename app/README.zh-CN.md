@@ -484,13 +484,17 @@ Droid 主对话默认隐藏画布钩子的成功记录。执行时可能短暂�
 
 支持当前会话生成的图片，以及最近可见的最终回复里用 Markdown 链接引用的项目内图片。支持 PNG、JPEG、GIF 和 WebP，每张最多 16 MiB、2400 万像素，单边最多 16384 像素。Vimber 只在 Codex 提示终端无法预览时补上图片。文件名缩写有歧义、路径超出范围或图片无法解码时，保留原来的路径操作。预览不会请求远程图片。
 
-## Codex 网页预览
+## 所有 Agent 都能预览本地网页
 
-在 AGENT 模式点击 Codex 回复里的本地 `.html` 或 `.htm` 链接，右栏就会显示排版后的网页。按 `⌘Enter` 展开，按 `Esc` 收回。焦点在终端时，用 `↑` / `↓` 滚动页面，`←` / `→` 切换标签，`p` 查看路径。点「查看源码」可使用 Codex 原来的文本阅读器。
+在桌面端 AGENT 模式，点顶栏的「HTML」或按 `⌘P`，用 `j` / `k` 选中会话里的网页，回车打开。也可以点「选择 HTML 文件…」从 Mac 打开文件。即使自定义 CLI 没有会话日志或文件查看器，也可以用这个入口。
 
-默认不执行网页脚本。遇到可信的交互原型，可以点「启用交互」，点「停用脚本」会重新加载静态页面。预览支持页内跳转、打开本地原图和加载本地样式，禁止访问远程服务和跳转到其他页面。桌面看板等宽页面建议展开后操作。
+- 点击终端中可见的本地 `.html` 或 `.htm` 路径可以直接预览。点击带样式的链接文字时，Vimber 会核对当前会话回复中的 Markdown 链接。遇到多个同名链接，按路径选择即可。
+- 宽窗口并排显示终端和网页，窄窗口把网页放在终端下方。`⌘Enter` 展开预览，焦点在预览区时按 `Esc` 收起，再按一次关闭。点终端或按 `⌘I` 可以边看网页边继续输入。「查看源码」显示这次打开的内容，「重新加载」重新读取文件。
+- Codex 保留自己的文件标签和快捷键。点 Codex 回复里的文件链接可以沿用原来的标签。要用 Vimber 通用预览，按住 `⌘` 点击可见的本地路径或按 `⌘P`。无法核对标签时仍可查看 Codex 的源码。
 
-Vimber 会用当前标签、可见源码和本次会话近期最终回复中的链接核对文件。支持项目内的普通网页、项目或主目录下各仓库的 `.report/<任务>/` 报告，以及 `~/.local/share/agent-reports/<项目>/<任务>/` 中的报告。网页需使用 UTF-8，最大 2 MiB。配套资源建议放在网页旁的 `assets/` 目录。文件不符合条件或无法区分同名页面时，保留 Codex 的源码视图。
+网页默认不执行脚本。只对信任的页面点击「启用交互」，点击「停用脚本」可以回到静态阅读。离线预览支持本地图片、样式和页内跳转，阻止远程请求和跳转到其他网页。
+
+Vimber 从当前终端以及能核实的本次会话近期可见回复里查找本地网页。自动识别范围包括项目内的普通文件、项目或主目录下其他仓库的 `.report/<任务>/` 报告，以及 `~/.local/share/agent-reports/<项目>/<任务>/` 下的报告。其他位置可用文件选择器打开。网页需使用 UTF-8，最大 2 MiB，配套资源建议放在网页旁的 `assets/` 目录。
 
 ## yazi 图片预览
 
@@ -614,6 +618,9 @@ python3 -B test/fork/comprehension.py --artifacts "$out" --port 35871 --model qw
 npm run build
 (cd src-tauri && cargo build --release --locked --features tauri/custom-protocol,e2e)
 python3 test/native/keyboard.py
+VC_TEST_BINARY=src-tauri/target/release/vim-canvas python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html
+# 安装 Claude Code 和 Pi 后，还可以配合本机模拟服务验证真实 CLI
+VC_TEST_BINARY=src-tauri/target/release/vim-canvas python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html-installed --installed
 VC_TEST_BINARY=src-tauri/target/release/vim-canvas python3 -B test/agents/html_preview.py ../.e2e/runs/html-preview
 VC_TEST_BINARY=src-tauri/target/release/vim-canvas python3 -B test/agents/image_preview.py ../.e2e/runs/image-preview
 python3 -B test/native/resources.py src-tauri/target/release/vim-canvas

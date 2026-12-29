@@ -1,6 +1,6 @@
 mod agents;
 mod codex;
-mod codex_preview;
+mod preview;
 mod config;
 mod consensus;
 mod delivery;
@@ -602,7 +602,7 @@ pub fn run() {
     std::thread::spawn(env::login_env);
 
     let builder = tauri::Builder::default()
-        .register_asynchronous_uri_scheme_protocol("vimber-preview", codex_preview::html::serve)
+        .register_asynchronous_uri_scheme_protocol("vimber-preview", preview::html::serve)
         .manage(App::default()).on_menu_event(plugin_menu::selected).setup(|app| {
         #[cfg(target_os = "macos")]
         if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
@@ -627,7 +627,9 @@ pub fn run() {
             init, refresh_agents, plugin_host, plugin_package, plugin_source, plugin_source_reply, driver_packages, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
             editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
             editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
-            codex_preview::codex_image_preview, codex_preview::html::codex_html_preview, codex_preview::html::close_html_preview,
+            preview::codex_image_preview, preview::html::codex_html_preview, preview::html::close_html_preview,
+            preview::links::list_html_previews, preview::links::choose_html_file,
+            preview::links::open_html_preview, preview::links::html_preview_source,
             fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
             delivery::review_delivery, delivery::deliver_draft, station::duty::deliver_watch,
             pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, pocket::pocket_frame, delivery::pocket_reply,
@@ -654,7 +656,9 @@ pub fn run() {
         init, refresh_agents, plugin_host, plugin_package, plugin_source, plugin_source_reply, driver_packages, plugin_store::choose_plugin_file, save_state, poll_sessions, resources::disk_usage, create_consensus, edit_consensus, read_consensus, read_scrollback, read_conversation, spawn_agent, spawn_tool, kill_card, kill_server, attach,
         editing::begin_draft, editing::read_draft, editing::forget_draft, editing::project_paths,
         editing::clipboard_read, editing::clipboard_write, reader::latest_reply,
-        codex_preview::codex_image_preview, codex_preview::html::codex_html_preview, codex_preview::html::close_html_preview,
+        preview::codex_image_preview, preview::html::codex_html_preview, preview::html::close_html_preview,
+        preview::links::list_html_previews, preview::links::choose_html_file,
+        preview::links::open_html_preview, preview::links::html_preview_source,
         fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
         delivery::review_delivery, delivery::deliver_draft, station::duty::deliver_watch,
         pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, pocket::pocket_frame, delivery::pocket_reply,

@@ -1,5 +1,5 @@
-//! Local previews for document tabs in the Codex terminal. Treat terminal
-//! text only as a filter, never as a path to open.
+//! Local previews are tied to the attached terminal. Codex document tabs
+//! have a separate adapter in addition to the shared HTML chooser.
 use crate::{history, reader, run::Run, App};
 use imagesize::ImageType;
 use regex::Regex;
@@ -17,6 +17,7 @@ const MAX_CANDIDATES: usize = 8;
 const UNAVAILABLE: &str = "unavailable";
 
 pub mod html;
+pub mod links;
 
 #[cfg(test)]
 mod tests;

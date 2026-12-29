@@ -30,6 +30,7 @@ const cmd = async text => {
   assert(rt.mode === 'normal', 'expected canvas before ' + text);
   await press(':');
   const input = document.getElementById('cmdi');
+  await until(() => rt.mode === 'cmd' && document.activeElement === input, 'command input for ' + text);
   input.value = text;
   input.dispatchEvent(new Event('input'));
   await press('Enter');

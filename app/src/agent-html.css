@@ -1,0 +1,83 @@
+#session { container:session / inline-size }
+#terminal-panes { display:flex; flex:1; position:relative; min-height:0; min-width:0 }
+#terminal-panes #term { flex:0 1 auto; width:100%; min-width:0 }
+#terminal-panes:has(.html-dock.expanded) #term { visibility:hidden }
+#tabs:has([data-html-preview]) :is(.dim,.session-notes) {
+  min-width:0; overflow:hidden; text-overflow:ellipsis;
+}
+#tabs [data-html-preview], .html-dock :is(header,.html-files) button {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  border:0; border-radius:5px; padding:6px; cursor:pointer;
+  color:var(--fg); background:transparent; font:inherit;
+}
+#tabs [data-html-preview] {
+  flex:none; padding:2px 7px; color:var(--blue);
+  background:color-mix(in srgb, var(--blue) 9%, transparent);
+}
+#tabs [data-html-preview] kbd { color:var(--dim); font:var(--ui-small) var(--mono) }
+#tabs [data-html-preview]:is(:hover,[aria-expanded=true]) {
+  background:var(--blue); color:var(--on-blue,var(--ink));
+}
+#tabs [data-html-preview]:is(:hover,[aria-expanded=true]) kbd { color:inherit }
+#term .xterm.over-html, #term .xterm.over-html .xterm-screen { cursor:pointer }
+.html-link-mark { position:absolute; height:1px; background:var(--blue); pointer-events:none; z-index:8 }
+
+.html-dock {
+  position:relative; flex:0 0 max(365px,43%); min-width:0; outline:none;
+  font:var(--ui-size,13px)/1.5 var(--mono); color:var(--fg);
+}
+.html-shell {
+  position:absolute; inset:0; z-index:10; overflow:hidden;
+  display:flex; flex-direction:column; background:rgb(var(--bar)); border-left:1px solid var(--line);
+}
+.html-dock.expanded { position:static }
+.html-dock.expanded .html-shell { border-left:0 }
+.html-dock header {
+  display:flex; gap:6px; flex:none; align-items:center; min-width:0; height:39px;
+  padding:0 8px 0 12px; border-bottom:1px solid var(--line); background:rgb(var(--panel));
+}
+.html-dock header strong { flex:1; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+.html-dock header > svg, .html-options button > svg:first-child { color:var(--blue) }
+.html-dock svg { flex:none }
+.html-dock .html-page { min-height:0; flex:1; border-radius:0 }
+.html-dock .html-page-bar { border:0; border-bottom:1px solid var(--line); border-radius:0 }
+.html-page > pre {
+  margin:0; padding:14px; font:inherit; line-height:1.55; outline:none; flex:1; min-height:0; overflow:auto;
+  white-space:pre-wrap; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text;
+}
+.html-files { min-height:0; flex:1; overflow:auto; padding:12px }
+.html-files p { color:var(--dim); line-height:1.7; margin:5px 4px 15px; text-wrap:pretty }
+.html-files p.html-error { color:var(--yellow) }
+.html-files footer {
+  display:flex; align-items:center; gap:6px; color:var(--dim);
+  margin:14px 4px; font-size:var(--ui-small);
+}
+.html-dock .html-files button {
+  width:100%; min-width:0; min-height:39px; padding:9px 10px; gap:10px;
+  text-align:left; justify-content:flex-start; margin:0 0 5px;
+}
+.html-files button span { display:grid; min-width:0; gap:3px; flex:1 }
+.html-files button b, .html-files button small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.html-files button small {
+  color:var(--dim); font-size:var(--ui-small);
+}
+.html-dock .html-files [data-action=choose] {
+  color:var(--blue); border:1px solid var(--line); justify-content:center; margin-top:10px;
+}
+.html-dock :is(header,.html-files) button:is(:hover,:focus) { background:var(--row-selected); color:var(--blue) }
+.html-dock :is(header,.html-files) button:focus-visible { outline:1px solid var(--blue); outline-offset:-1px }
+@container session (max-width:780px) {
+  #terminal-panes { flex-direction:column }
+  #terminal-panes #term { width:auto; height:100% }
+  .html-dock { flex-basis:58%; min-height:0 }
+  .html-shell { border-left:0; border-top:1px solid var(--line) }
+}
+@container session (max-width:710px) {
+  #tabs:has([data-html-preview]) :is(.dim,.session-notes) { display:none }
+  #tabs:has([data-html-preview]) { gap:4px }
+  #tabs:has([data-html-preview]) .tab { padding-inline:5px }
+  #tabs:has([data-html-preview]) .tab.on { max-width:30%; overflow:hidden; text-overflow:ellipsis }
+}
+@container session (max-width:540px) {
+  #tabs:has([data-html-preview]) .tab:not(.on), #tabs [data-html-preview] kbd { display:none }
+}

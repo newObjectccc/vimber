@@ -10,6 +10,7 @@ import { agentState, asItem, singleFlight, needsAttention, resumeCandidate, sess
 import { agentChoice, agentMenu, missingAgent } from './agent-picker.js';
 import './agent-picker.css';
 import { TerminalView } from './term.js';
+import { htmlButton } from './agent-html.js';
 import { agentPasteKey } from './agent-paste.js';
 import { positionZoom, zoomButton, zoomHeader } from './card-zoom.js';
 import './card-zoom.css';
@@ -85,7 +86,7 @@ const details = new Map(), launchErrors = new Map(), stopping = new Map();
 let resumeBatch = null, shuttingDown = false;
 let agents = [], userHome = '', configPath = '', themed = [], blur = null, loadingConfig = null, now = Date.now(), guideTimer, polling = null, dirSeq = 0, dirsReady = null;
 
-const term = new TerminalView($('term'), { typed, exit: onExit });
+const term = new TerminalView($('term'), { typed, exit: onExit, guide: () => renderGuide(true) });
 const reader = new ReadView($('reader'), invoke);
 const showFps = fpsMeter($('fps'));
 const previews = previewCache();
@@ -1036,6 +1037,9 @@ function closeSession() {
 }
 
 $('tabs').addEventListener('click', e => {
+  if (!rt.help && rt.view?.tool === 'agent' && e.target.closest('[data-html-preview]')) {
+    return term.preview?.toggle();
+  }
   if (rt.help || !rt.view?.inCard) return;
   const action = e.target.closest('[data-zoom]')?.dataset.zoom;
   if (action === 'close') return closeSession();
@@ -2050,6 +2054,7 @@ function terminalAction(row) {
   const file = configFiles.find(f => f.id === row.id)?.file;
   if (file) return file === rt.view.file ? term.focus() : editConfig(file);
   if (row.id === 'terminal.newline') return term.send('\n');
+  if (row.id === 'terminal.html') return term.preview?.toggle();
   if (row.id === 'terminal.back') return closeSession();
   if (row.id === 'terminal.restart') {
     closeSession();
@@ -2064,7 +2069,8 @@ function terminalAction(row) {
     return;
   }
   const next = TOOLS[row.defaults[0][0].slice(2)];
-  if (next) return next !== tool ? openSession(id,next,tool,rt.view.inCard) : term.focus();
+  if (next && next !== tool) return openSession(id,next,tool,rt.view.inCard);
+  if (next) return term.preview ? term.preview.focusTerminal() : term.focus();
 }
 
 function take(e) {
@@ -2138,6 +2144,10 @@ addEventListener('keydown', e => {
   if (rt.savingLinks || rt.creatingNote || rt.mode === 'busy' || rt.links?.composing || rt.help?.composing) return;
   if (dragLink) { if (e.key === 'Escape') { take(e); finishDrag(); render(); } return; }
   const scope = keyScope(e.target);
+  if (scope === 'agent' && term.preview?.keydown(e)) {
+    if (e.key === 'Escape') heldOpener = e.code || e.key;
+    return;
+  }
   if (scope === 'settings' && e.target.matches?.('[data-language]')) {
     if (e.key === 'Tab') {
       take(e);
@@ -2184,7 +2194,7 @@ addEventListener('keydown', e => {
        'help.search','helpFind.locate','helpFind.cancel','popup.close','app.help','app.hint','motion.apply','motion.cancel'].includes(id))
     heldOpener = e.code || e.key;
   if (e.repeat && (['confirm','picker','actions','settings','review','fork','loading','links','linkFind','theme','themeFind','motion'].includes(scope) && !/\.(?:down|up|pageDown|pageUp)$/.test(id)
-    || /^side\.(?:menu|sessions|filter|rename|copy|archive|stop|delete)$/.test(id) || /^(?:app\.|config\.|menu\.|agent\.|plugin\.|terminal\.restart)/.test(id)))
+    || /^side\.(?:menu|sessions|filter|rename|copy|archive|stop|delete)$/.test(id) || /^(?:app\.|config\.|menu\.|agent\.|plugin\.|terminal\.(?:restart|html))/.test(id)))
     return take(e);
   // Leave Escape and movement to the foreground editor when a host dialog
   // declines the action, e.g. Vim Insert or a multiline follow-up prompt.
@@ -2245,7 +2255,7 @@ addEventListener('mousedown', e => {
   if (panelOpen()) return;
   if (rt.help && e.target.id === 'help-query') return;
   if (!rt.help && ($('kb-layer').contains(e.target) || e.target.id === 'md-path' || e.target.id === 'link-query')) return;
-  if (!rt.help && (rt.cmd ? e.target === $('cmdi') : $('station').contains(e.target) || $('term').contains(e.target) || $('readScroll').contains(e.target))) return;
+  if (!rt.help && (rt.cmd ? e.target === $('cmdi') : $('station').contains(e.target) || $('terminal-panes').contains(e.target) || $('readScroll').contains(e.target))) return;
   e.preventDefault();
 });
 $('side').addEventListener('contextmenu', e => {
@@ -2633,12 +2643,13 @@ function tabsHtml() {
     return fileTabs(rt.view);
   }
   const c = byId(rt.view.id), w = wsOf(c.ws);
+  const preview = rt.view.tool === 'agent' ? htmlButton(shortcut('terminal.html', false, ''), term.preview?.active) : '';
   if (rt.view.inCard) {
     const tool = rt.view.tool;
     const label = tool === 'agent' ? c.agent : tool === 'markdown' ? tr('Shared context · nvim') : tool;
     const status = statusOf(c);
     return zoomHeader(titleOf(c), label, tool === 'markdown' ? tr(':w to save · :wq to return')
-      : tool === 'agent' ? `<span class="st s-${status}">${badge(c, status)}${questionBadge(snaps.get(c.id))}</span>` : '');
+      : tool === 'agent' ? `<span class="st s-${status}">${badge(c, status)}${questionBadge(snaps.get(c.id))}</span>` : '', preview);
   }
   if (isConsensus(c)) {
     const file = files.get(c.id);
@@ -2654,6 +2665,7 @@ function tabsHtml() {
   return `<span class="path workspace-name" style="--ws-color:${esc(w.color)}">${esc(titleOf(c))}</span><span class="dim">${esc(w.name)}${c.branch ? ' · ' + esc(c.branch) : ''}</span><span class="st s-${status}">${badge(c, status)}${questionBadge(snaps.get(c.id))}</span><span class="spacer"></span>`
     + (linked.length ? `<span class="session-notes">${tr('Context {0} · {1}', linked.length, receipt)}</span>` : '')
     + plugins.canvas.badge(c)
+    + preview
     + [['agent', c.agent], ['nvim', 'nvim'], ['yazi', 'yazi']].map(([id, label]) => `<span class="tab${id === rt.view.tool ? ' on' : ''}">${esc(shortcut('terminal.' + id) + ' ' + label)}</span>`).join('')
     + '<span class="tab">' + esc(shortcut('app.back')) + ` ${tr('Canvas')}</span>`;
 }
@@ -2693,6 +2705,8 @@ function currentGuide(help = rt.help) {
     keys: [['j k / ↑ ↓', tr('Select')], ['Enter', tr('Run')], [tr('Letter'), tr('Interact now')], ['Esc', tr('Cancel')]],
   };
   if (plugins.visible && !help && !rt.cmd) return plugins.guide();
+  const preview = !help && !rt.cmd && rt.mode === 'session' && term.preview?.guide();
+  if (preview) return preview;
   const hints = guide({ ...rt, help }, guideContext());
   if (!rt.toks.length && !rt.cmd && plugins.host.currentSession()) plugins.decorateGuide(hints,rt.view);
   return hints;

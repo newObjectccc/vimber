@@ -244,6 +244,7 @@ localize(() => {
     ['⇧Enter', tr('New line in the agent input')],
     ['⌘V', tr('Paste an image or text in a built-in agent. Press Enter to send.')],
     ['⌘u', tr('Browse terminal history · / to search · v to select · y to copy · q to exit')],
+    ['⌘p', tr('Open or close HTML preview')],
     ['⌘r', tr('Confirm to restart this agent and resume the saved conversation')],
     ['⌘⇧,', tr('Change theme · Cancel or apply to return to the terminal')],
     ['⌘/', tr('Toggle help in any mode. The terminal keeps its own ? key.')],

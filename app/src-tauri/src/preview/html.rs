@@ -12,7 +12,7 @@ use tauri::{
 };
 use uuid::Uuid;
 
-const MAX_HTML: u64 = 2 * 1024 * 1024;
+pub(super) const MAX_HTML: u64 = 2 * 1024 * 1024;
 
 #[cfg(test)]
 #[path = "html_tests.rs"]
@@ -31,7 +31,7 @@ fn plain(relative: &Path) -> bool {
         .all(|c| matches!(c, Component::Normal(s) if !s.as_encoded_bytes().starts_with(b".")))
 }
 
-fn target(cwd: &Path, home: &Path, link: &str) -> Option<PathBuf> {
+pub(super) fn target(cwd: &Path, home: &Path, link: &str) -> Option<PathBuf> {
     let path = cwd.join(local_path(link.split(['#', '?']).next()?)?);
     let ext = path.extension()?.to_str()?;
     if !["html", "htm"].iter().any(|s| ext.eq_ignore_ascii_case(s)) {
@@ -133,9 +133,9 @@ pub struct Ticket {
 }
 
 pub struct Page {
-    ticket: Ticket,
+    pub(super) ticket: Ticket,
     path: PathBuf,
-    source: String,
+    pub(super) source: String,
 }
 
 fn key() -> String {
@@ -143,7 +143,7 @@ fn key() -> String {
 }
 
 impl Page {
-    fn new(path: PathBuf, source: String) -> Self {
+    pub(super) fn new(path: PathBuf, source: String) -> Self {
         // This controls whether to offer the button. CSP enforces the actual
         // script policy independently, including for inline event handlers.
         static SCRIPTS: LazyLock<Regex> =
