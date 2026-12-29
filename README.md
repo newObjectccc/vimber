@@ -20,7 +20,7 @@ Install tmux (`brew install tmux` with Homebrew) and sign in to at least one age
 
 [Verify the ZIP](guides/en/start.md#archives) against `SHA256SUMS.txt`, unzip it and move Vimber to Applications. Upgrades use your existing `~/.vim-canvas/` profile. Check `:plugins` for personal installations or version pins that take precedence over bundled drivers.
 
-**Language.** Vimber 0.2.2 opens in English by default. Choose **Settings → Language → 简体中文** or enter `:language zh-CN` on the canvas. Use `:language en` to switch back. Updated plugins follow the desktop. Project names, drafts and CLI output keep their original text.
+**Language.** Vimber 0.2.3 opens in English by default. Choose **Settings → Language → 简体中文** or enter `:language zh-CN` on the canvas. Use `:language en` to switch back. Updated plugins follow the desktop. Project names, drafts and CLI output keep their original text.
 
 ### Your first session
 

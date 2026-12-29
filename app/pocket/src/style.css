@@ -277,6 +277,29 @@ button span,button b { min-width:0; }
 .send span { display:grid; place-items:center; width:35px; height:35px; background:var(--push); color:var(--on-push); border-radius:50%; }
 .send .lucide { stroke-width:2.6; }
 .send:disabled { opacity:.22; }
+/* While running, leave branch details in the thread header. Keep each
+   control at least 44px tall even with the soft keyboard open. */
+.turnButtons { flex:1; display:grid; grid-template-columns:.9fr 1.24fr 1fr; gap:5px; font-size:.89rem; font-weight:550; }
+.turnButtons button { min-width:0; min-height:44px; padding:5px; gap:5px; border-radius:22px; line-height:1.15; }
+.turnButtons .pauseTurn { color:var(--red); }
+.turnButtons .nowTurn { background:var(--soft); }
+.turnButtons .queueTurn { background:var(--push); color:var(--on-push); }
+.turnButtons button:active:enabled { transform:scale(.97); }
+.turnPreview,.queuedItem { border-radius:18px; padding:12px 15px; background:var(--soft); overflow-wrap:anywhere; }
+.turnPreview,.queuedItem section>div { white-space:pre-wrap; max-height:25dvh; }
+.queueBar { gap:8px; width:100%; padding:6px 11px; min-height:44px; color:var(--sub); font-size:.87rem; }
+.queueBar b { font-weight:550; }
+.queueBar span { min-width:0; flex:1; overflow:hidden; text-align:start; white-space:nowrap; text-overflow:ellipsis; color:var(--muted); }
+.queuedItem { display:flex; gap:12px; padding-bottom:4px; }
+.queuedItem section { flex:1; min-width:0; }
+.queuedItem>span,.queuedItem small,.turnPreview small { color:var(--sub); }
+.queuedItem footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; min-height:44px; }
+.queuedItem footer button:last-child { margin-left:auto; color:var(--red); }
+@media(max-width:374px) {
+  .turnButtons { font-size:.84rem; gap:3px; }
+  .turnButtons button { padding-inline:3px; gap:3px; }
+  .turnButtons .nowTurn svg:not(.lucide-lock-keyhole),.turnButtons .queueTurn svg { display:none; }
+}
 .reason { text-align:center; margin:0 0 9px; font-size:.86rem; color:var(--sub); }
 .issue { gap:8px; margin:0 0 10px; padding:9px 13px; border-radius:16px; background:var(--alert); color:var(--red); font-size:.86rem; }
 .issue p { flex:1; overflow-wrap:anywhere; }

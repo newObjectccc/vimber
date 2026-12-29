@@ -99,6 +99,9 @@ pub(super) fn source(core: &Core, item: &Item) -> Result<(File, String), String>
 #[derive(Serialize)]
 pub struct Messages {
     revision: String,
+    // Unlike revision this survives assistant deltas, but not another user
+    // message (even an identical prompt), a new log or a changed session.
+    turn: Option<String>,
     messages: Vec<serde_json::Value>,
     partial: bool,
     #[serde(skip)]
@@ -113,6 +116,7 @@ fn messages(
     home: &Path,
     apk_root: Option<&Path>,
 ) -> Result<Messages, String> {
+    let meta = file.metadata().map_err(|_| crate::language::text("Can’t read conversation history", "无法读取对话记录"))?;
     let (data, mut partial) = reader::read_tail(file).ok_or(crate::language::text("Conversation temporarily unavailable", "对话暂时不可用"))?;
     let mut remaining = 180 * 1024;
     let mut messages = vec![];
@@ -124,13 +128,26 @@ fn messages(
     } else {
         0
     };
+    let mut turn = None;
+    let mut end = meta.len().max(data.len() as u64);
     for line in data[first..].rsplit(|&b| b == b'\n') {
+        let pos = end.saturating_sub(line.len() as u64);
+        end = pos.saturating_sub(1);
         let Ok(v) = serde_json::from_slice(line) else {
             continue;
         };
         let Some((user, mut body)) = reader::bound_message(agent, sid, &v) else {
             continue;
         };
+        if user && turn.is_none() {
+            let stamp = format!("{agent}|{sid}|{}|{}|{pos}|{}", meta.dev(), meta.ino(), digest(line));
+            turn = Some(digest(stamp.as_bytes()));
+        }
+        if messages.len() >= 80 || remaining == 0 {
+            partial = true;
+            if turn.is_some() { break; }
+            continue;
+        }
         let size = body.len();
         // A single very long answer should not hide all prior turns.
         if size > 32000 {
@@ -164,9 +181,11 @@ fn messages(
         let len = serde_json::to_vec(&message)
             .map_err(|_| crate::language::text("Unsupported conversation format", "对话格式不支持"))?
             .len();
-        if messages.len() >= 80 || len > remaining {
+        if len > remaining {
             partial = true;
-            break;
+            if turn.is_some() { break; }
+            remaining = 0;
+            continue;
         }
         remaining -= len;
         messages.push(message);
@@ -174,10 +193,24 @@ fn messages(
     messages.reverse();
     Ok(Messages {
         revision,
+        turn,
         messages,
         partial,
         packages,
     })
+}
+
+/// Re-resolve the exact turn inside the lifecycle lock before acting. The
+/// visible text stays on the Mac and can only identify a restored prompt.
+pub(super) fn current_turn(core: &Core, item: &Item, turn: &str) -> Result<(String, Option<String>), String> {
+    let (file, revision) = source(core, item)?;
+    let data = messages(file, &item.agent, item.sid.as_deref().unwrap_or(""), revision, &core.home, None)?;
+    if data.turn.as_deref() != Some(turn) {
+        return Err(crate::language::text("The turn changed. Review the latest messages.", "本轮已变化，请查看最新消息").into());
+    }
+    let prompt = data.messages.iter().rev().find(|m| m["user"] == true)
+        .filter(|m| m["attachments"].is_null()).and_then(|m| m["text"].as_str()).map(str::to_owned);
+    Ok((data.revision, prompt))
 }
 
 #[tauri::command(async)]
@@ -342,6 +375,25 @@ mod tests {
                 "time":1798338276748_u64, "user":false, "text":"visible"
             })]
         );
+    }
+
+    #[test]
+    fn a_turn_survives_assistant_deltas_but_not_the_same_prompt_submitted_again() {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let turn = || messages(File::open(&path).unwrap(), "pi", "one", "rev".into(), path.parent().unwrap(), None).unwrap().turn;
+        let user = r#"{"type":"message","message":{"role":"user","content":"Hello"}}"#;
+        let delta = r#"{"type":"message","message":{"role":"assistant","content":"A"}}"#;
+        fs::write(&path, format!("{delta}\n")).unwrap();
+        assert_eq!(turn(), None);
+        fs::write(&path, format!("{user}\n")).unwrap();
+        let first = turn();
+        assert!(first.is_some());
+        let full = format!("{user}\n{}", format!("{delta}\n").repeat(90));
+        fs::write(&path, &full).unwrap();
+        assert_eq!(turn(), first);
+        fs::write(&path, format!("{full}{user}\n")).unwrap();
+        assert_ne!(turn(), first);
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

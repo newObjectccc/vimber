@@ -24,12 +24,12 @@ function hook(name, payload = {}) {
   const input = JSON.stringify({ hook_event_name: name, cwd, session_id: sid, ...payload });
   return execSync(hooks[name][0].hooks[0].command, { input, timeout: 45000 }).toString();
 }
-let draft = '', answer = 'ready', partial;
+let draft = '', answer = 'ready', partial, running;
 function draw() {
   const row = process.stdout.rows - 2;
   const stream = !partial ? '' : droid ?
     `\r\n\x1b[48;2;215;95;0m \x1b[48;2;38;38;38m  sample prompt\x1b[0m\r\n\r\n\x1b[1m\x1b[38;2;215;95;0m\x1b[49m⛬\x1b[0m  ${partial}\x1b[${row-2};1H ⠸ Streaming...  (Press ESC to stop)` :
-    `\r\n❯ sample prompt\r\n\x1b[38;5;231m\x1b[49m⏺\x1b[39m ${partial}\x1b[${row-2};1Hesc to interrupt`;
+    `\r\n❯ sample prompt\r\n\x1b[38;5;231m\x1b[49m⏺\x1b[39m ${partial}\x1b[${row+2};1Hesc to interrupt`;
   process.stdout.write(`\x1b[2J\x1b[H${droid ? 'Droid' : 'Claude'} test · ${answer}${stream}\x1b[${row};1H❯ ${draft.replaceAll('\n', '\r\n  ')}`);
 }
 process.stdin.setRawMode(true);
@@ -39,6 +39,13 @@ draw();
 process.stdout.on('resize', draw);
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', text => {
+  if (running && text === '\x1b') {
+    clearTimeout(running);
+    running = partial = null;
+    answer = 'INTERRUPTED';
+    draw();
+    return;
+  }
   const input = text.replace(/\x1b\[20[01]~/g, '');
   if (!input.includes('\r')) { draft += input; draw(); return; }
   submit(draft);
@@ -49,6 +56,12 @@ async function submit(prompt) {
   draft = '';
   record('user', prompt);
   hook('UserPromptSubmit', { prompt });
+  if (prompt.startsWith('TURN_TEST_')) {
+    partial = 'Waiting for the test';
+    draw();
+    await new Promise(resolve => { running = setTimeout(resolve, 10000); });
+    running = partial = null;
+  }
   answer = 'LOCAL_REPLY_OK';
   if (prompt.includes('手机附件：')) {
     const dir = prompt.split('手机附件：').at(-1);

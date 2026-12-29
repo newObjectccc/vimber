@@ -32,7 +32,8 @@ async function run() {
         await until(input, 'continue without trusting optional hooks', 18000);
         await log('Codex', 'skipped optional hook review');
       }
-    } else await until(() => snaps.get(card.id)?.event === 'SessionStart', 'CLI ready');
+    } else if (agent === 'grok') await until(() => /Ctrl\+[x.]:shortcuts/.test(term.text()), 'Grok ready', 30000);
+    else await until(() => snaps.get(card.id)?.event === 'SessionStart', 'CLI ready');
     await wait(800);
     const prompt = 'Desktop ' + agent;
     term.send(prompt);
@@ -80,14 +81,14 @@ async function run() {
     if (!config.installed && c.agent === 'claude') return screen.includes('Decision deny');
     return (config.installed ? screen.includes('Pocket ' + c.agent) : screen.includes('LOCAL_REPLY_OK')) && statusOf(c) === 'done';
   }), 'mobile replies', 75000);
-  if (config.features) {
+  if (config.features || config.turns) {
     await cmd('mobile');
     await until(() => button('权限'), 'edit device permissions');
     button('权限').click();
     await until(() => button('保存权限'), 'permissions');
     const grant = text => [...panel.querySelectorAll('.grants label')]
       .find(label => label.textContent.trim().startsWith(text)).querySelector('input');
-    for (const text of ['发送图片和文件', '下载 Agent 回复中的 APK', '新建、收起', '删除卡片']) {
+    for (const text of config.turns ? ['中断回复与立即发送', '发送图片和文件'] : ['发送图片和文件', '下载 Agent 回复中的 APK', '新建、收起', '删除卡片']) {
       const flag = grant(text);
       assert(!flag.checked && !flag.disabled, 'new permission defaults to off');
       flag.click();
@@ -110,12 +111,12 @@ async function run() {
   }
   // Desktop completion can precede the phone's last transcript refresh.
   // Revoke only after the phone has verified the reply and any hook result.
-  const deadline = Date.now() + (config.features ? 180000 : 30000) + config.extraTime * 1000;
+  const deadline = Date.now() + (config.features || config.turns ? 180000 : 30000) + config.extraTime * 1000;
   const verified = async () => (await invoke('project_paths', { root: config.cwd, input: '.phone-verified' }))
     .includes('.phone-verified');
   while (!(await verified())) {
     assert(Date.now() < deadline, 'phone did not verify the last reply');
-    if (config.features && Date.now() % 2500 < 180) await log('waiting for mobile checks');
+    if ((config.features || config.turns) && Date.now() % 2500 < 180) await log('waiting for mobile checks');
     await wait(150);
   }
   assert(state.cards.every((c, i) => c.sid === saved[i]), 'session ID changed');

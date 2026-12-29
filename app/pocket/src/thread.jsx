@@ -6,6 +6,7 @@ import {
   PanelLeft, PanelLeftClose, ShieldCheck,
 } from 'lucide-preact';
 import { names, timeOf } from './view.js';
+import { QueueBar } from './turns.jsx';
 import { Composer, Issue } from './composer.jsx';
 import { renderReply, renderUser } from './markdown.js';
 import { openWebPage } from './native.js';
@@ -81,7 +82,7 @@ export function Thread({ client, s, card, review, back, wide, collapsed, toggle,
   };
   useLayoutEffect(() => {
     if (pinned.current) bottom();
-  }, [s.messages, s.request?.token, s.outgoing, s.pending, s.problem, card.status, s.stream]);
+  }, [s.messages, s.request?.token, s.outgoing, s.pending, s.problem, card.status, s.stream, s.queue]);
   // Resizing the keyboard, composer or tablet split should follow new replies
   // only when the user was already reading the tail of the conversation.
   useLayoutEffect(() => {
@@ -150,7 +151,8 @@ export function Thread({ client, s, card, review, back, wide, collapsed, toggle,
       </button>}
     </div>
     {!s.request ? <Composer s={s} card={card} client={client} panel={panel} setPanel={setPanel} onSubmit={bottom}/> :
-      <div class="approvalNote">{tr('Applies once. Handle expired requests on your Mac.')}</div>}
+      s.queue ? <div class="composer"><QueueBar {...{ s, card, client, panel, setPanel }}/></div> :
+        <div class="approvalNote">{tr('Applies once. Handle expired requests on your Mac.')}</div>}
     {panel?.url && <Sheet title={tr('Open web page')} close={() => setPanel(null)}>
       <p>{s.demo ? tr('The offline demo won’t open websites.') : tr('This page can’t open here. Copy the address instead.')}</p>
       <p class="linkAddress" dir="ltr">{panel.url}</p>

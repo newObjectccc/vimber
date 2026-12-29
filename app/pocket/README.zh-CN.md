@@ -2,7 +2,7 @@
 
 [English](README.md) · [桌面手册](../README.zh-CN.md) · [连接与权限](../../guides/zh/pocket.md#access)
 
-**切换语言**　Pocket 0.2.6 首次打开默认英文。在配对页点 **English**，选择「简体中文」。已进入会话时点左上角的 Mac 名称，在 **Connection and permissions → Language** 切换。偏好保存在本台设备上，与电脑独立。如果设备不允许保存，会提示本次生效。
+**切换语言**　Pocket 0.2.7 首次打开默认英文。在配对页点 **English**，选择「简体中文」。已进入会话时点左上角的 Mac 名称，在 **Connection and permissions → Language** 切换。偏好保存在本台设备上，与电脑独立。如果设备不允许保存，会提示本次生效。
 
 手机或平板从已授权的 Mac 读取会话、续聊，并查看正在等待处理的任务。使用 Tauri 2 和 Preact，iPhone、iPad、Android 手机和平板共用交互与连接协议。Mac 负责项目、模型登录、CLI 进程和原始会话。移动端不运行 tmux，也不需要安装各个 CLI。
 
@@ -20,8 +20,20 @@
 1. 保持 Mac 唤醒，打开 Vimber。在「移动端」或 `:mobile` 里选择「设置中继」，一次性填写地址、接入密钥和电脑名称。接入密钥只用于连接自建中继。不要填模型密钥或 SSH 凭据。
 2. 选择「配对新设备」，核对共享项目。默认允许在原会话回复。文件发送、APK 下载、会话管理、删除卡片和 Claude 命令审批需要另行开启。只想查看时关闭回复和其他授权。
 3. 在 Vimber Pocket 扫描二维码，或选择「粘贴配对码」。两分钟内核对两端显示的六位数字和设备类型，仅在完全一致时于 Mac 允许配对。请勿把二维码、配对码或接入密钥发给别人。
-4. 在 Mac 按 `⌘;` 回到画布。手机选择原会话，核对最后一条回复后发送。应在电脑同一张卡片看到新一轮，原会话 ID 不变。Mac 正在操作终端、CLI 忙碌、已有草稿或提示不明确时，手机可能只能阅读。
+4. 在 Mac 按 `⌘;` 回到画布。手机选择原会话，核对最后一条回复后发送。应在电脑同一张卡片看到新一轮，原会话 ID 不变。Mac 正在操作终端、已有草稿或提示不明确时，手机可能只能阅读。
 5. Mac 的「移动端」可以撤销访问。在线设备收到通知后清除配对，离线设备无法再连接原通道，可在设备设置中手动移除本机记录。设备遗失时请直接在 Mac 撤销。仅在手机移除记录不会替你删除 Mac 上的授权。
+
+## 在 Agent 工作时发送消息
+
+Mac 端需要 Vimber 0.2.3 或更高版本，手机端需要 Pocket 0.2.7 或更高版本。打开进行中的 Codex、Claude Code、Pi、Droid 或 Grok Build 会话，输入框下方会出现三个操作。
+
+- **排队**。有回复权限即可使用。进行中按 `⌘ Enter` 或 `Ctrl Enter` 也会排队。每轮回复结束后，Mac 按顺序发下一条。点队列可移除消息或取回文字到草稿。取回文字或移除消息时会丢弃该条排队附件。
+- **暂停**。确认后中断本轮，保留原会话和草稿，已经执行的操作仍然生效。队列同时暂停，点「恢复队列」才会继续发送。想继续被中断的任务，需要再发一条指令。
+- **立即发送**。先预览消息，确认后 Mac 中断当前任务，核实原会话已能接收输入，再优先发送这条消息。原先排队中的消息会在新回复结束后依次发送。如果提示未确认送达，请核对会话再决定是否重试。
+
+后两项需要在 Mac 的「移动端 → 权限」为这台手机勾选「中断回复与立即发送」并保存。默认关闭，已配对手机无需重新配对。在 Mac 按 `⌘;` 回到画布，释放正在使用的终端。审批和选择题请单独处理。
+
+每个会话由一台设备排队，最多五条。Mac 确认排队后，手机可以离线。请保持 Mac 上的 Vimber 运行。消息六小时后过期，退出 Vimber、重启 Mac 或撤销回复权限都会清空待发队列。如果电脑先发了另一条指令，请核对会话和队列后再继续。
 
 ## 添加和切换项目
 
@@ -129,6 +141,9 @@ python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/fixture"
 # 以下按本机已安装的工具选择。Droid 协议替身需要 Bun。
 python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/droid" --features --droid-fixture
 python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/cli" --features --installed codex pi claude
+python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/turns" --turns --installed codex pi claude
+python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/turns-grok" --turns --installed grok
+python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/turns-droid" --turns --droid-fixture
 # 可选。将已有 APK 复制到临时项目，通过本机中继比对大小和 SHA-256。
 python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/apk" --features --installed codex --apk /path/to/test.apk
 python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/approval" --installed-approval

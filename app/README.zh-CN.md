@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-**切换语言**　Vimber 0.2.2 默认使用英文。在 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。输入 `:language en` 可切回英文。旧版没有保存过语言偏好时也会默认使用英文。Work Station 1.5.0、Codediff 1.1.0 和新版来源跟随桌面偏好。Pocket 在配对首页或「连接与权限」单独设置语言。切换不改动项目名、草稿和对话内容。
+**切换语言**　Vimber 0.2.3 默认使用英文。在 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。输入 `:language en` 可切回英文。旧版没有保存过语言偏好时也会默认使用英文。Work Station 1.5.0、Codediff 1.1.0 和新版来源跟随桌面偏好。Pocket 在配对首页或「连接与权限」单独设置语言。切换不改动项目名、草稿和对话内容。
 
 个人用的 agent 会话画布（macOS，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi / grok 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
 

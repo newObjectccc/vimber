@@ -24,8 +24,20 @@ Both devices need outbound access to the same [private relay](../../relay/README
 1. Keep the Mac awake. Open **Mobile** or `:mobile` in Vimber. Choose **Set up relay** and enter the URL, relay key and computer name. Keep model and SSH credentials out of these fields.
 2. Choose **Pair new device** and verify the shared project. Replies are enabled by default. Uploads, APK downloads, session management, deletion and Claude command approvals have separate grants. Disable replies and other grants for read-only access.
 3. Scan the QR code in Pocket or paste the pairing code. Within two minutes compare the six digits and device type on both sides. Confirm on the Mac only if they match. Keep the code and relay key private.
-4. Return to the canvas with `⌘;`. Open an existing thread on the phone, check its last response and reply. A new turn should appear on the original card with the same session ID. Busy sessions, local drafts, an active Mac terminal or an ambiguous prompt can temporarily prevent sending.
+4. Return to the canvas with `⌘;`. Open an existing thread on the phone, check its last response and reply. A new turn should appear on the original card with the same session ID. Local drafts, an active Mac terminal or an ambiguous prompt can temporarily prevent sending.
 5. Revoke access from **Mobile** on the Mac. Online devices clear the pairing. Offline devices lose the ability to reconnect and can remove the stale Mac locally. Removing a Mac on the phone alone leaves the Mac grant intact.
+
+## While an agent is running
+
+Use Vimber 0.2.3 or later on the Mac and Pocket 0.2.7 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. To try the controls offline, choose **Try demo → Load homepage images faster**.
+
+- **Queue** adds a follow-up with reply permission. `⌘ Enter` or `Ctrl Enter` also queues while the agent is running. The Mac submits one message after each reply. Tap the queue to remove an item or move its text back to your draft. Removing a message also discards its queued attachments.
+- **Stop** asks for confirmation, interrupts this turn and keeps the session and your draft. Completed work stays in effect. Any queued messages wait until you choose **Resume queue**. To continue the interrupted task, send a new instruction.
+- **Send now** shows your message for confirmation. The Mac stops the turn, verifies the same session is ready, then sends your message ahead of the active queue. If it cannot confirm delivery, check the conversation before retrying.
+
+Enable **Mobile → Permissions → Stop replies and send immediately** on the Mac for this phone and save. This optional permission starts off. Existing pairings work without pairing again. Return to the canvas with `⌘;` to release the terminal. Resolve approvals and CLI questions separately.
+
+The queue holds up to five messages per session for one device. Once the Mac confirms a queued message, the phone can disconnect. Keep Vimber running on the Mac. Unsent items expire after six hours and do not survive quitting Vimber, restarting the Mac or revoking reply access. If another turn intervenes, review the conversation and queue before continuing.
 
 ## Add a project
 
@@ -123,6 +135,9 @@ python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/fixture"
 # Optional. The Droid fixture requires Bun.
 python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/droid" --features --droid-fixture
 python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/cli" --features --installed codex pi claude
+python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/turns" --turns --installed codex pi claude
+python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/turns-grok" --turns --installed grok
+python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/turns-droid" --turns --droid-fixture
 python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/apk" --features --installed codex --apk /path/to/test.apk
 python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/approval" --installed-approval
 ```

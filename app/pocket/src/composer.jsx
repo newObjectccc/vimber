@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   ArchiveRestore, ArrowUp, CircleAlert, Clock3, CodeXml, FileText, GitBranch, Image, LoaderCircle, Package, Plus, Quote, X,
 } from 'lucide-preact';
+import { TurnButtons, TurnSheet, QueueBar } from './turns.jsx';
 import { Option, Sheet } from './sheet.jsx';
 import { draftIssue, grantHelp, insertText, names } from './view.js';
 import { Files, Transfer } from './files.jsx';
@@ -27,14 +28,17 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
   const [stalled, setStalled] = useState(false);
   const sent = s.outgoing[id];
   const error = draftIssue(draft) || (files.length ? filesIssue(files, s.uploadLimits) : '');
+  const working = card.status === 'working' && s.network === 'online' && s.permissions.reply && !card.fresh;
+  const controls = working && s.turnControls && !card.binding;
   const reason = s.network !== 'online' ? tr('While offline, drafts stay on this device') :
     issue?.uncertain ? tr('Check the last send first') : pending ? tr('Sending to your Mac') : s.pending ? tr('Another session is submitting an action') :
     sent ? tr('Submitted. Waiting for the conversation to sync') : !s.permissions.reply ? tr('This device can only read conversations') :
     card.fresh ? (!s.agents.includes(card.agent) ? tr('Agent unavailable. Choose another.') : '') :
-      card.reason || (!s.revision ? tr('Waiting for the original session to sync') : '');
+    controls ? card.turnIssue || (!s.turn || !s.revision ? tr('Waiting for the original session to sync') : '') :
+    working && !card.binding ? tr('Update Vimber on your Mac to control a running task.') :
+      card.reason || (s.queue ? tr('Review your queue before sending') : '') || (!s.revision ? tr('Waiting for the original session to sync') : '');
   const enabled = !s.pending && !reason && (!!draft.trim() || !!files.length) && !error;
   const agent = names[card.agent];
-  const working = card.status === 'working' && s.network === 'online' && s.permissions.reply;
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
@@ -59,7 +63,7 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
   }, [sent, id]);
 
   function submit() {
-    if (enabled && client.send()) onSubmit();
+    if (enabled && (controls ? client.control('queue') : client.send())) onSubmit();
   }
   function add(items) {
     if (client.state.id !== id || !items.length) return;
@@ -102,7 +106,9 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
     </div>}
     {transfer && <Transfer transfer={transfer} cancel={client.cancelUpload}/>}
     {stalled && <div class="issue" role="status"><Clock3 size={18}/><p>{tr('Your Mac received the request, but there’s no new record yet. Check the original session.')}</p><button class="textButton" onClick={client.acknowledge}>{tr('I checked')}</button></div>}
-    {!transfer && !stalled && !issue?.uncertain && (error || (reason && !working)) &&
+    {s.queue && <QueueBar {...{ s, card, client, panel, setPanel }}/>}
+    {panel?.intent && <TurnSheet {...{ s, card, client, panel, onSubmit }} close={() => setPanel(null)}/>}
+    {!transfer && !stalled && !issue?.uncertain && (error || (reason && !pending && !s.queue)) &&
       (card.connectionFailed && !error && reason === card.reason
         ? <div class="issue" role="status"><CircleAlert size={17}/><p>{feedback(reason)}</p></div>
         : <p class={'reason' + (error ? ' warn' : '')} role="status">{feedback(error || reason)}</p>)}
@@ -125,6 +131,7 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
         }}/>
       <div class="composeTools">
         <button class="icon add" onClick={() => setPanel('insert')} aria-label={tr('Insert')}><Plus size={22}/></button>
+        {controls ? <TurnButtons {...{ s, card, enabled, submit, setPanel }}/> : <>
         {card.branch && <button class="composerBranch" onClick={() => setPanel('thread')} aria-label={`${tr('View branches')} ` + card.branch}>
           <GitBranch size={15}/><span>{card.branch}</span>
         </button>}
@@ -134,6 +141,7 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
           onMouseDown={e => e.preventDefault()} onClick={submit}>
           <span>{pending ? <LoaderCircle size={18} class="spin"/> : <ArrowUp size={20} strokeWidth={2.5}/>}</span>
         </button>
+        </>}
       </div>
     </div>}
     {panel === 'insert' && <Sheet title={tr('Insert')} close={() => setPanel(null)}>

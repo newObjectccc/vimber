@@ -20,7 +20,7 @@
 
 先对照 `SHA256SUMS.txt` [核对安装包](guides/zh/start.md#archives)，解压后拖入「应用程序」。升级时保留 `~/.vim-canvas/`。个人安装和版本锁定优先于随附驱动，版本与预期不符时可在 `:plugins` 核对。
 
-**切换中文。** Vimber 0.2.2 在没有语言偏好时默认显示英文。在 **Settings → Language** 选「简体中文」，或在画布输入 `:language zh-CN`。用 `:language en` 切回英文。新版插件跟随桌面，项目名、草稿和终端输出保留原文。
+**切换中文。** Vimber 0.2.3 在没有语言偏好时默认显示英文。在 **Settings → Language** 选「简体中文」，或在画布输入 `:language zh-CN`。用 `:language en` 切回英文。新版插件跟随桌面，项目名、草稿和终端输出保留原文。
 
 ### 第一个会话
 

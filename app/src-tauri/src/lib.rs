@@ -61,6 +61,7 @@ struct App {
     clients: pty::Clients,
     approvals: Mutex<Option<pocket::permission::Broker>>,
     uploads: pocket::uploads::Uploads,
+    pauses: delivery::turn::Pauses,
     downloads: pocket::apks::Downloads,
 }
 
@@ -632,7 +633,7 @@ pub fn run() {
             preview::links::open_html_preview, preview::links::html_preview_source,
             fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
             delivery::review_delivery, delivery::deliver_draft, station::duty::deliver_watch,
-            pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, pocket::pocket_frame, delivery::pocket_reply,
+            pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, pocket::pocket_frame, delivery::pocket_reply, delivery::turn::pocket_turn,
             pocket::folders::pocket_folders,
             pocket::permission::pocket_requests, pocket::permission::pocket_decide, pocket::pocket_stop, delivery::pocket_create,
             pocket::uploads::pocket_begin, pocket::uploads::pocket_chunk, pocket::uploads::pocket_discard,
@@ -661,7 +662,7 @@ pub fn run() {
         preview::links::open_html_preview, preview::links::html_preview_source,
         fork::fork_history, fork::create_forks, fork::fork_snapshot, fork::forget_fork,
         delivery::review_delivery, delivery::deliver_draft, station::duty::deliver_watch,
-        pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, pocket::pocket_frame, delivery::pocket_reply,
+        pocket::pocket_load, pocket::pocket_save, pocket::pocket_history, pocket::pocket_frame, delivery::pocket_reply, delivery::turn::pocket_turn,
         pocket::folders::pocket_folders,
         pocket::permission::pocket_requests, pocket::permission::pocket_decide, pocket::pocket_stop, delivery::pocket_create,
         pocket::uploads::pocket_begin, pocket::uploads::pocket_chunk, pocket::uploads::pocket_discard,

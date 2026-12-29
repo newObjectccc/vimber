@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -14,7 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "agents"))
 from run import Desktop, script
-from provider import anthropic, setup
+from provider import anthropic, grok_environment, setup
 
 
 PARTS = ["A visible first part. ", "More ordinary words.\n", "下一段内容。\n",
@@ -76,14 +77,19 @@ def permission_stream(decision):
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, help="Tauri binary built with e2e,tauri/custom-protocol")
 parser.add_argument("--artifacts", type=Path, required=True)
+parser.add_argument("--turns", action="store_true", help="test queue, interrupt and priority send during loopback replies")
 parser.add_argument("--features", action="store_true", help="exercise new grants, file transfer, streaming and card management")
 parser.add_argument("--apk", type=Path, help="test an existing APK with --features --installed codex")
 modes = parser.add_mutually_exclusive_group()
-modes.add_argument("--installed", nargs="+", choices=["codex", "claude", "pi"])
+modes.add_argument("--installed", nargs="+", choices=["codex", "claude", "pi", "grok"])
 modes.add_argument("--droid-fixture", action="store_true", help="also build the native Droid-shaped test TUI with Bun")
 modes.add_argument("--installed-approval", action="store_true",
                    help="use installed Claude with a loopback provider and two sandboxed permission requests")
 args = parser.parse_args()
+if args.turns and (args.features or args.installed_approval):
+    parser.error("test --turns independently of approval and file-management fixtures")
+if args.installed and "grok" in args.installed and not (args.turns and args.installed == ["grok"]):
+    parser.error("Grok requires an isolated proxy. Use --turns --installed grok separately.")
 if args.apk and not (args.features and args.installed == ["codex"]):
     parser.error("--apk requires --features --installed codex")
 if args.apk and (not args.apk.is_file() or args.apk.suffix.lower() != ".apk" or
@@ -103,6 +109,22 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
     cwd = home / "工程 with spaces"
     cwd.mkdir()
     provider, env = setup(home, cwd)
+    if args.installed == ["grok"]:
+        grok_environment(home, env, provider)
+        directory = home / ".grok/bin"
+        directory.mkdir(parents=True)
+        (directory / "grok").symlink_to(Path(shutil.which("grok")).resolve())
+    if args.installed and args.turns:
+        # Hold only the first streaming call per unique turn. Later requests
+        # include the previous prompts in their context and must not block.
+        seen = set()
+        def delayed(kind, events, body):
+            for marker in re.findall(rb"TURN_TEST_[a-z]+_[a-z]+", body):
+                if marker not in seen:
+                    seen.add(marker)
+                    time.sleep(10)
+            yield from events
+        provider.stream_test = delayed
     if args.installed and args.features:
         provider.stream_test = stream_test
         if "codex" in agents:
@@ -134,6 +156,8 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
             options["claude"] = ["--permission-mode", "default", "--tools", "Bash"]
             (home / ".claude/settings.json").write_text(json.dumps({"permissions": {"ask": ["Bash"]}}))
         for agent in agents:
+            if agent == "grok":
+                continue
             exe = shutil.which(agent)
             assert exe
             version = subprocess.check_output([exe, "--version"], text=True, timeout=12, env=app.env, cwd=cwd)
@@ -152,12 +176,12 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
                            cwd=home, check=True, timeout=75)
             binary.replace(app.bin / "droid")
     phone = subprocess.Popen(["node", HERE / "phone.mjs", artifacts, cwd, mode, *agents],
-                             env=dict(os.environ, VC_TEST_FEATURES="1" if args.features else ""),
+                             env=dict(os.environ, VC_TEST_TURNS="1" if args.turns else "", VC_TEST_FEATURES="1" if args.features else ""),
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         settings = json.loads(phone.stdout.readline())
         app.config.update(settings, installed=bool(args.installed), approval=args.installed_approval, extraTime=extra_time,
-                          agents=agents, features=args.features)
+                          agents=agents, features=args.features, turns=args.turns)
 
         def arm_provider():
             for decision in ("allow", "deny"):
@@ -187,8 +211,9 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
             assert not (cwd / "vc-test-deny.txt").exists()
             print("PASS actual Claude wrote only the permitted test file", flush=True)
         assert len(cards) == len(app.panes()) == len(agents)
-        if args.features:
+        if args.features or args.turns:
             assert not list((app.data / "uploads").glob(".partial-*"))
+        if args.features:
             if not args.installed:
                 layout = json.loads((app.data / "state.json").read_text())
                 assert [w["path"] for w in layout["workspaces"]] == [str(cwd), str(project)]

@@ -43,11 +43,12 @@ export function demoClient(update, exit) {
   const history = new Map(cards.map((card, i) => [card.id, conversations[i].map((text, j, a) =>
     ({ user: j % 2 === 0, text, time: new Date(card.at - (a.length - j - 1) * 60000).toISOString() }))]));
   let s = { ...blank(), demo: true, stage: 'sessions', network: 'online', name: 'MacBook Pro',
-    workspace: tr('Travel Journal'), permissions: { reply: true, approve: true, manage: true, upload: true, download: true, erase: true },
+    workspace: tr('Travel Journal'), turnControls: true, permissions: { reply: true, interrupt: true, approve: true, manage: true, upload: true, download: true, erase: true },
     features: 3, project: 'diary', projectRoot: tr('Development'), projects: [demoFolder('diary')],
     agents: ['codex', 'claude', 'pi', 'droid'], cards, total: cards.length,
     previews: Object.fromEntries(cards.map(c => [c.id, c.preview])) };
   const timers = new Set(), streams = new Map(), parked = new Map();
+  const queues = new Map(), active = new Map();
   let seq = 0;
   for (const card of cards) if (['working', 'waiting'].includes(card.status)) card.eraseReason = tr('Wait for this turn to finish before deleting');
   function delay(fn, ms) {
@@ -67,27 +68,99 @@ export function demoClient(update, exit) {
     const card = s.cards.find(c => c.id === id);
     if (id && id !== NEW && !card) return;
     const request = card?.approval && !card.archived ? { token: 'sample', command: 'npm test -- calendar', remaining: null } : null;
-    change({ id, messages: history.get(id) || [], request, revision: id ? 'example' : null, notice: null,
+    change({ id, turn: id && (active.get(id) || id), queue: queues.get(id) || null, messages: history.get(id) || [], request, revision: id ? 'example' : null, notice: null,
       stream: streams.get(id) || '', deleteReview: null });
   }
   function add(id, user, text, attachments = [], apks) {
     history.set(id, [...history.get(id), { user, text, attachments, apks, time: new Date().toISOString() }]);
     changeCard(id, view => ({ previews: { ...view.previews, [id]: text }, ...(id === s.id ? { messages: history.get(id) } : {}) }));
   }
+  function queueFor(id, items, reason = '') {
+    const queue = items.length ? { items, reason } : null;
+    if (queue) queues.set(id, queue); else queues.delete(id);
+    changeCard(id, view => ({ cards: view.cards.map(c => c.id === id ? { ...c, queued: items.length, queuePaused: !!reason } : c),
+      ...(s.id === id ? { queue } : {}) }));
+  }
+  function next(id) {
+    const q = queues.get(id);
+    if (!q || q.reason) return;
+    const [item, ...rest] = q.items;
+    queueFor(id, rest);
+    add(id, true, item.text, item.attachments);
+    reply(id, tr('Demo reply to your queued message.'));
+  }
+  function control(type, key, recover) {
+    const id = s.id, card = s.cards.find(c => c.id === id), q = queues.get(id);
+    if (!card || card.archived) return false;
+    if (type === 'unqueue') {
+      const item = q?.items.find(i => i.key === key);
+      if (!item) return false;
+      if (recover) change({ drafts: { ...s.drafts, [id]: [s.drafts[id], item.text].filter(Boolean).join('\n') } });
+      queueFor(id, q.items.filter(i => i !== item), q.reason);
+      return true;
+    }
+    if (type === 'resumeQueue' && q?.reason) {
+      queueFor(id, q.items);
+      if (card.status !== 'working') next(id);
+      return true;
+    }
+    if (card.status !== 'working') return false;
+    if (type === 'pause') {
+      active.delete(id);
+      streams.delete(id);
+      if (q) queueFor(id, q.items, tr('Queue paused'));
+      change({ stream: '', cards: s.cards.map(c => c.id === id ? { ...c, status: 'interrupted', reason: '', eraseReason: '' } : c),
+        notice: { id, text: tr('Reply stopped. Your draft is unchanged.') } });
+      return true;
+    }
+    const text = s.drafts[id]?.trim() || '';
+    const attachments = (s.attachments[id] || []).map(({ name, size }) => ({ name, size }));
+    if (!text && !attachments.length) return false;
+    if (type === 'queue') {
+      if (q?.items.length >= 5 || q?.reason) return false;
+      queueFor(id, [...(q?.items || []), { text, attachments, files: attachments.length, key: String(++seq) }]);
+      if (!active.has(id)) {
+        const token = 'sample' + (++seq);
+        active.set(id, token);
+        delay(() => {
+          if (active.get(id) !== token) return;
+          active.delete(id);
+          changeCard(id, view => ({ cards: view.cards.map(c => c.id !== id ? c :
+            { ...c, status: 'done', reason: '', eraseReason: '' }) }));
+          next(id);
+        }, 15000);
+      }
+    } else if (type === 'now') {
+      streams.delete(id);
+      add(id, true, text, attachments);
+      change({ stream: '', notice: { id, text: tr('Stopped and sent') } });
+      if (q) queueFor(id, q.items, q.reason);
+      reply(id, tr('Demo reply to your immediate message.'));
+    } else return false;
+    change({ drafts: { ...s.drafts, [id]: '' }, attachments: { ...s.attachments, [id]: [] } });
+    return true;
+  }
   function reply(id, answer, apks) {
+    const token = 'turn' + (++seq);
+    active.set(id, token);
+    if (s.id === id) change({ turn: token });
     const status = (state, reason = '') => changeCard(id, view => ({ cards: view.cards.map(c => c.id !== id ? c :
       { ...c, status: state, at: Date.now(), reason, approval: false, eraseReason: reason && tr('Wait for this turn to finish before deleting') }) }));
     status('working', tr('Waiting for this reply to finish'));
     for (let n = 1; n < 9; n++) delay(() => {
+      if (active.get(id) !== token) return;
       const stream = answer.slice(0, Math.ceil(answer.length * n / 9));
       streams.set(id, stream);
       if (s.id === id) change({ stream });
     }, n * 240);
     delay(() => {
+      if (active.get(id) !== token) return;
+      active.delete(id);
       streams.delete(id);
       if (s.id === id) change({ stream: '' });
       add(id, false, answer, [], apks);
       status('done');
+      next(id);
       if (s.id !== id && s.cards.some(c => c.id === id)) change({ notice: { id, text: tr('Demo reply received') } });
     }, 2160);
   }
@@ -112,7 +185,7 @@ export function demoClient(update, exit) {
   }
   let unsubscribe;
   return {
-    get state() { return s; }, start() { unsubscribe ??= localize(refreshExamples); }, select,
+    get state() { return s; }, control, start() { unsubscribe ??= localize(refreshExamples); }, select,
     close() { unsubscribe?.(); unsubscribe = null; for (const id of timers) clearTimeout(id); },
     remove() { this.close(); exit(); },
     dismiss() { change({ notice: null }); }, refresh() { select(s.id); },
@@ -129,7 +202,7 @@ export function demoClient(update, exit) {
       parked.set(s.project, { cards, drafts, attachments, previews, total, archivedTotal, newAgent });
       const view = parked.get(project.id) || { cards: [], drafts: {}, attachments: {}, previews: {}, total: 0, archivedTotal: 0, newAgent: null };
       parked.delete(project.id);
-      change({ ...view, id: null, request: null, messages: [], revision: null, stream: '', deleteReview: null,
+      change({ ...view, id: null, turn: null, queue: null, request: null, messages: [], revision: null, stream: '', deleteReview: null,
         workspace: project.name, project: project.id, projects: added ? [...s.projects, project] : s.projects,
         notice: { text: (added ? `${tr('Added')} ` : `${tr('Opened')} `) + project.name } });
     },
@@ -164,6 +237,7 @@ export function demoClient(update, exit) {
       } else if (['archive', 'restore'].includes(type)) {
         cards = s.cards.map(c => c !== card ? c : { ...c, archived: type === 'archive' });
       } else return false;
+      if (queues.has(id)) { queues.delete(id); cards = cards.map(c => c.id === id ? { ...c, queued: 0 } : c); }
       const archivedTotal = cards.filter(c => c.archived).length;
       change({ cards, drafts, attachments, archivedTotal, total: cards.length - archivedTotal, deleteReview: null });
       select(type === 'restore' ? id : null);
@@ -176,7 +250,7 @@ export function demoClient(update, exit) {
       const files = (s.attachments[key] || []).map(({ name, size }) => ({ name, size }));
       const text = s.drafts[key]?.trim() || '';
       const current = s.cards.find(c => c.id === key);
-      if ((!text && !files.length) || current?.reason || current?.archived || !current && key !== NEW) return false;
+      if (queues.has(key) || (!text && !files.length) || current?.reason || current?.archived || !current && key !== NEW) return false;
       if (key === NEW) {
         const fresh = { id: 'new-' + (++seq), agent: s.newAgent, title: mobileTitle(text).slice(0, 60) || files[0].name,
           status: 'idle', at: Date.now(), branch: 'main' };

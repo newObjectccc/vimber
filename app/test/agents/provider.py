@@ -1,6 +1,8 @@
 """Small loopback provider for installed-CLI smoke tests. Discard request bodies."""
 
 import json
+import shutil
+from pathlib import Path
 import re
 import threading
 import time
@@ -248,3 +250,50 @@ trust_level = "trusted"
         "HTTP_PROXY": "http://127.0.0.1:1",
         "HTTPS_PROXY": "http://127.0.0.1:1",
     }
+
+
+def grok_environment(home, env, server):
+    base = "http://127.0.0.1:" + str(server.server_port)
+    # Only the loopback proxy serves completions. A stale tmux environment
+    # cannot reach the model directly, even with the right session UUID.
+    del env["HTTP_PROXY"]
+    env["http_proxy"] = base
+    # Do not accidentally use another Grok installation next to node or tmux.
+    tools = home / "bin"
+    tools.mkdir()
+    for name in ("tmux", "node"):
+        (tools / name).symlink_to(shutil.which(name))
+    env.update({
+        "PATH": str(tools) + ":/usr/bin:/bin:/usr/sbin:/sbin",
+        "GROK_HOME": str(home / "Grok data"),
+        "XAI_API_KEY": "vc-local-test-only",
+        "GROK_XAI_API_BASE_URL": base,
+        "GROK_CLI_CHAT_PROXY_BASE_URL": base,
+        "DISABLE_TELEMETRY": "1",
+        "DISABLE_ERROR_REPORTING": "1",
+        "GROK_TELEMETRY_TRACE_UPLOAD": "false",
+    })
+    data = Path(env["GROK_HOME"])
+    data.mkdir()
+    config = data / "config.toml"
+    config.write_text(f'''[cli]
+auto_update = false
+[ui]
+permission_mode = "default"
+[models]
+default = "fixture-model"
+[model.fixture-model]
+model = "fixture-model"
+name = "Local fixture"
+base_url = "http://grok.invalid/v1"
+env_key = "XAI_API_KEY"
+api_backend = "chat_completions"
+context_window = 128000
+[endpoints]
+xai_api_base_url = "{base}"
+[hints]
+api_key_models_note_seen = true
+[marketplace]
+default_skills_installs_purged = true
+''')
+    return data, config

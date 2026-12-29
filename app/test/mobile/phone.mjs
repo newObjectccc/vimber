@@ -65,7 +65,7 @@ async function until(check, label, ms = 23000) {
     if (Date.now() > limit || s.issues[s.id]) {
       throw Error(JSON.stringify({ label, stage: s.stage, network: s.network, state: s.cards.map(c => [c.agent,c.status,c.reason]),
         problem: s.problem, error: s.error, issue: s.issues[s.id]?.message, count: s.messages.length,
-        pending: s.pending?.type, transfer: s.transfer?.sent, frames: frames.get(s.id)?.size, new: s.id === NEW,
+        queue: s.queue?.reason, pending: s.pending?.type, transfer: s.transfer?.sent, frames: frames.get(s.id)?.size, new: s.id === NEW,
         selected: !!s.id, handling: s.cards.find(c => c.id === s.id)?.binding }));
     }
     await wait(80);
@@ -167,6 +167,7 @@ async function run(rect) {
   assert(store && !store.includes(hostKey));
   assert(!current().permissions.manage && !current().permissions.upload && !current().permissions.download && !current().permissions.erase);
   assert(!current().projectRoot);
+  assert(!current().permissions.interrupt);
   console.error('PASS QR, Mac approval, pairing record, scoped session list');
   const act = async text => {
     const ready = () => current().revision && !current().cards.find(c => c.id === current().id).reason;
@@ -217,6 +218,67 @@ async function run(rect) {
           current().messages.some(m => m.user && m.text.includes('review ' + decision)), 'Claude received ' + decision);
       } else await until(() => last() === 'Decision ' + decision, 'hook returns ' + decision);
       console.error('PASS one-time Claude hook ' + decision);
+    }
+  }
+  if (process.env.VC_TEST_TURNS) {
+    await until(() => current().permissions.interrupt && current().permissions.upload, 'added interrupt grant');
+    assert(current().turnControls);
+    for (const agent of agents) {
+      const id = current().cards.find(c => c.agent === agent).id;
+      const card = () => current().cards.find(c => c.id === id);
+      const count = text => current().messages.filter(m => m.user && m.text === text).length;
+      const action = async (type, key) => {
+        assert(client.control(type, key), agent + ' ' + type);
+        assert(!client.control(type, key), 'no double taps');
+        await until(() => !current().pending && !current().issues[id], agent + ' ' + type + ' receipt');
+      };
+      const hold = async mode => {
+        const text = 'TURN_TEST_' + agent + '_' + mode;
+        await act(text);
+        await until(() => current().turn && count(text) === 1 && !current().outgoing[id] && card().status === 'working', agent + ' busy');
+      };
+      const received = async text => {
+        await until(() => count(text) && card().status === 'done' && last()?.includes('LOCAL_REPLY_OK') &&
+          !current().outgoing[id] && !current().queue, agent + ' delivered ' + text, 29000);
+        assert.equal(count(text), 1);
+      };
+      client.select(id);
+      await hold('queue');
+      client.draft('REMOVE_THIS');
+      await action('queue');
+      await action('unqueue', current().queue.items[0].key);
+      for (const word of ['FIRST', 'SECOND']) {
+        client.draft(word);
+        if (word === 'FIRST') assert.equal(client.attach([new File(['original reply'], 'reply.md')], id), '');
+        await action('queue');
+        assert(!current().drafts[id]);
+      }
+      client.retry();
+      await until(() => current().network === 'online' && current().queue?.items.length === 2, 'queue after reconnect');
+      await received('SECOND');
+      assert.equal(count('REMOVE_THIS'), 0);
+      assert.equal(count('FIRST'), 1);
+      assert.equal(current().messages.find(m => m.user && m.text === 'FIRST').attachments[0].name, 'reply.md');
+      assert.deepEqual(current().messages.filter(m => m.user).slice(-2).map(m => m.text), ['FIRST', 'SECOND']);
+      console.error('PASS', agent, 'FIFO, attachment, cancel, reconnect, exactly once');
+      await hold('pause');
+      client.draft('AFTER STOP');
+      await action('pause');
+      await until(() => card().status === 'interrupted' && !card().reason, agent + ' interrupted');
+      assert.equal(current().drafts[id], 'AFTER STOP');
+      assert.equal(count('AFTER STOP'), 0);
+      await act('AFTER STOP');
+      await received('AFTER STOP');
+      console.error('PASS', agent, 'stop, keep draft, continue original session');
+      await hold('now');
+      client.draft('PRIORITY');
+      assert.equal(client.attach([new File(['original reply'], 'reply.md')], id), '');
+      const started = Date.now();
+      await action('now');
+      await received('PRIORITY');
+      assert.equal(current().messages.find(m => m.user && m.text === 'PRIORITY').attachments[0].name, 'reply.md');
+      assert(Date.now() - started < 9000, 'must interrupt the pending 10s turn');
+      console.error('PASS', agent, 'interrupt and send now, once in', Date.now() - started, 'ms');
     }
   }
   if (features) {

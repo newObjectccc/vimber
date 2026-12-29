@@ -22,6 +22,7 @@ export function sender(post, progress, done, failed, waitForChunk) {
     batch = { packet, files, total: files.reduce((n, f) => n + f.size, 0), sent: 0, index: 0, offset: 0 };
     progress({ sent: 0, total: batch.total, name: files[0].name, index: 0, count: files.length });
     post({ type: 'beginUpload', id, op, revision, tag, agent,
+      ...(['queue', 'now'].includes(packet.type) && { intent: packet.type, turn: packet.turn }),
       files: files.map(({ name, size }) => ({ name, size })) });
   };
   async function received(msg) {

@@ -26,7 +26,7 @@ export function receiver(ctx, online, recipient) {
       const problem = filesIssue(m.files);
       if (problem) throw Error(problem);
       if (s.upload) throw Error(tr('Another batch of attachments is transferring'));
-      const u = { id: m.id, tag: m.tag, revision: m.revision, op: m.op, agent: m.agent, writing: true };
+      const u = { id: m.id, tag: m.tag, revision: m.revision, op: m.op, agent: m.agent, type: m.intent, turn: m.turn, project: m.project, count: m.files.length, writing: true };
       s.upload = u;
       if (!stillValid(s, u)) throw Error(tr('Check file permissions or reopen the session'));
       u.handle = await ctx.invoke('pocket_begin', { files: m.files.map(({ name, size }) => ({ name, size })) });
@@ -49,8 +49,10 @@ export function receiver(ctx, online, recipient) {
   function take(s, msg) {
     if (!msg.upload) return null;
     const u = s.upload;
+    const intent = ['queue', 'now'].includes(msg.type) ? msg.type : undefined;
     if (!u || u.writing || u.op !== msg.op || u.id !== msg.id || u.agent !== msg.agent ||
-        u.tag !== msg.tag || u.revision !== msg.revision || !stillValid(s, u))
+        u.tag !== msg.tag || u.revision !== msg.revision || u.turn !== msg.turn ||
+        u.type !== intent || !stillValid(s, u))
       throw Error(tr('Transfer expired. Send the attachments again.'));
     clearTimeout(u.expiry);
     s.upload = null;

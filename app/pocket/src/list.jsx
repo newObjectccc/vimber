@@ -57,6 +57,7 @@ function Row({ card, selected, now, draft, duplicate, choose }) {
       <span class="rowTop"><b dir="auto">{card.title || names[card.agent]}</b><time>{relative(card.at, now)}</time></span>
       <span class="meta">
         <span>{names[card.agent]}</span>
+        {!!card.queued && <span class="status">{card.queuePaused ? tr('Queue paused') : tr('{0} queued', card.queued)}</span>}
         {!inactive && <span class={'status ' + (attention ? 'waiting' : status) + (mark ? ' marked' : '')}>{mark}{text}</span>}
         {draft && <span class="draft">{tr('Draft')}</span>}
         {duplicate && card.branch && <span class="branch">{card.branch}</span>}

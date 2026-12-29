@@ -8,6 +8,8 @@ use std::process::Stdio;
 use std::thread;
 use std::time::Duration;
 
+pub mod turn;
+
 use crate::{agents, env, history, poll, run, store, tmux::{PaneState, Tmux}, App, Core};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -98,6 +100,48 @@ fn meta(tm: &Tmux, name: &str, cwd: &str) -> Result<(String, String, usize, usiz
 }
 
 fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
+    observe(core, r, |key, identity| idle_event(core, r, key, identity))
+}
+
+fn idle_event(core: &Core, r: &Recipient, key: &str, identity: &str) -> Result<Option<String>, String> {
+    let hook = if r.agent == "grok" {
+        let pid = identity.split('|').nth(1).and_then(|v| v.parse().ok()).ok_or(crate::language::text("Can’t verify the Grok process", "无法核对 Grok 进程"))?;
+        let sid = r.sid.as_deref().ok_or(crate::language::text("Missing Grok session ID", "缺少 Grok 会话 ID"))?;
+        Some(crate::grok::idle_revision(pid, sid, std::path::Path::new(&r.cwd))?)
+    } else {
+        std::fs::read_to_string(core.status_dir().join(key)).ok()
+    };
+    if !matches!(r.agent.as_str(), "codex" | "grok") && !hook.as_deref().is_some_and(|h| h.contains('\n')) {
+        return Err(crate::language::text("No trusted idle event yet. Use the original terminal.", "尚无可信的空闲事件，请在原终端操作").into());
+    }
+    if let Some((event, raw)) = hook.as_deref().and_then(|h| h.split_once('\n')) {
+        let data: serde_json::Value = serde_json::from_str(raw).map_err(|_| crate::language::text("Incomplete session event", "会话事件不完整"))?;
+        if let (Some(old), Some(new)) = (r.sid.as_deref(), data["session_id"].as_str()) {
+            if old != new {
+                return Err(crate::language::text("Session ID changed. Skipped.", "会话 ID 已变化，已跳过").into());
+            }
+        }
+        if !(matches!(event, "SessionStart" | "Stop" | "Interrupted")
+            || (event == "Notification" && data["notification_type"] == "idle_prompt"))
+        {
+            return Err(crate::language::text("Skipped because the session is neither idle nor finished replying", "当前事件不是空闲或已回复，已跳过").into());
+        }
+    }
+    if let ("codex", Some(id)) = (r.agent.as_str(), &r.sid) {
+        let root = history::root("codex").ok_or(crate::language::text("Missing Codex session folder", "缺少 Codex 会话目录"))?;
+        let path = history::locate(&root, "codex", id, std::path::Path::new(&r.cwd))?;
+        let mut log = crate::session_log::Log::default();
+        let state = log.read_codex(&path).ok_or(crate::language::text("Can’t verify the Codex conversation yet", "暂时无法核对 Codex 对话"))?;
+        if state.event.as_deref() == Some("task_started") {
+            return Err(crate::language::text("Current Codex task still running", "当前 Codex 任务尚未结束").into());
+        }
+    }
+    Ok(hook)
+}
+
+// Both conversation delivery and turn controls require the same unattached
+// pane, foreground program, working directory and launch identity.
+fn observe(core: &Core, r: &Recipient, check: impl FnOnce(&str, &str) -> Result<Option<String>, String>) -> Result<Pane, String> {
     let tm = &core.tmux;
     let name = format!("vc-{}", r.id);
     let (identity, pane, y, x, hidden_cursor) = meta(tm, &name, &r.cwd)?;
@@ -131,38 +175,7 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
             return Err(crate::language::text("Session agent changed", "会话 Agent 已变化").into());
         }
     }
-    let hook = if r.agent == "grok" {
-        let pid = identity.split('|').nth(1).and_then(|v| v.parse().ok()).ok_or(crate::language::text("Can’t verify the Grok process", "无法核对 Grok 进程"))?;
-        let sid = r.sid.as_deref().ok_or(crate::language::text("Missing Grok session ID", "缺少 Grok 会话 ID"))?;
-        Some(crate::grok::idle_revision(pid, sid, std::path::Path::new(&r.cwd))?)
-    } else {
-        std::fs::read_to_string(core.status_dir().join(key)).ok()
-    };
-    if !matches!(r.agent.as_str(), "codex" | "grok") && !hook.as_deref().is_some_and(|h| h.contains('\n')) {
-        return Err(crate::language::text("No trusted idle event yet. Use the original terminal.", "尚无可信的空闲事件，请在原终端操作").into());
-    }
-    if let Some((event, raw)) = hook.as_deref().and_then(|h| h.split_once('\n')) {
-        let data: serde_json::Value = serde_json::from_str(raw).map_err(|_| crate::language::text("Incomplete session event", "会话事件不完整"))?;
-        if let (Some(old), Some(new)) = (r.sid.as_deref(), data["session_id"].as_str()) {
-            if old != new {
-                return Err(crate::language::text("Session ID changed. Skipped.", "会话 ID 已变化，已跳过").into());
-            }
-        }
-        if !(matches!(event, "SessionStart" | "Stop" | "Interrupted")
-            || (event == "Notification" && data["notification_type"] == "idle_prompt"))
-        {
-            return Err(crate::language::text("Skipped because the session is neither idle nor finished replying", "当前事件不是空闲或已回复，已跳过").into());
-        }
-    }
-    if let ("codex", Some(id)) = (r.agent.as_str(), &r.sid) {
-        let root = history::root("codex").ok_or(crate::language::text("Missing Codex session folder", "缺少 Codex 会话目录"))?;
-        let path = history::locate(&root, "codex", id, std::path::Path::new(&r.cwd))?;
-        let mut log = crate::session_log::Log::default();
-        let state = log.read_codex(&path).ok_or(crate::language::text("Can’t verify the Codex conversation yet", "暂时无法核对 Codex 对话"))?;
-        if state.event.as_deref() == Some("task_started") {
-            return Err(crate::language::text("Current Codex task still running", "当前 Codex 任务尚未结束").into());
-        }
-    }
+    let hook = check(key, &identity)?;
     let screen = tm.run(&["capture-pane", "-p", "-t", &pane])?;
     // The cursor can be at the start of a real, unfinished message. Text
     // alone (e.g. "Implement …") is not evidence of an empty input.
@@ -198,6 +211,11 @@ fn snapshot(core: &Core, r: &Recipient) -> Result<Pane, String> {
 
 pub(crate) fn blocked(screen: &str) -> bool {
     let lower = screen.to_lowercase();
+    dialog(&lower) || ["esc to interrupt", "esc to stop", "press esc to cancel", "esc cancel"]
+        .iter().any(|s| lower.contains(s))
+}
+
+fn dialog(lower: &str) -> bool {
     [
         "would you like to",
         "do you want to",
@@ -215,10 +233,6 @@ pub(crate) fn blocked(screen: &str) -> bool {
         "permission required",
         "approval required",
         "waiting for approval",
-        "esc to interrupt",
-        "esc to stop",
-        "press esc to cancel",
-        "esc cancel",
         "sign in to",
         "please log in",
         "是否允许",
@@ -500,7 +514,7 @@ pub(crate) fn relay(
     submit(core, &r, &token, run::PromptSource::Station, &[]).map(|_| ())
 }
 
-fn stage(core: &Core, r: &Recipient, original: &Pane) -> Result<(), DeliveryError> {
+fn stage(core: &Core, r: &Recipient, original: &Pane, read: &impl Fn() -> Result<Pane, String>) -> Result<(), DeliveryError> {
     let tm = &core.tmux;
     let pane = &original.pane;
     let text = &r.text;
@@ -516,7 +530,7 @@ fn stage(core: &Core, r: &Recipient, original: &Pane) -> Result<(), DeliveryErro
         let _ = tm.run(&["delete-buffer", "-b", &buffer]);
         return Err(crate::language::text("Couldn’t prepare text", "准备文本失败").into());
     }
-    if snapshot(core, r).as_ref() != Ok(original) {
+    if read().as_ref() != Ok(original) {
         let _ = tm.run(&["delete-buffer", "-b", &buffer]);
         return Err(crate::language::text("Terminal changed before paste. Nothing sent.", "粘贴前终端已变化，未发送").into());
     }
@@ -554,20 +568,24 @@ pub(crate) fn submit(core: &Core, r: &Recipient, expected: &str, source: run::Pr
         }
         return Ok(Receipt { sid: launched.sid, launched: true, started_at: Some(launched.started_at) });
     };
+    submit_input(core, r, pane, || snapshot(core, r))
+}
+
+fn submit_input(core: &Core, r: &Recipient, pane: Pane, read: impl Fn() -> Result<Pane, String>) -> Result<Receipt, DeliveryError> {
     let tm = &core.tmux;
-    stage(core, r, &pane)?;
+    stage(core, r, &pane, &read)?;
     // Check the echo. If a TUI folded a large paste, or changed mode, the user
     // can inspect the input in the original pane. Never retry or hit Enter blindly.
     for _ in 0..8 {
         thread::sleep(Duration::from_millis(90));
-        let Ok(current) = snapshot(core, r) else { break };
+        let Ok(current) = read() else { break };
         if current.identity != pane.identity || current.hook != pane.hook {
             break;
         }
         if !echo_matches(&r.agent, &current, &r.text) {
             continue;
         }
-        let second = snapshot(core, r).map_err(|_| DeliveryError::uncertain(crate::language::text("Pasted without pressing Enter. Check the original terminal.", "已粘贴未回车，请核对原终端")))?;
+        let second = read().map_err(|_| DeliveryError::uncertain(crate::language::text("Pasted without pressing Enter. Check the original terminal.", "已粘贴未回车，请核对原终端")))?;
         if second != current {
             // A status row can disappear while the composer repaints.
             // Only observe again, never paste a second time.
@@ -630,18 +648,23 @@ fn mobile_send(app: &App, item: poll::Item, revision: Option<String>, text: Stri
         return Err(crate::language::text("Message must fit within 8 KiB. Remove tabs.", "正文最多 8 KiB，请移除制表符").into());
     }
     let fresh = revision.is_none();
-    if let Some(expected) = revision {
-        if crate::pocket::source(core, &item)?.1 != expected {
+    if let Some(expected) = &revision {
+        if crate::pocket::source(core, &item)?.1 != *expected {
             return Err(crate::language::text("New messages arrived. Check the latest conversation before sending.", "有新消息，请核对最新对话后再发送").into());
         }
     }
-    let mut target = Recipient { id: item.id, agent: item.agent, cwd: item.cwd, sid: item.sid, fresh, text };
+    let mut target = Recipient { id: item.id.clone(), agent: item.agent.clone(), cwd: item.cwd.clone(), sid: item.sid.clone(), fresh, text };
     // Validate the original text separately. Appending a path must not turn a
     // forbidden command prefix into a normal message.
     if !target.text.is_empty() { valid(&target)?; }
     let images = files.as_ref().map(|v| v.add_to(&mut target.text)).unwrap_or_default();
-    let (token, _) = prepare(core, &target)?;
-    let result = submit(core, &target, &token, run::PromptSource::Mobile, &images);
+    let result = if let Some(proof) = app.pauses.take(&item.id, revision.as_deref())? {
+        valid(&target)?;
+        proof.send(core, &item, &target)
+    } else {
+        let (token, _) = prepare(core, &target)?;
+        submit(core, &target, &token, run::PromptSource::Mobile, &images)
+    };
     if !result.as_ref().is_err_and(|e| !e.uncertain) {
         if let Some(v) = &mut files { v.keep(); }
     }

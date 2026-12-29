@@ -44,6 +44,7 @@ pub struct Transfer {
     index: usize,
     offset: usize,
     updated: Instant,
+    queued: bool,
     retain: bool,
 }
 
@@ -135,6 +136,7 @@ impl Transfer {
             index: 0,
             offset: 0,
             updated: Instant::now(),
+            queued: false,
             retain: false,
         };
         for (idx, part) in files.into_iter().enumerate() {
@@ -223,8 +225,18 @@ impl Transfer {
 impl Uploads {
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, HashMap<String, Transfer>>, String> {
         let mut uploads = self.0.lock().map_err(|_| msg_failed())?;
-        uploads.retain(|_, v| v.updated.elapsed() < Duration::from_secs(90));
+        uploads.retain(|_, v| v.updated.elapsed() < Duration::from_secs(if v.queued { 6 * 3600 } else { 90 }));
         Ok(uploads)
+    }
+    // Only complete uploads can outlive the transfer timeout. The same
+    // opaque, single-use handle is discarded on cancellation or revocation.
+    pub fn hold(&self, id: &str) -> Result<(), String> {
+        let mut uploads = self.lock()?;
+        let u = uploads.get_mut(id).ok_or(msg_expired())?;
+        if u.queued || u.index != u.files.len() { return Err(msg_expired().into()); }
+        u.updated = Instant::now();
+        u.queued = true;
+        Ok(())
     }
     pub fn take(&self, id: &str) -> Result<Transfer, String> {
         let mut upload = self.lock()?.remove(id).ok_or(msg_expired())?;
@@ -359,6 +371,25 @@ mod tests {
             name: name.into(),
             size,
         }
+    }
+
+    #[test]
+    fn queued_files_must_be_complete_and_can_only_be_consumed_once() {
+        let temp = Folder::new();
+        let uploads = Uploads::default();
+        let transfer = Transfer::start(&temp.0, vec![part("note.txt", 1)], ID).unwrap();
+        uploads.lock().unwrap().insert(ID.into(), transfer);
+        assert!(uploads.hold(ID).is_err());
+        uploads.lock().unwrap().get_mut(ID).unwrap().append(0, 0, "QQ==").unwrap();
+        uploads.hold(ID).unwrap();
+        assert!(uploads.hold(ID).is_err());
+        uploads.lock().unwrap().get_mut(ID).unwrap().updated -= Duration::from_secs(150);
+        let files = uploads.take(ID).unwrap();
+        assert!(uploads.take(ID).is_err());
+        let dir = files.dir.clone();
+        assert!(dir.is_dir());
+        drop(files);
+        assert!(!dir.exists());
     }
 
     #[test]

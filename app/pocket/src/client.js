@@ -10,9 +10,9 @@ import { downloadHint, draftIssue } from './view.js';
 export const blank = () => ({
   stage: 'start', network: 'closed', name: '', workspace: '', cards: [], total: 0,
   project: null, projects: [], projectRoot: '', switching: false,
-  id: null, messages: [], revision: null, request: null, partial: false, stream: '',
+  id: null, messages: [], revision: null, turn: null, queue: null, request: null, partial: false, stream: '',
   pending: null, problem: '', notice: null, drafts: {}, issues: {}, previews: {}, outgoing: {},
-  permissions: {}, error: '', demo: false, agents: [], newAgent: null, features: 1,
+  turnControls: false, permissions: {}, error: '', demo: false, agents: [], newAgent: null, features: 1,
   attachments: {}, uploadLimits, transfer: null, download: null, deleteReview: null, archivedTotal: 0,
 });
 const sentText = (text, files) => text || (files?.length ? `${tr('Sent')} ` + files.length + ` ${tr('attachments')}` : '');
@@ -42,6 +42,8 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       if (state.pending !== packet) return;
       const card = state.cards.find(c => c.id === packet.id);
       if (!state.permissions.upload || state.id !== packet.id ||
+          (['queue', 'now'].includes(packet.type) && (packet.turn !== state.turn || card?.tag !== packet.tag ||
+            card.status !== 'working' || card.turnIssue || packet.type === 'now' && (!state.permissions.interrupt || card.turnLock))) ||
           (packet.type === 'reply' && (state.revision !== packet.revision || card?.tag !== packet.tag || card.reason))) {
         failUpload(tr('Conversation changed. Attachments weren’t sent. Check and retry.'));
         return;
@@ -92,11 +94,14 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     const body = sentText(p.text, attachments[p.id]);
     if (msg.ok) {
       delete issues[p.id];
-      if (p.type === 'reply' || p.type === 'create') {
+      if (['reply', 'create', 'now', 'queue'].includes(p.type)) {
         if (drafts[p.id]?.trim() === p.text) delete drafts[p.id];
         delete attachments[p.id];
       }
-      if (p.type === 'reply') {
+      if (p.type === 'unqueue' && msg.recovered) {
+        drafts[p.id] = [drafts[p.id], msg.recovered].filter(Boolean).join('\n');
+      }
+      if (p.type === 'reply' || p.type === 'now') {
         if (state.id === p.id && (state.revision === p.revision || latestUser(state.messages) !== body)) {
           submittedAt.set(p.id, p.revision);
           outgoing[p.id] = body;
@@ -108,6 +113,8 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     change({ pending: null, transfer: null, issues, drafts, attachments, outgoing,
       deleteReview: msg.ok && p.type === 'prepareDelete' && state.id === p.id ? msg.review : null,
       ...(p.type === 'decide' && state.id === p.id && state.request?.token === p.token ? { request: null } : {}) });
+    if (msg.ok && p.type === 'pause') change({ notice: { id: p.id, text: tr('Reply stopped. Your draft is unchanged.') } });
+    if (msg.ok && p.type === 'now') change({ notice: { id: p.id, text: tr('Stopped and sent') } });
     if (msg.ok && p.type === 'create') {
       if (state.id === NEW) select(msg.created);
       else change({ notice: { id: msg.created, text: tr('New session created') } });
@@ -164,7 +171,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       const saved = parked.get(project);
       submittedAt = saved?.submittedAt || new Map();
       parked.delete(project);
-      state = { ...state, id: null, messages: [], revision: null, problem: '', stream: '', request: null, notice: null,
+      state = { ...state, id: null, messages: [], revision: null, turn: null, queue: null, problem: '', stream: '', request: null, notice: null,
         pending: null, transfer: null, download: null, partial: false, deleteReview: null, previews: {},
         cards: saved?.cards || [], newAgent: saved?.newAgent || null, issues: saved?.issues || {},
         drafts: saved?.drafts || {}, attachments: saved?.attachments || {}, outgoing: saved?.outgoing || {} };
@@ -195,7 +202,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     if (id && id !== NEW && !state.cards.some(c => c.id === id)) return;
     apk.cancel();
     if (state.transfer && state.id !== id) failUpload(tr('Transfer canceled. Attachments and draft kept.'));
-    change({ id, messages: [], partial: false, problem: '', revision: null, request: null, notice: null, download: null,
+    change({ id, messages: [], partial: false, problem: '', revision: null, turn: null, queue: null, request: null, notice: null, download: null,
       stream: '', deleteReview: null });
     if (state.network === 'online') subscribe(id);
   }
@@ -223,7 +230,8 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       // A Mac may archive, replace, or unshare a conversation while offline.
       // Never reuse a stale preview, draft or pending action in a replacement.
       const retained = values => Object.fromEntries(Object.entries(values).filter(([id]) => live.has(id)));
-      const cleared = { uploadLimits: supportedLimits(msg.uploadLimits) };
+      const cleared = { uploadLimits: supportedLimits(msg.uploadLimits), turnControls: msg.turnControls === 1 };
+      if (!permissions.reply || !cards.find(c => c.id === state.id)?.queued) cleared.queue = null;
       for (const key of ['previews', 'drafts', 'issues', 'outgoing', 'attachments']) cleared[key] = retained(state[key]);
       if (!permissions.upload) cleared.attachments = {};
       if (!permissions.erase || state.deleteReview?.version !== cards.find(c => c.id === state.id)?.version)
@@ -245,7 +253,10 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       return;
     }
     if (!msg || !state.id || msg.id !== state.id) return;
-    if (msg.type === 'stream') {
+    if (msg.tag && msg.tag !== state.cards.find(c => c.id === state.id)?.tag) return;
+    if (msg.type === 'queue') {
+      if (state.turnControls && state.permissions.reply) change({ queue: msg.queue });
+    } else if (msg.type === 'stream') {
       const card = state.cards.find(c => c.id === state.id);
       if (!card || card.tag !== msg.tag || card.status !== 'working' || state.request ||
           typeof msg.text !== 'string' || msg.text.length > 12000) return;
@@ -261,11 +272,11 @@ export function createClient({ vault, local = false, socket, deviceName, update,
         delete outgoing[msg.id];
         submittedAt.delete(msg.id);
       }
-      change({ messages, revision, partial, problem: '', previews, outgoing, stream: '' });
+      change({ messages, revision, turn: msg.turn || null, partial, problem: '', previews, outgoing, stream: '' });
     } else if (msg.type === 'approval') change({ request: msg.request, stream: '' });
     else if (msg.type === 'unavailable') {
       apk.cancel();
-      change({ problem: tr('Can’t read the original session. Resume it on your Mac and retry.'), revision: null, stream: '' });
+      change({ problem: tr('Can’t read the original session. Resume it on your Mac and retry.'), revision: null, turn: null, stream: '' });
     }
     else if (msg.type === 'removed' && (!msg.tag || msg.tag === state.cards.find(c => c.id === state.id)?.tag)) select(null);
   }
@@ -274,7 +285,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     close();
     const gen = generation;
     paired = device;
-    change({ stage: 'sessions', network: 'connecting', request: null, revision: null, error: '', code: '' });
+    change({ stage: 'sessions', network: 'connecting', request: null, revision: null, turn: null, queue: null, error: '', code: '' });
     conn = link({ ...device, local, socket,
       onState(status) {
         if (gen !== generation) return;
@@ -284,7 +295,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
         } else {
           apk.disconnect();
           lost();
-          change({ network: status, request: null, revision: null, stream: '', deleteReview: null });
+          change({ network: status, request: null, revision: null, turn: null, queue: null, stream: '', deleteReview: null });
         }
       },
       onMessage: msg => { if (gen === generation) message(msg); },
@@ -349,9 +360,18 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     const { id, pending, revision, network, issues, request } = state;
     const card = state.cards.find(c => c.id === id);
     if ((!card && id !== NEW) || pending || state.switching || network !== 'online' || issues[id]?.uncertain) return false;
-    const files = ['reply', 'create'].includes(body.type) ? state.attachments[id] || [] : [];
+    const sends = ['reply', 'create', 'queue', 'now'].includes(body.type);
+    const files = sends ? state.attachments[id] || [] : [];
     if (files.length && (!state.permissions.upload || filesIssue(files, state.uploadLimits))) return false;
-    if (['reply', 'create'].includes(body.type) && (!state.permissions.reply || draftIssue(body.text) || (!body.text && !files.length))) return false;
+    if (sends && (!state.permissions.reply || draftIssue(body.text) || (!body.text && !files.length))) return false;
+    if (['queue', 'now', 'pause', 'unqueue', 'resumeQueue'].includes(body.type)) {
+      if (!card || card.archived || !state.turnControls || !state.permissions.reply || !state.project || body.type !== 'unqueue' && (!revision || request)) return false;
+      if (['queue', 'now', 'pause'].includes(body.type)) {
+        if (!state.turn || card.status !== 'working' || card.turnIssue || state.outgoing[id]) return false;
+        if (body.type !== 'queue' && (!state.permissions.interrupt || card.turnLock)) return false;
+        if (body.type === 'queue' && (state.queue?.items.length >= 5 || state.queue?.reason)) return false;
+      } else if (!state.queue?.items.some(j => j.key === body.key)) return false;
+    }
     if (body.type === 'create' && (!state.permissions.manage || !state.agents.includes(body.agent) || id !== NEW)) return false;
     if (body.type === 'reply' && (!card || !revision || card.reason || request || state.outgoing[id])) return false;
     if (body.type === 'decide' && (!state.permissions.approve || !request || body.token !== request.token || typeof body.allow !== 'boolean')) return false;
@@ -408,6 +428,11 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     send() {
       const text = state.drafts[state.id]?.trim() || '';
       return submit(state.id === NEW ? { type: 'create', text, agent: state.newAgent } : { type: 'reply', text });
+    },
+    control(type, key, recover = false) {
+      if (!['queue', 'pause', 'now', 'unqueue', 'resumeQueue'].includes(type)) return false;
+      const text = ['now', 'queue'].includes(type) ? state.drafts[state.id]?.trim() || '' : '';
+      return submit({ type, key, recover, turn: state.turn, text });
     },
     decide(token, allow) { return submit({ type: 'decide', token, allow }); },
     refresh() { if (state.network === 'online' && state.id) select(state.id); else conn?.reconnect(); },

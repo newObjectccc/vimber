@@ -95,6 +95,8 @@ function Grants({ ctx, value, change }) {
       <small>{tr('This device can browse the folder and its regular subfolders to add or switch projects. These permissions also apply to existing and new sessions in those projects.')}</small>
       {error && <p role="alert">{error}</p>}
     </>}
+    {flag('interrupt', tr('Stop replies and send immediately'), value.reply)}
+    {value.interrupt && <small>{tr('This device can interrupt a running task. Queuing only requires reply access.')}</small>}
   </div>;
 }
 
@@ -257,7 +259,7 @@ function Panel({ api, dialog }) {
         const state = hub.connections.get(d.room)?.conn.status;
         return <div class="device" key={d.room}><Smartphone size={20}/>
           <div><b>{deviceLabel(d.name)}</b> <span class={state}>{labels[state] || tr('Not connected')}</span>
-            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? tr('Can reply') : tr('Read only')}{d.approve ? ` ${tr('· Approve')}` : ''}{d.upload ? ` ${tr('· Upload')}` : ''}{d.download ? ` ${tr('· APK download')}` : ''}{d.manage ? ` ${tr('· Manage')}` : ''}{d.erase ? ` ${tr('· Delete')}` : ''}</p>
+            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? tr('Can reply') : tr('Read only')}{d.interrupt ? ` ${tr('· Interrupt')}` : ''}{d.approve ? ` ${tr('· Approve')}` : ''}{d.upload ? ` ${tr('· Upload')}` : ''}{d.download ? ` ${tr('· APK download')}` : ''}{d.manage ? ` ${tr('· Manage')}` : ''}{d.erase ? ` ${tr('· Delete')}` : ''}</p>
             {d.projectRoot && <p>{`${tr('Can add projects ·')} `}{ctx.tilde(d.projectRoot)}</p>}
           </div>
           {removing === d.room ? <><button onClick={() => setRemoving(null)}>{tr('Cancel')}</button><button class="danger" onClick={() => revoke(d)}>{tr('Confirm revocation')}</button></> :

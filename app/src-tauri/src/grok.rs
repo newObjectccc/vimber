@@ -342,13 +342,25 @@ fn idle_tail(bytes: &[u8], partial: bool, sid: &str) -> bool {
 // Delivery requires both the original live session and the latest committed
 // turn. A path picked from the directory alone is insufficient: /new and
 // /resume can switch the conversation without changing the pane PID.
-pub fn idle_revision(pid: u32, sid: &str, cwd: &Path) -> Result<String, String> {
+fn live_path(pid: u32, sid: &str, cwd: &Path) -> Result<PathBuf, String> {
     let root = history::root("grok").ok_or(crate::language::text("Grok session folder not found", "找不到 Grok 会话目录"))?;
     let files = crate::session_log::lsof(&[pid]);
     let (_, path) = files
         .get(&pid)
         .and_then(|f| owned(&root, cwd, f, sid))
         .ok_or(crate::language::text("Can’t verify the active Grok session. Check the original terminal.", "Grok 当前会话无法核实，请到原终端检查"))?;
+    Ok(path)
+}
+
+pub(crate) fn live_event(pid: u32, sid: &str, cwd: &Path) -> Result<(Option<String>, u64), String> {
+    let path = live_path(pid, sid, cwd)?;
+    let mut log = crate::session_log::Log::default();
+    let state = log.read_grok(&path, sid).ok_or(crate::language::text("Can’t verify the Grok turn", "无法核对 Grok 当前轮次"))?;
+    Ok((state.event.clone(), state.event_at))
+}
+
+pub fn idle_revision(pid: u32, sid: &str, cwd: &Path) -> Result<String, String> {
+    let path = live_path(pid, sid, cwd)?;
     if !path.exists() && empty(&path, sid) {
         return Ok(format!("grok:{sid}:empty"));
     }

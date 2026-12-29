@@ -5,6 +5,7 @@ import { conversationTag, newId, validHostKey } from './wire.js';
 import { streamingText, streamChange } from './live.js';
 import { access } from './settings.js';
 import { availableAgents, blocked, manageCard, sharedCards, startCard, version } from './cards.js';
+import { turnActions, workingTurns } from './turns.js';
 import { receiver } from './receive.js';
 import { downloads } from './downloads.js';
 import { NEW, uploadLimits } from './attachments.js';
@@ -54,20 +55,25 @@ export function host(context, config, changed, dial = link) {
     if (status === 'waiting') return tr('Handle this request on your Mac');
     if (status === 'error' && connectionFailed(card, snap))
       return tr('Grok couldn’t connect. Check the network or proxy on your Mac, verify input in the terminal and retry. Continue here after a reply arrives.');
-    if (card.agent === 'grok' && (status === 'error' || status === 'interrupted'))
+    if (card.agent === 'grok' && (status === 'error' || status === 'interrupted' && !turns.interrupted(card)))
       return tr('Check Grok input on your Mac. You can reply after the first turn.');
     if (!ready.has(status)) return tr('Waiting for this reply to finish');
     if (busy.has(card.id)) return tr('Submitting');
+    if (turns.has(card)) return tr('Review your queue before sending');
     return '';
   };
   const permission = (s, card) => s.device.approve && !onShelf(card) && !attached(card)
     ? approvals.find(p => p.id === card.id) : undefined;
   const uploads = receiver(context, online, (s, u) => {
     const card = selected(s, s.selection);
+    if (u.type || u.turn) return card && card.id === u.id && ['queue', 'now'].includes(u.type) && turns.valid(s, card, u);
     return card && card.id === u.id && tag(card) === u.tag && !action(s, card) &&
       s.selection.revision && s.selection.revision === u.revision && sent.get(card.id) !== u.revision;
   });
   const apks = downloads(context, selected, post);
+  const refresh = () => context.refresh().then(tick).catch(() => {});
+  const turns = workingTurns(context, { tag, same, busy, sent, post, selected, uploads, refresh,
+    allowed: c => !approvals.some(p => p.id === c.id) && !onShelf(c) });
 
   function resetProject(s, scope) {
     uploads.cancel(s);
@@ -100,11 +106,11 @@ export function host(context, config, changed, dial = link) {
         ...(permissions.manage ? { archived, version: version(card, archived),
           binding: !card.sid, launch: card.startedAt, links: card.consensus?.length || 0, locked: blocked(context, card),
           eraseReason: permissions.erase ? blocked(context, card, true) : '' } : {}),
-        reason: action(session, card), approval: !!request };
+        reason: action(session, card), approval: !!request, ...(!archived && turns.describe(session, card)) };
     };
     const list = cards(session).map(c => describe(c, false)).sort((a, b) => b.at - a.at);
     const archive = sharedCards(context, session.device, true);
-    const data = { type: 'list', name: config.name, permissions, uploadLimits, features: 3, ...catalog, folderGrant: session.folderGrant,
+    const data = { type: 'list', name: config.name, permissions, uploadLimits, features: 3, turnControls: 1, ...catalog, folderGrant: session.folderGrant,
       agents: permissions.manage && state.workspaces.some(w => w.path === scope) ? availableAgents(context) : [],
       cards: list.slice(0, 180), total: list.length,
       archived: archive.slice(0, 120).map(c => describe(c, true)), archivedTotal: archive.length };
@@ -171,6 +177,7 @@ export function host(context, config, changed, dial = link) {
       return;
     }
     if (!card.sid) return;
+    turns.publish(s, card);
     const request = permission(s, card) || null;
     if (s.approval !== JSON.stringify(request)) {
       post(s, { type: 'approval', id: card.id, request });
@@ -194,7 +201,11 @@ export function host(context, config, changed, dial = link) {
           if (!msg.user) for (const file of msg.apks || []) if (file.key) selection.apks.set(file.key, file);
         }
         if (s.download && !selection.apks.has(s.download.key)) apks.cancel(s);
-        post(s, { type: 'history', id: card.id, ...data });
+        // Only an opaque handle for this selection crosses the relay. The
+        // actual turn fingerprint is rechecked natively just before a key.
+        if (selection.nativeTurn !== data.turn) selection.turn = data.turn ? newId() : null;
+        selection.nativeTurn = data.turn;
+        post(s, { type: 'history', id: card.id, ...data, turn: selection.turn, tag: tag(card) });
         const tail = data.messages.at(-1);
         selection.lastAnswer = tail && !tail.user ? tail.text : '';
         selection.preview = '';
@@ -203,7 +214,7 @@ export function host(context, config, changed, dial = link) {
       }
     } catch {
       if (!selected(s, selection)) return;
-      selection.revision = null;
+      selection.revision = selection.turn = selection.nativeTurn = null;
       selection.next = Date.now() + 3500;
       selection.fingerprint = fingerprint;
       if (!selection.problem && !['starting', 'working'].includes(statusOf(card))) {
@@ -287,7 +298,7 @@ export function host(context, config, changed, dial = link) {
       } catch (err) { fail(err); }
       return;
     }
-    if (!['reply', 'decide', 'create'].includes(type) && !management.has(type)) return;
+    if (!['reply', 'decide', 'create'].includes(type) && !management.has(type) && !turnActions.has(type)) return;
     if (s.seen.has(op)) return ack({ error: tr('Request processed. Check the session.'), uncertain: true });
     s.seen.add(op);
     if (s.seen.size > 256) s.seen.delete(s.seen.values().next().value);
@@ -314,6 +325,21 @@ export function host(context, config, changed, dial = link) {
     const card = selected(s, selection);
     if (!card || card.id !== id) return fail(tr('Reopen this session'));
     if (busy.has(id)) return fail(tr('Another device is busy. Try again shortly.'));
+    if (turnActions.has(type)) {
+      busy.add(id);
+      try {
+        const result = await turns.run(s, card, message);
+        if (selected(s, selection) === card) turns.publish(s, card);
+        ack({ ok: true, ...result });
+      } catch (err) { fail(err); }
+      finally {
+        busy.delete(id);
+        selection.next = 0;
+        publish(s);
+        refresh();
+      }
+      return;
+    }
     if (management.has(type)) {
       busy.add(id);
       try {
@@ -381,6 +407,7 @@ export function host(context, config, changed, dial = link) {
           changed();
         }
       }
+      turns.pump();
       await Promise.allSettled(active.map(sync));
     } finally { checking = false; }
   }
@@ -410,6 +437,7 @@ export function host(context, config, changed, dial = link) {
     uploads.cancel(s);
     apks.cancel(s);
     try { post(s, { type: 'revoked' }); } catch { /* offline */ }
+    turns.revoke(s);
     connections.delete(device.room);
     s.conn.stop();
     tick();
@@ -424,6 +452,7 @@ export function host(context, config, changed, dial = link) {
       s.selection?.apks?.clear();
       if (s.selection) s.selection.download = undefined;
     }
+    turns.revoke(s, device);
     const rootChanged = s.grant.projectRoot !== device.projectRoot;
     s.grant = device;
     s.switching = s.review = null;

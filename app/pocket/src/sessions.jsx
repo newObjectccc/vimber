@@ -24,6 +24,7 @@ function Settings({ client, s, close }) {
       <div>{`${tr('View conversations')} `}<Check size={17}/></div>
       <div>{`${tr('Add project')} `}<span>{s.projectRoot || tr('Not allowed')}</span></div>
       <div>{`${tr('Send replies')} `}<span>{s.permissions.reply ? tr('Allowed') : tr('Not allowed')}</span></div>
+      <div>{`${tr('Stop replies and send immediately')} `}<span>{s.turnControls ? s.permissions.interrupt ? tr('Allowed') : tr('Not allowed') : tr('Update Mac app')}</span></div>
       <div>{`${tr('One-time Claude approval')} `}<span>{s.permissions.approve ? tr('Allowed') : tr('Not allowed')}</span></div>
       <div>{`${tr('Send images and files')} `}<span>{s.permissions.upload ? tr('Allowed') : tr('Not allowed')}</span></div>
       <div>{`${tr('Download APKs from agent replies')} `}<span>{s.permissions.download ? tr('Allowed') :
@@ -95,10 +96,12 @@ export function Sessions({ client, s }) {
     if (panel?.leave !== undefined && !inFlight) close();
   }, [panel, inFlight]);
   useEffect(() => {
+    if ((panel === 'queue' && !s.queue?.items.length) ||
+        (panel?.intent && (s.request || panel.id !== card?.id || !s.permissions.reply))) close();
     if (review && (review.token !== s.request?.token || !online)) setReview(null);
     if ((!card && (panel?.url || ['thread', 'insert', 'archive'].includes(panel))) ||
         (panel === 'insert' && (s.request || !s.permissions.reply))) close();
-  }, [s.request?.token, online, review, card?.id, panel, s.permissions.reply]);
+  }, [s.request?.token, online, review, card?.id, panel, s.permissions.reply, s.queue]);
   useEffect(() => {
     if (!review && !s.deleteReview && !panel && (wide || !card) && search === null) return;
     const back = () => {

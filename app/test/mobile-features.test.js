@@ -64,10 +64,10 @@ test('a URL with a Chinese path stays readable in the title and unchanged in the
 });
 
 test('old pairings only retain explicitly enabled actions', () => {
-  assert.deepEqual(access({ reply: true, approve: true }), { reply: true, approve: true, upload: false, download: false, manage: false, erase: false });
+  assert.deepEqual(access({ reply: true, approve: true }), { reply: true, interrupt: false, approve: true, upload: false, download: false, manage: false, erase: false });
   for (const reply of [false, undefined, 'true']) {
-    assert.deepEqual(access({ reply, upload: true, manage: true, erase: true }),
-      { reply: false, approve: false, upload: false, download: false, manage: false, erase: false });
+    assert.deepEqual(access({ reply, interrupt: true, upload: true, manage: true, erase: true }),
+      { reply: false, interrupt: false, approve: false, upload: false, download: false, manage: false, erase: false });
   }
   assert.equal(access({ reply: true, erase: true }).erase, false);
 });
