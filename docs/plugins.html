@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en" data-page="plugins">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build a plugin · Vimber</title>
+  <meta name="description" content="Add a small panel or map your team’s issues without changing the Vimber app. Build in a separate folder, distribute your own package and let people install it when they need it.">
+  <link rel="alternate" hreflang="zh-CN" href="zh/plugins.html">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <script defer src="assets/search-en.js"></script>
+
+  <script defer src="assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="wrap">
+      <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
+      <nav class="wide-nav"><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a><a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a><a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a><a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a><a href="plugins.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a></nav>
+      <div class="tools">
+        <button type="button" class="search" aria-label="Search the docs"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><span>Search</span><kbd>⌘ K</kbd></button>
+        <a class="language" href="zh/plugins.html" lang="zh-CN">中文</a>
+        <a class="repo" href="https://github.com/newObjectccc/vimber">GitHub <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+        <button type="button" class="nav-switch icon" aria-expanded="false" aria-label="Menu" aria-controls="nav-list"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h18"/></svg></button>
+      </div>
+    </div>
+    <nav id="nav-list" hidden><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a><a href="https://github.com/newObjectccc/vimber"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg>GitHub</a></nav>
+  </header>
+  <noscript><nav class="wrap fallback"><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a></nav></noscript>
+  <main class="reading wrap" id="main">
+      <aside class="side"><span class="nav-label">Handbook</span><nav><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a></nav></aside>
+      <article>
+        <div class="chapter-mark">06 &nbsp; / &nbsp; Build a plugin</div>
+        <h1>Build a plugin</h1>
+        <div class="dek"><p>Add a small panel or map your team’s issues without changing the Vimber app. Build in a separate folder, distribute your own package and let people install it when they need it.</p>
+</div>
+        <details class="toc-small"><summary>On this page</summary><a href="#choose">Choose an extension point</a><a href="#panel">Make a no-permission counter</a><a href="#render">Change what it renders</a><a href="#contract">Turn the counter into your own panel</a><a href="#source">Map a local task file</a><a href="#mapping">Map a snapshot to work items</a><a href="#view">Make a JSON view</a><a href="#permissions">Keep permissions narrow</a><a href="#drivers">Publish independently</a></details>
+
+
+        <div class="prose"><section id="choose"><h2><a href="#choose">Choose an extension point</a></h2>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>I want to…</th>
+<th>Start here</th>
+<th>Delivered as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Show my own controls and data</td>
+<td><a href="#panel">Panel API v2</a></td>
+<td><code>.vimber</code></td>
+</tr>
+<tr>
+<td>Feed issues into Work Station</td>
+<td><a href="#source">Source API v1</a></td>
+<td><code>.vimber</code></td>
+</tr>
+<tr>
+<td>Reuse a brief or task list</td>
+<td><a href="#view">View API v1</a></td>
+<td>JSON</td>
+</tr>
+<tr>
+<td>Add Git writes, workflow dispatch or a new authenticated transport</td>
+<td><a href="#drivers">Host design discussion</a></td>
+<td>Requires host review</td>
+</tr>
+</tbody>
+</table></div>
+<p>For the first two paths, run Node.js 22 from the unzipped <strong>Plugin Kit</strong> root or the main repository’s <code>app/</code> directory. Each contains <code>plugins/</code>. Use a fresh destination. The generators refuse to overwrite an existing project or package.</p>
+</section>
+<section id="panel"><h2><a href="#panel">Make a no-permission counter</a></h2>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>node plugins/pack.mjs --init my-counter
+node plugins/pack.mjs my-counter
+node plugins/check.mjs my-counter.vimber</code></pre></div>
+<ol>
+<li>Open <code>:plugins</code> in Vimber. Choose Install Plugin and select <code>my-counter.vimber</code>. Verify the command, version 1.0.0 and empty permission list.</li>
+<li>Run <code>:my-counter</code> on the canvas. Press <code>a</code> three times. The number should reach 3. <code>R</code> refreshes this panel without losing the count.</li>
+<li>Press <code>Esc</code> and reopen the panel. It resets to 0 because the example stores the number only in memory.</li>
+</ol>
+<figure><a href="media/counter.gif"><img src="media/counter-still.webp" alt="The generated panel is installed locally. The count advances from zero to three." loading="lazy"></a><button class="inline-play" data-loop="media/counter.gif">Play demo</button><figcaption>The generated panel is installed locally. The count advances from zero to three.</figcaption></figure>
+</section>
+<section id="render"><h2><a href="#render">Change what it renders</a></h2>
+<p>The generated <code>plugin.json</code> describes the panel. Keep its <code>id</code>, set <code>version</code> to <code>1.0.1</code>, and replace <code>my-counter/main.js</code> with this example. The host calls <code>render</code> on open and on actions. It renders the returned components and routes the button’s key to the same action.</p>
+<div class="snippet"><div class="code-kind"><small>JS</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>let reviews = 0
+
+function render({ event }) {
+  if (event.type === 'action' &amp;&amp; event.id === 'review') reviews++
+  return [
+    { type: 'heading', text: 'Review queue' },
+    { type: 'metric', label: 'Reviewed', value: reviews, tone: 'accent' },
+    { type: 'button', label: 'Mark reviewed', action: 'review', key: 'a' }
+  ]
+}</code></pre></div>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>node plugins/pack.mjs my-counter my-counter-1.0.1.vimber
+node plugins/check.mjs my-counter-1.0.1.vimber</code></pre></div>
+<p>Choose <strong>Update</strong> on the installed counter and select the new file. Recheck permissions. Open <code>:my-counter</code> and press <code>a</code> to see “Reviewed” become 1. Keep the earlier package to roll back.</p>
+<figure><a href="media/updated.webp" data-zoom><img src="media/updated.webp" alt="The same panel after updating to 1.0.1. The new action records one review." loading="lazy"></a><figcaption>The same panel after updating to 1.0.1. The new action records one review.</figcaption></figure>
+</section>
+<section id="contract"><h2><a href="#contract">Turn the counter into your own panel</a></h2>
+<p>Generate a fresh counter in an empty directory. Change <code>view.title</code> in <code>plugin.json</code>, then change the components returned by <code>main.js</code>. Keep the old package during development and check that updates preserve the user’s existing commands and shortcuts.</p>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>Part</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity and entry</td>
+<td>Start <code>id</code> and <code>command</code> with a lowercase letter. Use up to 40 lowercase letters, digits or hyphens. Omit the colon in the command. Keep <code>id</code> stable after release.</td>
+</tr>
+<tr>
+<td>Panel</td>
+<td>Set <code>api</code> to 2, <code>view.slot</code> to <code>sidebar.top</code> and <code>view.kind</code> to <code>panel</code>. The title can contain up to 36 UTF-16 units.</td>
+</tr>
+<tr>
+<td>Actions</td>
+<td>Match <code>button.action</code> to <code>event.id</code>. Bind each button to a distinct lowercase letter or digit. The host reserves <code>q</code> to exit. User shortcuts take priority.</td>
+</tr>
+<tr>
+<td>Layout</td>
+<td>Use <code>stack</code> for columns, <code>row</code> for horizontal flow, <code>grid</code> for responsive columns and <code>panel</code> for a group. Place components in <code>children</code>.</td>
+</tr>
+<tr>
+<td>Inputs and results</td>
+<td>Give each <code>field</code> a unique <code>name</code> and a readable <code>label</code>. Present results with <code>text</code>, <code>badge</code> or <code>metric</code>. Render the entire view on open and refresh.</td>
+</tr>
+</tbody>
+</table></div>
+<p>For a session list, declare <code>sessions.read</code> in <code>permissions</code>. Subscribe to <code>sessions.changed</code> in <code>events</code> only if you need live updates. Check the actual grant in <code>ctx.permissions</code>. Explain missing access separately from an empty list. Add <code>sessions.open</code> if a user should be able to open a read-only session. The panel never receives terminal text.</p>
+<p>For installation errors, check the version and command in <code>plugin.json</code>, then rerun <code>plugins/check.mjs</code> in the same kit. For a script error, return a single heading and add actions and permissions back one at a time. For a larger example, see the <a href="https://github.com/newObjectccc/vimber/tree/main/app/plugins/examples/session-timeline">session timeline</a>.</p>
+</section>
+<section id="source"><h2><a href="#source">Map a local task file</a></h2>
+<p>Return to the kit root or <code>app/</code>. The source interface needs Vimber 0.2.1 and Work Station 1.4.0 or compatible later versions. These menu steps use Work Station 1.4.1.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>node plugins/source-sdk/init.mjs my-company
+cd vimber-source-my-company
+npm test
+npm run build
+node ../plugins/check.mjs dist/*.vimber</code></pre></div>
+<ol>
+<li>From the canvas, press <code>Space w</code>, then <code>s</code> and <code>a</code>. Choose the file option and select the package from <code>dist/</code>. Review the declared input and confirm.</li>
+<li>Highlight the new source. Use <code>m</code>, then <code>f</code> to open the feeds directory. Copy <code>sample.json</code> there as <code>source-my-company.json</code>. Connecting before that step shows a missing-file hint.</li>
+<li>Press <code>Enter</code> to connect. One item, <code>#42</code>, should appear. Change only its title in the copied file and refresh with <code>r</code>. The same item should update.</li>
+<li>Edit <code>src/source.js</code> to map your own export. Keep <code>account</code> stable and <code>external</code> unique per item. The generator function <code>sync</code> yields a complete snapshot. Omitting an item removes it from the active list.</li>
+</ol>
+<p>Use <code>plugin.json</code> for the name, input and capabilities, <code>package.json</code> for the release version and <code>sdk/source.d.ts</code> for the types. The generated project works independently. For two built-in sample tickets without copying a file, use <a href="workflows.html#ticket">the separate example</a>.</p>
+</section>
+<section id="mapping"><h2><a href="#mapping">Map a snapshot to work items</a></h2>
+<p>Replace the example’s <code>src/source.js</code> with this function. Run <code>npm test</code> and <code>npm run build</code> again in the generated project. Its <code>sample.json</code> should produce <code>#42</code> for account <code>demo</code>. Here <code>task.id</code> is a string. To adapt your own format, change the fixture and assertions first. Verify that renaming a task keeps its identity.</p>
+<div class="snippet"><div class="code-kind"><small>JS</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>function* sync({ snapshot }) {
+  if (!snapshot || !Array.isArray(snapshot.tasks)) throw 'Missing tasks'
+  if (!snapshot.account) throw 'Missing account'
+  const items = snapshot.tasks.map(task =&gt; ({
+    external: task.id,
+    code: '#' + task.id,
+    title: task.title,
+    body: task.description || ''
+  }))
+  yield { account: snapshot.account, items }
+}</code></pre></div>
+<p>Use several <code>yield</code> calls for larger snapshots. The first batch must identify the account and all batches together describe one complete result. Throw on an interrupted read so a partial list cannot be mistaken for a complete one. Include every task even if only one field changed. To add groups, comments or attachments, declare <code>projects</code>, <code>comments</code> or <code>attachments</code> respectively and follow <code>WorkItem</code> in <code>sdk/source.d.ts</code>.</p>
+<p>If you already installed the example, increment the version in <code>package.json</code> before distributing an update, rebuild and check the new package. Test with fictional data and keep the SDK license and notices.</p>
+</section>
+<section id="view"><h2><a href="#view">Make a JSON view</a></h2>
+<p>For a list with an existing data model, create <code>triage.json</code> as a UTF-8 file. This view reads a named local feed, with no script or new shortcut.</p>
+<div class="snippet"><div class="code-kind"><small>JSON</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>{
+  &quot;api&quot;: 1,
+  &quot;id&quot;: &quot;triage&quot;,
+  &quot;version&quot;: &quot;1.0&quot;,
+  &quot;command&quot;: &quot;triage&quot;,
+  &quot;view&quot;: { &quot;slot&quot;: &quot;sidebar.top&quot;, &quot;kind&quot;: &quot;taskList&quot;, &quot;title&quot;: &quot;Team Triage&quot; },
+  &quot;keys&quot;: {},
+  &quot;opts&quot;: { &quot;sources&quot;: [&quot;file.triage&quot;] }
+}</code></pre></div>
+<p>Copy the manifest to <code>~/.vim-canvas/plugins/triage.json</code> and the repository’s <code>app/plugins/examples/triage.feed.json</code> to <code>~/.vim-canvas/feeds/triage.json</code>. Check for existing files first. Reload from <code>:plugins</code> and open <code>:triage</code>. Keep feeds outside the plugin folder. Existing templates can also be extended by exact reference such as <code>work-station@0.1</code>.</p>
+<figure><a href="media/triage.webp" data-zoom><img src="media/triage.webp" alt="Team Triage opens with two fictional items from the sample feed." loading="lazy"></a><figcaption>Team Triage opens with two fictional items from the sample feed.</figcaption></figure>
+</section>
+<section id="permissions"><h2><a href="#permissions">Keep permissions narrow</a></h2>
+<ul>
+<li>Panels run in an isolated QuickJS worker. They can request project names, session metadata or a file selected by the user. A session title may itself contain private information. Terminal contents, direct DOM access and shell execution are unavailable.</li>
+<li><code>storage</code> holds up to 64 KiB of preferences per plugin. Keep credentials elsewhere. <code>network.read</code> uses declared HTTPS endpoints and a user-confirmed, credential-free GET.</li>
+<li>Custom sources read an embedded list or their own named snapshot. Use a separate authorized exporter to refresh local JSON. Keep tokens and real tickets out of packages and tests.</li>
+<li>The checker verifies syntax and declarations. Test the actual UI, denied permissions, updates, removal and conflicting commands separately. Disabling a panel removes its entry. Uninstalling deletes its stored preferences.</li>
+</ul>
+</section>
+<section id="drivers"><h2><a href="#drivers">Publish independently</a></h2>
+<p>Give users a versioned file, compatible versions, checksums, license, permission list and a rollback path. A community panel or local source can be distributed directly. Hosting a listing does not grant official signing rights.</p>
+<p>Official drivers such as Codediff run with main-window privileges. New native operations, trusted publishers and authenticated inputs need a host design discussion. See <a href="contribute.html#plugin">how to contribute</a>, the <a href="https://github.com/newObjectccc/vimber/blob/main/app/plugins/PANELS.md">panel contract</a>, <a href="https://github.com/newObjectccc/vimber/blob/main/app/plugins/source-sdk/source.d.ts">source types</a> and <a href="https://github.com/newObjectccc/vimber/blob/main/app/plugins/DRIVERS.md">driver boundary</a>.</p>
+</section></div>
+        <div class="pager">
+          <span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m6 6-6-6 6-6"/></svg><a href="workflows.html">Workflows</a></span>
+          <span><a href="pocket.html">Pocket</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
+        </div>
+      </article>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#choose">Choose an extension point</a><a href="#panel">Make a no-permission counter</a><a href="#render">Change what it renders</a><a href="#contract">Turn the counter into your own panel</a><a href="#source">Map a local task file</a><a href="#mapping">Map a snapshot to work items</a><a href="#view">Make a JSON view</a><a href="#permissions">Keep permissions narrow</a><a href="#drivers">Publish independently</a></nav></aside>
+    </main>
+  <footer class="wrap">
+    <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
+    <span>macOS &nbsp; · &nbsp; v0.2.1</span>
+    <a href="contribute.html">Contribute</a>
+    <a href="assets/license.txt">Apache 2.0</a>
+    <a href="assets/theme-licenses.txt">Theme credits</a>
+    <a href="https://github.com/newObjectccc/vimber">GitHub <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+  </footer>
+  <dialog class="finder" aria-label="Search the docs">
+    <div><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" autocomplete="off" autofocus placeholder="Search the docs" aria-label="Search the docs"><button class="close icon" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>
+    <nav></nav><small>↑ ↓ &nbsp; Move　 Enter &nbsp; Open　 Esc &nbsp; Close</small>
+  </dialog>
+  <dialog class="lightbox" aria-label="Full-size image"><button class="close icon" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 19 19 5"/></svg></button><a title="Open original"><img alt=""></a></dialog>
+  <div class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

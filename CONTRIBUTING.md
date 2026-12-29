@@ -1,23 +1,19 @@
-# 参与 Vimber 开发
+# Contributing to Vimber
 
-请先用一条可以重现的用户操作说明问题、期望结果和实际结果。首次贡献可从文档、测试、快捷键提示或独立插件开始。涉及新的原生服务、权限、插件接口或存储迁移时，建议先在 Issue 里讨论边界和兼容策略。敏感问题请使用[私密渠道](SECURITY.md)。
+[简体中文](CONTRIBUTING.zh-CN.md) · [Find the right repository](guides/en/contribute.md#repositories) · [Plugin authors](guides/en/plugins.md) · [Private security reports](SECURITY.md)
 
-## 在哪里提交改动
+Start with one action a user can repeat. Include the initial state, expected result, actual result and affected versions. Documentation, a regression test or an isolated sample plugin make good first changes. Discuss changes to native services, permissions, data migrations and public contracts before implementation.
 
-| 功能 | 入口 |
-| --- | --- |
-| 画布、终端与会话 | [桌面代码](app/src) · [原生服务](app/src-tauri/src) |
-| 插件加载、权限与兼容 | [宿主](app/src/plugins) · [协议与开发包](app/plugins) |
-| 移动端与配对 | [Pocket](app/pocket) · [Relay](relay) |
-| 工作台界面与流程 | [vimber-workstation](https://github.com/newObjectccc/vimber-workstation) |
-| 差异审阅与交互 | [vimber-codediff](https://github.com/newObjectccc/vimber-codediff) |
-| 任务映射 | [各来源独立仓库](README.md#任务从哪里来) |
+## Choose a home for the change
 
-独立插件在自己的仓库测试。宿主内的 SDK 快照可以复制到独立仓库，修改协议后请同时验证旧包和新包。更新 `app/plugins/sources/` 时只复制来自对应发布版的签名包，逐字节比对并运行宿主检查。不要直接编辑安装包。
+- [Canvas and terminal UI](app/src) and [native services](app/src-tauri/src) live in this repository.
+- [Plugin host](app/src/plugins), [SDK and contracts](app/plugins) govern extension behavior. Drivers and task mappings have [their own repositories](guides/en/contribute.md#repositories).
+- [Pocket](app/pocket) and the [relay](relay) share a connection protocol. Include the behavior of older peers when changing it.
+- [Handbook sources](guides/README.md) and [site generation](scripts/docs/README.md) cover both languages. Commit the reviewed static output with the source change.
 
-## 本地检查
+## Run local checks
 
-使用一台 Mac，安装 Node.js 22.14 或更高的 22.x、稳定版 Rust、Xcode 命令行工具和 tmux。以下命令从仓库根目录执行，常规检查不需要真实平台凭据。运行桌面开发服务可在 `app/` 执行 `npm run tauri -- dev`，请避免与已安装的应用共用运行中的数据目录。
+Use macOS, Node.js 22.14 or a newer 22.x release, stable Rust, Xcode Command Line Tools and tmux. Run commands from the repository root. The standard checks use test fixtures and need no production credentials.
 
 ```sh
 (cd app && npm ci --ignore-scripts && npm test && npm run build)
@@ -25,29 +21,18 @@
 (cd app && node plugins/check.mjs plugins/sources/*.vimber)
 (cd app/src-tauri && cargo test --locked --features e2e -- --test-threads=4)
 (cd relay && npm ci --ignore-scripts && npm test)
+node scripts/docs/build.mjs --check
+node scripts/docs/examples.mjs
 ```
 
-### 实测驱动升级
+For a desktop development build use `npm run tauri -- dev` in `app/`. Keep test data separate from your running profile. Never distribute an e2e binary. It includes a script execution entry point.
 
-在 `app/` 执行下面的命令。准备两个目录，每个各含 `work-station.vimber` 和 `codediff.vimber`，可从对应发行版复制并改名。至少一个插件需要较高的新版本，另一个允许提供相同文件以测试同版重装。测试先验签，再用独立的 HOME、SQLite 与 tmux 验证安装、拒绝篡改、更新、停用、重启和卸载。测试会打开原生窗口，文件选择用预置包代替。
+## Test the extension boundary
 
-```sh
-npm run build
-(cd src-tauri && cargo build --locked --release --features tauri/custom-protocol,e2e --bin vim-canvas)
-sandbox="$(mktemp -d)"
-cp "${CARGO_TARGET_DIR:-src-tauri/target}/release/vim-canvas" "$sandbox/Vimber"
-export VC_TEST_BINARY="$sandbox/Vimber"
-export VIMBER_RELEASES="$HOME/fixtures/previous"
-export VIMBER_UPDATES="$HOME/fixtures/next"
-node test/native/official-plugins.mjs "$sandbox"
-node plugins/seed.mjs "$sandbox/Plugins" "$VIMBER_RELEASES"/*.vimber
-node test/native/official-plugins.mjs "$sandbox"
-```
+An ordinary panel or source can stay in its own repository. For a [community listing](.github/ISSUE_TEMPLATE/plugin-showcase.md), include a versioned install, sample input, smallest required permissions and a way to roll back. A listing does not grant trusted publisher status.
 
-测试二进制包含脚本执行入口，严禁对外分发。更多场景见[桌面手册](app/README.md)。对照[发行指南](RELEASING.md)从干净源码重新构建发布版。
+Check an old and a new package when changing a contract. Replace a bundled `app/plugins/sources/` file only with an intact signed artifact from the corresponding release. Compare bytes and run the host checker. Test missing dependencies, revoked permissions, conflicting commands and unsaved work. See [the native upgrade scenario](CONTRIBUTING.zh-CN.md#实测驱动升级) for a temporary profile and signed fixtures.
 
-## 提交前
+## Before opening a pull request
 
-- 一个 PR 解决一个问题，说明用户会看到的变化和验证结果。界面变动请附无个人信息的截图，注明键盘和触控板操作是否一致。
-- 保留兼容旧数据和已有插件的测试。修改故障处理时请覆盖失败后重试，避免把凭据、真实任务或终端原文写入日志。
-- 请使用有权提交的代码和素材，注明第三方来源与许可。提交前检查 `git diff --cached` 和 Git 提交邮箱的公开范围。项目许可见 [LICENSE](LICENSE)。
+Keep each change focused. Describe the user-visible difference, checks run, untested cases and how to undo migrations. Include keyboard and pointer steps for UI changes. Use synthetic data for screenshots and avoid personal paths, transcripts and access tokens. Review `git diff --cached` and your commit identity. Include attribution for any third-party assets and ensure your contribution can be distributed under [Apache-2.0](LICENSE).
