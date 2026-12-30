@@ -7,7 +7,8 @@ const limits = {
   font_size: '6–72',
   sidebar_width: '200–480',
   window_padding_width: '0–200',
-  motion: 'auto / off'
+  motion: 'auto / off',
+  gpu_acceleration: 'on / off'
 }
 
 export function inspect(source, chinese = false) {

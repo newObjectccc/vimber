@@ -58,6 +58,7 @@ var vimberAppearance = (function(exports) {
 	};
 	var KEYS = {
 		motion: (raw) => ["auto", "off"].includes(raw) ? { value: raw } : { error: tr("Use auto (follow system) or off") },
+		gpu_acceleration: (raw) => ["on", "off"].includes(raw) ? { value: raw } : { error: tr("Use on or off") },
 		background_opacity: number(0, 1),
 		background_blur: number(0, 100, true),
 		font_family: family,
@@ -77,7 +78,8 @@ var vimberAppearance = (function(exports) {
 		blur: "background_blur",
 		font: "font_family",
 		size: "font_size",
-		padding: "window_padding_width"
+		padding: "window_padding_width",
+		gpu: "gpu_acceleration"
 	};
 	var keyOf = (name) => Object.hasOwn(ALIASES, name) ? ALIASES[name] : name;
 	function parseValue(key, raw) {
@@ -181,6 +183,12 @@ var vimberAppearance = (function(exports) {
 				tr("auto follows Reduce Motion. off disables transitions.")
 			],
 			[
+				"gpu_acceleration",
+				tr("GPU acceleration"),
+				"on",
+				tr("on draws terminals with the GPU and uses less CPU. Falls back automatically if the GPU is unavailable. off always uses standard rendering.")
+			],
+			[
 				"font_family",
 				tr("Font"),
 				"Sarasa Mono SC",
@@ -237,7 +245,7 @@ var vimberAppearance = (function(exports) {
 			value,
 			detail,
 			auto,
-			section: i < 5 ? tr("Window") : i < 7 ? tr("Font") : i < 12 ? tr("Colors") : tr("Terminal palette"),
+			section: i < 6 ? tr("Window") : i < 8 ? tr("Font") : i < 13 ? tr("Colors") : tr("Terminal palette"),
 			aliases: Object.keys(ALIASES).filter((k) => ALIASES[k] === id)
 		}));
 	});
@@ -271,7 +279,8 @@ var vimberAppearance = (function(exports) {
 		font_size: "6–72",
 		sidebar_width: "200–480",
 		window_padding_width: "0–200",
-		motion: "auto / off"
+		motion: "auto / off",
+		gpu_acceleration: "on / off"
 	};
 	function inspect(source, chinese = false) {
 		const t = (en, zh) => chinese ? zh : en;

@@ -43,6 +43,8 @@ motion auto
 
 **让项目名显示得更完整。** 在画布用 `:set sidebar_width=320` 临时加宽侧栏。用 `:set sidebar_width?` 查询设置值，`:set sidebar_width&` 恢复文件中的值。要保留改动，按 `⌘,` 搜索「侧栏宽度」，在 `appearance.conf` 里把 `# sidebar_width 250` 改成 `sidebar_width 320`，用 `:w` 保存。窗口变窄时会给画布预留 600 像素，拉宽后侧栏恢复到设定宽度。
 
+**显卡加速。** 所有终端默认用显卡绘制，包括 Neovim 和 yazi。Agent 频繁刷新画面时更省 CPU，内存占用会多一些。显卡不可用或中途停止响应时，会自动改用普通绘制，会话不会中断。想一直用普通绘制，可以先用 `:set gpu=off` 试试，或在 `appearance.conf` 里保存 `gpu_acceleration off`，已打开的会话会立即切换。在终端里用彩色方块全屏播放视频时，普通绘制更快。
+
 <a id="reference"></a>
 
 ## 检查外观配置
@@ -56,6 +58,7 @@ motion auto
 | `window_padding_width` | 0 到 200 或 `auto` | 终端四边留白，单位为像素 |
 | `sidebar_width` | 200 到 480 的整数 | 项目与资源侧栏宽度，默认 250 像素 |
 | `motion` | `auto` 或 `off` | 跟随系统或关闭过渡动画 |
+| `gpu_acceleration` | `on` 或 `off` | 用显卡绘制终端，默认 `on`，`off` 始终用普通绘制 |
 | `font_family` | 字体名称 | 如 `Sarasa Mono SC` |
 | `font_size` | 6 到 72 或 `auto` | 自动时终端 13、只读 14 像素 |
 | `foreground`、`background` | 十六进制颜色 | 正文与窗口底色 |
@@ -63,7 +66,7 @@ motion auto
 | `selection_background` | 颜色或 `auto` | 终端选区 |
 | `color0` 到 `color15` | 每行一种颜色 | ANSI 常规色和高亮色 |
 
-颜色可以写成 `#abc` 或 `#aabbcc`。别名 `opacity` 和 `transparent` 都对应 `background_opacity`，`blur`、`font`、`size`、`padding` 依次对应模糊、字体、字号和留白。重复设置同一项时，后面的有效行会覆盖前面的值。保存前先备份，优先只改要调整的行。
+颜色可以写成 `#abc` 或 `#aabbcc`。别名 `opacity` 和 `transparent` 都对应 `background_opacity`，`blur`、`font`、`size`、`padding`、`gpu` 依次对应模糊、字体、字号、留白和显卡加速。重复设置同一项时，后面的有效行会覆盖前面的值。保存前先备份，优先只改要调整的行。
 
 <a id="colors"></a>
 

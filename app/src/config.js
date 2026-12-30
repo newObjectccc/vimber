@@ -37,6 +37,7 @@ const family = raw => {
 
 export const KEYS = {
   motion: raw => ['auto', 'off'].includes(raw) ? { value: raw } : { error: tr('Use auto (follow system) or off') },
+  gpu_acceleration: raw => ['on', 'off'].includes(raw) ? { value: raw } : { error: tr('Use on or off') },
   background_opacity: number(0, 1),
   background_blur: number(0, 100, true),
   font_family: family,
@@ -47,7 +48,7 @@ export const KEYS = {
   ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`color${i}`, color])),
 };
 
-const ALIASES = { opacity: 'background_opacity', transparent: 'background_opacity', blur: 'background_blur', font: 'font_family', size: 'font_size', padding: 'window_padding_width' };
+const ALIASES = { opacity: 'background_opacity', transparent: 'background_opacity', blur: 'background_blur', font: 'font_family', size: 'font_size', padding: 'window_padding_width', gpu: 'gpu_acceleration' };
 export const keyOf = name => Object.hasOwn(ALIASES, name) ? ALIASES[name] : name;
 
 export function parseValue(key, raw) {
@@ -190,6 +191,7 @@ localize(() => {
     ['window_padding_width', tr('Terminal padding'), 'auto', tr('0–200 px on all sides. Panel padding is limited to 8–40 px.'), tr('10 px vertical / 14 px horizontal')],
     ['sidebar_width', tr('Sidebar width'), '250', tr('200–480 px, whole numbers. Narrow windows reserve 600 px for the canvas.')],
     ['motion', tr('Transitions'), 'auto', tr('auto follows Reduce Motion. off disables transitions.')],
+    ['gpu_acceleration', tr('GPU acceleration'), 'on', tr('on draws terminals with the GPU and uses less CPU. Falls back automatically if the GPU is unavailable. off always uses standard rendering.')],
     ['font_family', tr('Font'), 'Sarasa Mono SC', tr('Uses the bundled narrow font first, with system fonts for missing glyphs.')],
     ['font_size', tr('Font size'), 'auto', tr('6–72 px. A custom size applies to the terminal and reader.'), tr('Terminal 13 / reader 14 px')],
     ['foreground', tr('Text color'), '#dddddd', tr('Interface text adjusts automatically on light backgrounds')],
@@ -200,7 +202,7 @@ localize(() => {
     ...DEFAULT_PALETTE.map((hex,i) => ['color' + i, 'ANSI ' + (i >= 8 ? tr('Bright ') : '') + colors[i % 8], hex, i > 0 && i < 7 ? tr('Terminal, previews and interface accents') : tr('Terminal and previews')]),
   ];
   settings = fields.map(([id,label,value,detail,auto],i) => ({
-    id, label, value, detail, auto, section:i < 5 ? tr('Window') : i < 7 ? tr('Font') : i < 12 ? tr('Colors') : tr('Terminal palette'),
+    id, label, value, detail, auto, section:i < 6 ? tr('Window') : i < 8 ? tr('Font') : i < 13 ? tr('Colors') : tr('Terminal palette'),
     aliases: Object.keys(ALIASES).filter(k => ALIASES[k] === id),
   }));
 });
@@ -221,14 +223,16 @@ export function appearancePositions(lines) {
   return positions;
 }
 
-// Older Vimber templates have no row to jump to for this setting. Only
-// offer a commented example when explicitly opening a generated file.
+// Older Vimber templates have no row to jump to for these settings. Only
+// offer commented examples when explicitly opening a generated file.
+const ADDED = ['sidebar_width', 'gpu_acceleration'];
 export function appearanceTarget(lines, positions, id) {
-  const row = positions.get(id);
-  if (positions.has('sidebar_width') || !lines.some(l => l.file === appearanceFile && !l.included &&
+  const row = positions.get(id), missing = ADDED.filter(key => !positions.has(key));
+  if (!missing.length || !lines.some(l => l.file === appearanceFile && !l.included &&
       l.line === 1 && /^# Vimber · .*appearance\.conf/.test(l.text))) return { row };
-  const sample = TEMPLATE.split('\n').find(line => line.startsWith('# sidebar_width '));
-  return { row, extra:'\n' + sample + '\n', extraRow:id === 'sidebar_width' ? 2 : undefined };
+  const template = TEMPLATE.split('\n');
+  const samples = missing.map(key => template.find(line => line.startsWith(`# ${key} `)));
+  return { row, extra:'\n' + samples.join('\n') + '\n', extraRow:missing.includes(id) ? missing.indexOf(id) + 2 : undefined };
 }
 
 function appearanceTemplate() {

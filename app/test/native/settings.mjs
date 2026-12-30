@@ -52,11 +52,20 @@ async function drive(phase) {
       await log('Hidden WebView: using timers for screenshot frames');
     }
     ok(plugins.host.home.includes('/vc-settings-'),'isolated profile');
+    // xterm reports a frame even when nothing of it is visible, so look at the pixels.
+    const painted = () => {
+      const renderer = term.term._core._renderService._renderer.value, gl = renderer._gl;
+      if (!gl) return !!document.querySelector('#term .xterm-rows')?.textContent.trim();
+      renderer.renderRows(0,term.term.rows - 1);
+      const data = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+      gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      return data.filter((value,i) => i % 4 === 3 && value > 200).length > 500;
+    };
     const snap = async name => {
       if (name === 'appearance' || name === 'keymaps') {
         const start = performance.now();
         const text = name === 'appearance' ? 'background_opacity' : 'mapleader';
-        await until(() => $('#term .xterm-rows')?.textContent.includes(text),name + ' visible DOM');
+        await until(() => term.text().includes(text) && painted(),name + ' painted');
         await log('PASS rendered ' + name + ' visible after buffer + ' + Math.round(performance.now()-start) + ' ms · ' + document.visibilityState);
       }
       await wait(230);
@@ -90,6 +99,8 @@ async function drive(phase) {
     const search = value => { query.value = value; query.dispatchEvent(new Event('input',{bubbles:true})); };
     const selected = () => $('#setting-list [aria-selected="true"]');
     const labels = () => $('#hints').innerText;
+    const onGpu = () => !!term.term?._core._renderService._renderer.value?._gl;
+    const standardRows = () => $('#term .xterm-rows');
     const menu = async () => (await invoke('e2e_plugin_menu',{select:null})).items.map(i => i.name).join(' ');
     ok(!bindings.errors.length,bindings.errors.join(' '));
     ok(rt.config.color4 === '#abc123','included legacy theme');
@@ -111,8 +122,8 @@ async function drive(phase) {
       await cmd('set sidebar_width?'); ok(rt.msg.includes('sidebar_width=320'),'query width');
       await cmd('set sidebar_width=481'); ok(aligned(actual) && rt.msg.includes('480'),'reject invalid width');
       await cmd('set sidebar_width&'); ok(aligned(250),'clear temporary width');
-      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 36 && $('#pop').innerText.includes('sidebar_width') && $('#pop').innerText.includes('language') && $('#pop').innerText.includes('默认值') && $('#pop').innerText.includes('colorscheme') &&
-        $('#pop').innerText.includes('canvas.motion'),'28 appearance entries + 5 theme preferences + language and motion style');
+      await cmd('set'); ok($('#pop').querySelectorAll('tr').length === 37 && $('#pop').innerText.includes('sidebar_width') && $('#pop').innerText.includes('gpu_acceleration') && $('#pop').innerText.includes('language') && $('#pop').innerText.includes('默认值') && $('#pop').innerText.includes('colorscheme') &&
+        $('#pop').innerText.includes('canvas.motion'),'29 appearance entries + 5 theme preferences + language and motion style');
       key('Escape');
       await log('PASS legacy include, temporary opacity, bounds, query, restore and :set defaults');
       key(' '); key(',');
@@ -133,12 +144,36 @@ async function drive(phase) {
       meta('3'); await opened('nvim','retained verbatim');
       await send('q'); await normal();
       await log('PASS Space , and all three real editors, unsaved buffer survives switching, :w applies opacity and blur');
+      key(' '); key(',');
+      await opened('appearance','gpu_acceleration');
+      ok(onGpu() && !standardRows(),'GPU rendering by default');
+      const open = {term:term.term,client:term.client};
+      await send('%s/^# gpu_acceleration on/gpu_acceleration off/'); await send('w');
+      await until(() => !onGpu() && standardRows()?.textContent.includes('gpu_acceleration off'),'saved off switches the open terminal');
+      await snap('gpu-off');
+      await send('%s/^gpu_acceleration off/gpu_acceleration on/'); await send('w');
+      await until(() => onGpu() && !standardRows() && term.text().includes('gpu_acceleration on'),'saved on switches it back');
+      await snap('gpu-on');
+      ok(term.term === open.term && term.client === open.client,'same terminal and session');
+      await send('%s/^gpu_acceleration on/# gpu_acceleration on/'); await send('wq'); await normal();
+      await until(() => !('gpu_acceleration' in rt.config),'default restored');
+      await cmd('set gpu=off');
+      key(' '); key(','); await opened('appearance','gpu_acceleration');
+      ok(!onGpu() && standardRows(),'temporary off');
+      await send('q'); await normal();
+      await cmd('set gpu=auto'); ok(rt.msg.includes('on') && rt.overrides.gpu_acceleration === 'off','reject invalid renderer');
+      await cmd('set gpu&'); await cmd('set gpu?'); ok(rt.msg === 'gpu_acceleration=on','back to the default');
+      await log('PASS GPU rendering by default, live switching in one session, temporary off and reset');
       meta(',');
       ok(dialog.open && document.activeElement === query,'search settings');
       search('菜单栏宽度');
       ok(selected()?.innerText.includes('侧栏宽度') && selected().innerText.includes('320') &&
         selected().innerText.includes('250') && dialog.innerText.includes('sidebar_width 320'),'sidebar width search');
       await snap('sidebar-width');
+      search('显卡');
+      ok(selected()?.innerText.includes('显卡加速') && selected().innerText.includes('on') &&
+        dialog.innerText.includes('gpu_acceleration on'),'GPU search');
+      await snap('gpu-setting');
       search('透明度');
       ok(selected().innerText.includes('0.65') && selected().innerText.includes('0.5') &&
         dialog.innerText.includes('background_opacity 0.65'),'active and default are separate');
@@ -239,12 +274,17 @@ async function drive(phase) {
       ok(api.keymap.label('canvas.down') === '↓' && api.keymap.leader === ',','bindings persisted');
       key(','); key(','); await opened('appearance','background_opacity');
       await send("g/^background_/s/^/# /");
-      // Simulate a generated template from before the sidebar setting existed.
-      await send('g/^sidebar_width /d'); await send('wq'); await normal();
+      // Simulate a generated template from before these settings existed.
+      await send('g/^sidebar_width /d'); await send('g/^# gpu_acceleration /d'); await send('wq'); await normal();
       await until(() => alpha() === .82 && !('background_blur' in rt.config) && aligned(250),'restored legacy appearance');
       meta(','); search('sidebar_width'); key('Enter');
       await opened('appearance','# sidebar_width 250');
       await until(() => rt.view.row > 1 && aligned(250),'located inactive example in previous template');
+      await send('q'); await normal();
+      meta(','); search('gpu_acceleration'); key('Enter');
+      await opened('appearance','# gpu_acceleration on');
+      await send("echo 'GPU-' . line('.')");
+      ok(term.text().includes('GPU-' + rt.view.row),'cursor on the GPU example');
       await send('q'); await normal();
       await log('PASS sidebar width preview, invalid input, reset, hot reload, search, restart and older template');
       await cmd('keymaps'); await opened('keys','mapleader');
@@ -301,6 +341,7 @@ for (const phase of [1,2]) {
       assert.equal((read('keymaps.conf').match(/^# map agent\.codex /gm) || []).length,1);
       assert.ok(!read('keymaps.conf').includes('pending-change'));
       assert.equal((read('appearance.conf').match(/^# sidebar_width 250 /gm) || []).length,1);
+      assert.equal((read('appearance.conf').match(/^# gpu_acceleration on /gm) || []).length,1);
     }
     assert.equal(read('config'),legacy);
     assert.equal(read('colors.conf'),'color4 #abc123\n');

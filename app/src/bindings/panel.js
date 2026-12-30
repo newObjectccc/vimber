@@ -36,7 +36,8 @@ export function appearanceList({ positions, sources, values, overrides, theme })
     const note = palette && !(id in overrides) ? detail + tr('. Use :colo config after editing the file to apply your colors.') : detail;
     return { id, label, section, current, factory, detail:note, source, changed:source !== tr('Built-in'),
       terms:[...aliases, value, detail, id === 'background_opacity' ? tr('opacity transparency transparent') :
-        id === 'sidebar_width' ? tr('project sidebar menu width') : ''],
+        id === 'sidebar_width' ? tr('project sidebar menu width') :
+        id === 'gpu_acceleration' ? tr('graphics card hardware renderer performance WebGL') : ''],
       file:appearanceFile, line:positions.get(id), code:id + ' ' + (values[id] ?? value) };
   });
 }

@@ -102,7 +102,7 @@ Codex 运行时也可能排队等你回答问题。这时同一会话会同时�
 
 图片粘贴适用于完整终端和放大的会话卡片。Codex、Claude Code、Grok、Droid 和 Pi 会收到各自默认的 `Ctrl+V` 读图快捷键。图片由 CLI 自己从系统剪贴板读取，Pi 可能显示本地图片路径。纯文本仍由终端粘贴。自定义和自动发现的 CLI 保留原来的快捷键。
 
-在画布按 `e` 或在会话中按 `⌘e` 打开的项目 Neovim 会自动尝试 WebGL 2 加速。连续按住 `j` 或 `k` 时，终端按原顺序发送每次按键。若设备不支持加速或中途丢失图形上下文，当前编辑器会切回原来的文字渲染方式，保留同一连接和未保存的缓冲区。无需修改 Neovim 配置。
+所有终端默认用显卡（WebGL 2）绘制，包括各类 Agent 会话、Neovim 和 yazi。在 Neovim 里连续按住 `j` 或 `k` 时，终端按原顺序发送每次按键。若设备不支持加速或中途丢失图形上下文，当前终端会改用普通绘制，保留同一连接和未保存的缓冲区，下次打开时再试显卡。无需修改 Neovim 配置，想关闭可在[外观](#外观)里写 `gpu_acceleration off`。
 
 ## 只读浏览
 
@@ -542,6 +542,7 @@ font_family Sarasa Term SC Nerd
 font_size 13
 window_padding_width 14     # 终端四周留白
 sidebar_width 320           # 左侧项目和资源栏宽度，默认 250 px
+gpu_acceleration on         # 用显卡绘制终端，默认 on；off 用普通绘制
 include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 ```
 
@@ -549,9 +550,10 @@ include ~/.config/kitty/kitty-themes/Monokai_Pro.conf
 - 颜色项：`foreground`、`background`、`cursor`、`cursor_text_color`、`selection_background`、`color0` 到 `color15`。个人配置的界面强调色取 `color6`，内置主题单独处理界面状态色。
 - 内置和派生视图共用画布的透明窗口、模糊、字体、选区和配色，表单跟随背景的深浅。进入视图、按钮和对话框的过渡也遵循 `motion`，在插件内可以直接用 `:set motion=off` 关闭。界面基准字号在 12–18 px 内变化，配置的插件内容留白在 8–40 px 内变化，小窗口的详情栏进一步收紧。终端继续使用原配置。
 - `include` 的主题文件里，本应用没有的设置直接忽略；自己写错的行会提示文件和行号，并沿用原值。
-- `:set opacity=0.8`（别名 `opacity` `transparent` `blur` `font` `size` `padding`，或用全名）只在本次运行有效；`:set` 查看当前值，`:set opacity&` 回到配置值。
+- `:set opacity=0.8`（别名 `opacity` `transparent` `blur` `font` `size` `padding` `gpu`，或用全名）只在本次运行有效；`:set` 查看当前值，`:set opacity&` 回到配置值。
 - `<Space>t` 照旧在几档透明度间切换并记住；配置文件里写了 `background_opacity` 时，重启后以配置为准。
 - `motion auto` 默认跟随系统。按下移动键时，标题、侧栏和快捷键提示立即更新，焦点框随按键节奏移动。同一画布上的远距离跳转也有过渡，跨多屏时只滑入目标区域。连续按键可随时改变方向，跨项目直接定位。写入 `motion off` 可持续关闭过渡，`:set motion&` 恢复配置值。
+- `gpu_acceleration on` 是默认值，Agent 频繁刷新画面时更省 CPU，内存占用会多一些。改成 `off` 后一直用普通绘制，保存时已打开的会话立即切换，连接不断。可先用 `:set gpu=off` 试用。
 - 也可以单击会话卡选中，双击只读查看，再按 `q` 回画布。双击共识卡仍然用 Neovim 编辑。
 - 勾选 **新开的 Neovim 跟随主题** 后，新的编辑器会尝试加载已安装的同款配色。默认关闭。已有的编辑器和应用外的 Neovim 保持原样。终端 ANSI 调色板会同步，yazi 和各 Agent 自己指定的真彩色仍由它们控制。
 - `background_blur` 调用 macOS 私有接口（kitty 用的是同一个）；系统以后如果移除它，只有这一项失效。
@@ -742,9 +744,12 @@ VC_TEST_BINARY=src-tauri/target/release/vim-canvas node test/native/canvas-motio
 node test/native/sidebar-scale.mjs src-tauri/target/release/vim-canvas
 VC_SCROLL_RENDERER=webgl node test/native/nvim-scroll.mjs ../.e2e/runs
 VC_SCROLL_RENDERER=fallback node test/native/nvim-scroll.mjs ../.e2e/runs
+node test/native/gpu-renderer.mjs ../.e2e/runs
 ```
 
 Neovim 回归使用真实 tmux、独立的 `init.lua` 和 `src/app.js` 副本。脚本开启相对行号、双栏和语法高亮，以每秒 30 次的频率在屏内往返、向下和向上滚动。`webgl` 会检查实际渲染器并触发上下文丢失，`fallback` 模拟启动时无法使用 WebGL 2。两者都会核对 Neovim 收键数、光标行号、变更字号后的中文和图标对齐、原连接恢复与重新进入。省略 `VC_SCROLL_RENDERER` 可对比旧版。
+
+显卡绘制回归用 `cat` 代替 Agent，检查默认开启、字形缓存写满后文字仍然正确、调整大小后没有空白帧也不发糊、换字号和换屏后的字体与列数、在同一会话里开关、上下文丢失或没有 WebGL 2 时的切换、关闭后释放显存，以及 Yazi 图片在两种绘制方式下都能显示。
 
 可用 `VC_SCROLL_HZ` 调整重复频率，`VC_SCROLL_STEPS` 调整单向步数，`VC_SCROLL_CAPTURE=1` 保存截图。本机已安装 `lazy/gruvbox.nvim` 和 `site/parser` 下的 JavaScript 解析器时，可设 `VC_NVIM_RUNTIME="$HOME/.local/share/nvim"`。`minFps` 是最慢半秒的帧率，`keyToRenderMs` 是派发按键到 xterm 首次报告对应或更新的 Neovim 计数所用的时间，不包含显示器扫描输出。对比时固定窗口尺寸、刷新率和输入频率，保持窗口可见。
 

@@ -135,6 +135,7 @@ sidebar_width 320
 motion auto</code></pre></div>
 <p>修改前可先<a href="#reference">检查配置</a>。用 <code>:motion</code> 预览选框移动方式。<code>motion auto</code> 跟随 macOS「减弱动态效果」。本次运行可用 <code>:set motion=off</code> 关闭，长期关闭可在文件里写 <code>motion off</code>。删除对应行或用 <code>#</code> 注释即可恢复继承值。</p>
 <p><strong>让项目名显示得更完整。</strong> 在画布用 <code>:set sidebar_width=320</code> 临时加宽侧栏。用 <code>:set sidebar_width?</code> 查询设置值，<code>:set sidebar_width&amp;</code> 恢复文件中的值。要保留改动，按 <code>⌘,</code> 搜索「侧栏宽度」，在 <code>appearance.conf</code> 里把 <code># sidebar_width 250</code> 改成 <code>sidebar_width 320</code>，用 <code>:w</code> 保存。窗口变窄时会给画布预留 600 像素，拉宽后侧栏恢复到设定宽度。</p>
+<p><strong>显卡加速。</strong> 所有终端默认用显卡绘制，包括 Neovim 和 yazi。Agent 频繁刷新画面时更省 CPU，内存占用会多一些。显卡不可用或中途停止响应时，会自动改用普通绘制，会话不会中断。想一直用普通绘制，可以先用 <code>:set gpu=off</code> 试试，或在 <code>appearance.conf</code> 里保存 <code>gpu_acceleration off</code>，已打开的会话会立即切换。在终端里用彩色方块全屏播放视频时，普通绘制更快。</p>
 </section>
 <section id="reference"><h2><a href="#reference">检查外观配置</a></h2>
 <p>在交互版手册里，可用下方编辑框检查 <code>appearance.conf</code> 片段。试试把 <code>font_size</code> 改成 <code>80</code>，再改回 <code>15</code>。检查采用主程序的解析规则，只验证单行设置。引用文件和字体是否安装仍需在 Mac 上核对。阅读 Markdown 时，也可在应用里按 <code>⌘,</code> 查生效值和报错。</p>
@@ -172,6 +173,11 @@ motion auto</code></pre></div>
 <td>跟随系统或关闭过渡动画</td>
 </tr>
 <tr>
+<td><code>gpu_acceleration</code></td>
+<td><code>on</code> 或 <code>off</code></td>
+<td>用显卡绘制终端，默认 <code>on</code>，<code>off</code> 始终用普通绘制</td>
+</tr>
+<tr>
 <td><code>font_family</code></td>
 <td>字体名称</td>
 <td>如 <code>Sarasa Mono SC</code></td>
@@ -203,7 +209,7 @@ motion auto</code></pre></div>
 </tr>
 </tbody>
 </table></div>
-<p>颜色可以写成 <code>#abc</code> 或 <code>#aabbcc</code>。别名 <code>opacity</code> 和 <code>transparent</code> 都对应 <code>background_opacity</code>，<code>blur</code>、<code>font</code>、<code>size</code>、<code>padding</code> 依次对应模糊、字体、字号和留白。重复设置同一项时，后面的有效行会覆盖前面的值。保存前先备份，优先只改要调整的行。</p>
+<p>颜色可以写成 <code>#abc</code> 或 <code>#aabbcc</code>。别名 <code>opacity</code> 和 <code>transparent</code> 都对应 <code>background_opacity</code>，<code>blur</code>、<code>font</code>、<code>size</code>、<code>padding</code>、<code>gpu</code> 依次对应模糊、字体、字号、留白和显卡加速。重复设置同一项时，后面的有效行会覆盖前面的值。保存前先备份，优先只改要调整的行。</p>
 </section>
 <section id="colors"><h2><a href="#colors">决定配色从哪里读</a></h2>
 <p>先读取 <code>config</code> 和它引用的 kitty 配置，再逐项应用 <code>appearance.conf</code> 里启用的设置。已经使用 kitty 时，可以引用现有文件。</p>

@@ -34,19 +34,44 @@ test('sidebar_width accepts whole pixels, keeps the prior valid width and respec
     ...file('sidebar_width 320 # wider', false, appearanceFile)]).values.sidebar_width, 320);
 });
 
-test('older generated appearance files get one commented width example on edit, custom files remain untouched', () => {
-  const target = text => {
+test('gpu_acceleration is on unless a file or :set turns it off', () => {
+  const row = settings.find(s => s.id === 'gpu_acceleration');
+  assert.deepEqual([row.value, row.section, row.aliases], ['on', '窗口', ['gpu']]);
+  for (const value of ['on', 'off']) assert.deepEqual(parseValue(row.id, value), { value });
+  for (const bad of ['auto', 'yes', '1', 'OFF', '']) {
+    const { values, errors } = parseConfig(file('gpu_acceleration ' + bad, false, appearanceFile), { gpu_acceleration: 'off' });
+    assert.equal(values.gpu_acceleration, 'off');
+    assert.match(errors[0], /appearance\.conf.*gpu_acceleration.*on.*off/);
+  }
+  assert.equal(parseConfig([...file('gpu_acceleration on'),
+    ...file('gpu off # integrated graphics', false, appearanceFile)]).values.gpu_acceleration, 'off');
+});
+
+test('older generated appearance files get a commented example of each newer setting on edit, custom files remain untouched', () => {
+  const target = (text, id) => {
     const lines = file(text, false, appearanceFile);
-    return appearanceTarget(lines, appearancePositions(lines), 'sidebar_width');
+    return appearanceTarget(lines, appearancePositions(lines), id);
   };
-  const old = TEMPLATE.replace(/^# sidebar_width .*\n/m, '');
-  const { extra, extraRow } = target(old);
-  assert.match(extra.split('\n')[extraRow - 1], /^# sidebar_width 250 /);
-  const updated = old + extra;
-  assert.equal(parseConfig(file(updated, false, appearanceFile)).values.sidebar_width, undefined);
-  assert.ok(target(updated).row);
-  for (const body of [updated, TEMPLATE, old + 'sidebar_width 305', '', 'font_size 18', '# custom file']) {
-    assert.equal(target(body).extra, undefined);
+  const without = (...ids) => ids.reduce((text, id) => text.replace(new RegExp(`^# ${id} .*\\n`, 'm'), ''), TEMPLATE);
+  const samples = { sidebar_width: /^# sidebar_width 250 /, gpu_acceleration: /^# gpu_acceleration on / };
+  for (const missing of [['sidebar_width'], ['gpu_acceleration'], ['sidebar_width', 'gpu_acceleration']]) {
+    const old = without(...missing);
+    for (const id of missing) {
+      const { extra, extraRow } = target(old, id);
+      assert.match(extra.split('\n')[extraRow - 1], samples[id]);
+      const updated = old + extra;
+      assert.deepEqual(parseConfig(file(updated, false, appearanceFile)).values, {});
+      for (const key of missing) {
+        assert.ok(target(updated, key).row);
+        assert.equal(updated.match(new RegExp(`^# ${key} `, 'gm')).length, 1);
+      }
+      assert.equal(target(updated, id).extra, undefined);
+    }
+    assert.equal(target(old, 'font_size').extraRow, undefined);
+    assert.ok(target(old, 'font_size').row);
+  }
+  for (const body of [TEMPLATE, without('sidebar_width') + 'sidebar_width 305', '', 'font_size 18', '# custom file']) {
+    for (const id of Object.keys(samples)) assert.equal(target(body, id).extra, undefined);
   }
 });
 

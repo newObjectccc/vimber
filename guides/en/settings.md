@@ -43,6 +43,8 @@ Use the [settings check](#reference) to test individual lines. Use `:motion` to 
 
 **More room for project names.** On the canvas, try `:set sidebar_width=320`. Check the configured width with `:set sidebar_width?` and undo the trial with `:set sidebar_width&`. To keep the change, search for **Sidebar width** in `⌘,`, edit `# sidebar_width 250` to read `sidebar_width 320` in `appearance.conf` and save with `:w`. A narrow window leaves 600 px for the canvas and restores the chosen width as space returns.
 
+**GPU acceleration.** Every terminal, including Neovim and yazi, is drawn with the GPU by default. This uses less CPU while an agent keeps updating the screen, and more memory. If the GPU is unavailable or stops responding, Vimber switches to standard rendering without interrupting the session. To always use standard rendering, try `:set gpu=off` or save `gpu_acceleration off` in `appearance.conf`. Open sessions switch right away. Standard rendering is faster for full-screen video made of colored blocks.
+
 <a id="reference"></a>
 
 ## Check appearance settings
@@ -56,6 +58,7 @@ The interactive handbook uses Vimber’s parser to check a fragment of `appearan
 | `window_padding_width` | 0 to 200 or `auto` | Padding on all four edges in pixels |
 | `sidebar_width` | Integer from 200 to 480 | Project and resource sidebar width in pixels, initially 250 |
 | `motion` | `auto` or `off` | Follow macOS or turn transitions off |
+| `gpu_acceleration` | `on` or `off` | Draw terminals with the GPU, initially on, or always use standard rendering |
 | `font_family` | Font name | For example, `Sarasa Mono SC` |
 | `font_size` | 6 to 72 or `auto` | Auto uses 13 px in terminals and 14 px in read mode |
 | `foreground` and `background` | Hex colors | Text and window background |
@@ -63,7 +66,7 @@ The interactive handbook uses Vimber’s parser to check a fragment of `appearan
 | `selection_background` | Color or `auto` | Terminal selection |
 | `color0` through `color15` | One color per line | Regular and bright ANSI colors |
 
-Colors accept `#abc` and `#aabbcc`. Both `opacity` and `transparent` stand for `background_opacity`. Shorter names for blur, font family, font size and padding are `blur`, `font`, `size` and `padding`. When valid entries repeat a setting, the last one wins. Back up your file and change only the lines you need.
+Colors accept `#abc` and `#aabbcc`. Both `opacity` and `transparent` stand for `background_opacity`. Shorter names for blur, font family, font size, padding and GPU acceleration are `blur`, `font`, `size`, `padding` and `gpu`. When valid entries repeat a setting, the last one wins. Back up your file and change only the lines you need.
 
 <a id="colors"></a>
 

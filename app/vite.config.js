@@ -18,8 +18,8 @@ export default {
         codeSplitting: {
           includeDependenciesRecursively: false,
           groups: [
-            // Load the GPU renderer with the project editor, not on startup.
-            { name: 'terminal', test: /node_modules\/@xterm\/(?!addon-(?:webgl|unicode-graphemes)\/)/ },
+            // Load the GPU renderer with the first terminal, not on startup.
+            { name: 'terminal', test: /node_modules\/@xterm\/(?!addon-webgl\/)/ },
             // Keep editor dependencies out of the entry. An editor -> entry
             // import would execute the editor before its bindings exist in WebKit.
             { name: 'editor', test: /node_modules\/(?:@codemirror|@marijn|crelt|style-mod|w3c-keyname)\// },

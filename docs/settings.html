@@ -135,6 +135,7 @@ sidebar_width 320
 motion auto</code></pre></div>
 <p>Use the <a href="#reference">settings check</a> to test individual lines. Use <code>:motion</code> to preview focus movement. <code>motion auto</code> respects Reduce Motion in macOS. Try <code>:set motion=off</code> for this run, or save <code>motion off</code> in the file. Remove a setting or comment it out with <code>#</code> to restore its inherited value.</p>
 <p><strong>More room for project names.</strong> On the canvas, try <code>:set sidebar_width=320</code>. Check the configured width with <code>:set sidebar_width?</code> and undo the trial with <code>:set sidebar_width&amp;</code>. To keep the change, search for <strong>Sidebar width</strong> in <code>⌘,</code>, edit <code># sidebar_width 250</code> to read <code>sidebar_width 320</code> in <code>appearance.conf</code> and save with <code>:w</code>. A narrow window leaves 600 px for the canvas and restores the chosen width as space returns.</p>
+<p><strong>GPU acceleration.</strong> Every terminal, including Neovim and yazi, is drawn with the GPU by default. This uses less CPU while an agent keeps updating the screen, and more memory. If the GPU is unavailable or stops responding, Vimber switches to standard rendering without interrupting the session. To always use standard rendering, try <code>:set gpu=off</code> or save <code>gpu_acceleration off</code> in <code>appearance.conf</code>. Open sessions switch right away. Standard rendering is faster for full-screen video made of colored blocks.</p>
 </section>
 <section id="reference"><h2><a href="#reference">Check appearance settings</a></h2>
 <p>The interactive handbook uses Vimber’s parser to check a fragment of <code>appearance.conf</code>. Try <code>80</code> for <code>font_size</code> and then change it to <code>15</code>. The check covers individual settings. Verify included files and installed fonts on your Mac. If you are reading the Markdown version, use <code>⌘,</code> in the app to check active values and errors.</p>
@@ -172,6 +173,11 @@ motion auto</code></pre></div>
 <td>Follow macOS or turn transitions off</td>
 </tr>
 <tr>
+<td><code>gpu_acceleration</code></td>
+<td><code>on</code> or <code>off</code></td>
+<td>Draw terminals with the GPU, initially on, or always use standard rendering</td>
+</tr>
+<tr>
 <td><code>font_family</code></td>
 <td>Font name</td>
 <td>For example, <code>Sarasa Mono SC</code></td>
@@ -203,7 +209,7 @@ motion auto</code></pre></div>
 </tr>
 </tbody>
 </table></div>
-<p>Colors accept <code>#abc</code> and <code>#aabbcc</code>. Both <code>opacity</code> and <code>transparent</code> stand for <code>background_opacity</code>. Shorter names for blur, font family, font size and padding are <code>blur</code>, <code>font</code>, <code>size</code> and <code>padding</code>. When valid entries repeat a setting, the last one wins. Back up your file and change only the lines you need.</p>
+<p>Colors accept <code>#abc</code> and <code>#aabbcc</code>. Both <code>opacity</code> and <code>transparent</code> stand for <code>background_opacity</code>. Shorter names for blur, font family, font size, padding and GPU acceleration are <code>blur</code>, <code>font</code>, <code>size</code>, <code>padding</code> and <code>gpu</code>. When valid entries repeat a setting, the last one wins. Back up your file and change only the lines you need.</p>
 </section>
 <section id="colors"><h2><a href="#colors">Choose a color source</a></h2>
 <p>Vimber reads <code>config</code> and its kitty includes first. Active entries in <code>appearance.conf</code> take precedence. An included file can supply terminal colors, for example if you already use kitty.</p>

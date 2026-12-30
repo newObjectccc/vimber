@@ -3,7 +3,7 @@
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { ImageAddon } from '@xterm/addon-image';
-import { Unicode11Addon } from '@xterm/addon-unicode11';
+import { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { PALETTE } from './ansi.js';
 import { mountAgentPreview } from './agent-html.js';
@@ -21,9 +21,14 @@ const theme = values => ({
   ...Object.fromEntries(NAMES.map((n, i) => ['bright' + n[0].toUpperCase() + n.slice(1), PALETTE[i + 8]])),
 });
 
+const usesGpu = values => values.gpu_acceleration !== 'off';
+const gpuRenderer = () => import('./gpu-renderer.js').catch(error => {
+  console.warn('The terminal is using the DOM renderer', error);
+});
+
 /*
  * WebKit's OffscreenCanvas cannot see user-installed fonts. Measure through
- * the page DOM, including when an editor later switches to GPU rendering.
+ * the page DOM, including when the terminal later switches to GPU rendering.
  */
 function openWithPageFonts(term, host) {
   const offscreen = window.OffscreenCanvas;
@@ -39,15 +44,29 @@ export class TerminalView {
     this.term = null;
     this.client = null;
     this.values = {};
+    this.stopGpu = null;
     new ResizeObserver(() => this.fit()).observe(host);
   }
 
-  /** Font and colors from the appearance settings; applies to the open terminal too. */
-  appearance(values) {
+  /** Font, colors and renderer from the appearance settings; applies to the open terminal too. */
+  async appearance(values) {
+    const { term } = this, switched = usesGpu(values) !== usesGpu(this.values);
     this.values = values;
-    if (!this.term) return;
-    Object.assign(this.term.options, this.look());
+    if (!term) return;
+    Object.assign(term.options, this.look());
     this.fit();
+    if (!switched) return;
+    const gpu = usesGpu(values) && await gpuRenderer();
+    // It may have closed, or the setting changed back, during the first load.
+    if (term !== this.term) return;
+    this.draw(gpu);
+    this.fit();
+  }
+
+  /** Both renderers share one terminal: its text, input and tmux client stay. */
+  draw(gpu) {
+    if (usesGpu(this.values)) this.stopGpu ||= gpu?.drawOnGpu(this.term, this.tool !== 'nvim', () => this.fit());
+    else { this.stopGpu?.(); this.stopGpu = null; }
   }
 
   look() {
@@ -57,28 +76,25 @@ export class TerminalView {
   async open(target, tool, agent) {
     const generation = ++this.generation;
     this.dispose();
-    let editor;
-    if (tool === 'nvim') {
-      try { editor = await import('./nvim-renderer.js'); }
-      catch (error) { console.warn('Neovim is using the DOM renderer', error); }
-      if (generation !== this.generation) return;
-    }
+    const gpu = usesGpu(this.values) && await gpuRenderer();
+    if (generation !== this.generation) return;
     const term = new Terminal({
       ...this.look(), allowTransparency: true, allowProposedApi: true,
       cursorBlink: true, macOptionIsMeta: true, macOptionClickForcesSelection: true, scrollback: 0,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
-    term.loadAddon(new Unicode11Addon());
-    term.unicode.activeVersion = '11';
+    // Measure emoji and flags like tmux does, or the text after them shifts.
+    term.loadAddon(new UnicodeGraphemesAddon());
     openWithPageFonts(term, this.host);
-    editor?.renderNeovim(term, () => this.fit());
-    // Sixel and iTerm2 images, which is what lets yazi preview pictures.
-    term.loadAddon(new ImageAddon());
-    fit.fit();
     this.term = term;
     this.fitter = fit;
     this.target = target;
+    this.tool = tool;
+    this.draw(gpu);
+    // Sixel and iTerm2 images, which is what lets yazi preview pictures.
+    term.loadAddon(new ImageAddon());
+    fit.fit();
 
     // A macOS IME may insert text before the keydown it belongs to. xterm drops
     // that text while any earlier key is still down, and its later comparison of
@@ -161,6 +177,8 @@ export class TerminalView {
     if (this.client !== null) invoke('detach', { client: this.client });
     this.client = null;
     this.term?.dispose();
+    this.stopGpu?.();
+    this.stopGpu = null;
     this.term = null;
     this.target = null;
     this.host.replaceChildren();

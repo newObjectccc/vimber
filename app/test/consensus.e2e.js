@@ -29,7 +29,17 @@
     // A hidden WebView also suspends CSS transitions at their starting point.
     if (document.hidden) $('#world').getAnimations().forEach(a => a.finish());
     if (name === 'nvim') {
-      await until(() => $('.xterm-rows')?.textContent.includes('订单服务约定'), 'nvim painted in xterm');
+      const { term } = window.__vc;
+      // xterm reports a frame even when nothing of it is visible, so look at the pixels.
+      const painted = () => {
+        const renderer = term.term._core._renderService._renderer.value, gl = renderer._gl;
+        if (!gl) return !!document.querySelector('#term .xterm-rows')?.textContent.trim();
+        renderer.renderRows(0, term.term.rows - 1);
+        const data = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        return data.filter((value, i) => i % 4 === 3 && value > 200).length > 500;
+      };
+      await until(() => term.text().includes('订单服务约定') && painted(), 'nvim painted in xterm');
       await log('PASS nvim rendered the saved title in the WebView');
     }
     await window.__vc.invoke('e2e_snapshot', { path: output + '/' + name + '.png' });

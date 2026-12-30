@@ -234,6 +234,7 @@ Press `w` in Work Station to choose an on-call scope. Preview with `t` and revie
 - Press `⌘,`, `:settings` or `:keys` to search actions and inspect defaults. Use the language menu directly. Open the configuration editor with `Space ,` and use `⌘1`, `⌘2` or `⌘3` for appearance, keymaps or the original configuration.
 - To resize the project and resource sidebar, press `⌘,` and search for **Sidebar width**. Press Enter, change `# sidebar_width 250` to `sidebar_width 320` in `appearance.conf` (`⌘1`) and save with `:w`. The default is 250 px. Use a whole number from 200 to 480. A narrow window reserves 600 px for the canvas and restores your width when space allows.
 - Try `:set sidebar_width=320` from the canvas. Use `:set sidebar_width?` to check the width and `:set sidebar_width&` to return to the saved value.
+- Terminals are drawn with the GPU by default. This uses less CPU while an agent updates the screen, and more memory. Try `:set gpu=off` or save `gpu_acceleration off` in `appearance.conf` for standard rendering. Vimber also switches by itself if the GPU is unavailable, without interrupting the session.
 - Use `:set` to inspect appearance and `:set opacity=0.65` for a temporary change. Press `Space C`, `:colorscheme` or `⌘⇧,` for [themes](THEMES.md). Theme and language choices are independent.
 - `:mobile` opens per-device grants, relay settings and pairing. In Pocket you can [queue a follow-up, add an instruction to the current turn or stop a reply](pocket/README.md#while-an-agent-is-running), [read an HTML report](pocket/README.md#preview-html-from-your-mac) or [add a project](pocket/README.md#add-a-project). The Mac retains control of the working directory, CLI accounts and running sessions.
 - `:mcp` manages trusted clients, [project proposals](MCP.md) and activity. Grant the smallest useful scope and inspect target IDs, drafts and existing documents before applying anything.
@@ -254,6 +255,8 @@ npm run build
 node test/native/add-project.mjs src-tauri/target/debug/vim-canvas
 # With Neovim, check the sidebar width, validation and restart behavior
 node test/native/settings.mjs "$(mktemp -d)"
+# With Yazi, check GPU rendering, live switching, the fallback and picture previews
+VC_TEST_BINARY=src-tauri/target/debug/vim-canvas node test/native/gpu-renderer.mjs ../.e2e/runs
 python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html
 # With Claude Code and Pi installed, check both CLIs using a local model stub
 python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html-installed --installed
