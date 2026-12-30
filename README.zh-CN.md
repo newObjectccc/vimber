@@ -2,7 +2,7 @@
 
 **用 Vim 键位在一张 macOS 画布上管理多个 Agent 终端。** 一张卡片跑测试，另一张卡片等你确认。原地放大、答复再返回，旁边的任务继续在 tmux 里运行。重新打开 Vimber，还能接回原会话。
 
-[English](README.md) · [上手](#在-mac-上开始) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [插件](#开发自己的插件)
+[English](README.md) · [上手](#在-mac-上开始) · [截图](#桌面截图) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [插件](#开发自己的插件)
 
 [![左栏按项目列出会话，右侧六张卡片展示进度。高亮边框标出当前会话。](docs/canvas.png)](guides/zh/start.md#session)
 
@@ -20,7 +20,7 @@
 
 先对照 `SHA256SUMS.txt` [核对安装包](guides/zh/start.md#archives)，解压后拖入「应用程序」。升级时保留 `~/.vim-canvas/`。个人安装和版本锁定优先于随附驱动，版本与预期不符时可在 `:plugins` 核对。
 
-**切换中文。** Vimber 0.2.3 在没有语言偏好时默认显示英文。在 **Settings → Language** 选「简体中文」，或在画布输入 `:language zh-CN`。用 `:language en` 切回英文。新版插件跟随桌面，项目名、草稿和终端输出保留原文。
+**切换中文。** Vimber 0.2.4 在没有语言偏好时默认显示英文。在 **Settings → Language** 选「简体中文」，或在画布输入 `:language zh-CN`。用 `:language en` 切回英文。新版插件跟随桌面，项目名、草稿和终端输出保留原文。
 
 ### 第一个会话
 
@@ -28,14 +28,61 @@
 2. 按 `⌘;` 回画布，用 `h j k l` 选卡，`Enter` 只读浏览，`i` 进入终端，`Shift Z` 原地放大。按 `?` 查看当前键位。
 3. 用 `⌘K` 跨项目搜索，或用 `]a` 跳到下一个待处理的会话。Codex 可以边运行边等你回答，同时出现在「待处理」和「进行中」。进入终端后按 `Shift ←` 回答排队的问题。
 
+**查看新回复。** 点顶部的[「未读」](guides/zh/start.md#unread)，或用 `]u` 和 `[u` 跨项目跳转。仅选中卡片会保留未读，按 `Enter` 查看或按 `i` 成功接入后标为已读。
+
 ## 在终端旁验收结果
 
 在桌面端**任意 Agent 里按 `⌘P`**，选中最近的本地 HTML 报告，或从 Mac 选择文件。按 `⌘Enter` 展开，`⌘I` 回终端边看边追问。预览默认关闭脚本。[查看操作与文件限制](guides/zh/keys.md#reports)
 
 [![同一个窗口里，左边是自定义 CLI 的检查结果，右边是对应的本地 HTML 报告。](docs/media/report-zh-CN.webp)](guides/zh/keys.md#reports)
 
-- **共享需求。** 按 `Space d` 写 Markdown 共识，保存后用 `Space l` 连到会话。不同 CLI 通过钩子、重读文件或手动指定路径获取内容。Codex 需要先在 `/hooks` 确认一次信任。[核对 CLI 和版本](guides/zh/settings.md#notes)。
+- **共享需求。** 把[一份 Markdown 共识](#桌面截图)连到多个会话。不同 CLI 通过钩子、重读文件或手动指定路径获取内容。Codex 需要先在 `/hooks` 确认一次信任。[核对 CLI 和版本](guides/zh/settings.md#notes)。
 - **发送截图与看图。** 在支持的 CLI 中按 `⌘V`，确认附件后再发送。点击 Codex 回复里的[本地图片链接](app/README.zh-CN.md#codex-图片预览)可看图、放大或切换。
+
+## 桌面截图
+
+图中七个会话共用一份需求文档。按 `Space d` 写 Markdown 共识，保存后用 `Space l` [连到需要它的会话](guides/zh/settings.md#notes)。
+
+[![同一份 Markdown 共识连到七个会话。卡片保留状态和 Vim 方向提示。](docs/media/desktop/shared-canvas.webp)](docs/media/desktop/shared-canvas.webp)
+
+*截图来自中文界面，已隐去私人信息。点击截图可放大。*
+
+<details>
+<summary><strong>找会话、查快捷键</strong></summary>
+
+按 `⌘K` 搜会话，按 `Space` 看下一键，按 `?` 打开[快捷键帮助](guides/zh/keys.md#canvas)，再按 `/` 搜索。新版会话列表还可筛选「未读」。
+
+<p align="center">
+  <a href="docs/media/desktop/session-search.webp"><img src="docs/media/desktop/session-search.webp" width="43%" alt="会话搜索可按状态筛选，底部提供「画布定位」和「只读查看」。"></a>
+  <a href="docs/media/desktop/space-menu.webp"><img src="docs/media/desktop/space-menu.webp" width="16%" alt="Space 菜单列出每个操作的下一键。"></a>
+  <a href="docs/media/desktop/shortcut-help.webp"><img src="docs/media/desktop/shortcut-help.webp" width="38%" alt="快捷键帮助里高亮显示搜索结果。"></a>
+</p>
+
+</details>
+
+<details>
+<summary><strong>在终端和放大的卡片里看图</strong></summary>
+
+点击 Codex 回复里的图片链接，在完整终端或用 `Shift Z` 原地放大的卡片里[查看图片](guides/zh/keys.md#agent)。要放大图片本身，在预览中按 `⌘Enter`。
+
+<p align="center">
+  <a href="docs/media/desktop/image-preview.webp"><img src="docs/media/desktop/image-preview.webp" width="49%" alt="Codex 终端右侧预览雨中书店与鲸鱼的图片。"></a>
+  <a href="docs/media/desktop/zoomed-session.webp"><img src="docs/media/desktop/zoomed-session.webp" width="49%" alt="原地放大的会话里也能查看图片，右上角可收起卡片。"></a>
+</p>
+
+</details>
+
+<details>
+<summary><strong>在 Neovim、Yazi 和 Agent 之间切换</strong></summary>
+
+在会话里按 `⌘E` 打开 Neovim，`⌘Y` 用 Yazi 浏览文件，`⌘I` 回到 Agent。图中的 LazyGit 来自本机的 Neovim 配置。
+
+<p align="center">
+  <a href="docs/media/desktop/neovim.webp"><img src="docs/media/desktop/neovim.webp" width="49%" alt="Neovim 里打开本机安装的 LazyGit，查看手册改动。"></a>
+  <a href="docs/media/desktop/yazi.webp"><img src="docs/media/desktop/yazi.webp" width="49%" alt="Yazi 左侧浏览项目文件，右侧预览发行指南。"></a>
+</p>
+
+</details>
 
 ## 十二款主题
 
@@ -52,6 +99,11 @@
 1. **`Space w` · [Work Station](https://github.com/newObjectccc/vimber-workstation)**　选任务并核对本地目录。按 `g` 直接委派，也可以把执行与验收交给两个独立会话。[试用离线工单](guides/zh/workflows.md#ticket)。
 2. **`Space g` · [Codediff](https://github.com/newObjectccc/vimber-codediff)**　对比工作区、会话和暂存区。按 `S` [只暂存当前差异块](guides/zh/workflows.md#diff)。确认本地提交前，核对**整个暂存区**。
 
+<p align="center">
+  <a href="docs/media/desktop/work-station.webp"><img src="docs/media/desktop/work-station.webp" width="49%" alt="Work Station 展示 Linear 工单，可直接委派，也可分别指定执行和验收会话。"></a>
+  <a href="docs/media/desktop/codediff.webp"><img src="docs/media/desktop/codediff.webp" width="49%" alt="Codediff 左右对比同一文件，支持暂存单个改块或整个文件。"></a>
+</p>
+
 ### 任务从哪里来
 
 在工作台按 `s`、`a` 管理来源。Linear 已随附。Outlook 与飞书需要先安装并授权。
@@ -65,7 +117,11 @@
 
 ## 在手机或平板上继续
 
-在 [Vimber Pocket](app/pocket/README.zh-CN.md) 里选「体验示例」，先[离线试用审批](docs/media/pocket.gif)。通过[私有中继](relay/README.zh-CN.md)连接 Android、iPhone 或 iPad。权限由 Mac 控制。开启「允许添加项目」后，设备可在授权范围内[添加 Mac 上已有的目录](guides/zh/pocket.md#projects)。Pocket 的语言在手机上单独设置。
+在 [Vimber Pocket](app/pocket/README.zh-CN.md) 里选「体验示例」，先[离线试用审批](docs/media/pocket.gif)。通过[私有中继](relay/README.zh-CN.md)连接 Android、iPhone 或 iPad。每台设备单独设置语言和权限。
+
+- Agent 工作时可[排队追问](guides/zh/pocket.md#working)。「暂停」和「立即发送」会中断当前一轮，需要在 Mac 上额外授权。
+- [在手机上看共享项目的 HTML 报告](guides/zh/pocket.md#html)，无需发布到公网。单独开启 HTML 预览即可，只读设备也能看。
+- 在授权目录下[添加 Mac 上已有的项目](guides/zh/pocket.md#projects)。
 
 ## 开发自己的插件
 
