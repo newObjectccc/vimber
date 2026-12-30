@@ -26,6 +26,7 @@ impl Store {
             "sample".to_owned(),
             Publisher {
                 service: "repository".into(),
+                repository: "publisher/sample".into(),
                 public_key: STANDARD.encode(key.verifying_key().as_bytes()),
             },
         );
@@ -55,6 +56,33 @@ impl Store {
     fn row(&self) -> Value {
         self.call(json!({"op":"catalog"})).unwrap()[0].clone()
     }
+}
+
+#[test]
+fn official_download_uses_only_the_publisher_release_and_never_installs() {
+    let store = Store::new();
+    let good = store.package("1.2.0", "repository");
+    let read = |data: &str| {
+        updates::fetch_official(&store.trust, "sample", |url, asset| {
+            if asset {
+                assert_eq!(url, "https://api.github.com/repos/publisher/sample/releases/assets/12");
+                return Ok(data.into());
+            }
+            assert_eq!(url, "https://api.github.com/repos/publisher/sample/releases/latest");
+            Ok(json!({"tag_name":"v1.2.0", "draft":false, "prerelease":false,
+                "assets":[{"id":12,"name":"sample-1.2.0.vimber","size":data.len()}]}).to_string())
+        })
+    };
+    let before = store.row();
+    assert_eq!(read(&good).unwrap(), good);
+    assert!(read(&good.replace("sample", "changed")).is_err());
+    assert!(read(&store.package("1.1.0", "repository")).is_err());
+    assert!(read(&store.package("1.2.0", "workflow")).is_err());
+    assert!(updates::fetch_official(&store.trust, "unknown", |_, _| panic!()).is_err());
+    assert!(serde_json::from_value::<Request>(json!({
+        "op":"fetchOfficial", "id":"sample", "repo":"untrusted/repo"
+    })).is_err());
+    assert_eq!(store.row(), before);
 }
 
 #[test]

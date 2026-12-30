@@ -1,5 +1,5 @@
-// macOS WKWebView + AppKit + private SQLite home. Only the file chooser is
-// substituted. Supply the same binary with / without sibling Plugins/.
+// macOS WKWebView + AppKit + private SQLite home. The file chooser and
+// GitHub transport are substituted. Use the same binary with / without Plugins/.
 // VIMBER_RELEASES and VIMBER_UPDATES each contain two signed <id>.vimber
 // files. At least one driver must advance. An unchanged driver is reinstalled.
 import { verifyDriver } from '../../src/plugins/official/catalog.js';
@@ -63,9 +63,24 @@ async function drive(pass,bundled,[first,latest]) {
   };
   const click = s => { const el = $(s); ok(el && !el.disabled,'missing '+s); el.click(); };
   const op = (name,id='') => '[data-op="'+name+'"]'+(id ? '[data-id="'+id+'"]' : '');
+  const press = (key,mods={}) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
+    {key,bubbles:true,cancelable:true,...mods}));
+  const activate = selector => {
+    const target = $(selector);
+    ok(target && !target.disabled,'missing '+selector);
+    const inside = target.closest('dialog');
+    for (let i=0; i<80 && target !== document.activeElement; i++) {
+      const above = document.activeElement.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_PRECEDING;
+      press(inside ? 'Tab' : above ? 'k' : 'j');
+    }
+    ok(document.activeElement === target,'unreachable '+selector);
+    // Synthetic Enter does not generate WKWebView's native button click.
+    if (press('Enter')) document.activeElement.click();
+  };
   const dialog = () => until(() => $('dialog[open]'),'dialog');
-  const submit = async () => {
-    click('dialog button[type=submit]');
+  const submit = async (keyboard=false) => {
+    if (keyboard) press('Enter',{metaKey:true});
+    else click('dialog button[type=submit]');
     await until(() => !$('dialog[open]') || $('.vc-dialog-error')?.innerText,'submit');
     ok(!$('.vc-dialog-error')?.innerText,'dialog error '+$('.vc-dialog-error')?.innerText);
   };
@@ -79,9 +94,14 @@ async function drive(pass,bundled,[first,latest]) {
     ok(h.host.home.includes('/vc-drivers-'),'private profile required');
     const snap = async name => {await wait(180); await invoke('e2e_snapshot',{path:h.host.home+'/'+name+'.png'});};
     const original = h.host.invoke;
-    let selection;
+    let selection, download, checks = 0;
     h.host.invoke = (command,args) => command === 'choose_plugin_file'
-      ? Promise.resolve({name:'local.vimber',content:selection}) : original(command,args);
+      ? Promise.resolve({name:'local.vimber',content:selection})
+      : command === 'driver_packages' && args.request.op === 'fetchOfficial'
+        ? download(args.request.id)
+        : command === 'driver_packages' && args.request.op === 'check' && h.official.get(args.request.id)?.updates.repo
+          ? (++checks, Promise.resolve({offer:{content:latest[args.request.id],source:'GitHub'}}))
+          : original(command,args);
     const ws = 'work-station', di = 'codediff';
     const title = id => id === ws ? 'Work Station' : 'Codediff';
     const expected = (set,id) => JSON.parse(JSON.parse(set[id]).payload);
@@ -155,16 +175,54 @@ async function drive(pass,bundled,[first,latest]) {
       for (const id of [ws,di]) await check(id,bundled);
       await snap(bundled ? 'bundled' : 'bare');
       if (!bundled) {
+        let finish;
+        download = () => new Promise(resolve => { finish = resolve; });
+        click(op('driver-fetch',ws)); await dialog(); await cancel();
+        finish(first[ws]); await wait(100);
+        ok(!h.dialog.open && !version(ws),'cancelled download reopened');
+        download = async () => { throw Error('offline'); };
+        click(op('driver-fetch',ws));
+        await until(() => $('dialog .vu-warning')?.textContent.includes('.vimber'),'offline fallback');
+        await snap('offline'); await cancel();
+        download = async id => first[id];
+        click(op('driver-fetch',ws));
+        await until(() => $('dialog .vp-intro'),'GitHub review');
+        ok(!version(ws),'download ran before review');
+        await cancel();
+        await log('PASS first download, offline file fallback, dismissed request and explicit review');
         await review(first[ws]); await snap('consent'); await cancel();
         ok(!version(ws),'cancel installed code');
         for (const id of [ws,di]) {
-          await review(first[id]); await submit(); await check(id,true);
+          if (id === ws) {
+            activate(op('driver-fetch',id));
+            await until(() => $('dialog .vp-intro'),'GitHub install');
+          } else await review(first[id]);
+          await submit(id === ws); await check(id,true);
         }
       }
       ok(h.registry.active[0].id === ws && h.registry.active[1].id === di,'sidebar order');
       await open(ws,false); await open(di,false);
       await snap('installed');
       await log('PASS '+(bundled ? 'bundled discovery' : 'core-only boot, cancelled install, separate installs')+', menu, bindings, commands and both views');
+      ok(checks === 0,'network checks before opt-in');
+      const changeSource = async (id,opName,value) => {
+        activate(op('driver-source',id)); await dialog();
+        activate('dialog '+op(opName));
+        ok($('dialog [name=repo]').value === value,'wrong repository');
+        if (value) await snap('github');
+        await submit(true);
+        await until(() => !h.checking && h.official.get(id).updates.repo === value,'source saved');
+      };
+      const changed = initial(ws) !== target(ws) ? ws : di;
+      await changeSource(changed,'use-official','newObjectccc/vimber-'+(changed===ws?'workstation':'codediff'));
+      key('u');
+      await until(() => !h.checking && checks >= 2 && $(op('driver-update',changed)),'GitHub update offered');
+      ok(version(changed) === initial(changed),'installed without permission');
+      await snap('offered');
+      activate(op('driver-update',changed)); await dialog(); await cancel();
+      await changeSource(changed,'use-local','');
+      ok(!h.official.get(changed).offer && version(changed)===initial(changed),'offer retained after local reset');
+      await log('PASS opt-in GitHub source, manual update check, cancel preview, reset to local only');
       const before = h.official.get(ws).revision;
       const damaged = JSON.parse(first[ws]);
       damaged.payload += ' '; // Same valid JSON, different signed bytes regardless of the version.

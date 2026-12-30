@@ -161,7 +161,7 @@ fn safe_asset(url: &str) -> bool {
     })
 }
 
-fn get(url: &str, asset: bool) -> Result<String, String> {
+pub(super) fn get(url: &str, asset: bool) -> Result<String, String> {
     let client = ureq::config::Config::builder()
         .max_redirects(0)
         .https_only(true)
@@ -208,7 +208,7 @@ fn get(url: &str, asset: bool) -> Result<String, String> {
             .read_to_string()
             .map_err(|_| crate::language::text("Download failed or file too large", "下载失败或文件过大").into()),
         403 | 429 => Err(crate::language::text("GitHub rate limit or access denied. Try again later.", "GitHub 限流或拒绝访问，请稍后再试").into()),
-        404 => Err(crate::language::text("No public stable release found. Check the update source.", "未找到公开的稳定发行版，请检查更新源").into()),
+        404 => Err(crate::language::text("No public stable release found. Check the update source.", "未找到公开的稳定发行版。请检查更新源。").into()),
         _ => Err(crate::language::text("Unexpected GitHub response. Current version kept.", "GitHub 返回异常，当前版本保持不变").into()),
     }
 }
@@ -256,6 +256,20 @@ fn github(
         return Err(crate::language::text("Plugin version doesn’t match the release tag", "插件版本与发行标签不一致").into());
     }
     Ok(Some(raw))
+}
+
+// An explicit, one-time fetch from a pinned publisher. Returning verified
+// bytes for review does not install code or enable network checks.
+pub(super) fn fetch_official(
+    trust: &Publishers,
+    id: &str,
+    fetch: impl Fn(&str, bool) -> Result<String, String>,
+) -> Result<Value, String> {
+    let publisher = trust.get(id).ok_or(crate::language::text("Unknown official plugin", "未知官方插件"))?;
+    let raw = github(&publisher.repository, id, [0; 3], fetch)?
+        .ok_or(crate::language::text("No stable version available", "暂时没有可用的正式版本"))?;
+    verify(id, publisher, &raw)?;
+    Ok(Value::String(raw))
 }
 
 fn local(home: &Path, id: &str) -> Result<Option<String>, String> {

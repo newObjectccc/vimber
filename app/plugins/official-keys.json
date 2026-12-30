@@ -1,10 +1,12 @@
 {
   "work-station": {
     "service": "workflow",
+    "repository": "newObjectccc/vimber-workstation",
     "publicKey": "7vR2NkeQUnE15gXGG5kJ0JNbYQDEyhCtkiHQZOtMU3Y="
   },
   "codediff": {
     "service": "repository",
+    "repository": "newObjectccc/vimber-codediff",
     "publicKey": "vTgahvu/O38Dom70miGFBjHcCo/AFr9lQ1QdkAfah8U="
   }
 }

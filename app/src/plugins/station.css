@@ -305,5 +305,5 @@
 #station .vu-source strong { color:var(--blue); font-size:var(--ui-body); }
 #station .vu-source .vc-sub { margin:0; min-width:0; }
 #station .vu-warning { color:var(--yellow); }
-#station .vu-repo { display:grid; gap:8px; }
+#station .vu-repo { display:grid; gap:8px; margin-top:14px; }
 #station .vu-changes { white-space:pre-wrap; padding:12px; background:var(--vc-tint); border-radius:7px; }

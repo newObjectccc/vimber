@@ -26,6 +26,7 @@ fn msg_bad_signature() -> &'static str {
 #[serde(rename_all = "camelCase")]
 struct Publisher {
     service: String,
+    repository: String,
     public_key: String,
 }
 type Publishers = BTreeMap<String, Publisher>;
@@ -55,6 +56,9 @@ pub(crate) enum Request {
     Check {
         id: String,
         expected: Option<String>,
+    },
+    FetchOfficial {
+        id: String,
     },
     Configure {
         id: String,
@@ -324,6 +328,9 @@ fn apply(
     if let Request::Check { id, expected } = req {
         return updates::check(home, dir, trust, &id, expected);
     }
+    if let Request::FetchOfficial { id } = req {
+        return updates::fetch_official(trust, &id, updates::get);
+    }
     let mut active = access.0.lock().map_err(|_| msg_changed())?;
     if matches!(req, Request::Activate { .. }) {
         active.clear();
@@ -332,7 +339,7 @@ fn apply(
     let queued = matches!(&req, Request::ApplyQueued { .. });
     let rollback = matches!(&req, Request::Rollback { .. });
     let (id, expected, removed, content) = match req {
-        Request::Require { .. } | Request::Check { .. } => unreachable!(),
+        Request::Require { .. } | Request::Check { .. } | Request::FetchOfficial { .. } => unreachable!(),
         Request::Configure {
             id,
             expected,
