@@ -60,7 +60,7 @@
 
 
         <div class="prose"><section id="language"><h2><a href="#language">在手机上切换语言</a></h2>
-<p>Pocket 0.2.8 默认使用英文。首次配对时点 <strong>English</strong> 选择「简体中文」。已连接时，在会话列表点 Mac 名称，打开 <strong>Connection and permissions → Language</strong>。每台设备独立保存，切换桌面语言不会改变手机界面或消息原文。</p>
+<p>Pocket 默认使用英文。首次配对时点 <strong>English</strong> 选择「简体中文」。已连接时，在会话列表点 Mac 名称，打开 <strong>Connection and permissions → Language</strong>。每台设备独立保存，切换桌面语言不会改变手机界面或消息原文。</p>
 </section>
 <section id="demo"><h2><a href="#demo">免登录试用</a></h2>
 <p>在 Pocket 选择<strong>体验示例</strong>。打开「漫游日记」，进入「修复日历跨时区显示」，点「核对并允许」查看 <code>npm test -- calendar</code>。点「取消」，审批请求仍然保留。在真实会话里，只有再点「允许一次」才会批准这条请求。再进「离线地图缓存策略」看代码并试着回复。示例不会执行命令，退出示例后消息清空。</p>
@@ -81,7 +81,7 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <p>Codex 确认发出的进度通知会显示在原会话的回复之间。重新连接后可补读近期通知，手机不会为此发送系统推送。</p>
 </section>
 <section id="working"><h2><a href="#working">在 Agent 工作时发送消息</a></h2>
-<p><strong>离线试一次。</strong> 打开「体验示例 → 优化首页图片加载」，输入「再测一下弱网。」并点「排队」。在示例回复结束前点「1 条排队中」，试试「取回文字到草稿」。</p>
+<p><strong>离线试一次。</strong> 打开「体验示例 → 优化首页图片加载」，输入「再测一下弱网。」并点「排队」。在示例回复结束前点「1 条排队中」，选「取回文字到草稿」，再点「立即发送」。这条消息会直接追加到正在进行的 Codex 任务中。</p>
 <p>要在本轮追加消息，请使用 Vimber 0.2.5 和 Pocket 0.2.9 或更高版本。打开进行中的 Codex、Claude Code、Pi、Droid 或 Grok Build 会话。如果 Mac 正在操作该终端，先按 <code>⌘;</code> 回到画布。审批和选择题请单独处理。</p>
 <ul>
 <li><strong>排队</strong>只需回复权限。Agent 工作时按 <code>⌘ Enter</code> 或 <code>Ctrl Enter</code> 也会排队。每轮回复结束后，Mac 按顺序发下一条。</li>

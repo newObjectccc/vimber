@@ -46,7 +46,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 将 ZIP 和同一发行页的 `SHA256SUMS.txt` 放在一起。在下载目录把示例文件名换成实际文件名，逐字核对同名文件的完整摘要。
 
 ```sh
-shasum -a 256 Vimber-0.2.4-arm64.zip
+shasum -a 256 Vimber-0.2.5-arm64.zip
 ```
 
 摘要不符就停止安装。核对后解压，把 Vimber 拖入「应用程序」再打开。遇到无法验证开发者的提示，先核对发布者和构建说明。本地签名的测试包可能没有经过 Apple 公证，也可以选择从已审阅的源码构建。

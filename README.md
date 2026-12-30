@@ -20,7 +20,7 @@ Install tmux (`brew install tmux` with Homebrew) and sign in to at least one age
 
 [Verify the ZIP](guides/en/start.md#archives) against `SHA256SUMS.txt`, unzip it and move Vimber to Applications. Upgrades use your existing `~/.vim-canvas/` profile. Check `:plugins` for personal installations or version pins that take precedence over bundled drivers.
 
-**Language.** Vimber 0.2.4 opens in English by default. Choose **Settings → Language → 简体中文** or enter `:language zh-CN` on the canvas. Use `:language en` to switch back. Updated plugins follow the desktop. Project names, drafts and CLI output keep their original text.
+**Language.** Vimber opens in English by default. Choose **Settings → Language → 简体中文** or enter `:language zh-CN` on the canvas. Use `:language en` to switch back. Updated plugins follow the desktop. Project names, drafts and CLI output keep their original text.
 
 ### Your first session
 
@@ -119,7 +119,7 @@ Press `s` then `a` in Work Station to manage sources. Linear is included. Instal
 
 Choose **Try demo** in [Vimber Pocket](app/pocket/README.md) to [review an approval](docs/media/pocket.gif) offline. Pair Android, iPhone or iPad through a [private relay](relay/README.md). Each device keeps its own language and permissions.
 
-- [Queue a follow-up](guides/en/pocket.md#working) while the agent works. **Stop** and **Send now** interrupt the current turn and require an extra grant on the Mac.
+- [Queue a follow-up](guides/en/pocket.md#working) for the next turn or use **Send now** to add it to the current task. If the agent needs to stop first, Pocket asks for confirmation. **Stop** and **Send now** require an extra permission on the Mac.
 - [Read an HTML report](guides/en/pocket.md#html) from a shared project without publishing it. Enable HTML preview for that device, even if replies are off.
 - [Add an existing Mac folder](guides/en/pocket.md#projects) under the root you authorized.
 

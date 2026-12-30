@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-**切换语言**　Vimber 0.2.4 默认使用英文。在 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。输入 `:language en` 可切回英文。旧版没有保存过语言偏好时也会默认使用英文。Work Station 1.5.0、Codediff 1.1.0 和新版来源跟随桌面偏好。Pocket 在配对首页或「连接与权限」单独设置语言。切换不改动项目名、草稿和对话内容。
+**切换语言**　Vimber 默认使用英文。在 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。输入 `:language en` 可切回英文。旧版没有保存过语言偏好时也会默认使用英文。Work Station 1.5.0、Codediff 1.1.0 和新版来源跟随桌面偏好。Pocket 在配对首页或「连接与权限」单独设置语言。切换不改动项目名、草稿和对话内容。
 
 个人用的 agent 会话画布（macOS，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi / grok 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
 
@@ -10,7 +10,7 @@
 
 在 Mac 打开「移动端」或输入 `:mobile`，配对 iPhone、iPad 或 Android 设备上的 [Vimber Pocket](pocket/README.zh-CN.md)。通过[专用中继](../relay/README.zh-CN.md)查看流式回复，在应用内打开网页。按设备授权后，可以在手机上进行以下操作。
 
-- 继续对话、[排队追问或中断当前一轮](pocket/README.zh-CN.md#在-agent-工作时发送消息)。
+- 继续对话、[排队追问、追加指令或暂停当前回复](pocket/README.zh-CN.md#在-agent-工作时发送消息)。
 - [预览 Mac 上的 HTML 报告](pocket/README.zh-CN.md#预览-mac-上的-html)、[下载回复里的 APK](pocket/README.zh-CN.md#下载-agent-回复中的-apk)，或发送图片和文件（单次最多 20 个，合计 256 MiB）。
 - [添加和切换项目](pocket/README.zh-CN.md#添加和切换项目)，新建、收起或恢复会话，确认删除卡片。
 

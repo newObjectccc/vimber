@@ -20,7 +20,7 @@
 
 先对照 `SHA256SUMS.txt` [核对安装包](guides/zh/start.md#archives)，解压后拖入「应用程序」。升级时保留 `~/.vim-canvas/`。个人安装和版本锁定优先于随附驱动，版本与预期不符时可在 `:plugins` 核对。
 
-**切换中文。** Vimber 0.2.4 在没有语言偏好时默认显示英文。在 **Settings → Language** 选「简体中文」，或在画布输入 `:language zh-CN`。用 `:language en` 切回英文。新版插件跟随桌面，项目名、草稿和终端输出保留原文。
+**切换中文。** Vimber 默认显示英文。在 **Settings → Language** 选「简体中文」，或在画布输入 `:language zh-CN`。用 `:language en` 切回英文。新版插件跟随桌面，项目名、草稿和终端输出保留原文。
 
 ### 第一个会话
 
@@ -119,7 +119,7 @@
 
 在 [Vimber Pocket](app/pocket/README.zh-CN.md) 里选「体验示例」，先[离线试用审批](docs/media/pocket.gif)。通过[私有中继](relay/README.zh-CN.md)连接 Android、iPhone 或 iPad。每台设备单独设置语言和权限。
 
-- Agent 工作时可[排队追问](guides/zh/pocket.md#working)。「暂停」和「立即发送」会中断当前一轮，需要在 Mac 上额外授权。
+- Agent 工作时，可[排队等下一轮](guides/zh/pocket.md#working)，也可以点「立即发送」追加到本轮。如果需要先中断，Pocket 会请你确认。「暂停」和「立即发送」需要在 Mac 上额外授权。
 - [在手机上看共享项目的 HTML 报告](guides/zh/pocket.md#html)，无需发布到公网。单独开启 HTML 预览即可，只读设备也能看。
 - 在授权目录下[添加 Mac 上已有的项目](guides/zh/pocket.md#projects)。
 

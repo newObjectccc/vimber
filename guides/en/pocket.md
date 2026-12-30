@@ -6,7 +6,7 @@ Read an agent’s reply on a phone or tablet. The Mac still runs the terminal. T
 
 ## Choose the phone language
 
-Pocket 0.2.8 starts in English. Choose **English → 简体中文** on the pairing screen, or tap the Mac name in the session list and open **Connection and permissions → Language**. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.
+Pocket starts in English. Choose **English → 简体中文** on the pairing screen, or tap the Mac name in the session list and open **Connection and permissions → Language**. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.
 
 <a id="demo"></a>
 
@@ -40,7 +40,7 @@ In a Codex conversation, recent confirmed progress updates appear between replie
 
 ## While an agent is running
 
-**Try it offline.** Choose **Try demo → Load homepage images faster**. Type “Also check slow networks.” and tap **Queue**. Before the sample reply finishes, tap **1 queued** and choose **Move text to draft**.
+**Try it offline.** Choose **Try demo → Load homepage images faster**. Type “Also check slow networks.” and tap **Queue**. Before the sample reply finishes, tap **1 queued**, choose **Move text to draft**, then tap **Send now**. The message goes straight to the running Codex task.
 
 For live input, use Vimber 0.2.5 or later on the Mac and Pocket 0.2.9 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. Return to the canvas with `⌘;` on the Mac to release the terminal. Handle pending approvals and CLI questions separately.
 
