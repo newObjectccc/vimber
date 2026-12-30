@@ -97,6 +97,7 @@ struct Init {
     state: Option<Value>,
     agents: Vec<agents::Agent>,
     plugin_menu: bool,
+    tmux_available: bool,
     problem: Option<String>,
     e2e: bool,
 }
@@ -108,23 +109,25 @@ fn init(app: State<'_, App>) -> Result<Init, String> {
     language::restore(state.as_ref());
     store::sync(&core.home);
     let (agents, warning) = agents::list(&core.home);
+    let tmux = tmux::Tmux::bin();
     Ok(Init {
         user_home: env::home_dir().display().to_string(),
         data_dir: core.home.display().to_string(),
         plugin_menu: cfg!(target_os = "macos"),
         state,
         agents,
-        problem: tmux::Tmux::bin().err().or(warning),
+        tmux_available: tmux.is_ok(),
+        problem: tmux.err().or(warning),
         e2e: cfg!(feature = "e2e"),
     })
 }
 
 #[tauri::command(async)]
-fn refresh_agents(app: State<'_, App>, reload: bool) -> Result<(Vec<agents::Agent>, Option<String>), String> {
+fn refresh_agents(app: State<'_, App>, reload: bool) -> Result<(Vec<agents::Agent>, Option<String>, bool), String> {
     let core = app.core()?;
     let problem = if reload { env::refresh_path().err() } else { None };
     let (agents, warning) = agents::list(&core.home);
-    Ok((agents, problem.or(warning)))
+    Ok((agents, problem.or(warning), tmux::Tmux::bin().is_ok()))
 }
 
 #[tauri::command(async)]

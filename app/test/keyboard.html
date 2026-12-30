@@ -115,7 +115,8 @@
             // A native window can resize while the initial disk read is in flight.
             window.dispatchEvent(new Event('resize'));
             test.earlySave = Boolean(test.saved);
-            return { agents, userHome: '/Users/test', dataDir: '/tmp/fixture', state: initial, e2e: true };
+            return { agents, tmuxAvailable: true, userHome: '/Users/test', dataDir: '/tmp/fixture', state: initial, e2e: true };
+          case 'refresh_agents': return [agents, null, true];
           case 'plugin_package': return packageFixture(storage+'-packages',args.request);
           case 'choose_plugin_file': return test.pluginFile || null;
           case 'driver_packages': return driverFixture(storage+'-drivers',args.request);

@@ -22,7 +22,7 @@
 .project-toolbar button,
 .project-fold,
 .vc-eye,
-#empty button,
+#empty > button,
 .project-labels button {
   font: inherit;
   color: var(--dim);
@@ -81,7 +81,7 @@
 .project-toolbar button:enabled:hover,
 .project-fold:hover,
 .vc-eye:hover,
-#empty button:hover,
+#empty > button:hover,
 .project-labels button:hover {
   color: var(--blue);
   background: color-mix(in srgb, var(--blue) 13%, transparent);
@@ -120,10 +120,10 @@
   color: var(--fg);
   font-size: 16px;
 }
-#empty p {
+#empty > p {
   margin: 7px 0 16px;
 }
-#empty button {
+#empty > button {
   color: var(--blue);
   border: 1px solid var(--line);
   padding: 7px 13px;

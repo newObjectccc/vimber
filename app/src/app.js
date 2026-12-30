@@ -9,6 +9,9 @@ import { text as setText, html as setHtml, classes, previewCache, cardBody, dire
 import { agentState, asItem, singleFlight, needsAttention, resumeCandidate, sessionLabels, unstarted } from './agent-status.js';
 import { age, hasUnread, markRead, observeTurn, replyLabel, restoreReplies } from './replies.js';
 import { agentChoice, agentMenu, missingAgent } from './agent-picker.js';
+import { setupPrompt, welcome } from './welcome.js';
+import { tabWithin } from './focus.js';
+import './welcome.css';
 import './agent-picker.css';
 import { TerminalView } from './term.js';
 import { htmlButton } from './agent-html.js';
@@ -1138,7 +1141,7 @@ function confirm(title, run, { background = false, action } = {}) {
 }
 
 /* ---------- agent picker ---------- */
-let agentScan = null, reloadingPath = false, agentWarning = null;
+let agentScan = null, reloadingPath = false, agentWarning = null, tmuxAvailable = false;
 function refreshAgents(reload = false) {
   if (agentScan) {
     if (reload && !reloadingPath) return agentScan.then(() => refreshAgents(true));
@@ -1146,8 +1149,9 @@ function refreshAgents(reload = false) {
   }
   reloadingPath = reload;
   if (reload && rt.picker) { rt.picker.notice = ''; render(); }
-  agentScan = invoke('refresh_agents', { reload }).then(([list, warning]) => {
+  agentScan = invoke('refresh_agents', { reload }).then(([list, warning, tmux]) => {
     agents = list;
+    tmuxAvailable = tmux;
     updateBindings();
     agentWarning = warning;
     const p = rt.picker;
@@ -1165,7 +1169,7 @@ function refreshAgents(reload = false) {
   }).catch(err => { agentWarning = `${tr('Scan failed. Kept the previous list ·')} ` + err; }).finally(() => {
     agentScan = null;
     reloadingPath = false;
-    if (rt.mode === 'picker') render();
+    if (rt.mode === 'picker' || !state.cards.length) render();
   });
   return agentScan;
 }
@@ -1253,6 +1257,41 @@ async function registerWorkspace(input) {
   if (!state.ws) openWorkspace(path);
   render();
   return path;
+}
+
+async function startAction(action) {
+  rt.pane = 'canvas';
+  rt.msg = '';
+  if (action === 'language') return chooseLanguage(language === 'en' ? 'zh-CN' : 'en');
+  if (action === 'plugins') return plugins.manage();
+  if (action === 'session') { pick(H + STEP); return render(); }
+  if (action === 'path') {
+    openCmd(':');
+    $('cmdi').value = 'add ~/';
+    return cmdInput();
+  }
+  if (action === 'scan') {
+    agentWarning = null;
+    const scan = refreshAgents(true);
+    render();
+    return scan;
+  }
+  try {
+    if (action === 'copy') {
+      const text = setupPrompt(tmuxAvailable, agents.some(a => a.available));
+      await invoke('clipboard_write', { text });
+      rt.msg = tr('Setup prompt copied. Paste it into your AI assistant.');
+    }
+    if (action === 'folder') {
+      const folder = await invoke('choose_project');
+      if (!folder) return;
+      await registerWorkspace(folder);
+      await persist();
+    }
+  } catch (err) {
+    rt.msg = String(err);
+  }
+  render();
 }
 
 async function submitFolder(d) {
@@ -2142,6 +2181,7 @@ function waitForKey(scope,result) {
 
 function unmapped(scope,token,e) {
   if (plugins.ownsScope(scope)) return plugins.localKey(e);
+  if (scope === 'canvas' && e.key === 'Tab' && $('empty').querySelector('.welcome') && tabWithin($('empty'),e)) return;
   if (scope === 'command' || scope === 'readFind') {
     if (token === 'Backspace' && !$('cmdi').value) return commandKey(e);
     if (token === 'Tab') take(e);
@@ -2182,6 +2222,14 @@ addEventListener('keydown', e => {
   if (rt.savingLinks || rt.creatingNote || rt.mode === 'busy' || rt.links?.composing || rt.help?.composing) return;
   if (dragLink) { if (e.key === 'Escape') { take(e); finishDrag(); render(); } return; }
   const scope = keyScope(e.target);
+  // Keep Space available as the leader even after tabbing through setup.
+  if (scope === 'canvas' && e.target.matches?.('[data-start]') && !bindings.pending &&
+      !e.metaKey && !e.ctrlKey && !e.altKey && ['Enter','Escape'].includes(e.key)) {
+    take(e);
+    if (e.key === 'Escape') e.target.blur();
+    else if (!e.repeat) e.target.click();
+    return;
+  }
   if (scope === 'agent' && term.preview?.keydown(e)) {
     if (e.key === 'Escape') heldOpener = e.code || e.key;
     return;
@@ -2341,6 +2389,11 @@ $('canvas').addEventListener('click', e => {
   if (rt.mobileBusy) return;
   const label = e.target.closest('[data-layer]');
   if (rt.mode === 'normal' && !rt.help && !rt.cmd && !rt.savingLinks && !rt.creatingNote) {
+    const start = e.target.closest('[data-start]');
+    if (start && initialized && !rt.pop) {
+      if (e.detail) start.blur();
+      return startAction(start.dataset.start);
+    }
     if (e.target.closest('[data-projects="all"]')) return showProjects(null, 'all');
     if (label) { openWorkspace(label.dataset.layer); rt.pane = 'canvas'; return render(); }
   }
@@ -2854,11 +2907,17 @@ function render(reason) {
   if (rt.mode === 'dialog') kb.dialogs.updateStatus();
 
   const empty = $('empty');
-  empty.style.display = !session && !reading && !plugins.visible && !list.length ? 'block' : 'none';
-  const hint = !state.workspaces.length ? tr('Type :add ~/project to add a folder or create a new one.')
-    : !state.ws ? `<b>${tr('All projects are hidden')}</b><p>${tr('Sessions keep running. Click the eye icon in the sidebar to show a project.')}</p><button data-projects="all">${tr('Show all projects　:showall')}</button>`
-    : esc(tr('{0} New session　{1} Draft　{2} Note　{3} Shared context　{4} Shortcuts', shortcut('canvas.new'), shortcut('menu.plan'), shortcut('menu.note'), shortcut('menu.consensus'), shortcut('app.hint')));
-  setHtml(empty, hint);
+  const showEmpty = !session && !reading && !plugins.visible && !list.length;
+  empty.style.display = showEmpty ? 'block' : 'none';
+  if (showEmpty) {
+    empty.inert = rt.mode !== 'normal' || !!(rt.help || rt.cmd || rt.pop);
+    const first = !state.workspaces.length || (state.ws && !state.cards.length && !state.archive.length);
+    const hint = first ? welcome({project:state.ws && tilde(state.ws), agents, tmux:tmuxAvailable,
+      scanning:reloadingPath, warning:agentWarning})
+      : !state.ws ? `<b>${tr('All projects are hidden')}</b><p>${tr('Sessions keep running. Click the eye icon in the sidebar to show a project.')}</p><button data-projects="all">${tr('Show all projects　:showall')}</button>`
+      : esc(tr('{0} New session　{1} Draft　{2} Note　{3} Shared context　{4} Shortcuts', shortcut('canvas.new'), shortcut('menu.plan'), shortcut('menu.note'), shortcut('menu.consensus'), shortcut('app.hint')));
+    setHtml(empty, hint);
+  }
   renderGuide(navigating);
 
   const pop = $('pop');
@@ -2936,6 +2995,7 @@ async function start() {
   await Promise.all(['"VC Narrow"', '"VC Narrow Nerd"'].map(f => document.fonts.load(`13px ${f}`, '…').catch(() => {})));
   const info = await invoke('init');
   agents = info.agents; userHome = info.userHome;
+  tmuxAvailable = info.tmuxAvailable;
   if (info.state) Object.assign(state, fromLayout(info.state));
   restoreReplies(all());
   state.language = normalizeLanguage(state.language);

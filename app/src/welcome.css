@@ -1,0 +1,40 @@
+#empty:has(.welcome) {
+  top:50%; transform:translateY(-50%); bottom:auto; max-height:calc(100% - 112px);
+  overflow:auto; scrollbar-width:thin; padding:2px 18px;
+}
+.welcome {
+  width:min(100%, 496px); margin:auto; padding:clamp(16px, 2.5vw, 28px);
+  border:1px solid var(--line); background:var(--surface-dialog); border-radius:12px;
+  font:var(--ui-body)/1.55 var(--mono); color:var(--fg); text-align:left;
+}
+.welcome :is(header, .start-actions, .start-tools, footer) {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px;
+}
+.welcome header { justify-content:space-between; color:var(--blue); }
+.welcome h2 { margin:13px 0 4px; font-size:calc(var(--ui-size) + 7px); line-height:1.4; }
+.welcome p { overflow-wrap:anywhere; margin:4px 0; color:var(--fg); }
+.welcome button, .welcome .start-tools span {
+  display:inline-flex; gap:6px; align-items:center; justify-content:center;
+}
+.welcome button {
+  font:inherit; background:transparent; border:1px solid transparent;
+  border-radius:6px; cursor:pointer; padding:6px 8px; color:var(--fg);
+}
+.welcome header button { padding-block:3px; }
+.welcome button:enabled:hover { background:var(--row-selected); }
+.welcome button:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+.welcome button:disabled { opacity:.65; cursor:progress; }
+.welcome kbd { font:var(--ui-small) var(--mono); color:inherit; opacity:.85; }
+.welcome .start-actions:not(:empty) { margin-top:17px; }
+.welcome .start-actions button:first-child {
+  font-weight:700; padding-inline:14px; color:var(--on-blue,var(--ink)); background:var(--blue);
+}
+.welcome .start-actions button:first-child:hover { background:color-mix(in srgb,var(--blue) 83%, var(--fg)); }
+.welcome .start-tools { margin:19px 0 6px; padding-top:10px; border-top:1px solid var(--line); }
+.welcome .start-tools .found svg { color:var(--green); }
+.welcome .start-tools button { margin-left:auto; }
+.welcome .missing { color:var(--yellow); }
+.welcome footer { margin:11px -8px -6px; }
+.welcome footer button { color:var(--blue); }
+.welcome .start-keys { margin-top:14px; color:var(--dim); font-size:var(--ui-small); }
+.welcome .start-keys kbd { color:var(--fg); }
