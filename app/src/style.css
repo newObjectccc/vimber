@@ -130,7 +130,7 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 #sidebar{position:absolute;left:0;top:0;bottom:0;width:var(--side-width);display:flex;flex-direction:column;background:rgba(var(--bar),calc(.55 + .42 * var(--paper-alpha)));white-space:nowrap}
 /* Keep the window drag region above the scrollport, including at its tail. */
 #side{position:relative;flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;overflow-anchor:none;margin-top:30px;padding-bottom:10px}
-#side,#memory-list{scrollbar-width:thin}
+#side,#memory-list,#pop.help{scrollbar-width:thin}
 .side-intro{display:flow-root}
 /* Stale rows must not extend the scroll range while a shorter list is measured. */
 .side-projects{position:relative;overflow:clip}

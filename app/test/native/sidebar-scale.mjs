@@ -57,19 +57,28 @@ async function drive(screenshots) {
     };
     check(state.cards.length === 1000 && plugins.registry.active.length === 12, 'incomplete fixture');
     check($('#memory-count').textContent === '1000', 'incomplete memory count');
-    const bars = () => {
-      const a = side.getBoundingClientRect(), b = memory.getBoundingClientRect();
-      check([side, memory].every(el => el.scrollHeight > el.clientHeight), 'both scrollbars should be available');
-      check(getComputedStyle(side).scrollbarWidth === getComputedStyle(memory).scrollbarWidth, 'scrollbar style mismatch');
-      check(side.offsetWidth - side.clientWidth === memory.offsetWidth - memory.clientWidth, 'unequal scrollbar gutters');
-      check(Math.abs(a.right - b.right) < .5, 'scrollbar right edges misaligned');
+    const bars = (lists = [side, memory]) => {
+      check(lists.every(el => el.scrollHeight > el.clientHeight), 'all lists should scroll');
+      const measured = lists.map(el => {
+        const css = getComputedStyle(el);
+        // The help panel has a border on both sides, unlike the sidebar lists.
+        const gutter = el.offsetWidth - el.clientWidth - parseFloat(css.borderLeftWidth) - parseFloat(css.borderRightWidth);
+        return { style: css.scrollbarWidth, gutter, right: el.getBoundingClientRect().right };
+      });
+      const [a, b] = measured;
+      check(measured.every(bar => bar.style === a.style && bar.gutter === a.gutter),
+        'unequal scrollbar widths ' + JSON.stringify(measured));
+      check(Math.abs(a.right - b.right) < .5, 'sidebar scrollbar right edges misaligned');
+      return measured;
     };
-    bars();
     check(within($('#disk-usage'), $('#sidebar')), 'disk not visible');
+    key('?');
+    const help = $('#pop.help');
+    check(help, 'help panel did not open');
+    await shot('help');
     const result = { viewport: [innerWidth, innerHeight], plugins: plugins.registry.active.length,
-      bars: [side, memory].map(el => ({ style: getComputedStyle(el).scrollbarWidth,
-        gutter: el.offsetWidth - el.clientWidth, right: el.getBoundingClientRect().right })),
-      projects: state.workspaces.length, sessions: state.cards.length };
+      bars: bars([side, memory, help]), projects: state.workspaces.length, sessions: state.cards.length };
+    key('Escape');
     key('Ctrl+h');
     const initialMeters = [...memory.querySelectorAll('[data-memory-card]')];
     const ms = [];
