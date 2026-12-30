@@ -2,6 +2,20 @@
 
 Read an agent’s reply on a phone or tablet. The Mac still runs the terminal. Try the offline example before setting up a relay or sharing a real project.
 
+<a id="requirements"></a>
+
+## Device and connection requirements
+
+| Task | What you need |
+| --- | --- |
+| Install Pocket 0.2.9 on iPhone or iPad | iOS 16.0+ or iPadOS 16.0+ and a signed build for your device. The interface targets Safari 16. |
+| Install Pocket 0.2.9 on Android | [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK contains arm64-v8a only. Update Android System WebView. The interface targets Chromium 105. |
+| Try the offline demo | Open Pocket. No account, Mac, CLI or relay is required. |
+| Connect real projects | Keep the [Mac app](start.md#requirements) running and the Mac awake. Both devices need access to a `wss://` relay with a trusted certificate. CLIs and model accounts stay on the Mac. For this version’s queue and live input controls, pair Vimber 0.2.5+ with Pocket 0.2.9+. |
+| Host the relay | [Relay 1.0.0](https://github.com/newObjectccc/vimber/blob/main/relay/README.md) needs Node.js 22.14+ and dependencies installed with npm when run directly. The Docker Compose image includes Node.js. Both deployments need a relay key and TLS. |
+
+The OS versions are declared installation minimums. Device testing has not covered every version. Only native builds need the mobile developer tools. For iPhone and iPad, use full Xcode, the iOS SDK, CocoaPods and a signing configuration. See [Android build steps](#android) for the other toolchain.
+
 <a id="language"></a>
 
 ## Choose the phone language
@@ -94,9 +108,10 @@ If Pocket is read-only, check reply permission, the Mac connection, the CLI stat
 
 ## Build for Android
 
-The following target is ARM64, Android 8.0 or newer. Prepare the desktop dependencies, JDK 17, Android SDK, Build Tools and NDK first. From the repository root, use the mobile toolchain described in the [Pocket build guide](https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.md).
+Use Node.js 22.14 or a newer 22.x, npm, stable Rust with Cargo, JDK 17, Android SDK, Build Tools and the NDK. The current generated project compiles against SDK 37 and allows installation from API 26. Follow the [Pocket build guide](https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.md) and run these commands from the repository root.
 
 ```sh
+(cd app && npm ci --ignore-scripts)
 rustup target add aarch64-linux-android
 cd app/pocket
 npm run init:android

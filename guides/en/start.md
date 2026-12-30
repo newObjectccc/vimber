@@ -2,6 +2,38 @@
 
 On an Apple silicon Mac, start with Vimber Full and one agent CLI you are signed in to. Open a project, start your first session and reconnect to the same terminal using the keyboard.
 
+<a id="requirements"></a>
+
+## Check your Mac and required tools
+
+**Vimber 0.2.5 for desktop supports Apple silicon Macs (arm64) only.** Intel Macs, Windows, WSL and Linux are unsupported. Check the chip and macOS version in About This Mac, then choose About Safari in the Safari menu. These read-only commands show the same information in Terminal.
+
+```sh
+sw_vers -productVersion
+/usr/sbin/sysctl -n hw.optional.arm64
+/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Safari.app/Contents/Info.plist
+```
+
+1. The first line shows macOS. Both arm64 packages have a native deployment target of **macOS 11.0**. That number alone cannot guarantee every feature works on older systems.
+2. The second line should be `1` on Apple silicon. If it differs or the property is missing, double-check the chip in About This Mac.
+3. The third line shows Safari. Vimber uses the system WKWebView and targets Safari 16. Recognizing issue IDs in briefings and some Vim searches also need [regular expression lookbehind introduced in Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/). Use Software Update to get Safari 16.4 or later. Testing used macOS 26.5.2 and Safari 26.5.2. Earlier versions have not been verified individually.
+
+Allow at least 900 × 560 logical points for the main window. Your account needs write access to `~/.vim-canvas/` and access to the project folder.
+
+| Task | What it needs |
+| --- | --- |
+| Open the canvas and add projects | Open the app. You can start without a Vimber account or a Git repository. |
+| Start or reconnect to a terminal | Requires tmux. Full checks your login shell’s `PATH` first, then uses its bundled 3.7c. Install tmux separately for Standalone and the default source build. Check with `tmux -V`. Testing used 3.7c. Older versions have not been checked individually. |
+| Run an agent | Bring one working CLI such as Codex, Claude Code, Droid, Pi or Grok Build. Configure its login, model and network access in Terminal. Vimber uses that tool’s permissions and quota. [Shared notes have per-CLI version requirements](settings.md#notes). |
+| Edit and browse (optional) | `⌘E` and editing shared notes or settings inside Vimber require Neovim (`nvim --version`). `⌘Y` requires Yazi (`yazi --version`). Both use tmux. LazyGit in the screenshot is optional. |
+| Review changes and verify work (optional) | Git operations in Codediff and Work Station use `/usr/bin/git`. Check `/usr/bin/git --version`. If needed, install Command Line Tools with `xcode-select --install`. Automatic verification also needs a clean, exclusive Git working tree with an initial commit. |
+| Install plugins or read tickets (optional) | Full includes Work Station 1.5.0 and Codediff 1.1.0. Standalone accepts signed `.vimber` files offline without Node.js. GitHub downloads and updates need network access. Authorize each [online source](workflows.md#sources) you use. The offline example needs no account. |
+| Connect a phone (optional) | Live [Pocket sessions](pocket.md#requirements) need the Mac app running and a private relay. Desktop use alone needs no relay, Docker or phone. |
+
+SQLite ships with the app. Homebrew is one way to install additional tools. Follow your CLI’s own instructions for any runtime it needs.
+
+**Version reference.** On the test Mac, `--version` reported Codex CLI 0.180.0, Git 2.50.1, Neovim 0.12.5 and Yazi 26.9.1. Use these for comparison only. Automatic shared context has specific minimums for GitHub Copilot (1.0.111), Qwen Code (0.14.0) and OpenCode (1.2.9).
+
 <a id="archives"></a>
 
 ## Download and open Vimber
@@ -29,7 +61,9 @@ If the digest matches, unzip the archive, move `Vimber.app` into Applications an
 Copy this prompt to your assistant. Sign in yourself when prompted.
 
 ```text
-Help me install Vimber on my Mac. Check for Apple silicon and an existing copy.
+Help me install Vimber on my Mac. Check the chip, macOS and Safari versions and any existing copy.
+Only proceed on Apple silicon. Check the release requirements. Recommend updating Safari if below 16.4.
+Skip developer and optional tools.
 Use only the latest stable release at https://github.com/newObjectccc/vimber/releases
 and its Vimber-<version>-full-arm64.zip and SHA256SUMS.txt.
 Check the digest, then verify the extracted app’s Developer ID and Gatekeeper assessment.
@@ -107,7 +141,13 @@ An exited process is different. Vimber checks the saved session ID, project and 
 
 ## Build from source
 
-Start here if you have the Vimber repository. Install tmux, Xcode Command Line Tools, stable Rust and Node.js 22.14 or a newer 22.x. Run this from the repository root. No plugin checkout or release key is needed.
+Build on an Apple silicon Mac. Skip this section if you downloaded the app.
+
+- **Frontend and build commands** need Node.js 22.14 or a newer 22.x with npm. `npm ci` installs Vite and the Tauri CLI from the lockfile. You can skip global installs. A first build normally downloads npm packages and Rust dependencies.
+- **Native builds** need Xcode Command Line Tools and stable Rust with Cargo. The locked `cargo-platform` 0.3.5 requires Rust 1.97+. This build used Node.js 22.20.0, npm 10.9.3 and Rust 1.101.0.
+- **Running and testing** terminals needs tmux. Bring a CLI to run an agent. [Preparing a distribution](https://github.com/newObjectccc/vimber/blob/main/RELEASING.md) also covers full Xcode, Python 3 and release signing.
+
+Run this from the repository root. No plugin checkout or release key is needed.
 
 ```sh
 cd app

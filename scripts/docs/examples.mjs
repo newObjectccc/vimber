@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { runInNewContext } from 'node:vm'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runtime } from '../macos-tmux.mjs'
 import { catalog } from '../../app/src/bindings/catalog.js'
 import { compile, keyFile, parseMaps, resolve } from '../../app/src/bindings/map.js'
 import { sequence } from '../../app/src/bindings/notation.js'
@@ -106,8 +107,26 @@ for (const leader of ['<Space>', ',']) {
 }
 
 const plugins = examples('plugins')
-for (const file of ['README.md', 'README.zh-CN.md']) {
-  const readme = read(join(app, '..', file))
+const pocket = JSON.parse(read(join(app, 'pocket/src-tauri/tauri.conf.json')))
+const relay = JSON.parse(read(join(app, '../relay/package.json')))
+const tmux = runtime.find(name => name.startsWith('tmux-'))
+assert.ok(tmux, 'missing bundled tmux version')
+const mobile = [
+  'Pocket ' + pocket.version, 'iOS ' + pocket.bundle.iOS.minimumSystemVersion,
+  'iPadOS ' + pocket.bundle.iOS.minimumSystemVersion, 'API ' + pocket.bundle.android.minSdkVersion
+]
+const desktop = ['Vimber ' + version, 'tmux', tmux.slice('tmux-'.length)]
+const relayNode = 'Node.js ' + relay.engines.node.replace(/^>=/, '') + '+'
+function checkRequirements(file, terms) {
+  const text = read(join(app, '..', file))
+  for (const term of terms) assert.ok(text.includes(term), file + ' is missing ' + term)
+  return text
+}
+for (const [lang, file] of [['en', 'README.md'], ['zh', 'README.zh-CN.md']]) {
+  const readme = checkRequirements(file, [...desktop, ...mobile, relayNode])
+  checkRequirements('guides/' + lang + '/start.md', desktop)
+  checkRequirements('guides/' + lang + '/pocket.md', [...mobile, 'Relay ' + relay.version, relayNode])
+  checkRequirements('app/pocket/' + file, mobile)
   assert.ok(readme.includes(plugins('sh')[0]), file + ' counter instructions differ from the tutorial')
   assert.ok(readme.includes(build), file + ' build instructions differ from the tutorial')
 }

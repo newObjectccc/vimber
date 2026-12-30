@@ -1,6 +1,8 @@
 # Vimber Pocket
 
-[简体中文](README.zh-CN.md) · [Desktop](../README.md) · [Relay](../../relay/README.md)
+[简体中文](README.zh-CN.md) · [Desktop](../README.md) · [Device and relay requirements](../../guides/en/pocket.md#requirements) · [Relay](../../relay/README.md)
+
+**Pocket 0.2.9** requires iOS 16.0+, iPadOS 16.0+ or Android 8.0+ (API 26). The current Android APK contains arm64-v8a only. Update Android System WebView. The offline demo runs on its own. Live sessions need the Mac and a private relay. CLIs stay on the Mac.
 
 Read a session, continue a conversation or review a pending request from your phone or tablet. Your Mac keeps the project files, CLI processes, model logins and full history. The Tauri 2 and Preact client runs on Android, iPhone and iPad without installing the CLIs on the mobile device.
 
@@ -106,11 +108,10 @@ Update both apps to builds that support HTML preview. On the Mac open **Mobile �
 
 ## Build
 
-Use Node.js 22.14+, stable Rust and the [Tauri mobile prerequisites](https://v2.tauri.app/start/prerequisites/). From the repository root run the following.
+Use Node.js 22.14 or a newer 22.x with npm for the web build and offline demo. Native builds also need stable Rust with Cargo (the locked dependencies require Rust 1.97+) and the [Tauri mobile prerequisites](https://v2.tauri.app/start/prerequisites/). Run the following from the repository root.
 
 ```sh
 (cd app && npm ci --ignore-scripts)
-(cd relay && npm ci --ignore-scripts)
 cd app/pocket
 npm run build
 npm run demo
@@ -147,7 +148,7 @@ npm run tauri -- android build --ci --apk --target aarch64
 Use a Mac GUI with tmux. Fixtures isolate HOME, projects and tmux sockets. The E2E desktop binary supports loopback and an in-memory credential store. Keep it out of distribution and store pairing evidence outside Git.
 
 ```sh
-(cd relay && npm test)
+(cd relay && npm ci --ignore-scripts && npm test)
 cd app
 npm test
 npm run build

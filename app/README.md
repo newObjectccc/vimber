@@ -1,6 +1,6 @@
 # Vimber desktop guide
 
-[简体中文](README.zh-CN.md) · [Pocket](pocket/README.md) · [Themes](THEMES.md) · [MCP](MCP.md) · [Plugins](plugins/README.md)
+[简体中文](README.zh-CN.md) · [System requirements](../guides/en/start.md#requirements) · [Pocket](pocket/README.md) · [Themes](THEMES.md) · [MCP](MCP.md) · [Plugins](plugins/README.md)
 
 Vimber is a macOS canvas for agent sessions. The sidebar lists projects. Each canvas can hold active terminals, pending tasks, personal notes and shared Markdown. Sessions use tmux so you can work on one card while others continue running.
 
@@ -18,7 +18,9 @@ Titles, drafts, documents, paths, commands, Git output, tickets and CLI messages
 
 Vimber and Pocket keep their existing application identifiers and pairing records. The Mac profile defaults to `~/.vim-canvas/`. After moving the app update any hard-coded executable paths in MCP client settings. Quit the running app normally before replacing it.
 
-For a source build use macOS, Xcode command line tools, Node.js 22.14+, stable Rust, tmux and at least one agent CLI on the login shell PATH. Install the CLI and complete its login and initial workspace confirmation in a terminal.
+The desktop app supports Apple silicon Macs only. Full includes tmux. Install tmux separately for Standalone or the default source build. To run an agent, put one CLI on your login shell’s `PATH` and complete its login and initial workspace confirmation in Terminal.
+
+For a source build, install Xcode Command Line Tools, Node.js 22.14 or a newer 22.x with npm, and stable Rust with Cargo (the locked dependencies require Rust 1.97+).
 
 ```sh
 cd app

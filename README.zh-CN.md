@@ -2,7 +2,7 @@
 
 **用 Vim 键位在一张 macOS 画布上管理多个 Agent 终端。**
 
-[English](README.md) · [安装](#在-mac-上开始) · [插件](#安装和更新插件) · [截图](#桌面截图) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
+[English](README.md) · [系统要求](#系统要求与依赖) · [安装](#在-mac-上开始) · [插件](#安装和更新插件) · [截图](#桌面截图) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
 
 <a name="demo"></a>**36 秒演示** · 小票上，9 美分怎么变成了 10 美分？看四个 Codex 会话如何分工修复。
 
@@ -23,9 +23,32 @@ Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的
 
 </details>
 
+## 系统要求与依赖
+
+**桌面版目前只支持 Apple 芯片 Mac（arm64）。** 初次使用，选[完整版](#在-mac-上开始)，再准备一个能在终端里运行的 Agent CLI（如 Codex 或 Claude Code）。只看画布、添加项目可以先跳过 CLI。
+
+Intel Mac、Windows、WSL 和 Linux 各发行版（包括 Ubuntu、Debian、Fedora、Arch）暂不支持桌面端。
+
+| 组件 | 系统与版本 |
+| --- | --- |
+| Vimber 0.2.5 | **macOS 11.0** 是原生程序的编译下限。建议将系统 WebKit 更新到 [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) 或更新版本，以支持简报和 Vim 搜索。实测 macOS 26.5.2，旧系统未逐版验证。 |
+| Pocket 0.2.9 · iPhone / iPad | 最低 iOS 16.0 或 iPadOS 16.0。需要单独安装签名的移动端应用。 |
+| Pocket 0.2.9 · Android | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 为 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
+
+| 软件 | 什么时候需要 |
+| --- | --- |
+| Agent CLI | **跑 Agent 必需，自备一个。** 先在终端按 CLI 的要求登录并配置网络。 |
+| tmux | **终端会话必需。** 完整版随附 3.7c。精简版和默认源码版需另装，实测 3.7c。 |
+| Neovim 和 Yazi | **可选。** `⌘E` 编辑文件、共识或配置用 `nvim`，`⌘Y` 浏览文件用 `yazi`。无需安装 Vim 或 LazyGit。 |
+| Codediff 1.1.0 | **可选，完整版随附。** 审阅改动需要 Git 仓库和可用的 `/usr/bin/git`。 |
+| Work Station 1.5.0 | **可选，完整版随附。** 在线工单需要对应服务的网络访问和授权。自动验收另需 Git。 |
+| Pocket 和中继 | **可选。** 真实会话需要 Mac 保持唤醒并运行 Vimber，两端可访问同一个 [WSS 中继](relay/README.zh-CN.md)。中继服务需要 Node.js 22.14+，Docker 镜像已含运行时。离线示例无需连接。 |
+
+运行桌面安装包本身无需 Homebrew、Node.js、Rust 或完整 Xcode。所选 CLI 可能有自己的依赖。[检查本机环境与各功能依赖](guides/zh/start.md#requirements) · [从源码构建](#从源码构建)
+
 ## 在 Mac 上开始
 
-**Apple 芯片 Mac 推荐 [在 Releases 下载完整版](https://github.com/newObjectccc/vimber/releases)**，文件名以 `-full-arm64.zip` 结尾。内含 tmux、Work Station 和 Codediff，无需编译 Vimber。你只需准备一个已登录的 Agent CLI，例如 Codex 或 Claude Code。
+**[在 Releases 下载完整版](https://github.com/newObjectccc/vimber/releases)**，文件名以 `-full-arm64.zip` 结尾，无需编译。安装前可用[三条命令检查芯片和系统版本](guides/zh/start.md#requirements)。
 
 1. 展开正式版的 **Assets**，下载完整版和 `SHA256SUMS.txt`。[核对后](guides/zh/start.md#archives)解压，把 `Vimber.app` 放进「应用程序」并打开。
 2. 首屏用 `Tab` 选「简体中文」，按 `Enter` 切换。Vimber 会检测 tmux 和本机 CLI。若没找到 CLI，在终端里安装并登录一个，再选「重新检测」。也可以选「复制 AI 配置提示词」。
@@ -36,7 +59,9 @@ Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的
 <summary><strong>让自己的 AI 帮忙安装，复制这段提示词</strong></summary>
 
 ```text
-请帮我在 Mac 上安装 Vimber。先确认是 Apple 芯片，并检查是否已安装。
+请帮我在 Mac 上安装 Vimber。先检查芯片、macOS 和 Safari 版本，以及是否已安装。
+仅在 Apple 芯片 Mac 上继续，核对发行说明的系统要求。Safari 低于 16.4 时提示更新。
+不要预装开发工具或可选软件。
 只从 https://github.com/newObjectccc/vimber/releases 选最新正式版的
 Vimber-<版本>-full-arm64.zip 和同版 SHA256SUMS.txt。
 核对摘要，解压后检查 Developer ID 签名和 macOS 安全评估。
@@ -187,7 +212,7 @@ node plugins/check.mjs my-counter.vimber
 
 ## 从源码构建
 
-准备 macOS、Node.js 22.14 或更高的 22.x、稳定版 Rust、Xcode 命令行工具和 tmux。在仓库根目录执行以下命令。
+在 Apple 芯片 Mac 上准备 Xcode 命令行工具、Node.js 22.14 或更新的 22.x（含 npm）、稳定版 Rust 和 Cargo（当前锁定依赖要求 Rust 至少 1.97）。首次构建需要下载依赖，Tauri CLI 随项目安装。运行会话时另需 tmux 和一个 Agent CLI。在仓库根目录执行以下命令。
 
 ```sh
 cd app

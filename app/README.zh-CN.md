@@ -1,6 +1,6 @@
 # Vimber
 
-[English](README.md) · [下载完整版与首次设置](../guides/zh/start.md) · [安装和更新插件](../guides/zh/workflows.md#drivers)
+[English](README.md) · [系统与依赖](../guides/zh/start.md#requirements) · [下载完整版与首次设置](../guides/zh/start.md#archives) · [安装和更新插件](../guides/zh/workflows.md#drivers)
 
 **切换语言**　Vimber 默认使用英文。在 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。输入 `:language en` 可切回英文。旧版没有保存过语言偏好时也会默认使用英文。Work Station 1.5.0、Codediff 1.1.0 和新版来源跟随桌面偏好。Pocket 在配对首页或「连接与权限」单独设置语言。切换不改动项目名、草稿和对话内容。
 
@@ -20,12 +20,14 @@ Vimber 和 Vimber Pocket 继续使用原有的应用标识、配对记录和数�
 
 ## 构建和运行
 
-需要 `tmux`、Node 22+、Rust（`brew install tmux rustup && rustup default stable`），agent CLI 在登录 shell 的 PATH 里。Grok Build 还会依次查找 `$GROK_HOME/bin/grok` 和 `~/.grok/bin/grok`。
+桌面版只支持 Apple 芯片 Mac。使用完整版时，tmux 已随附，准备一个已配置的 Agent CLI 就可以开会话。精简版和默认源码版自行安装 tmux。请将 CLI 加入登录 Shell 的 `PATH`。Grok Build 还会依次查找 `$GROK_HOME/bin/grok` 和 `~/.grok/bin/grok`。
+
+只有从源码构建才需要以下工具。请安装 Xcode 命令行工具、Node.js 22.14 或更新的 22.x（含 npm）、稳定版 Rust 和 Cargo（当前锁定依赖要求 Rust 1.97+）。
 
 ```sh
 cd app
-npm ci
-PATH="/opt/homebrew/opt/rustup/bin:$PATH" npx tauri build
+npm ci --ignore-scripts
+npm run tauri -- build --bundles app -- --locked
 open src-tauri/target/release/bundle/macos/Vimber.app
 ```
 

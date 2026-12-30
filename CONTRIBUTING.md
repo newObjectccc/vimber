@@ -12,7 +12,7 @@ Check an empty profile and a previous layout with no preference. Both should ope
 
 ## Run locally
 
-Use macOS, Node.js 22.14+ in the 22.x series, stable Rust, Xcode command line tools and tmux. Run the following from the root without production credentials. For development run `npm run tauri -- dev` in `app/`.
+Use an Apple silicon Mac, Node.js 22.14+ in the 22.x series with npm, stable Rust 1.97+ with Cargo, Xcode Command Line Tools and tmux for terminal tests. See the [environment checks](guides/en/start.md#requirements). Run the following from the root without production credentials. For development run `npm run tauri -- dev` in `app/`.
 
 ```sh
 (cd app && npm ci --ignore-scripts && npm test && npm run build)

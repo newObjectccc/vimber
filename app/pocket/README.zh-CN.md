@@ -1,6 +1,8 @@
 # Vimber Pocket
 
-[English](README.md) · [桌面手册](../README.zh-CN.md) · [连接与权限](../../guides/zh/pocket.md#access)
+[English](README.md) · [桌面手册](../README.zh-CN.md) · [设备与中继要求](../../guides/zh/pocket.md#requirements) · [连接与权限](../../guides/zh/pocket.md#access)
+
+**Pocket 0.2.9** 的安装下限为 iOS 16.0、iPadOS 16.0 或 Android 8.0（API 26）。当前 Android APK 只含 arm64-v8a，请更新 Android System WebView。离线示例可单独使用。真实会话需要 Mac 和专用中继，手机上无需安装 CLI。
 
 **切换语言**　Pocket 首次打开默认英文。在配对页点 **English**，选择「简体中文」。已进入会话时点左上角的 Mac 名称，在 **Connection and permissions → Language** 切换。偏好保存在本台设备上，与电脑独立。如果设备不允许保存，会提示本次生效。
 
@@ -112,11 +114,10 @@ Markdown 链接显示标题。点开外部网址时，Android 用独立的应用
 
 ## 构建
 
-使用 Node 22.14+、Rust stable 和 [Tauri 移动开发环境](https://v2.tauri.app/start/prerequisites/)。移动端使用 `app` 目录的锁定依赖。以下命令从仓库根目录开始。
+网页与离线示例使用 Node.js 22.14 或更新的 22.x 和 npm。编译原生应用另需稳定版 Rust 和 Cargo（当前锁定依赖要求 Rust 1.97+）以及 [Tauri 移动开发环境](https://v2.tauri.app/start/prerequisites/)。以下命令从仓库根目录开始。
 
 ```sh
-(cd app && npm ci)
-(cd relay && npm ci)
+(cd app && npm ci --ignore-scripts)
 cd app/pocket
 npm run build
 npm run demo
@@ -153,7 +154,7 @@ npm run tauri -- android build --ci --apk --target aarch64
 回到仓库根目录。Mac 端原生测试需要 tmux 和图形会话。使用独立 HOME、临时项目和独立 tmux socket。测试构建以进程内存替代 Mac 钥匙串，允许回环测试地址。请勿分发带 `e2e` 特性的桌面包。验收截图可能含短时配对信息，请保存在 Git 忽略的目录中。
 
 ```sh
-(cd relay && npm test)
+(cd relay && npm ci --ignore-scripts && npm test)
 cd app
 npm test
 npm run build

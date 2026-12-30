@@ -2,6 +2,20 @@
 
 用手机或平板查看 Agent 回复，终端继续在 Mac 上运行。先试用离线示例，再决定是否设置中继和共享真实项目。
 
+<a id="requirements"></a>
+
+## 设备和连接要求
+
+| 你要做的事 | 需要准备什么 |
+| --- | --- |
+| 在 iPhone 或 iPad 安装 Pocket 0.2.9 | 最低 iOS 16.0 或 iPadOS 16.0。界面以 Safari 16 为构建目标。使用适合设备的签名版本。 |
+| 在 Android 安装 Pocket 0.2.9 | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 只含 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
+| 试用离线示例 | 打开 Pocket 即可，无需账号、Mac、CLI 或中继。 |
+| 连接真实项目 | 保持 [Mac 桌面端](start.md#requirements)运行并唤醒，双方都能访问带可信证书的 `wss://` 中继。CLI 和模型账号留在 Mac 上。使用本版的排队和即时发送功能，请搭配 Vimber 0.2.5+ 与 Pocket 0.2.9+。 |
+| 自建中继 | [Relay 1.0.0](https://github.com/newObjectccc/vimber/blob/main/relay/README.zh-CN.md) 直接运行需要 Node.js 22.14+ 和 npm 安装的依赖。使用 Docker Compose 时镜像已含 Node.js。两种方式都需要配置接入密钥和 TLS。 |
+
+系统版本是应用声明的安装下限，未逐版完成真机测试。只有自己构建原生应用才需要移动开发工具。iPhone 和 iPad 需要完整 Xcode、iOS SDK、CocoaPods 和签名配置，Android 见[构建步骤](#android)。
+
 <a id="language"></a>
 
 ## 在手机上切换语言
@@ -94,9 +108,10 @@ Codex 确认发出的进度通知会显示在原会话的回复之间。重新�
 
 ## 构建 Android 版本
 
-以下目标是 ARM64，最低 Android 8.0。先准备桌面依赖、JDK 17、Android SDK、Build Tools 和 NDK。参阅 [Pocket 构建指南](https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.zh-CN.md)，从主仓根目录执行以下命令。
+准备 Node.js 22.14 或更新的 22.x、npm、稳定版 Rust 和 Cargo、JDK 17、Android SDK、Build Tools 和 NDK。当前生成的工程使用 SDK 37 编译，安装下限仍为 API 26。参阅 [Pocket 构建指南](https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.zh-CN.md)，从主仓根目录执行以下命令。
 
 ```sh
+(cd app && npm ci --ignore-scripts)
 rustup target add aarch64-linux-android
 cd app/pocket
 npm run init:android

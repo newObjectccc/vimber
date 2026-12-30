@@ -56,10 +56,61 @@
         <h1>Start on a Mac</h1>
         <div class="dek"><p>On an Apple silicon Mac, start with Vimber Full and one agent CLI you are signed in to. Open a project, start your first session and reconnect to the same terminal using the keyboard.</p>
 </div>
-        <details class="toc-small"><summary>On this page</summary><a href="#archives">Download and open Vimber</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#build">Build from source</a><a href="#help">If something is missing</a></details>
+        <details class="toc-small"><summary>On this page</summary><a href="#requirements">Check your Mac and required tools</a><a href="#archives">Download and open Vimber</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#build">Build from source</a><a href="#help">If something is missing</a></details>
 
 
-        <div class="prose"><section id="archives"><h2><a href="#archives">Download and open Vimber</a></h2>
+        <div class="prose"><section id="requirements"><h2><a href="#requirements">Check your Mac and required tools</a></h2>
+<p><strong>Vimber 0.2.5 for desktop supports Apple silicon Macs (arm64) only.</strong> Intel Macs, Windows, WSL and Linux are unsupported. Check the chip and macOS version in About This Mac, then choose About Safari in the Safari menu. These read-only commands show the same information in Terminal.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sw_vers -productVersion
+/usr/sbin/sysctl -n hw.optional.arm64
+/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Safari.app/Contents/Info.plist</code></pre></div>
+<ol>
+<li>The first line shows macOS. Both arm64 packages have a native deployment target of <strong>macOS 11.0</strong>. That number alone cannot guarantee every feature works on older systems.</li>
+<li>The second line should be <code>1</code> on Apple silicon. If it differs or the property is missing, double-check the chip in About This Mac.</li>
+<li>The third line shows Safari. Vimber uses the system WKWebView and targets Safari 16. Recognizing issue IDs in briefings and some Vim searches also need <a href="https://webkit.org/blog/13966/webkit-features-in-safari-16-4/">regular expression lookbehind introduced in Safari 16.4</a>. Use Software Update to get Safari 16.4 or later. Testing used macOS 26.5.2 and Safari 26.5.2. Earlier versions have not been verified individually.</li>
+</ol>
+<p>Allow at least 900 × 560 logical points for the main window. Your account needs write access to <code>~/.vim-canvas/</code> and access to the project folder.</p>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>Task</th>
+<th>What it needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Open the canvas and add projects</td>
+<td>Open the app. You can start without a Vimber account or a Git repository.</td>
+</tr>
+<tr>
+<td>Start or reconnect to a terminal</td>
+<td>Requires tmux. Full checks your login shell’s <code>PATH</code> first, then uses its bundled 3.7c. Install tmux separately for Standalone and the default source build. Check with <code>tmux -V</code>. Testing used 3.7c. Older versions have not been checked individually.</td>
+</tr>
+<tr>
+<td>Run an agent</td>
+<td>Bring one working CLI such as Codex, Claude Code, Droid, Pi or Grok Build. Configure its login, model and network access in Terminal. Vimber uses that tool’s permissions and quota. <a href="settings.html#notes">Shared notes have per-CLI version requirements</a>.</td>
+</tr>
+<tr>
+<td>Edit and browse (optional)</td>
+<td><code>⌘E</code> and editing shared notes or settings inside Vimber require Neovim (<code>nvim --version</code>). <code>⌘Y</code> requires Yazi (<code>yazi --version</code>). Both use tmux. LazyGit in the screenshot is optional.</td>
+</tr>
+<tr>
+<td>Review changes and verify work (optional)</td>
+<td>Git operations in Codediff and Work Station use <code>/usr/bin/git</code>. Check <code>/usr/bin/git --version</code>. If needed, install Command Line Tools with <code>xcode-select --install</code>. Automatic verification also needs a clean, exclusive Git working tree with an initial commit.</td>
+</tr>
+<tr>
+<td>Install plugins or read tickets (optional)</td>
+<td>Full includes Work Station 1.5.0 and Codediff 1.1.0. Standalone accepts signed <code>.vimber</code> files offline without Node.js. GitHub downloads and updates need network access. Authorize each <a href="workflows.html#sources">online source</a> you use. The offline example needs no account.</td>
+</tr>
+<tr>
+<td>Connect a phone (optional)</td>
+<td>Live <a href="pocket.html#requirements">Pocket sessions</a> need the Mac app running and a private relay. Desktop use alone needs no relay, Docker or phone.</td>
+</tr>
+</tbody>
+</table></div>
+<p>SQLite ships with the app. Homebrew is one way to install additional tools. Follow your CLI’s own instructions for any runtime it needs.</p>
+<p><strong>Version reference.</strong> On the test Mac, <code>--version</code> reported Codex CLI 0.180.0, Git 2.50.1, Neovim 0.12.5 and Yazi 26.9.1. Use these for comparison only. Automatic shared context has specific minimums for GitHub Copilot (1.0.111), Qwen Code (0.14.0) and OpenCode (1.2.9).</p>
+</section>
+<section id="archives"><h2><a href="#archives">Download and open Vimber</a></h2>
 <p>Under <strong>Assets</strong> on a stable <a href="https://github.com/newObjectccc/vimber/releases">GitHub Release</a>, look for the file ending in <code>-full-arm64.zip</code>. If you see only <strong>Source code</strong>, wait for a desktop package or <a href="#build">build from source</a>.</p>
 <div class="table-scroll"><table><thead>
 <tr>
@@ -88,7 +139,9 @@
 </section>
 <section id="ai"><h2><a href="#ai">Ask your AI assistant to install Vimber</a></h2>
 <p>Copy this prompt to your assistant. Sign in yourself when prompted.</p>
-<div class="snippet"><div class="code-kind"><small>TEXT</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>Help me install Vimber on my Mac. Check for Apple silicon and an existing copy.
+<div class="snippet"><div class="code-kind"><small>TEXT</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>Help me install Vimber on my Mac. Check the chip, macOS and Safari versions and any existing copy.
+Only proceed on Apple silicon. Check the release requirements. Recommend updating Safari if below 16.4.
+Skip developer and optional tools.
 Use only the latest stable release at https://github.com/newObjectccc/vimber/releases
 and its Vimber-&lt;version&gt;-full-arm64.zip and SHA256SUMS.txt.
 Check the digest, then verify the extracted app’s Developer ID and Gatekeeper assessment.
@@ -136,7 +189,13 @@ codex --version</code></pre></div>
 <p>An exited process is different. Vimber checks the saved session ID, project and available local history for supported CLIs. A resumed conversation cannot restore unsaved process state. Use <code>Enter</code> to inspect the preview before deciding to resume.</p>
 </section>
 <section id="build"><h2><a href="#build">Build from source</a></h2>
-<p>Start here if you have the Vimber repository. Install tmux, Xcode Command Line Tools, stable Rust and Node.js 22.14 or a newer 22.x. Run this from the repository root. No plugin checkout or release key is needed.</p>
+<p>Build on an Apple silicon Mac. Skip this section if you downloaded the app.</p>
+<ul>
+<li><strong>Frontend and build commands</strong> need Node.js 22.14 or a newer 22.x with npm. <code>npm ci</code> installs Vite and the Tauri CLI from the lockfile. You can skip global installs. A first build normally downloads npm packages and Rust dependencies.</li>
+<li><strong>Native builds</strong> need Xcode Command Line Tools and stable Rust with Cargo. The locked <code>cargo-platform</code> 0.3.5 requires Rust 1.97+. This build used Node.js 22.20.0, npm 10.9.3 and Rust 1.101.0.</li>
+<li><strong>Running and testing</strong> terminals needs tmux. Bring a CLI to run an agent. <a href="https://github.com/newObjectccc/vimber/blob/main/RELEASING.md">Preparing a distribution</a> also covers full Xcode, Python 3 and release signing.</li>
+</ul>
+<p>Run this from the repository root. No plugin checkout or release key is needed.</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>cd app
 npm ci --ignore-scripts
 npm run tauri -- build --bundles app -- --locked
@@ -156,7 +215,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
           <span><a href="settings.html">Configuration</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#archives">Download and open Vimber</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#build">Build from source</a><a href="#help">If something is missing</a></nav></aside>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#requirements">Check your Mac and required tools</a><a href="#archives">Download and open Vimber</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#build">Build from source</a><a href="#help">If something is missing</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>

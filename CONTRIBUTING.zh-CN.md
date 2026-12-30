@@ -21,7 +21,7 @@
 
 ## 本地检查
 
-使用一台 Mac，安装 Node.js 22.14 或更高的 22.x、稳定版 Rust、Xcode 命令行工具和 tmux。以下命令从仓库根目录执行，常规检查不需要真实平台凭据。运行桌面开发服务可在 `app/` 执行 `npm run tauri -- dev`，请避免与已安装的应用共用运行中的数据目录。
+使用 Apple 芯片 Mac，安装 Node.js 22.14 或更高的 22.x（含 npm）、稳定版 Rust 1.97+ 和 Cargo、Xcode 命令行工具。终端测试还需要 tmux。参阅[环境检查](guides/zh/start.md#requirements)。以下命令从仓库根目录执行，常规检查不需要真实平台凭据。运行桌面开发服务可在 `app/` 执行 `npm run tauri -- dev`，请避免与已安装的应用共用运行中的数据目录。
 
 ```sh
 (cd app && npm ci --ignore-scripts && npm test && npm run build)

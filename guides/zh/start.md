@@ -2,6 +2,38 @@
 
 第一次使用，建议在 Apple 芯片 Mac 上安装完整版。准备一个已登录的 Agent CLI，就可以用键盘打开项目、启动会话，再接回同一个终端。
 
+<a id="requirements"></a>
+
+## 检查系统与必装软件
+
+桌面版 **Vimber 0.2.5 只支持 Apple 芯片 Mac（arm64）**。Intel Mac、Windows、WSL 和 Linux 暂不支持。点苹果菜单的「关于本机」查看芯片和 macOS 版本，再从「Safari 浏览器」菜单查看版本。也可以在终端运行下面三条只读命令。
+
+```sh
+sw_vers -productVersion
+/usr/sbin/sysctl -n hw.optional.arm64
+/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Safari.app/Contents/Info.plist
+```
+
+1. 第一行是系统版本。两个安装包的 arm64 程序都以 **macOS 11.0** 为编译下限。这个数字仅描述原生程序，无法保证旧系统上的全部功能。
+2. 第二行在 Apple 芯片 Mac 上应为 `1`。若输出不同或命令找不到这个属性，请先在「关于本机」核对芯片。
+3. 第三行是 Safari 版本。界面使用系统 WKWebView，构建目标为 Safari 16。简报识别工单号和部分 Vim 搜索还需要 [Safari 16.4 引入的正则表达式后行断言](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/)。建议通过「软件更新」将 Safari 更新到 16.4 或更高版本。实测环境为 macOS 26.5.2、Safari 26.5.2，旧版本未逐版验证。
+
+为主窗口留出至少 900 × 560 个逻辑点。当前账号需要能写入 `~/.vim-canvas/`，并能访问要打开的项目目录。
+
+| 使用场景 | 必要条件 |
+| --- | --- |
+| 打开画布、添加项目 | 直接打开应用即可。无需登录 Vimber，也无需 Git 仓库。 |
+| 启动或接回终端 | 需要 tmux。完整版先找登录 Shell 的 `PATH`，找不到时用随附的 3.7c。精简版和默认源码版请自装，运行 `tmux -V` 检查。3.7c 是实测版本，旧版兼容性未逐一测试。 |
+| 让 Agent 工作 | 自备一个可执行的 CLI，例如 Codex、Claude Code、Droid、Pi 或 Grok Build。先在终端完成所选工具的登录、模型和网络设置。Vimber 沿用该工具的权限和额度。[共识钩子有单独的版本要求](settings.md#notes)。 |
+| 编辑和浏览（可选） | `⌘E`、在 Vimber 中编辑共识或配置需要 Neovim（`nvim --version`）。`⌘Y` 需要 Yazi（`yazi --version`）。两者通过 tmux 打开。无需安装截图中的 LazyGit。 |
+| 审阅和自动验收（可选） | Codediff 和 Work Station 的 Git 操作使用 `/usr/bin/git`。在终端检查 `/usr/bin/git --version`，缺少工具时用 `xcode-select --install`。自动验收还需有初始提交、干净且独占的 Git 工作区。 |
+| 安装插件或读取工单（可选） | 完整版含 Work Station 1.5.0 和 Codediff 1.1.0。精简版可离线安装签名的 `.vimber` 文件，无需 Node.js。从 GitHub 获取或更新需联网。[在线来源](workflows.md#sources)各自授权，离线示例免登录。 |
+| 连接手机（可选） | [Pocket](pocket.md#requirements) 的真实会话需要运行中的 Mac 和专用中继。只用桌面端无需中继、Docker 或手机。 |
+
+安装包已包含 SQLite。Homebrew 只是安装其他工具的一种方式。所选 CLI 自己需要的运行时请按该 CLI 的说明安装。
+
+**版本排查参考。** 本机用 `--version` 查到 Codex CLI 0.180.0、Git 2.50.1、Neovim 0.12.5、Yazi 26.9.1。这些版本仅供对照。使用以下 CLI 自动读取共识时才有对应的最低版本要求，分别为 GitHub Copilot 1.0.111、Qwen Code 0.14.0 和 OpenCode 1.2.9。
+
 <a id="archives"></a>
 
 ## 下载并打开 Vimber
@@ -29,7 +61,9 @@ shasum -a 256 Vimber-0.2.5-full-arm64.zip
 复制下面这段话给自己的 AI 助手。账号登录由你完成。
 
 ```text
-请帮我在 Mac 上安装 Vimber。先确认是 Apple 芯片，并检查是否已安装。
+请帮我在 Mac 上安装 Vimber。先检查芯片、macOS 和 Safari 版本，以及是否已安装。
+仅在 Apple 芯片 Mac 上继续，核对发行说明的系统要求。Safari 低于 16.4 时提示更新。
+不要预装开发工具或可选软件。
 只从 https://github.com/newObjectccc/vimber/releases 选最新正式版的
 Vimber-<版本>-full-arm64.zip 和同版 SHA256SUMS.txt。
 核对摘要，解压后检查 Developer ID 签名和 macOS 安全评估。
@@ -107,7 +141,13 @@ Work Station 1.5.0、Codediff 1.1.0 和 1.1.0 版任务来源会跟随主程序�
 
 ## 从源码构建
 
-手头已有主仓源码时，从这里开始。准备 tmux、Xcode 命令行工具、稳定版 Rust 和 Node.js 22.14 或更新的 22.x。以下命令从仓库根目录执行，无需克隆其他仓库或持有发布密钥。
+在 Apple 芯片 Mac 上准备以下构建工具。使用下载的应用可以跳过本节。
+
+- **前端和打包命令**需要 Node.js 22.14 或更新的 22.x 和 npm。`npm ci` 按锁文件安装 Vite 和 Tauri CLI，无需全局安装。首次构建通常需要联网下载 npm 包和 Rust 依赖。
+- **原生程序**需要 Xcode 命令行工具及稳定版 Rust 和 Cargo。当前锁定的 `cargo-platform` 0.3.5 要求 Rust 1.97+。本次构建使用 Node.js 22.20.0、npm 10.9.3 和 Rust 1.101.0。
+- **运行与测试**时，终端需要 tmux，使用 Agent 另需一个 CLI。[制作发行包](https://github.com/newObjectccc/vimber/blob/main/RELEASING.zh-CN.md)还涉及完整 Xcode、Python 3 和分发签名。
+
+以下命令从仓库根目录执行，无需克隆其他仓库或持有发布密钥。
 
 ```sh
 cd app

@@ -56,10 +56,42 @@
         <h1>Vimber Pocket</h1>
         <div class="dek"><p>Read an agent’s reply on a phone or tablet. The Mac still runs the terminal. Try the offline example before setting up a relay or sharing a real project.</p>
 </div>
-        <details class="toc-small"><summary>On this page</summary><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></details>
+        <details class="toc-small"><summary>On this page</summary><a href="#requirements">Device and connection requirements</a><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></details>
 
 
-        <div class="prose"><section id="language"><h2><a href="#language">Choose the phone language</a></h2>
+        <div class="prose"><section id="requirements"><h2><a href="#requirements">Device and connection requirements</a></h2>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>Task</th>
+<th>What you need</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Install Pocket 0.2.9 on iPhone or iPad</td>
+<td>iOS 16.0+ or iPadOS 16.0+ and a signed build for your device. The interface targets Safari 16.</td>
+</tr>
+<tr>
+<td>Install Pocket 0.2.9 on Android</td>
+<td><a href="https://developer.android.com/tools/releases/platforms">Android 8.0 (API 26)</a> or later. The current APK contains arm64-v8a only. Update Android System WebView. The interface targets Chromium 105.</td>
+</tr>
+<tr>
+<td>Try the offline demo</td>
+<td>Open Pocket. No account, Mac, CLI or relay is required.</td>
+</tr>
+<tr>
+<td>Connect real projects</td>
+<td>Keep the <a href="start.html#requirements">Mac app</a> running and the Mac awake. Both devices need access to a <code>wss://</code> relay with a trusted certificate. CLIs and model accounts stay on the Mac. For this version’s queue and live input controls, pair Vimber 0.2.5+ with Pocket 0.2.9+.</td>
+</tr>
+<tr>
+<td>Host the relay</td>
+<td><a href="https://github.com/newObjectccc/vimber/blob/main/relay/README.md">Relay 1.0.0</a> needs Node.js 22.14+ and dependencies installed with npm when run directly. The Docker Compose image includes Node.js. Both deployments need a relay key and TLS.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The OS versions are declared installation minimums. Device testing has not covered every version. Only native builds need the mobile developer tools. For iPhone and iPad, use full Xcode, the iOS SDK, CocoaPods and a signing configuration. See <a href="#android">Android build steps</a> for the other toolchain.</p>
+</section>
+<section id="language"><h2><a href="#language">Choose the phone language</a></h2>
 <p>Pocket starts in English. Choose <strong>English → 简体中文</strong> on the pairing screen, or tap the Mac name in the session list and open <strong>Connection and permissions → Language</strong>. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.</p>
 </section>
 <section id="demo"><h2><a href="#demo">Try it without an account</a></h2>
@@ -117,8 +149,9 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <figure><a href="media/tablet-en.webp" data-zoom><img src="media/tablet-en.webp" alt="Pocket shows the list and conversation side by side at tablet width. Offline example." loading="lazy"></a><figcaption>Pocket shows the list and conversation side by side at tablet width. Offline example.</figcaption></figure>
 </section>
 <section id="android"><h2><a href="#android">Build for Android</a></h2>
-<p>The following target is ARM64, Android 8.0 or newer. Prepare the desktop dependencies, JDK 17, Android SDK, Build Tools and NDK first. From the repository root, use the mobile toolchain described in the <a href="https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.md">Pocket build guide</a>.</p>
-<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>rustup target add aarch64-linux-android
+<p>Use Node.js 22.14 or a newer 22.x, npm, stable Rust with Cargo, JDK 17, Android SDK, Build Tools and the NDK. The current generated project compiles against SDK 37 and allows installation from API 26. Follow the <a href="https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.md">Pocket build guide</a> and run these commands from the repository root.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>(cd app &amp;&amp; npm ci --ignore-scripts)
+rustup target add aarch64-linux-android
 cd app/pocket
 npm run init:android
 npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
@@ -129,7 +162,7 @@ npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
           <span><a href="contribute.html">Contribute</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></nav></aside>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#requirements">Device and connection requirements</a><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
