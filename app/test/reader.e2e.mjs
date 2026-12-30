@@ -32,6 +32,7 @@ async function drive(evidence) {
   const log = line => invoke('e2e_log', { line });
   const el = id => document.getElementById(id);
   const mode = () => el('mode').textContent;
+  const unread = () => Number(el('session-strip').querySelector('[data-scope=unread] b').textContent);
   const check = (ok, message) => { if (!ok) throw Error(message); };
   const snap = async name => {
     if (!evidence) return;
@@ -61,6 +62,7 @@ async function drive(evidence) {
   const top = () => el('readScroll').scrollTop;
   try {
     hints('NORMAL', '只读', '交互', '帮助');
+    check(unread() === 2, 'missing saved or archived unread reply');
     // The native test window may be occluded. WebKit then pauses CSS animations.
     el('world').getAnimations().forEach(animation => animation.finish());
     check(document.querySelector('.card.cur').getBoundingClientRect().top > 34, 'canvas centered');
@@ -186,6 +188,7 @@ async function drive(evidence) {
     keys('l');
     await until(() => !reader.loading, 'stored conversation');
     check(state.cur === 'c2' && reader.source === 'log' && reader.text.includes('休眠对话') && !reader.text.includes('HIDDEN'), 'saved log');
+    check(unread() === 1, 'reading the saved conversation should acknowledge only c2');
     hints('READ', 'Tab', '快照');
     await snap('native-saved');
     keys('Tab');
@@ -197,8 +200,11 @@ async function drive(evidence) {
     keys('q');
     check(state.cur === 'c3' && mode() === 'NORMAL', 'return current');
     keys('C-h'); hints('SIDEBAR', '只读');
-    keys('j', 'Enter');
+    keys('j');
+    check(unread() === 1, 'selecting the archive cleared its unread reply');
+    keys('Enter');
     check(reader.archived && reader.text.includes('归档记录') && state.archive.length === 1, 'archive preview');
+    check(unread() === 0, 'archive preview did not acknowledge its reply');
     keys('q', 'g', 'g', 'Enter', 'g', 'g');
     await until(() => reader.source === 'pane', 'live again');
     check(top() === 0 && !reader.follow, 'early gg');
@@ -346,9 +352,10 @@ try {
   write('config', 'background_opacity 0.92\n');
   write('agents.json', [{ id: 'demo', key: 'm', command: [process.execPath, fake], resume: [process.execPath, fake, '{id}'] }]);
   const mk = (id, title, x, y, extra = {}) => ({ id, ws: proj, agent: 'demo', title, named: true, x, y, preview: ['上次快照 · ' + title], ...extra });
-  write('state.json', { ws: proj, cur: 'c1', workspaces: [{ path: proj, name: 'orchard', color: '#fc9867' }],
-    cards: [mk('c1', '搜索框 · 清空后取消请求', 0, 0), mk('c2', '导入同名笔记', 390, 0, { agent: 'pi', sid }), mk('c3', '核对错误提示', 0, 255, { sid: sleepingId })],
-    archive: [mk('c4', '归档记录', 0, 0, { archivedAt: Date.now(), sid: archivedId })] });
+  const completedAt = Date.now() - 120000;
+  write('state.json', { language: 'zh-CN', ws: proj, cur: 'c1', workspaces: [{ path: proj, name: 'orchard', color: '#fc9867' }],
+    cards: [mk('c1', '搜索框 · 清空后取消请求', 0, 0), mk('c2', '导入同名笔记', 390, 0, { agent: 'pi', sid, completedAt }), mk('c3', '核对错误提示', 0, 255, { sid: sleepingId })],
+    archive: [mk('c4', '归档记录', 0, 0, { archivedAt: Date.now(), sid: archivedId, completedAt })] });
   write('.pi/agent/sessions/project/date_' + sid + '.jsonl', [
     { type: 'message', message: { role: 'user', content: '遇到同名笔记，能不能保留两份？' } },
     { type: 'message', message: { role: 'assistant', content: [{ type: 'thinking', text: 'HIDDEN' }, { type: 'text', text: '可以给新导入的笔记加序号，原文件不动。\n\n休眠对话仍可直接阅读。' }] } },

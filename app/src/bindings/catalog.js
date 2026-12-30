@@ -72,6 +72,7 @@ export function catalog(agents = [], plugins = []) {
     ['next','gt }',tr('Next project')], ['previous','gT {',tr('Previous project')], ['links','gl',tr('Manage context links')],
     ['back','<C-o>',tr('Jump back')], ['forward','<C-i>',tr('Jump forward')],
     ['pending',']a',tr('Next pending session')], ['lastPending','[a',tr('Previous pending session')],
+    ['unread',']u',tr('Next unread reply')], ['lastUnread','[u',tr('Previous unread reply')],
     ['done',']d',tr('Next reply')], ['lastDone','[d',tr('Previous reply')],
     ['parent','[f',tr('Go to parent card')], ['child',']f',tr('Select child card')],
     ['jump',"'",tr('Jump to mark · then a–z / A–Z'), { arg:'mark' }],

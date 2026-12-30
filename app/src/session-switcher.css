@@ -2,7 +2,7 @@
    receive pointer events, including when the project column is collapsed. */
 #session-strip {
   position:absolute; inset:0 0 0 var(--side-width); pointer-events:none;
-  display:grid; grid-template-columns:1fr minmax(0,min(34%,386px)) 1fr; align-items:center;
+  display:grid; grid-template-columns:1fr minmax(0,min(34%,386px)) 1fr; align-items:center; column-gap:12px;
   padding:0 10px 0 8px; font-size:clamp(12px,var(--ui-small),14px);
   color:var(--vc-muted); background:linear-gradient(var(--surface-inset),rgba(var(--bar),.38));
 }
@@ -34,6 +34,7 @@
 }
 #session-strip [data-scope=pending],#session-finder .pending { --state:var(--red); }
 #session-strip [data-scope=running],#session-finder .running { --state:var(--yellow); }
+#session-strip [data-scope=unread] { --state:var(--blue); }
 #session-strip .ss-right button::before,#session-finder :is(.pending,.running)::before {
   content:""; width:6px; height:6px; flex:none; border-radius:50%; background:var(--state);
 }
@@ -80,7 +81,7 @@
 #session-finder button { padding:4px 9px; font-size:var(--ui-small); }
 #session-finder .sf-head button { padding:2px 6px; }
 #session-finder [data-action=close] { border-color:var(--vc-border); }
-#session-finder .sf-filters { padding:10px 14px 6px; gap:5px; color:var(--vc-muted); }
+#session-finder .sf-filters { padding:10px 14px 6px; gap:5px; flex-wrap:wrap; color:var(--vc-muted); }
 #session-finder [aria-pressed=true] { color:var(--blue); background:var(--vc-soft); font-weight:700; }
 #sf-list { min-height:0; overflow:auto; overscroll-behavior:contain; padding:2px 9px 8px; }
 #sf-list:empty { display:none; }
@@ -99,6 +100,8 @@
 #sf-list .sf-project,#sf-list .sf-status,#sf-list .agent-name { font-size:var(--ui-small); }
 #sf-list .sf-project,#sf-list .sf-status { color:var(--vc-muted); }
 #sf-list .sf-status { text-align:right; }
+#sf-list .sf-status small { display:block; overflow:hidden; text-overflow:ellipsis; }
+#sf-list .sf-status .s-unread { color:color-mix(in srgb,var(--blue) 78%,var(--fg)); }
 #sf-list .sf-status::before { display:inline-block; margin:0 6px 2px 0; }
 #session-finder .sf-empty:not([hidden]) { display:grid; justify-items:center; gap:8px; padding:35px 12px; }
 #session-finder .sf-empty button { color:var(--blue); }

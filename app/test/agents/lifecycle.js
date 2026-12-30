@@ -158,6 +158,10 @@ async function run() {
     await expect(b, 'interrupted', () => b.sid && b.title === 'twin-b');
     assert(a.sid !== b.sid, 'same ID on two simultaneous first turns');
     await back();
+    assert(a.completedAt === snaps.get(a.id).eventAt && a.completedAt > a.readThrough, 'missing background Codex reply');
+    assert(!b.completedAt, 'interrupted Codex was counted as a reply');
+    await press('['); await press('u');
+    assert(state.cur === a.id && a.completedAt > a.readThrough, 'unread jump acknowledged a reply');
     await log('two simultaneous Codex rollouts', [a.title, statusOf(a), b.title, statusOf(b)]);
   }
 }

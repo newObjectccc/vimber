@@ -1,7 +1,7 @@
 // macOS, tauri build --debug --features e2e --no-bundle. Private profile and
 // four local stdin recorders. No installed agents, user inbox or tmux socket.
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync, renameSync, utimesSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -230,6 +230,57 @@ async function drive() {
     ok(document.activeElement===field && field.value==='原有关键词' &&
       field.selectionStart===1 && field.selectionEnd===4,'lost plugin input or selection');
     await log('PASS plugin search has immediate access and retains text, focus and selection');
+
+    plugins.exit();
+    $('#side [data-side-card="one"] .t').click();
+    ok(state.cur==='one' && count('unread')===0,'unexpected unread on startup');
+    key('i');
+    await until(()=>term.target==='vc-one' && term.client!==null,'visible terminal');
+    search();
+    ok(dialog.open,'finder over the terminal');
+    await log('COVER reply arrives behind the finder');
+    await until(()=>count('unread')===1,'covered terminal stays unread');
+    query('对账差异');
+    key('Enter',{metaKey:true});
+    ok(state.cur==='run' && count('unread')===1 && !term.target,'locating a card acknowledged hidden output');
+    key('['); key('u');
+    ok(state.cur==='one' && count('unread')===1,'covered reply is not reachable');
+    key('Enter'); key('q');
+    ok(count('unread')===0,'reading the covered reply');
+    await log('PASS find and locate did not acknowledge a covered reply');
+    await log('COMPLETE two background turns');
+    await until(()=>count('unread')===2,'both completion hooks');
+    await until(()=>$('.card[data-id="run"] .body')?.textContent.includes('笔订单') &&
+      $('.card[data-id="other"] .body')?.textContent.includes('灰度清单'),'completed previews');
+    const stamp = id => $('.card[data-id="'+id+'"] time')?.textContent;
+    ok(stamp('run')==='未读 · 3 分钟前' && stamp('other')==='未读 · 刚刚','wrong reply age');
+    key(']'); key('u');
+    ok(state.cur==='run' && count('unread')===2 && rt.mode==='normal','unread navigation acknowledged a reply');
+    key('z'); key('a');
+    await until(()=>!document.getAnimations().some(a=>a.playState==='running' && a.effect?.getTiming().iterations!==Infinity),'fit both projects');
+    await snap('unread');
+    key(']'); key('u');
+    ok(state.cur==='other' && count('unread')===2,'next unread across projects');
+    key('['); key('u');
+    ok(state.cur==='run' && count('unread')===2,'previous unread across projects');
+    $('#session-strip [data-scope=unread]').click();
+    ok(dialog.open && $('#sf-list').children.length===2,'unread filter');
+    await snap('unread-filter');
+    key('Escape');
+    key('Enter');
+    ok(reader.card?.id==='run' && count('unread')===1 && !term.target,'read-only did not acknowledge just run');
+    key('q'); key(']'); key('u');
+    ok(state.cur==='other' && count('unread')===1,'read card not skipped');
+    key('i');
+    await until(()=>term.target==='vc-other' && term.client!==null && count('unread')===0,'read after attaching');
+    key(';',{metaKey:true});
+    await until(()=>rt.mode==='normal' && !term.target,'close agent');
+    await window.__vc.refresh();
+    key(']'); key('u');
+    ok(count('unread')===0 && rt.msg==='没有未读回复' && stamp('run')==='3 分钟前','replayed completion or missing age');
+    await snap('after-reading');
+    await window.__vc.persist();
+    await log('PASS hook times, unread filter, cross-project ]u [u, Enter, i, repeat poll and empty state');
     await log('PASS session switcher');
   } catch(err) {
     await log('FAIL '+err+' '+document.body.innerText.slice(0,470));
@@ -245,6 +296,14 @@ function recorder(home, id) {
   if (id==='one') write('\n  \x1b[1m退款审核侧栏\x1b[0m\n\n  已对齐退款金额与原订单的校验，补充了部分退款、重复回调两组测试。\n\n  \x1b[32m✓ 18 项检查通过\x1b[0m\n\n  › 继续检查退款明细');
   if (id==='run') write(progress);
   if (id==='other') write('发布前需要确认本次灰度范围。\nEnter to confirm\n');
+  if (id==='run' || id==='other') {
+    const timer=setInterval(()=>{
+      if (!fs.existsSync(home+'/status/'+id)) return;
+      clearInterval(timer);
+      write(id==='run' ? '已核对 128 笔订单，退款金额与原订单一致。\n\n\x1b[32m✓ 复核通过\x1b[0m\n' :
+        '已整理首批 5 家门店的灰度清单。\n\n\x1b[32m✓ 未发现重复门店\x1b[0m\n');
+    },100);
+  }
   if (id==='ask') {
     write('确认合并同一订单的回调记录吗？\nEnter to confirm\n');
     let queued=false;
@@ -273,6 +332,7 @@ try {
     card(a,'run','对账差异复核','claude',0,260),card(b,'other','灰度范围确认','droid',0,0),
   ];
   const archive=[{...card(a,'past','旧版收银台','pi',390,260),archivedAt:Date.now(),preview:['保留的收银台记录']}];
+  Object.assign(cards.find(c=>c.id==='run'), {startedAt:Date.now()-600000, lastStatus:'working'});
   write('state.json',{language:'zh-CN',workspaces:[a,b],ws:a.path,cur:'one',cards,archive});
   write('test.js','('+drive.toString()+')()');
   write('recorder.cjs','('+recorder.toString()+')(process.env.HOME,process.argv[2])');
@@ -284,6 +344,14 @@ try {
     if (/^(FAIL|PASS session switcher)/m.test(log) || child.exitCode!==null) break;
     if (log.includes('QUEUE ') && !existsSync(home+'/queue')) write('queue','1');
     if (log.includes('RELEASE ') && !existsSync(home+'/next')) write('next','1');
+    if (log.includes('COVER ') && !existsSync(home+'/status/one')) write('status/one', 'Stop\n'+JSON.stringify({ session_id:randomUUID() }));
+    if (log.includes('COMPLETE ') && !existsSync(home+'/status/run')) {
+      const earlier = new Date(Date.now()-180000);
+      write('status/run.tmp', 'Stop\n'+JSON.stringify({ session_id:randomUUID() }));
+      utimesSync(home+'/status/run.tmp', earlier, earlier);
+      renameSync(home+'/status/run.tmp', home+'/status/run');
+      write('status/other', 'Stop\n'+JSON.stringify({ session_id:randomUUID() }));
+    }
   }
   const log=read('e2e.log');
   console.log(log.trim());
@@ -293,6 +361,11 @@ try {
     cards.map(c=>'vc-'+c.id+' 0').sort());
   assert.ok(!read('state.json').includes('private-needle'));
   assert.ok(!read('state.json').includes('pendingQuestions'));
+  const saved = JSON.parse(read('state.json')).cards;
+  for (const id of ['run','other']) {
+    const c = saved.find(c=>c.id===id);
+    assert.ok(c?.completedAt>0 && c.readThrough>=c.completedAt,'read state not saved for '+id);
+  }
   console.log('PASS four original tmux sessions alive and detached, 0 input bytes, search text absent from layout');
 } finally {
   if(child?.exitCode===null) child.kill();

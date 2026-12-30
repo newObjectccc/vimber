@@ -26,8 +26,7 @@
 .md-port svg{stroke:currentColor;stroke-width:1.7;fill:none;pointer-events:none}
 .md-edit,.links-close{color:var(--blue)}
 .md-port:hover,.new-note:hover,.md-edit:hover,.links-close:hover{color:var(--ink);background:var(--magenta)}
-.with-notes .card .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:82px}
-.card .meta .md-port{position:absolute;right:9px;top:27px;padding:2px 6px}
+.lod-read .session-info .md-port{flex:none;padding:2px 6px;margin-block:-2px}
 /* Keep both link endpoints usable in the zoomed-out overview. */
 .lod-map.with-notes .head{gap:6px;align-items:flex-start}
 .lod-map.with-notes .title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;word-break:break-word;flex:none;max-width:100%}
@@ -37,7 +36,7 @@
 .lod-map .markdown .md-tag{font-size:19px}
 .lod-map .markdown .md-edit{position:absolute;right:12px;top:8px;font-size:18px}
 .lod-map .card .md-port{font-size:19px;line-height:1.4;padding:5px 12px}
-.lod-map .card .meta .md-port{top:auto;bottom:10px;right:12px}
+.lod-map .session-info .md-port{position:absolute;bottom:10px;right:12px}
 .lod-map .md-port svg{width:22px;height:20px}
 #winbar{max-width:calc(100% - 230px);overflow:hidden;text-overflow:ellipsis;line-height:21px}
 #winbar .ws-path{display:inline-block;max-width:25%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:middle}

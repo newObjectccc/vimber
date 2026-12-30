@@ -31,7 +31,7 @@ test('strip counts all projects, keeps live archived agents and ignores non-sess
   const compact = sessionIndex(state,host,false);
   const {counts,rows} = sessionIndex(state,host,true);
   assert.deepEqual(compact, {counts, rows:[]});
-  assert.deepEqual(counts, {all:11,pending:5,running:2,archived:2});
+  assert.deepEqual(counts, {all:11,pending:5,running:2,unread:0,archived:2});
   assert.deepEqual(matches(rows,'pending','').map(x=>x.id), ['b','e','f','y','live']);
   assert.deepEqual(matches(rows,'running','').map(x=>x.id), ['c','d']);
   assert.deepEqual(matches(rows,'archived','').map(x=>x.id), ['live','old']);
@@ -39,6 +39,23 @@ test('strip counts all projects, keeps live archived agents and ignores non-sess
   assert.equal(rows.find(r=>r.id==='s').detail,'未启动');
   assert.ok(rows.slice(0,5).every(row=>row.pending));
   assert.equal(rows.at(-1).id,'old');
+});
+
+test('unread replies are searchable across projects and archives without obscuring the live status', () => {
+  const {state,host} = setup();
+  const completedAt = Date.now() - 185000;
+  Object.assign(state.cards[0], {completedAt, readThrough: completedAt});
+  state.cards[1].completedAt = state.archive[0].completedAt = completedAt;
+  const get = () => sessionIndex(state,host,true);
+  assert.deepEqual(sessionIndex(state,host,false).counts, {all:11,pending:5,running:2,unread:2,archived:2});
+  const rows = matches(get().rows,'unread','');
+  assert.deepEqual(rows.map(r=>r.id), ['b','old']);
+  assert.equal(rows[0].detail,'等你回答');
+  assert.equal(rows[0].reply, '未读 · 3 分钟前');
+  assert.deepEqual(matches(get().rows,'all','未读').map(r=>r.id), ['b','old']);
+  assert.equal(matches(get().rows,'unread','已收起')[0].id,'old');
+  state.cards[1].readThrough = Date.now();
+  assert.equal(resolveChoice(matches(get().rows,'unread',''),rows[0]),undefined);
 });
 
 test('pending Codex questions are searchable in both scopes without indexing the question text', () => {
@@ -113,6 +130,6 @@ test('empty canvas, unconfigured and stale project references have no navigation
   const {state,host} = setup();
   state.workspaces = [];
   const empty = sessionIndex(state,host,true);
-  assert.deepEqual(empty,{counts:{all:0,pending:0,running:0,archived:0},rows:[]});
+  assert.deepEqual(empty,{counts:{all:0,pending:0,running:0,unread:0,archived:0},rows:[]});
   assert.deepEqual(matches([], 'all', '  '),[]);
 });

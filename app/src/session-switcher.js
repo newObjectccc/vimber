@@ -5,18 +5,19 @@ import { ariaKeys } from './bindings/notation.js';
 import { cardTitles } from './canvas.js';
 import { agentName, html, questionLabel, text } from './canvas-dom.js';
 import { isRunning, needsAttention, sessionLabels, unstarted } from './agent-status.js';
+import { hasUnread, replyLabel } from './replies.js';
 import { icon } from './plugins/ui.js';
 
 let filters;
 localize(() => {
-  filters = { all: tr('All'), pending: tr('Pending'), running: tr('Running'), archived: tr('Archived') };
+  filters = { all: tr('All'), pending: tr('Pending'), running: tr('Running'), unread: tr('Unread'), archived: tr('Archived') };
 });
 const fold = s => s.normalize('NFKC').toLowerCase();
 
 // Only build searchable metadata when the finder is visible. The title bar
 // and the picker use the same snapshot, including live terminals on the shelf.
 export function sessionIndex(state, host, expanded) {
-  const counts = { all: 0, pending: 0, running: 0, archived: 0 }, rows = [];
+  const counts = { all: 0, pending: 0, running: 0, unread: 0, archived: 0 }, rows = [];
   const currentId = expanded && host.current();
   const projects = new Map(state.workspaces.map(w => [w.path, w.name]));
   const names = new Set(), duplicate = new Set();
@@ -30,10 +31,11 @@ export function sessionIndex(state, host, expanded) {
       if (c.kind || !projects.has(c.ws)) continue;
       const status = host.statusOf(c), snap = host.snaps.get(c.id);
       const pending = needsAttention(status, snap);
-      const running = isRunning(status);
+      const running = isRunning(status), unread = hasUnread(c);
       counts.all++;
       if (pending) counts.pending++;
       if (running) counts.running++;
+      if (unread) counts.unread++;
       if (archived) counts.archived++;
       if (!expanded) continue;
       const name = projects.get(c.ws), path = host.tilde(c.ws);
@@ -46,9 +48,9 @@ export function sessionIndex(state, host, expanded) {
       const rank = pending ? 0 : running ? 1 : archived ? 4 : current ? 2 : 3;
       const activity = snap?.activity || c.archivedAt || c.startedAt || 0;
       const keywords = fold([title, name, path, c.ws, c.agent, c.branch, status, detail,
-        pending && filters.pending, running && filters.running, archived && filters.archived].filter(Boolean).join(' '));
+        pending && filters.pending, running && filters.running, unread && filters.unread, archived && filters.archived].filter(Boolean).join(' '));
       rows.push({ id: c.id, ws: c.ws, agent: c.agent, sid: c.sid, branch: c.branch, title, project, path,
-        current, pending, running, archived, status, detail, rank, activity, keywords });
+        current, pending, running, unread, reply: replyLabel(c, status), archived, status, detail, rank, activity, keywords });
     }
   }
   rows.sort((a, b) => a.rank - b.rank || b.activity - a.activity);
@@ -73,7 +75,7 @@ function option(row, index) {
     title="${esc(row.title + ' · ' + row.path + (row.branch ? ' · ' + row.branch : ''))}">
     <span class="sf-copy"><span class="sf-name"><strong>${esc(row.title)}</strong>${row.current ? `<small>${tr('Current')}</small>` : ''}${row.archived ? `<small>${tr('Archived')}</small>` : ''}</span>
     <span class="sf-project">${esc(subtitle)}</span></span>${agentName(row)}
-    <span class="sf-status ${row.pending ? 'pending' : row.running ? 'running' : ''}">${esc(row.detail)}</span>
+    <span class="sf-status ${row.pending ? 'pending' : row.running ? 'running' : ''}">${esc(row.detail)}${row.reply ? `<small class="${row.unread ? 's-unread' : ''}">${esc(row.reply)}</small>` : ''}</span>
   </div>`;
 }
 
@@ -91,6 +93,7 @@ export function createSessionSwitcher(strip, dialog, host) {
       <div class="ss-right">
       <button data-scope="pending" title="${tr('Sessions with unanswered questions, requests for input or errors')}" ${popup} disabled>${tr('Pending')} <b>0</b></button>
       <button data-scope="running" title="${tr('Running or starting sessions')}" ${popup} disabled>${tr('Running')} <b>0</b></button>
+      <button data-scope="unread" title="${tr('Sessions with unread replies')}" ${popup} disabled>${tr('Unread')} <b>0</b></button>
       </div>`;
     dialog.innerHTML = `<div class="sf-head">${icon('search', 19)}
         <input id="sf-query" type="text" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"
@@ -172,7 +175,8 @@ export function createSessionSwitcher(strip, dialog, host) {
     if (!results.length) {
       const intro = host.state.ws ? tr('Press o on the canvas to start a session') : tr('Use :add to add your first project');
       text(empty.querySelector('strong'), !counts.all ? intro : query ? tr('No matching sessions') :
-        scope === 'pending' ? tr('No sessions need attention') : scope === 'running' ? tr('No sessions running') : tr('No archived sessions'));
+        scope === 'pending' ? tr('No sessions need attention') : scope === 'running' ? tr('No sessions running') :
+        scope === 'unread' ? tr('No unread replies') : tr('No archived sessions'));
       action('reset').hidden = !counts.all;
       text(action('reset'), query && found.length ? tr('Show {0} results in all sessions', found.length) : tr('View all sessions'));
     }

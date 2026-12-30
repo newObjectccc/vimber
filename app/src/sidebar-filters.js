@@ -7,7 +7,7 @@ import { icon } from './plugins/ui.js';
 
 let scopes, labels;
 localize(() => {
-  scopes = { all: tr('All statuses'), pending: tr('Pending'), running: tr('Running'), archived: tr('Archived') };
+  scopes = { all: tr('All statuses'), pending: tr('Pending'), running: tr('Running'), unread: tr('Unread'), archived: tr('Archived') };
   labels = { ...scopes, ...sessionLabels };
 });
 const quick = ['pending', 'running'];

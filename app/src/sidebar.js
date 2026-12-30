@@ -1,6 +1,7 @@
 import { language, tr } from './i18n.js';
 import { order } from './model.js';
 import { isRunning, needsAttention, unstarted } from './agent-status.js';
+import { hasUnread } from './replies.js';
 import { html } from './canvas-dom.js';
 import { rowWindow, revealRow, reconcile, followingRow, rowPosition } from './list-window.js';
 
@@ -9,27 +10,29 @@ import { rowWindow, revealRow, reconcile, followingRow, rowPosition } from './li
 export function sidebarModel(state, plugins, { statusOf, snaps }, { status = 'all', folded = state.folded } = {}) {
   const rows = [...plugins], groups = [];
   const filtered = state.workspaces.length > 0 && (!!state.sideSessionsOnly || status !== 'all');
-  const counts = { all: 0, pending: 0, running: 0, archived: 0 };
+  const counts = { all: 0, pending: 0, running: 0, unread: 0, archived: 0 };
   const buckets = new Map(state.workspaces.map(w => [w.path, { open: [], old: [] }]));
   for (const c of state.cards) buckets.get(c.ws)?.open.push(c);
   for (const c of state.archive) buckets.get(c.ws)?.old.push(c);
   for (const w of state.workspaces) {
     const ws = w.path, bucket = buckets.get(ws);
-    let waiting = 0;
+    let waiting = 0, unread = 0;
     // Shelved terminals and folded projects count even when off the canvas.
     function include(c, archived) {
       if (c.kind) return !filtered;
       const raw = statusOf(c);
       const phase = raw === 'saved' && unstarted(c) ? 'planned' : raw;
-      const pending = needsAttention(phase, snaps.get(c.id)), running = isRunning(phase);
+      const pending = needsAttention(phase, snaps.get(c.id)), running = isRunning(phase), fresh = hasUnread(c);
       counts.all++;
       counts[phase] = (counts[phase] || 0) + 1;
       if (pending) counts.pending++;
       if (running) counts.running++;
+      if (fresh) counts.unread++;
       if (archived) counts.archived++;
       const match = status === 'all' || status === phase || (status === 'pending' && pending)
-        || (status === 'running' && running) || (status === 'archived' && archived);
+        || (status === 'running' && running) || (status === 'unread' && fresh) || (status === 'archived' && archived);
       if (match && pending) waiting++;
+      if (match && fresh) unread++;
       return match;
     }
     // order() groups nearby y positions. Removing the first card before
@@ -38,7 +41,7 @@ export function sidebarModel(state, plugins, { statusOf, snaps }, { status = 'al
     const old = bucket.old.filter(c => include(c, true));
     if (filtered && !open.length && !old.length) continue;
     const group = groups.length;
-    const head = { type: 'ws', key: 'ws:' + ws, ws, w, group, waiting,
+    const head = { type: 'ws', key: 'ws:' + ws, ws, w, group, waiting, unread,
       count: open.length + (filtered ? old.length : 0), folded: !!folded[ws] };
     rows.push(head);
     const start = rows.length;

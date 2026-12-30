@@ -14,6 +14,22 @@ const rows = catalog(agents,plugins);
 const build = (text = '') => compile(rows,parseMaps(lines(text)));
 const lookup = (map,text,scope='canvas') => resolve(map,scope,sequence(text));
 
+test('unread motions accept counts and remaps on the canvas and sidebar, leaving undo and typing alone', () => {
+  const map = build();
+  for (const scope of ['canvas','side']) {
+    assert.equal(lookup(map,']u',scope).row.id,'project.unread');
+    assert.equal(lookup(map,'[u',scope).row.id,'project.lastUnread');
+    assert.equal(lookup(map,']d',scope).row.id,'project.done');
+    assert.deepEqual(lookup(map,'3]u',scope).count,['3']);
+  }
+  assert.equal(lookup(map,'u').row.id,'canvas.undo');
+  for (const scope of ['agent','read','editor','finder']) assert.ok(!lookup(map,']u',scope));
+  const changed = build('map project.unread ]r\nmap project.lastUnread [r');
+  assert.deepEqual(changed.errors,[]);
+  assert.deepEqual(lookup(changed,']r').send,[']','u']);
+  assert.deepEqual(lookup(changed,'[r','side').send,['[','u']);
+});
+
 test('the editable key file exhaustively lists actual actions and round-trips their defaults', () => {
   const source = mapTemplate(rows);
   const parsed = parseMaps(lines(source));

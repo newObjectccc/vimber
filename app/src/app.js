@@ -5,8 +5,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { W, H, STEP, OPP, freeSpot, nearest, order, bbox, previewLines, titleFrom } from './model.js';
 import { plain, esc, setColors } from './ansi.js';
-import { text as setText, html as setHtml, classes, previewCache, cardBody, directions, minimap, agentName, statusChip, questionBadge, questionLabel } from './canvas-dom.js';
+import { text as setText, html as setHtml, classes, previewCache, cardBody, directions, minimap, agentName, statusChip, questionBadge, questionLabel, replyTime } from './canvas-dom.js';
 import { agentState, asItem, singleFlight, needsAttention, resumeCandidate, sessionLabels, unstarted } from './agent-status.js';
+import { age, hasUnread, markRead, observeTurn, replyLabel, restoreReplies } from './replies.js';
 import { agentChoice, agentMenu, missingAgent } from './agent-picker.js';
 import './agent-picker.css';
 import { TerminalView } from './term.js';
@@ -40,6 +41,7 @@ import './sidebar-menu.css';
 import { resourceMonitor } from './resources.js';
 import './resources.css';
 import { PluginHost } from './plugins/host.js';
+import { icon } from './plugins/ui.js';
 import { MANAGE, createMenuSync } from './plugins/menu.js';
 import { isHostCommand } from './plugins/registry.js';
 import { allCards, cardTitles, fixFocus, groupOf, isCover, isNote, members, reveal, visible } from './canvas.js';
@@ -87,7 +89,10 @@ let resumeBatch = null, shuttingDown = false;
 let agents = [], userHome = '', configPath = '', themed = [], blur = null, loadingConfig = null, now = Date.now(), guideTimer, polling = null, dirSeq = 0, dirsReady = null;
 
 const term = new TerminalView($('term'), { typed, exit: onExit, guide: () => renderGuide(true) });
-const reader = new ReadView($('reader'), invoke);
+const reader = new ReadView($('reader'), invoke, c => {
+  // The capture can finish between polls, just before the user presses q.
+  if (acknowledgeVisible(c)) render();
+});
 const showFps = fpsMeter($('fps'));
 const previews = previewCache();
 let mobile, mcp;
@@ -271,7 +276,7 @@ function visitSession(row, locate) {
   const c = findCard(row.id);
   if (!c || row.archived !== state.archive.includes(c)) return;
   const pluginReturn = plugins.readerReturn || rt.pluginReturn;
-  if (rt.mode === 'session') closeSession();
+  if (rt.mode === 'session') closeSession({ covered: true });
   if (rt.mode === 'read') leaveReader();
   if (plugins.visible) plugins.exit();
   rt.pane = 'canvas'; rt.msg = '';
@@ -667,15 +672,18 @@ function hop(from, to) {
 }
 
 function cycle(dir, n, pred, none, list = order(here()), expand = false) {
-  let i = list.findIndex(c => c.id === state.cur), found = null;
+  let i = list.findIndex(c => c.id === state.cur);
   if (i < 0) i = dir > 0 ? -1 : 0;
-  for (let k = 0; k < n; k++) {
-    for (let t = 1; t <= list.length; t++) {
-      const j = ((i + dir * t) % list.length + list.length) % list.length;
-      if (pred(list[j])) { i = j; found = list[j]; break; }
-    }
+  // Counted jumps wrap over matches. Even an empty filter needs only one pass.
+  const hits = [];
+  for (let t = 1; t <= list.length && hits.length < n; t++) {
+    const c = list[wrap(i + dir * t, list.length)];
+    if (pred(c)) hits.push(c);
   }
-  if (found && (found.id !== state.cur || (expand && isCover(state,found)))) jump(found.id, expand); else rt.msg = none;
+  if (!hits.length) { rt.msg = none; return; }
+  const found = hits[(n - 1) % hits.length];
+  if (hits.length === 1 && found.id === state.cur && !(expand && isCover(state,found))) rt.msg = none;
+  else jump(found.id, expand);
 }
 
 const matches = (c, pat) => [titleOf(c), c.body || '', c.draft || '', groupOf(state, c)?.name || '', wsOf(c.ws).name, kindOf(c), c.branch || '', statusOf(c), ...(files.get(c.id)?.lines || []), ...(c.preview || []).map(plain)]
@@ -754,6 +762,10 @@ function apply(s, asked) {
   c.branch = s.branch || null;
   if (!c.sid && s.sid) { c.sid = s.sid; persist(); }
   reader.sync(s);
+  // Work Station can report a completed delivery after its pane has exited.
+  const phase = plugins.canvas.status(c, status);
+  if (s.exists || phase !== 'saved') observeTurn(c, phase, status === 'done' ? s.eventAt : 0, now);
+  acknowledgeVisible(c);
   if (!s.exists) return;
   if (!s.dead) launchErrors.delete(c.id);
   if (c.planned && c.deliveryPending) { delete c.planned; c.startedAt ||= Date.now(); }
@@ -761,11 +773,26 @@ function apply(s, asked) {
     const lines = previewLines(s.screen, 12, plain);
     if (lines.length) c.preview = lines;
   }
-  c.lastStatus = status;
   if (s.prompt) {
     c.prompted = true;
     if (!c.named) { c.title = titleFrom(s.prompt) || c.title; c.named = true; }
   }
+}
+
+// A selection on the board isn't a view. Only acknowledge live output
+// while it is visible, not under a dialog, in history, or during an attach.
+function followingReply(c) {
+  if (document.hidden || !document.hasFocus() || !menuAvailable()) return false;
+  if (rt.mode === 'read') return reader.card === c && reader.follow && !reader.log && !reader.pending &&
+    !reader.loading && !reader.query && !reader.finding && !!reader.text;
+  return rt.mode === 'session' && rt.view.id === c.id && rt.view.tool === 'agent' &&
+    term.client !== null && !rt.copying.includes(term.target) && !term.preview?.guide();
+}
+
+function acknowledgeVisible(c) {
+  if (!hasUnread(c) || !followingReply(c)) return false;
+  markRead(c);
+  return true;
 }
 
 /* Never touches a live process unless `restart` is set. */
@@ -851,6 +878,7 @@ function openReader(c, archived = false, log) {
   }
   Object.assign(rt, { mode: 'read', pane: 'canvas', toks: [], pop: '', msg: '', cmd: null });
   reader.open(c, snaps.get(c.id), archived, log, plugins.canvas.summary(c));
+  markRead(c);
   render();
   if (reader.follow) reader.bottom();
 }
@@ -991,6 +1019,7 @@ async function openSession(id, tool = 'agent', from = null, inCard = false) {
     renderSessionStatus(id);
     await term.open(target, tool, c.agent);
     if (rt.view !== opened) return;
+    if (tool === 'agent') markRead(c);
   } catch (err) {
     if (rt.view !== opened) return;
     closeSession();
@@ -1020,10 +1049,15 @@ async function openExternal(target) {
   }
 }
 
-function closeSession() {
+function closeSession({ covered = false } = {}) {
   const inCard = rt.view?.inCard;
   const note = rt.view?.tool === 'markdown';
   const panel = rt.view?.tool === 'config' && rt.configPanel;
+  // A live PTY can show the reply before poll_sessions reports its timestamp.
+  // The finder closes its dialog before visiting a result. Output behind
+  // it was still covered when the user chose to leave.
+  const card = rt.view?.tool === 'agent' && byId(rt.view.id);
+  if (!covered && card && !hasUnread(card) && followingReply(card)) markRead(card);
   rt.configPanel = null;
   term.close();
   rt.mode = 'normal'; rt.view = null; rt.ctrlBackslash = false; rt.help = false;
@@ -1820,11 +1854,15 @@ function parse(toks) {
   if (a === '[' || a === ']') {
     if (!b) return 'wait';
     if (b === 'f') return forks.family(forkSource(), a === '[');
-    if (b !== 'a' && b !== 'd') return 'bad';
+    if (!['a', 'd', 'u'].includes(b)) return 'bad';
     rt.pane = 'canvas';
-    const owed = b === 'a' ? attention : c => statusOf(c) === 'done' || (statusOf(c) === 'saved' && c.lastStatus === 'done');
-    const list = state.workspaces.flatMap(w => [...order(inWs(w.path)), ...state.archive.filter(c => c.ws === w.path && snaps.get(c.id)?.exists)]);
-    return cycle(a === ']' ? 1 : -1, n, owed, b === 'a' ? tr('No other sessions need attention') : tr('No other completed sessions'), list, true);
+    const list = state.workspaces.flatMap(w => [...order(inWs(w.path)),
+      ...state.archive.filter(c => c.ws === w.path && (b === 'u' || snaps.get(c.id)?.exists))]);
+    const dir = a === ']' ? 1 : -1;
+    if (b === 'u') return cycle(dir, n, hasUnread, hasUnread(cur()) ? tr('No other unread replies') : tr('No unread replies'), list, true);
+    if (b === 'a') return cycle(dir, n, attention, tr('No other sessions need attention'), list, true);
+    const done = c => statusOf(c) === 'done' || (statusOf(c) === 'saved' && c.lastStatus === 'done');
+    return cycle(dir, n, done, tr('No other completed sessions'), list, true);
   }
   if (a === "'") {
     if (!b) return 'wait';
@@ -2351,6 +2389,7 @@ localize(() => {
     ['{ }   gT gt', tr('Previous / next project')],
     ['h j k l   w b   0 $   gg G', tr('Move by direction (optional count) · Reading order · Row ends · First / last')],
     [']a [a   ]d [d', tr('Jump across projects to a card that needs attention (including errors) or a finished turn')],
+    [']u [u', tr('Next / previous unread reply across projects · Enter to read or i to interact')],
     ['s   /   n N', tr('Jump by letter · Find a card · Next / previous match')],
     ["m{a}   '{a}   ⌃o ⌃i", tr('Set mark · Jump back (uppercase across projects) · Jump history')],
     ['o O   Space n', tr('New session below / above')],
@@ -2411,14 +2450,20 @@ function helpGroups() {
 }
 
 function renderSideHeader(el, head) {
-  const { w, ws, waiting, folded } = head, on = !plugins.visible && ws === state.ws;
+  const { w, ws, waiting, unread, folded } = head, on = !plugins.visible && ws === state.ws;
   const shown = shownPaths(state).includes(ws);
   classes(el, `row ws${on ? ' on' : ''}${shown ? '' : ' layer-off'}`);
   if (el.title !== tilde(w.path)) el.title = tilde(w.path);
   const badge = waiting && !(sideModel.filtered && waiting === head.count);
   const countLabel = sideModel.filtered ? tr('Matching sessions, including archived ones') : tr('Cards on the canvas');
   setHtml(el, `<button class="project-fold" title="${tr('{0}project list · za', folded ? tr('Expand') : tr('Fold'))}" aria-expanded="${!folded}">${folded ? '▸' : '▾'}</button><span class="t workspace-name" style="--ws-color:${esc(w.color)}">${esc(w.name)}</span>`
-    + (badge ? `<span class="s-waiting" title="${tr('Pending')}">● ${waiting}</span>` : '') + `<span class="a" title="${countLabel}">${head.count}</span>${eyeButton(esc(w.name), shown)}`);
+    + (badge ? `<span class="s-waiting" title="${tr('Pending')}">● ${waiting}</span>` : '')
+    + (unread && sideModel.status !== 'unread' ? unreadIcon(tr('{0} unread', unread), unread) : '')
+    + `<span class="a" title="${countLabel}">${head.count}</span>${eyeButton(esc(w.name), shown)}`);
+}
+
+function unreadIcon(label, count = '') {
+  return `<span class="s-unread" role="img" title="${esc(label)}" aria-label="${esc(label)}">${icon('mail', 14)}${count}</span>`;
 }
 
 function renderSideCard(el, row) {
@@ -2436,6 +2481,7 @@ function renderSideCard(el, row) {
   setHtml(el, `<span class="s-${status}" title="${label}">${isNote(c) ? '◇' : ['saved', 'planned'].includes(status) ? '◌' : '●'}</span>`
     + `<span class="t">${esc(title)}</span>${c.deliveryPending ? `<em>${tr('Verify')}</em>` : c.draft ? `<em>${tr('D')}</em>` : ''}`
     + questionBadge(snaps.get(c.id))
+    + (hasUnread(c) ? unreadIcon(replyLabel(c, status)) : '')
     + (old ? `<span class="a">${tr('Archive · {0}', esc(['note','planned','saved'].includes(status) ? age(c.archivedAt) : label))}</span>`
       : isNote(c) ? `<span class="a">${tr('Note')}</span>` : agentName(c)) + menuButton(title));
 }
@@ -2458,16 +2504,11 @@ function renderSide(navigating) {
   if (sideMenu.open) updateCounts(sideMenu, sideModel.counts);
 }
 
-function age(at) {
-  const min = Math.floor((Date.now() - (at || Date.now())) / 60000);
-  return min < 1 ? tr('Just now') : min < 60 ? tr('{0}m ago', min) : min < 1440 ? tr('{0}h ago', Math.floor(min / 60)) : tr('{0}d ago', Math.floor(min / 1440));
-}
-
 function cardContent(card, status, folded) {
   if (folded) {
     const group = members(state, card);
     return '<div class="body stack">' + group.slice(0, 5).map(c =>
-      `<div><span class="s-${statusOf(c)}">●</span> ${questionBadge(snaps.get(c.id))}${esc(titleOf(c))}${c.draft ? ` ${tr('· Draft')}` : ''}</div>`).join('')
+      `<div>${hasUnread(c) ? replyTime(c.completedAt, replyLabel(c), true) : ''}<span class="s-${statusOf(c)}">●</span> ${questionBadge(snaps.get(c.id))}${esc(titleOf(c))}${c.draft ? ` ${tr('· Draft')}` : ''}</div>`).join('')
       + (group.length > 5 ? `<div class="dim">${tr('{0} more', group.length-5)}</div>` : '') + '</div>';
   }
   if (isNote(card)) {
@@ -2567,7 +2608,9 @@ function renderCards(board, r, navigating) {
     const group = groupOf(state, card), folded = isCover(state, card);
     const stack = folded ? members(state, card) : [];
     const waiting = stack.filter(attention).length;
+    const unread = stack.filter(hasUnread).length;
     const status = waiting ? 'waiting' : statusOf(card);
+    const reply = folded ? (unread ? tr('{0} unread', unread) : '') : replyLabel(card, status);
     const snap = folded ? null : snaps.get(card.id);
     classes(el, `card ${status}` + (card.id === state.cur ? ' cur' : '') + (rt.search && matches(card, rt.search) ? ' hit' : '')
       + (selected.has(card) ? ' picked' : '') + (folded ? ' folded' : '') + (card.deliveryPending ? ' needs-check' : '')
@@ -2576,6 +2619,7 @@ function renderCards(board, r, navigating) {
     const title = folded ? group.name : titleOf(originals.get(card.id));
     const session = !folded && !isNote(card) && !isConsensus(card);
     const label = title + (session ? ' · ' + card.agent : '') + ' · ' + LABEL[status]
+      + (reply ? ' · ' + reply : '')
       + (snap?.pendingQuestions ? ' · ' + questionLabel(snap.pendingQuestions) : '');
     if (el.label !== label) { el.label = label; el.setAttribute('aria-label', label); }
     motion.position(el, card);
@@ -2591,11 +2635,19 @@ function renderCards(board, r, navigating) {
       + (flashOf[card.id] ? `<span class="flash">${flashOf[card.id]}</span>` : '')
       + (selected.has(card) ? '<span class="checkmark">✓</span>' : '');
     const count = counts.get(card.id) || 0;
+    const chip = folded
+      ? [stack.length + ' ' + tr('cards'), waiting && tr('{0} pending', waiting), unread && `<span class="s-unread">${esc(reply)}</span>`].filter(Boolean).join(' · ')
+      : statusChip(status, badge(card, status)) + questionBadge(snap);
+    let meta = folded ? `<div class="meta">${tr('{0} expand · {1} select group', esc(shortcut('canvas.read')), esc(shortcut('canvas.group')))}</div>`
+      : `<div class="meta">${isNote(card) ? 'Markdown' : agentName(card)}${lineage}${group ? ' · <span class="group-tag">' + esc(group.name) + '</span>' : ''}${card.branch ? ' · ' + esc(card.branch) : ''}${before}</div>`;
+    const link = session && projectsWithNotes.has(card.ws) && supported(card) ? port(count) : '';
+    if (session && (reply || link)) {
+      const stamp = reply ? replyTime(card.completedAt, reply, hasUnread(card)) : '';
+      meta = `<div class="session-info">${meta}${stamp}${link}</div>`;
+    }
     const html = (!folded && isConsensus(card) ? noteBody(card, files.get(card.id), count, title)
       : `<div class="head card-head${session ? ' session-head' : ''}"><span class="title">${folded ? '▸ ' : ''}${esc(title)}</span>`
-      + `<span class="st s-${status}">${folded ? stack.length + ` ${tr('cards')}` + (waiting ? ' · ' + waiting + ` ${tr('Pending')}` : '') : statusChip(status, badge(card, status)) + questionBadge(snap)}</span>`
-      + (folded ? `<div class="meta">${tr('{0} expand · {1} select group', esc(shortcut('canvas.read')), esc(shortcut('canvas.group')))}</div>`
-        : `<div class="meta">${isNote(card) ? 'Markdown' : agentName(card)}${lineage}${group ? ' · <span class="group-tag">' + esc(group.name) + '</span>' : ''}${card.branch ? ' · ' + esc(card.branch) : ''}${before}${projectsWithNotes.has(card.ws) && supported(card) ? port(count) : ''}</div>`)
+      + `<span class="st s-${status}">${chip}</span>${meta}`
       + '</div>'
       + (family ? `<div class="fork-map">${family}</div>` : '')
       + (issue ? `<div class="agent-warning">${esc(issue)}</div>` : '')
@@ -2735,9 +2787,17 @@ function renderGuide(cursorOnly = false) {
   if ($('where').title !== $('where').textContent) $('where').title = $('where').textContent;
   setText($('showcmd'), (rt.recording ? '● REC @' + rt.recording.name + '  ' : '')
     + (rt.visual ? `${tr('Selected')} ` + kb.selected().length + ` ${tr('cards')}　` : '') + display(rt.toks));
-  const { pending } = switcher.refresh(cursorOnly === true);
-  const showNext = pending && rt.mode === 'normal' && !sideMenu.open && !rt.help && !rt.pop && !rt.cmd && !keys.some(([key]) => key === shortcut('project.pending'));
-  setText($('waitn'), showNext ? shortcut('project.pending') + ` ${tr('Next pending')}` : '');
+  const { pending, unread } = switcher.refresh(cursorOnly === true);
+  const next = [];
+  if (rt.mode === 'normal' && !sideMenu.open && !rt.help && !rt.pop && !rt.cmd && !rt.toks.length) {
+    const hint = (id, label) => {
+      const key = shortcut(id, false, '');
+      if (key && !keys.some(([k]) => k === key)) next.push(key + ' ' + label);
+    };
+    if (pending) hint('project.pending', tr('Next pending'));
+    if (unread) hint('project.unread', tr('Unread'));
+  }
+  setText($('waitn'), next.join('　'));
   if (!dragLink?.moved) setText($('cmdp'), rt.help ? '' : rt.cmd || '');
   $('cmdi').style.display = rt.cmd && !rt.help ? 'block' : 'none';
   const hints = $('hints');
@@ -2877,6 +2937,7 @@ async function start() {
   const info = await invoke('init');
   agents = info.agents; userHome = info.userHome;
   if (info.state) Object.assign(state, fromLayout(info.state));
+  restoreReplies(all());
   state.language = normalizeLanguage(state.language);
   setLanguage(state.language);
   restoreFilter(state);

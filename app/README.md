@@ -42,11 +42,17 @@ The project color appears in the header and sidebar. Card labels identify agents
 
 The top session list includes archived sessions across projects, excluding notes and shared documents. **Pending** finds sessions requiring an answer, login, approval or attention after an error. **Running** includes starting and active work. A running Codex session can also have an unanswered question. Enter interaction and press `Shift ←` to answer it. Work Station counts tasks separately.
 
+Click **Unread** to see sessions with a new reply. Each card counts once and shows the age of its latest completed turn, for example **Unread · 3m ago**. Hover for the completion time. Vimber uses the CLI event time when available and otherwise estimates it from a change to **Turn complete**. Idle time alone never triggers an unread reply.
+
+Use `]u` and `[u` to jump across projects. This expands folded groups and restores archived cards. To read an archived result in place, use `Enter` in the session list. Selecting a card or locating it with `⌘Enter` keeps the reply unread. Opening it with `Enter`, connecting with `i` or following live output in the foreground marks it as read. Vimber saves this state across launches.
+
 In the sidebar enable **Sessions only** to hide notes and shared documents. Choose a quick status filter or open the filter menu. While the list has focus, `t` toggles session-only mode, `f` opens filters, `j/k` or arrows move, Enter applies and Esc cancels. Filtering does not modify projects or sessions. Use the eye to toggle project visibility, Option-click to show only one, and `:showall` to restore all. Hidden projects keep their processes and saved links. Hiding also affects [MCP access](MCP.md#scope-and-visibility).
 
 | Action | Shortcut |
 | --- | --- |
 | Next or previous pending session | `]a` or `[a` |
+| Next or previous unread reply | `]u` or `[u` |
+| Next or previous completed turn, including read replies | `]d` or `[d` |
 | Read, interact or zoom | Enter, `i` or `Z` |
 | Switch agent, Neovim or yazi in a session | `⌘i`, `⌘e` or `⌘y` |
 | Add a line in the agent prompt | `Shift Enter` |

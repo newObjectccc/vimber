@@ -68,7 +68,7 @@ test('a running card with several questions counts once in each filter, includin
   host.snaps.set('live', { pendingQuestions: 2 });
   host.snaps.set('shelf', { pendingQuestions: 1 });
   const strip = () => sessionIndex(state, host, false).counts;
-  assert.deepEqual(strip(), { all: 12, pending: 6, running: 3, archived: 2 });
+  assert.deepEqual(strip(), { all: 12, pending: 6, running: 3, unread: 0, archived: 2 });
   filter.apply('pending');
   assert.equal(model().counts.pending, 6);
   assert.deepEqual(model().groups.map(g => g.head.waiting), [3, 3]);
@@ -111,11 +111,16 @@ test('an offset note cannot reorder the sessions left behind by a filter', () =>
 
 test('status results and counts agree with the title bar across hidden projects and archived sessions', () => {
   const { state, host, filter, model, keys } = mixedSidebar();
+  for (const c of [...state.cards, ...state.archive]) {
+    if (['ok', 'live', 'shelfAsk', 'md', 'old-note', 'removed'].includes(c.id)) c.completedAt = 100;
+  }
   const all = sessionIndex(state, host, false).counts;
   const counts = model().counts;
   for (const [key, count] of Object.entries(all)) assert.equal(counts[key], count);
-  assert.deepEqual(all, { all: 12, pending: 4, running: 3, archived: 2 });
+  assert.deepEqual(all, { all: 12, pending: 4, running: 3, unread: 3, archived: 2 });
+  assert.deepEqual(model().groups.map(g => g.head.unread), [1, 2, 0]);
   for (const [scope, expected] of Object.entries({
+    unread: ['ok','live','shelfAsk'],
     pending: ['ask','failed','bad','shelfAsk'], running: ['boot','shelf','live'],
     archived: ['shelf','shelfAsk'], planned: ['todo','station'], saved: ['sleep'],
     done: ['ok'], starting: ['boot'], working: ['shelf','live'], exited: ['failed','normal'],

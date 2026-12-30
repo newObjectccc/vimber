@@ -12,6 +12,8 @@ Check the mode in the lower left before pressing a key. `Space w` means Space, t
 | `h j k l` | Select left, down, up or right |
 | `H J K L` | Move the selected card |
 | `]a` / `[a` | Next or previous card that needs attention |
+| `]u` / `[u` | Jump to the next or previous unread reply across projects. The reply stays unread. |
+| `]d` / `[d` | Next or previous completed turn, including replies you have read |
 | `⌘K` | Search across projects. Enter reads, ⌘Enter locates |
 | `Enter` | Read the selected card |
 | `i` | Interact with the terminal |

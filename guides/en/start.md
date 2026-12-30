@@ -78,6 +78,10 @@ In the folder picker use `Tab` to descend, `Ctrl W` to go up and `Esc` to cancel
 
 Press `⌘K` to search sessions across projects. Choose **Pending** to see questions, approvals, login prompts and errors. **Running** includes work that is starting or in progress. A Codex session with two queued questions appears in both filters but counts once in each. Press `i` on that card, then `Shift ←` in Codex to answer without stopping the task.
 
+When a reply finishes in the background, the card shows **Unread · 3m ago**. Click **Unread** in the title bar to see all projects. Press `]` then `u` for the next unread reply, or `[u` for the previous one. Jumping expands groups and returns archived cards to the canvas. The reply stays unread until you open the card with `Enter` or connect with `i`.
+
+Hover over the time to see when the latest reply finished. Replies you follow live in the foreground count as read. New replies stay unread while you browse earlier output. The time appears only when Vimber can detect a completed turn.
+
 To review a result alongside the terminal, [open a local HTML report](keys.md#reports). To share requirements across sessions, [link a saved note](settings.md#notes).
 
 <a id="resume"></a>

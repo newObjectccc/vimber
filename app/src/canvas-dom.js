@@ -1,4 +1,4 @@
-import { tr } from './i18n.js';
+import { language, localize, tr } from './i18n.js';
 import { W, H, STEP, bbox } from './model.js';
 import { ansiToHtml, esc } from './ansi.js';
 
@@ -41,6 +41,16 @@ export function questionBadge(snap) {
   const label = questionLabel(count);
   const hint = snap.inputMode === 'question' ? tr('Answer in Codex') : tr('Enter interactive mode and press Shift + ← to answer');
   return `<span class="question-badge" title="${esc(label)} · ${esc(hint)}">${esc(label)}</span>`;
+}
+
+let completedTime;
+localize(() => {
+  completedTime = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+});
+
+export function replyTime(at, label, unread) {
+  const title = tr('Reply completed at {0}', completedTime.format(at));
+  return `<time class="reply-time${unread ? ' s-unread' : ''}" datetime="${new Date(at).toISOString()}" title="${esc(title)}">${esc(label)}</time>`;
 }
 
 // Idempotent writes matter here. Even assigning the same textContent replaces

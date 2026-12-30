@@ -41,8 +41,9 @@ function contentHtml(raw, source) {
 // This view has no dependency on a terminal or PTY. It can only read snapshots.
 // Every open or source switch invalidates requests made for the previous view.
 export class ReadView {
-  constructor(host, invoke) {
+  constructor(host, invoke, onLoaded) {
     this.invoke = invoke;
+    this.onLoaded = onLoaded;
     this.body = host.querySelector('#readScroll');
     this.output = host.querySelector('#readOutput');
     this.meta = host.querySelector('#readMeta');
@@ -157,6 +158,7 @@ export class ReadView {
     for (const [key, count] of this.earlyMoves.splice(0)) this.scroll(key, count);
     this.progress();
     if (this.pending && !log && this.follow && !this.query && !this.finding) this.load();
+    else this.onLoaded?.(card);
   }
 
   setText(value, source) {

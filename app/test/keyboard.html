@@ -94,6 +94,7 @@
             case 'spawn_agent': return { running: true };
             case 'edit_consensus': return 'vc-' + args.note.id + '-markdown';
             case 'attach': {
+              if (test.terminal.attachError) throw Error(test.terminal.attachError);
               const client = opened.push(args.target);
               clients.set(client, args.onData);
               const card = cards.find(c => 'vc-' + c.id === args.target);
@@ -201,6 +202,7 @@
                   activity: 1,
                   eventAt: 1,
                   branch: 'main',
+                  ...test.sessions?.[id],
                 };
               }),
             };
@@ -223,7 +225,7 @@
           case 'forget_fork':
             return;
           case 'read_scrollback':
-            return { text: cards.find((x) => x.id === args.id)?.screen || '', partial: false };
+            return { text: test.sessions?.[args.id]?.screen ?? cards.find((x) => x.id === args.id)?.screen ?? '', partial: false };
           case 'read_conversation':
             return { text: demoTurns.flatMap(t => t.messages.map(m =>
               '── ' + (m.role === 'user' ? '你' : 'codex') + ' ──\n' + m.text)).join('\n\n'), partial: false };
