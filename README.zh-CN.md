@@ -4,15 +4,24 @@
 
 [English](README.md) · [安装](#在-mac-上开始) · [插件](#安装和更新插件) · [截图](#桌面截图) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
 
+<a name="demo"></a>**36 秒演示** · 小票上，9 美分怎么变成了 10 美分？看四个 Codex 会话如何分工修复。
+
+https://github.com/user-attachments/assets/ef12e318-b0e5-4eb7-aaf2-31ff20c9fa4e
+
 我最初写 Vimber 是给自己用的。我习惯了 Vim，切换项目、看 Agent 的进度、回一句话，都希望双手能一直留在键盘上。
 
 Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的代码不多。平时我按 `Space w` 打开 **Work Station**，从 Linear 挑一条工单交给 Agent 开发。偶尔想看看 AI 到底改了什么，就按 `Space g` 打开 **Codediff**，逐块审阅代码。
 
 这套工具用下来挺稳定，也能满足我的日常需要，所以我决定把它开源。
 
+<details>
+<summary>查看示例画布和快捷键</summary>
+
 [![左栏按项目列出会话，右侧六张卡片展示进度。高亮边框标出当前会话。](docs/canvas.png)](guides/zh/start.md#session)
 
 *画面使用隔离的演示项目和模拟终端输出。[看原地答复动图](docs/media/canvas.gif) · [快捷键速查](guides/zh/keys.md) · [桌面完整手册](app/README.zh-CN.md)*
+
+</details>
 
 ## 在 Mac 上开始
 

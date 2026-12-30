@@ -4,15 +4,24 @@
 
 [简体中文](README.zh-CN.md) · [Install](#start-on-a-mac) · [Plugins](#install-and-update-plugins) · [Screenshots](#desktop-screenshots) · [Handbook](guides/README.md) · [Themes](#twelve-themes) · [Pocket](#continue-on-a-phone-or-tablet) · [Build a plugin](#build-a-plugin)
 
+<a name="demo"></a>**36-second demo** · Watch four Codex sessions fix a receipt that rounds 9¢ up to 10¢.
+
+https://github.com/user-attachments/assets/8f4fefbf-06ea-438e-a3ce-2e390d6a774f
+
 I built Vimber for myself. I’m a Vim user, and I wanted to keep both hands on the keyboard while switching projects, checking on an agent, or typing a quick reply.
 
 I built most of Vimber and its two plugins through vibe coding and wrote very little code by hand. I use `Space w` to open **Work Station**, pick an issue from Linear and hand it to an agent. When I want to see what the AI changed, I press `Space g` to open **Codediff** and review it one hunk at a time.
 
 Vimber has been reliable in my daily work and does what I need, so I decided to open source it.
 
+<details>
+<summary>Sample canvas and keyboard shortcuts</summary>
+
 [![Six sample sessions on a Vimber canvas, grouped by project in the sidebar. A bright border marks the selected card.](docs/canvas-en.png)](guides/en/start.md#session)
 
 *Isolated demo project with simulated CLI output. [Watch a reply in place](docs/media/canvas.gif) · [Look up a shortcut](guides/en/keys.md) · [Desktop reference](app/README.md)*
+
+</details>
 
 ## Start on a Mac
 
