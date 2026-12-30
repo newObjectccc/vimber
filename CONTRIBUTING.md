@@ -41,6 +41,18 @@ node test/native/official-plugins.mjs "$sandbox"
 
 E2E binaries execute test scripts. Keep them local. See [the desktop guide](app/README.md) for other workflows. Rebuild distribution binaries from clean sources using the [release guide](RELEASING.md).
 
+### Test first launch without a system tmux
+
+After the previous steps, set `VIMBER_FULL_LOCAL` to the absolute path of the verified Full ZIP you built locally. From `app/`, use a fresh directory to exercise its runtime with the test binary. The test uses a private socket, temporary home and a local stand-in for Pi. It checks the language switch, path entry, CLI rescan and reconnection to the same process.
+
+```sh
+first="$(mktemp -d)"
+ditto -x -k "$VIMBER_FULL_LOCAL" "$first"
+test_bin="$first/Vimber.app/Contents/MacOS/Vimber"
+cp "$VC_TEST_BINARY" "$test_bin"
+VC_TEST_BINARY="$test_bin" node test/native/first-session.mjs "$first"
+```
+
 ## Update the handbook
 
 Edit the [English and Chinese chapters](guides/README.md) together. Keep the section IDs aligned. After installing dependencies in `app/`, run the following from the repository root.

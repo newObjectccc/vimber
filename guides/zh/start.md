@@ -1,61 +1,64 @@
 # 在 Mac 上开始
 
-把项目放上画布，离开正在运行的终端，再接回同一张卡片。只管理会话时，桌面主程序就够用。需要接工单或审阅 Git 改动时，再安装对应驱动。
+第一次使用，建议在 Apple 芯片 Mac 上安装完整版。准备一个已登录的 Agent CLI，就可以用键盘打开项目、启动会话，再接回同一个终端。
+
+<a id="archives"></a>
+
+## 下载并打开 Vimber
+
+打开 [GitHub Releases](https://github.com/newObjectccc/vimber/releases)，在正式版的 **Assets** 下找以 `-full-arm64.zip` 结尾的文件。如果只有 **Source code**，请等桌面包发布，或[从源码构建](#build)。
+
+| 下载项 | 适用场景 |
+| --- | --- |
+| `Vimber-<版本>-full-arm64.zip` | **推荐。** 内含 tmux、Work Station 和 Codediff |
+| `Vimber-<版本>-arm64.zip` | 已有 tmux，想自己[选择插件](workflows.md#drivers) |
+| `Vimber-Plugin-Kit-<版本>.zip` | [开发插件](plugins.md)用的 Node.js 工具与示例，不含桌面程序 |
+
+下载 ZIP 和同一发行页的 `SHA256SUMS.txt`。在下载目录把以下文件名换成实际名称，比较同名条目的完整摘要。
+
+```sh
+shasum -a 256 Vimber-0.2.5-full-arm64.zip
+```
+
+核对一致后解压，把 `Vimber.app` 放入「应用程序」并打开。升级前先退出 Vimber，保留 `~/.vim-canvas/`。若摘要不符或 macOS 无法验证开发者，请停止安装并核对来源。带 `-local` 的测试包仅供本机构建者验证。
+
+<a id="ai"></a>
+
+## 让 AI 帮忙安装
+
+复制下面这段话给自己的 AI 助手。账号登录由你完成。
+
+```text
+请帮我在 Mac 上安装 Vimber。先确认是 Apple 芯片，并检查是否已安装。
+只从 https://github.com/newObjectccc/vimber/releases 选最新正式版的
+Vimber-<版本>-full-arm64.zip 和同版 SHA256SUMS.txt。
+核对摘要，解压后检查 Developer ID 签名和 macOS 安全评估。
+没有公开包、无权访问或校验失败就停下告诉我。不要绕过系统安全检查。
+安装或替换前问我，保留 ~/.vim-canvas/。完整版随附 tmux。
+优先用我已有的 Agent CLI。缺少时先问我用哪个，由我自己登录。
+最后带我用 :add 添加项目、按 o 创建会话、用 :plugins 核对两个插件。
+```
 
 <a id="tools"></a>
 
-## 准备本机工具
+## 准备一个 Agent CLI
 
-arm64 安装包适用于 Apple 芯片 Mac。先在平时用的登录终端检查 **tmux** 和一个已配置的 Agent CLI。下面以 Codex 为例，可以换成你自己的命令。
+首屏用 `Tab` 选择操作，`Enter` 确认。已找到 tmux 和 CLI 时，直接[添加项目](#session)。完整版优先使用本机的 tmux，找不到时使用随附版。只有精简版和源码构建需要自己准备 tmux，例如 `brew install tmux`。
+
+未检测到 CLI 时，可选「复制 AI 配置提示词」。也可以在日常终端里安装一个 CLI 并完成登录，再回 Vimber 选「重新检测」。以 Codex 为例，确认以下命令可用。
 
 ```sh
-tmux -V
 command -v codex
 codex --version
 ```
 
-用 Homebrew 可以执行 `brew install tmux`。请先单独启动 CLI，完成它自己的登录。Vimber 沿用这个账号和额度。需要编辑设置与共识时再装 Neovim，浏览文件时可选装 yazi。
-
-<a id="build"></a>
-
-## 从源码构建
-
-手头已有主仓源码时，从这里开始。准备 Xcode 命令行工具、稳定版 Rust 和 Node.js 22.14 或更新的 22.x。以下命令从仓库根目录执行，无需克隆其他仓库或持有发布密钥。
-
-```sh
-cd app
-npm ci --ignore-scripts
-npm run tauri -- build --bundles app -- --locked
-open src-tauri/target/release/bundle/macos/Vimber.app
-```
-
-这里构建的是纯主程序。新用户会看到空画布，老用户仍从 `~/.vim-canvas/` 读取已有项目。启动前请先关闭使用同一份数据的其他版本。
-
-<a id="archives"></a>
-
-## 选择安装包
-
-维护者发布 [Release](https://github.com/newObjectccc/vimber/releases) 后，按用途选择附件。GitHub 自动生成的源码压缩包仍需按上一步构建。
-
-| 文件 | 内容 |
-| --- | --- |
-| `Vimber-<版本>-arm64.zip` | 画布、便签与终端 |
-| `Vimber-<版本>-full-arm64.zip` | 主程序预装 Work Station 和 Codediff |
-| `Vimber-Plugin-Kit-<版本>.zip` | [插件开发](plugins.md)所需的 Node.js 工具与示例，不含桌面程序 |
-
-将 ZIP 和同一发行页的 `SHA256SUMS.txt` 放在一起。在下载目录把示例文件名换成实际文件名，逐字核对同名文件的完整摘要。
-
-```sh
-shasum -a 256 Vimber-0.2.5-arm64.zip
-```
-
-摘要不符就停止安装。核对后解压，把 Vimber 拖入「应用程序」再打开。遇到无法验证开发者的提示，先核对发布者和构建说明。本地签名的测试包可能没有经过 Apple 公证，也可以选择从已审阅的源码构建。
+Vimber 沿用 CLI 自己的账号和额度。需要编辑配置或共识时可装 Neovim，浏览文件可选装 yazi。
 
 <a id="language"></a>
 
 ## 先切换到中文
 
-未保存过语言偏好的用户会看到英文界面。在 **Settings → Language** 选择「简体中文」，或在画布输入 `:language zh-CN`。输入 `:language en` 切回英文。改动立即生效，重启后保留。项目名、草稿和终端输出保持原文。
+未保存过语言偏好的用户会看到英文界面。在首屏选择「简体中文」，在 **Settings → Language** 选择「简体中文」，或在画布输入 `:language zh-CN`。输入 `:language en` 切回英文。改动立即生效，重启后保留。项目名、草稿和终端输出保持原文。
 
 Work Station 1.5.0、Codediff 1.1.0 和 1.1.0 版任务来源会跟随主程序。如果插件仍显示旧语言，在 `:plugins` 核对个人安装和版本锁定。[Pocket 在手机上单独设置语言](pocket.md#language)。
 
@@ -99,6 +102,21 @@ Work Station 1.5.0、Codediff 1.1.0 和 1.1.0 版任务来源会跟随主程序�
 关闭再打开 Vimber，选中原卡片按 `i`。会话运行在 Vimber 的独立 tmux 服务中。只要 Mac 保持运行，退出应用后终端进程仍会继续。
 
 如果进程已经退出，支持恢复的 CLI 会先核对已保存的会话 ID、项目和本地记录。恢复对话无法重建进程里尚未保存的操作。可以先按 `Enter` 看预览，再决定是否接回。
+
+<a id="build"></a>
+
+## 从源码构建
+
+手头已有主仓源码时，从这里开始。准备 tmux、Xcode 命令行工具、稳定版 Rust 和 Node.js 22.14 或更新的 22.x。以下命令从仓库根目录执行，无需克隆其他仓库或持有发布密钥。
+
+```sh
+cd app
+npm ci --ignore-scripts
+npm run tauri -- build --bundles app -- --locked
+open src-tauri/target/release/bundle/macos/Vimber.app
+```
+
+这里构建的是纯主程序。新用户会看到项目引导，老用户仍从 `~/.vim-canvas/` 读取已有项目。启动前请先关闭使用同一份数据的其他版本。
 
 <a id="help"></a>
 

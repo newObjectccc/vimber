@@ -4,11 +4,15 @@ Follow one fictional release ticket through Work Station and Codediff. You can s
 
 <a id="drivers"></a>
 
-## Install the drivers
+## Install and update plugins
 
-The [full desktop](start.md#archives) includes both drivers. On a standalone build, open `:plugins` and install the signed `work-station-<version>.vimber` and `codediff-<version>.vimber` packages. Check the publisher, version and access before confirming. Both drivers run in the main window with host privileges.
+[Vimber Full](start.md#archives) includes **Work Station** and **Codediff**. On the canvas, type `:plugins` or press `Space` followed by uppercase `P`. Use `j` / `k` to move, `Enter` to open, `Tab` to move in a dialog and `⌘Enter` to confirm. Both official plugins run in the main window with host privileges. Review publisher, version and access.
 
-Press `Space w` to open Work Station or `Space g` to review a Git session. If you changed the leader, use `:work` or `:diff` instead. Confirm the driver is enabled if an entry is missing. An unsigned JSON development build cannot be installed as an official driver.
+1. **Install.** In the standalone build, choose **Get from GitHub** to preview the latest public stable release. Or choose **Install plugin…** and open a signed `work-station-<version>.vimber` or `codediff-<version>.vimber`. Use **Reinstall** for a removed bundled copy.
+2. **Update.** Press `u` to check bundled and local files by default. For public releases, choose **Update source → Use official GitHub → Save** for that plugin. You can enable checks at startup and every six hours. Choose **View update**, review and confirm. Unpin a pinned version first.
+3. **Offline updates.** If the repository is private, has no stable release or cannot be reached, use a local package. For an installed official plugin, choose **Update from file…**. For [community panels and task sources](plugins.md), use **Install plugin…** to open a `.vimber` file. To update, open the newer file with the same ID and review access.
+
+Press `Space w` to pick up Linear issues in Work Station or `Space g` to review Git changes in Codediff. You can also use `:work` or `:diff`. If an entry is missing, check whether the plugin is enabled.
 
 For bilingual controls, use Vimber 0.2.2 with Work Station 1.5.0, Codediff 1.1.0 and the 1.1.0 sources. Switch [the desktop language](start.md#language) once. Your ticket text, diffs and drafts keep their original language.
 

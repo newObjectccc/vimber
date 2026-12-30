@@ -56,12 +56,17 @@
         <h1>From ticket to staged change</h1>
         <div class="dek"><p>Follow one fictional release ticket through Work Station and Codediff. You can stop after reading the comments without sending a prompt or connecting a service.</p>
 </div>
-        <details class="toc-small"><summary>On this page</summary><a href="#drivers">Install the drivers</a><a href="#ticket">Try an offline ticket</a><a href="#delegate">Delegate or request review</a><a href="#diff">Stage only the intended hunk</a><a href="#sources">Connect a service</a></details>
+        <details class="toc-small"><summary>On this page</summary><a href="#drivers">Install and update plugins</a><a href="#ticket">Try an offline ticket</a><a href="#delegate">Delegate or request review</a><a href="#diff">Stage only the intended hunk</a><a href="#sources">Connect a service</a></details>
 
 
-        <div class="prose"><section id="drivers"><h2><a href="#drivers">Install the drivers</a></h2>
-<p>The <a href="start.html#archives">full desktop</a> includes both drivers. On a standalone build, open <code>:plugins</code> and install the signed <code>work-station-&lt;version&gt;.vimber</code> and <code>codediff-&lt;version&gt;.vimber</code> packages. Check the publisher, version and access before confirming. Both drivers run in the main window with host privileges.</p>
-<p>Press <code>Space w</code> to open Work Station or <code>Space g</code> to review a Git session. If you changed the leader, use <code>:work</code> or <code>:diff</code> instead. Confirm the driver is enabled if an entry is missing. An unsigned JSON development build cannot be installed as an official driver.</p>
+        <div class="prose"><section id="drivers"><h2><a href="#drivers">Install and update plugins</a></h2>
+<p><a href="start.html#archives">Vimber Full</a> includes <strong>Work Station</strong> and <strong>Codediff</strong>. On the canvas, type <code>:plugins</code> or press <code>Space</code> followed by uppercase <code>P</code>. Use <code>j</code> / <code>k</code> to move, <code>Enter</code> to open, <code>Tab</code> to move in a dialog and <code>⌘Enter</code> to confirm. Both official plugins run in the main window with host privileges. Review publisher, version and access.</p>
+<ol>
+<li><strong>Install.</strong> In the standalone build, choose <strong>Get from GitHub</strong> to preview the latest public stable release. Or choose <strong>Install plugin…</strong> and open a signed <code>work-station-&lt;version&gt;.vimber</code> or <code>codediff-&lt;version&gt;.vimber</code>. Use <strong>Reinstall</strong> for a removed bundled copy.</li>
+<li><strong>Update.</strong> Press <code>u</code> to check bundled and local files by default. For public releases, choose <strong>Update source → Use official GitHub → Save</strong> for that plugin. You can enable checks at startup and every six hours. Choose <strong>View update</strong>, review and confirm. Unpin a pinned version first.</li>
+<li><strong>Offline updates.</strong> If the repository is private, has no stable release or cannot be reached, use a local package. For an installed official plugin, choose <strong>Update from file…</strong>. For <a href="plugins.html">community panels and task sources</a>, use <strong>Install plugin…</strong> to open a <code>.vimber</code> file. To update, open the newer file with the same ID and review access.</li>
+</ol>
+<p>Press <code>Space w</code> to pick up Linear issues in Work Station or <code>Space g</code> to review Git changes in Codediff. You can also use <code>:work</code> or <code>:diff</code>. If an entry is missing, check whether the plugin is enabled.</p>
 <p>For bilingual controls, use Vimber 0.2.2 with Work Station 1.5.0, Codediff 1.1.0 and the 1.1.0 sources. Switch <a href="start.html#language">the desktop language</a> once. Your ticket text, diffs and drafts keep their original language.</p>
 </section>
 <section id="ticket"><h2><a href="#ticket">Try an offline ticket</a></h2>
@@ -129,7 +134,7 @@ npm run build</code></pre></div>
           <span><a href="plugins.html">Build a plugin</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#drivers">Install the drivers</a><a href="#ticket">Try an offline ticket</a><a href="#delegate">Delegate or request review</a><a href="#diff">Stage only the intended hunk</a><a href="#sources">Connect a service</a></nav></aside>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#drivers">Install and update plugins</a><a href="#ticket">Try an offline ticket</a><a href="#delegate">Delegate or request review</a><a href="#diff">Stage only the intended hunk</a><a href="#sources">Connect a service</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>

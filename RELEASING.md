@@ -10,6 +10,8 @@ The standalone desktop uses only this repository. It includes three source packa
 
 Use a clean checkout on Apple silicon with Node.js 22.14+ in the 22.x series, stable Rust, Xcode, Python 3 and tmux. Run the contributor checks. Ensure the three desktop version fields agree. Pocket has a separate version.
 
+Recommend **Full** to new users on Apple silicon. [The runtime builder](scripts/macos-tmux.mjs) downloads pinned source archives for tmux, libevent, utf8proc and jemalloc, verifies their SHA-256 digests and builds them with the system tools. For an offline build, set `VIMBER_RUNTIME_SOURCES` to a directory containing all four archives under their original filenames. The standalone build skips this step. Full signs the helper and library before the outer app and includes their license files.
+
 ```sh
 node -p 'require("./app/package.json").version'
 node -p 'require("./app/src-tauri/tauri.conf.json").version'
@@ -39,6 +41,8 @@ node scripts/macos-release.mjs local release "$WS_PACKAGE" "$DIFF_PACKAGE"
 
 Archives marked `-local` are for local testing. Use a separate data directory and tmux socket. Check that the standalone edition has no drivers, and that `Space w` and `Space g` work in the preloaded edition. Check both languages, previous profiles, overrides, custom key bindings, first launch, updates, uninstall and session recovery.
 
+Test Full without tmux on the login shell PATH. Confirm that the welcome screen detects the helper, lists a missing CLI, and lets you rescan after adding one. Start a session, quit and reconnect with `i`. The [first-session test](app/test/native/first-session.mjs) uses an isolated test app and a local stand-in for the CLI.
+
 ## Sign and notarize a public release
 
 Use [Apple Developer ID and notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). Configure a signing identity and `notarytool` profile in the local keychain. Only the public `VIMBER_TEAM_ID` is needed as an Actions variable.
@@ -58,6 +62,8 @@ Omit both package paths for a standalone release. Public mode submits to Apple, 
 ## Publish through GitHub
 
 The maintainer verifies the account, repository and reviewed commit, then separately creates and pushes the matching `vX.Y.Z` tag. Confirm the checked-out commit matches before creating a draft.
+
+Put the `-full-arm64.zip` download first in the notes, alongside its checksum, supported hardware, plugin versions and [first steps](guides/en/start.md). Publish signed plugin assets in their own repositories under stable version tags before advertising online installation. Test both `:plugins` downloads and `u` checks from the distributed build without GitHub credentials.
 
 ```sh
 set -e

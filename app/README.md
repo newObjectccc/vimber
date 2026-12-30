@@ -14,6 +14,8 @@ Titles, drafts, documents, paths, commands, Git output, tickets and CLI messages
 
 ## Install, build and upgrade
 
+[Download Vimber Full and set up your first session](../guides/en/start.md) · [Install and update plugins](../guides/en/workflows.md#drivers)
+
 Vimber and Pocket keep their existing application identifiers and pairing records. The Mac profile defaults to `~/.vim-canvas/`. After moving the app update any hard-coded executable paths in MCP client settings. Quit the running app normally before replacing it.
 
 For a source build use macOS, Xcode command line tools, Node.js 22.14+, stable Rust, tmux and at least one agent CLI on the login shell PATH. Install the CLI and complete its login and initial workspace confirmation in a terminal.

@@ -14,6 +14,8 @@
 
 在 Apple 芯片的 Mac 上打开一个干净的发布检出。需要 Node.js 22.14 或更高的 22.x、Rust stable、Xcode、Python 3 和 tmux。请先运行[贡献指南](CONTRIBUTING.zh-CN.md)的检查，确认三份桌面版本一致。不要把 Pocket 与桌面版本号绑在一起。
 
+首次使用推荐**完整版**。[运行时构建脚本](scripts/macos-tmux.mjs)下载固定版本的 tmux、libevent、utf8proc 和 jemalloc 源码，核对 SHA-256 后用系统工具构建。离线时将 `VIMBER_RUNTIME_SOURCES` 指向包含这四个原名压缩包的目录。精简版跳过此步骤。完整版随附许可文件，先签名辅助程序和动态库，再签整个应用。
+
 ```sh
 node -p 'require("./app/package.json").version'
 node -p 'require("./app/src-tauri/tauri.conf.json").version'
@@ -43,6 +45,8 @@ node scripts/macos-release.mjs local release "$WS_PACKAGE" "$DIFF_PACKAGE"
 
 本地 ZIP 带 `-local`，只供本机测试。安装验收请用隔离的数据目录和 tmux socket，确认裸版没有两个驱动，预装版能用 `Space w` 和 `Space g`，并确认首次启动、卸载、更新、已保存的快捷键和旧会话。不要覆盖在用的应用。
 
+用登录环境里找不到 tmux 的测试账号打开完整版。确认首屏能找到随附的 tmux，提示缺少 CLI，补齐后可重新检测。创建会话，退出再打开，用 `i` 接回。[首次会话测试](app/test/native/first-session.mjs)使用隔离的测试应用和本地模拟 CLI。
+
 ## 3. 对外分发前签名和公证
 
 配置 [Apple Developer ID 与公证](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。在本机钥匙串准备好签名身份和 `notarytool` 配置。仓库的 Actions 变量只需要公开团队编号 `VIMBER_TEAM_ID`。发布私钥、Apple 凭据和插件签名密钥都不要上传给 Actions。
@@ -60,6 +64,8 @@ node scripts/macos-release.mjs verify release "$tag"
 仅发纯主程序时省去最后两个包路径。`public` 会把应用提交给 Apple 公证，随后装订并校验证明。签名、团队编号、公证、系统评估或校验值有一项失败就停止。不要改名上传本机版。请在另一台干净的 Mac 上用实际下载的 ZIP 再验一次首次打开与插件安装。
 
 ## 4. GitHub Release
+
+把 `-full-arm64.zip` 下载放在发行说明最前面，列出校验值、适用硬件、插件版本和[首次使用步骤](guides/zh/start.md)。宣传在线安装前，两个插件仓库需各自发布带签名安装包的正式版，再从发行包实测无需 GitHub 凭据的 `:plugins` 下载和 `u` 更新检查。
 
 确认已登录预期发布账号、远端仓库和标签均正确。由维护者单独建立并推送对应已验收提交的 `vX.Y.Z` 标签。创建草稿前确认本次检出的提交与该标签一致，重新检查 `release/`，只上传验证过的目录。以下步骤需要发布权限，只有决定公开该版本时才执行。
 

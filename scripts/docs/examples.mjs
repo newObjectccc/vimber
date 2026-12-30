@@ -19,15 +19,29 @@ function examples(name) {
     read(new URL(`../../guides/${lang}/${name}.md`, import.meta.url)).matchAll(/^\x60{3}(\w+)\n([\s\S]*?)^\x60{3}$/gm),
     ([, kind, text]) => ({ kind, text })
   )
-  const english = blocks('en')
-  assert.deepEqual(blocks('zh'), english, name + ' examples differ between translations')
+  const code = lang => {
+    const all = blocks(lang)
+    if (name !== 'start') return all
+    const prompts = all.filter(b => b.kind === 'text')
+    assert.equal(prompts.length, 1, 'expected a localized setup prompt')
+    const readme = read(join(app, '..', lang === 'en' ? 'README.md' : 'README.zh-CN.md'))
+    const prompt = prompts[0].text
+    assert.ok(readme.includes('```text\n' + prompt + '```'), lang + ' setup prompt differs from README')
+    for (const term of ['https://github.com/newObjectccc/vimber/releases', '-full-arm64.zip', 'SHA256SUMS.txt', ':plugins'])
+      assert.ok(prompt.includes(term), 'missing ' + term)
+    return all.filter(b => b.kind !== 'text')
+  }
+  const english = code('en')
+  assert.deepEqual(code('zh'), english, name + ' examples differ between translations')
   return kind => english.filter(b => b.kind === kind).map(b => b.text)
 }
 
 // Keep copyable install examples aligned with the desktop release and both READMEs.
 const version = JSON.parse(read(join(app, 'package.json'))).version
 const archives = examples('start')('sh')
-assert.ok(archives.some(block => block.includes('shasum -a 256 Vimber-' + version + '-arm64.zip')))
+const build = archives.find(block => block.includes('npm run tauri'))
+assert.ok(build, 'missing desktop build instructions')
+assert.ok(archives.some(block => block.includes('shasum -a 256 Vimber-' + version + '-full-arm64.zip')))
 const settings = examples('settings')
 const [appearance, , shortcuts] = settings('conf')
 const [aider] = JSON.parse(settings('json')[0])
@@ -95,7 +109,7 @@ const plugins = examples('plugins')
 for (const file of ['README.md', 'README.zh-CN.md']) {
   const readme = read(join(app, '..', file))
   assert.ok(readme.includes(plugins('sh')[0]), file + ' counter instructions differ from the tutorial')
-  assert.ok(readme.includes(archives[1]), file + ' build instructions differ from the tutorial')
+  assert.ok(readme.includes(build), file + ' build instructions differ from the tutorial')
 }
 
 function checkPanel(source, action, english, chinese) {

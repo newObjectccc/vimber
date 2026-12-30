@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Get started · Vimber</title>
-  <meta name="description" content="Put a project on the canvas, leave a terminal running, then return to the same session. The desktop app works on its own. Add the two drivers when you want tickets and Git review.">
+  <meta name="description" content="On an Apple silicon Mac, start with Vimber Full and one agent CLI you are signed in to. Open a project, start your first session and reconnect to the same terminal using the keyboard.">
   <link rel="alternate" hreflang="zh-CN" href="zh/start.html">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
@@ -54,55 +54,58 @@
       <article>
         <div class="chapter-mark">01 &nbsp; / &nbsp; Get started</div>
         <h1>Start on a Mac</h1>
-        <div class="dek"><p>Put a project on the canvas, leave a terminal running, then return to the same session. The desktop app works on its own. Add the two drivers when you want tickets and Git review.</p>
+        <div class="dek"><p>On an Apple silicon Mac, start with Vimber Full and one agent CLI you are signed in to. Open a project, start your first session and reconnect to the same terminal using the keyboard.</p>
 </div>
-        <details class="toc-small"><summary>On this page</summary><a href="#tools">Check your tools</a><a href="#build">Build from source</a><a href="#archives">Choose an archive</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#help">If something is missing</a></details>
+        <details class="toc-small"><summary>On this page</summary><a href="#archives">Download and open Vimber</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#build">Build from source</a><a href="#help">If something is missing</a></details>
 
 
-        <div class="prose"><section id="tools"><h2><a href="#tools">Check your tools</a></h2>
-<p>Use an Apple silicon Mac for the arm64 packages. In your regular login shell, check that <strong>tmux</strong> and at least one configured agent CLI can start. Use your own CLI in place of Codex.</p>
-<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>tmux -V
-command -v codex
-codex --version</code></pre></div>
-<p>Homebrew users can run <code>brew install tmux</code>. Open the CLI once and complete its own sign-in. Vimber uses that account and its existing usage limits. Neovim is optional for settings and shared notes. Yazi is optional for file browsing.</p>
-</section>
-<section id="build"><h2><a href="#build">Build from source</a></h2>
-<p>Start here if you have the Vimber repository. Install Xcode Command Line Tools, stable Rust and Node.js 22.14 or a newer 22.x. Run this from the repository root. No plugin checkout or release key is needed.</p>
-<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>cd app
-npm ci --ignore-scripts
-npm run tauri -- build --bundles app -- --locked
-open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
-<p>This builds the standalone desktop. A fresh install will have an empty canvas. An existing profile opens its saved projects from <code>~/.vim-canvas/</code>. Close any other running build that uses that profile first.</p>
-</section>
-<section id="archives"><h2><a href="#archives">Choose an archive</a></h2>
-<p>When the maintainer publishes a <a href="https://github.com/newObjectccc/vimber/releases">release</a>, choose an asset for your task. A GitHub source archive still requires the build above.</p>
+        <div class="prose"><section id="archives"><h2><a href="#archives">Download and open Vimber</a></h2>
+<p>Under <strong>Assets</strong> on a stable <a href="https://github.com/newObjectccc/vimber/releases">GitHub Release</a>, look for the file ending in <code>-full-arm64.zip</code>. If you see only <strong>Source code</strong>, wait for a desktop package or <a href="#build">build from source</a>.</p>
 <div class="table-scroll"><table><thead>
 <tr>
-<th>Asset</th>
-<th>Contents</th>
+<th>Download</th>
+<th>When to choose it</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>Vimber-&lt;version&gt;-arm64.zip</code></td>
-<td>Desktop canvas, notes and terminals</td>
+<td><code>Vimber-&lt;version&gt;-full-arm64.zip</code></td>
+<td><strong>Recommended.</strong> Includes tmux, Work Station and Codediff</td>
 </tr>
 <tr>
-<td><code>Vimber-&lt;version&gt;-full-arm64.zip</code></td>
-<td>Desktop with Work Station and Codediff</td>
+<td><code>Vimber-&lt;version&gt;-arm64.zip</code></td>
+<td>You have tmux and want to <a href="workflows.html#drivers">choose your plugins</a></td>
 </tr>
 <tr>
 <td><code>Vimber-Plugin-Kit-&lt;version&gt;.zip</code></td>
-<td>Node.js tools and examples for <a href="plugins.html">plugin authors</a>, no desktop</td>
+<td>Node.js tools and samples for <a href="plugins.html">plugin authors</a>, no desktop app</td>
 </tr>
 </tbody>
 </table></div>
-<p>Place the ZIP next to that release’s <code>SHA256SUMS.txt</code>. In the download directory, replace the example filename and compare the entire digest with the entry for that exact file.</p>
-<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.5-arm64.zip</code></pre></div>
-<p>Stop if the values differ. Unzip the verified archive, move Vimber to Applications, then open it. For an unidentified developer warning, check the publisher and build notes first. A locally signed test build may lack Apple notarization. You can build from the reviewed source above.</p>
+<p>Download the ZIP and <code>SHA256SUMS.txt</code> from the same release. In the download directory, substitute the actual filename and compare the full digest with the entry for that exact file.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.5-full-arm64.zip</code></pre></div>
+<p>If the digest matches, unzip the archive, move <code>Vimber.app</code> into Applications and open it. To upgrade, quit Vimber first and keep <code>~/.vim-canvas/</code>. Stop if the digest differs or macOS cannot verify the developer. Files marked <code>-local</code> are for testing on the build machine only.</p>
+</section>
+<section id="ai"><h2><a href="#ai">Ask your AI assistant to install Vimber</a></h2>
+<p>Copy this prompt to your assistant. Sign in yourself when prompted.</p>
+<div class="snippet"><div class="code-kind"><small>TEXT</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>Help me install Vimber on my Mac. Check for Apple silicon and an existing copy.
+Use only the latest stable release at https://github.com/newObjectccc/vimber/releases
+and its Vimber-&lt;version&gt;-full-arm64.zip and SHA256SUMS.txt.
+Check the digest, then verify the extracted app’s Developer ID and Gatekeeper assessment.
+Stop if the release is unavailable, private or fails verification. Keep Mac security on.
+Ask before installing or replacing anything. Preserve ~/.vim-canvas/. Full includes tmux.
+Use my existing agent CLI. If missing, ask which I want. Leave sign-in to me.
+Guide me through :add, starting a session with o, and checking both plugins in :plugins.</code></pre></div>
+</section>
+<section id="tools"><h2><a href="#tools">Prepare one agent CLI</a></h2>
+<p>Use <code>Tab</code> to move and <code>Enter</code> to select on the welcome screen. If both tmux and an agent CLI are detected, <a href="#session">add a project</a>. Full uses your existing tmux when available and falls back to its bundled copy. For a standalone or source build, install tmux yourself, for example with <code>brew install tmux</code>.</p>
+<p>If no CLI is found, choose <strong>Copy setup prompt for AI</strong> for help. Or install one CLI and sign in from your usual terminal, then choose <strong>Rescan</strong> in Vimber. To check for Codex, for example, run the following commands.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>command -v codex
+codex --version</code></pre></div>
+<p>Vimber uses the CLI’s account and usage limits. Neovim is optional for settings and shared notes. Yazi is optional for file browsing.</p>
 </section>
 <section id="language"><h2><a href="#language">Choose your language</a></h2>
-<p>The desktop opens in English if you have no saved preference. Use <strong>Settings → Language → 简体中文</strong> or enter <code>:language zh-CN</code> on the canvas. Use <code>:language en</code> to switch back. Changes apply immediately and persist across launches. Project names, drafts and terminal output keep their original text.</p>
+<p>The desktop opens in English if you have no saved preference. Choose <strong>简体中文</strong> on the welcome screen, use <strong>Settings → Language → 简体中文</strong> or enter <code>:language zh-CN</code> on the canvas. Use <code>:language en</code> to switch back. Changes apply immediately and persist across launches. Project names, drafts and terminal output keep their original text.</p>
 <p>Work Station 1.5.0, Codediff 1.1.0 and the 1.1.0 source packages follow the desktop. If a plugin still uses the old language, check personal installs and version pins in <code>:plugins</code>. <a href="pocket.html#language">Pocket has a separate preference</a>.</p>
 </section>
 <section id="session"><h2><a href="#session">Open your first session</a></h2>
@@ -132,6 +135,14 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
 <p>Close and reopen Vimber. Select the same card and press <code>i</code>. Vimber keeps live sessions in its own tmux server. While the Mac is running, disconnecting the app leaves the terminal process running.</p>
 <p>An exited process is different. Vimber checks the saved session ID, project and available local history for supported CLIs. A resumed conversation cannot restore unsaved process state. Use <code>Enter</code> to inspect the preview before deciding to resume.</p>
 </section>
+<section id="build"><h2><a href="#build">Build from source</a></h2>
+<p>Start here if you have the Vimber repository. Install tmux, Xcode Command Line Tools, stable Rust and Node.js 22.14 or a newer 22.x. Run this from the repository root. No plugin checkout or release key is needed.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>cd app
+npm ci --ignore-scripts
+npm run tauri -- build --bundles app -- --locked
+open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
+<p>This builds the standalone desktop. A fresh install will have a welcome screen. An existing profile opens its saved projects from <code>~/.vim-canvas/</code>. Close any other running build that uses that profile first.</p>
+</section>
 <section id="help"><h2><a href="#help">If something is missing</a></h2>
 <ul>
 <li><strong>Empty CLI list.</strong> Check the login shell’s PATH and start the CLI there. Reopen Vimber after a PATH or proxy change. Already running processes keep their old environment.</li>
@@ -145,7 +156,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
           <span><a href="settings.html">Configuration</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#tools">Check your tools</a><a href="#build">Build from source</a><a href="#archives">Choose an archive</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#help">If something is missing</a></nav></aside>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#archives">Download and open Vimber</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#build">Build from source</a><a href="#help">If something is missing</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>

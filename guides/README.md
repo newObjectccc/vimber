@@ -24,6 +24,8 @@ open docs/zh/index.html
 
 | English | 简体中文 |
 | --- | --- |
+| [Download Vimber Full](en/start.md#archives) · [AI setup prompt](en/start.md#ai) | [下载完整版](zh/start.md#archives) · [AI 安装提示词](zh/start.md#ai) |
+| [Install and update plugins](en/workflows.md#drivers) | [安装和更新插件](zh/workflows.md#drivers) |
 | [Switch the desktop language](en/start.md#language) · [Pocket language](en/pocket.md#language) | [桌面切换中文](zh/start.md#language) · [更改手机语言](zh/pocket.md#language) |
 | [Create a folder on Mac](en/start.md#session) · [Add from Pocket](en/pocket.md#projects) | [新建项目目录](zh/start.md#session) · [从手机添加项目](zh/pocket.md#projects) |
 | [Answer queued Codex questions](en/start.md#pending) | [回答 Codex 待答问题](zh/start.md#pending) |

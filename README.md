@@ -1,8 +1,14 @@
 # <img src="docs/assets/mark.svg" width="40" align="absmiddle" alt="Four session cards on the Vimber canvas"> Vimber
 
-**Run agent terminals side by side on a Mac.** Find the conversation that needs an answer, zoom in with Vim keys and reply while tests keep running in another card. Return to the same tmux sessions when you reopen Vimber.
+**Manage agent terminals on a single macOS canvas with Vim keys.**
 
-[简体中文](README.zh-CN.md) · [Get started](#start-on-a-mac) · [Screenshots](#desktop-screenshots) · [Handbook](guides/README.md) · [Themes](#twelve-themes) · [Pocket](#continue-on-a-phone-or-tablet) · [Build a plugin](#build-a-plugin)
+[简体中文](README.zh-CN.md) · [Install](#start-on-a-mac) · [Plugins](#install-and-update-plugins) · [Screenshots](#desktop-screenshots) · [Handbook](guides/README.md) · [Themes](#twelve-themes) · [Pocket](#continue-on-a-phone-or-tablet) · [Build a plugin](#build-a-plugin)
+
+I built Vimber for myself. I’m a Vim user, and I wanted to keep both hands on the keyboard while switching projects, checking on an agent, or typing a quick reply.
+
+I built most of Vimber and its two plugins through vibe coding and wrote very little code by hand. I use `Space w` to open **Work Station**, pick an issue from Linear and hand it to an agent. When I want to see what the AI changed, I press `Space g` to open **Codediff** and review it one hunk at a time.
+
+Vimber has been reliable in my daily work and does what I need, so I decided to open source it.
 
 [![Six sample sessions on a Vimber canvas, grouped by project in the sidebar. A bright border marks the selected card.](docs/canvas-en.png)](guides/en/start.md#session)
 
@@ -10,23 +16,54 @@
 
 ## Start on a Mac
 
-Install tmux (`brew install tmux` with Homebrew) and sign in to at least one agent CLI in your login shell. [Build from source](#build-from-source) or check [Releases](https://github.com/newObjectccc/vimber/releases) for Apple silicon packages.
+**On Apple silicon, [get Vimber Full from Releases](https://github.com/newObjectccc/vimber/releases).** Choose the file ending in `-full-arm64.zip`. It includes tmux, Work Station and Codediff. Bring one agent CLI you’re signed in to, such as Codex or Claude Code.
 
-| Choose this file | What you get |
-| --- | --- |
-| `Vimber-<version>-arm64.zip` | Standalone desktop with projects, terminals, notes and session management |
-| `Vimber-<version>-full-arm64.zip` | The same app with signed Work Station and Codediff drivers |
-| `Vimber-Plugin-Kit-<version>.zip` | Tools, examples and guides for Node.js 22, without the desktop |
+1. Under **Assets** on the stable release, download the full ZIP and `SHA256SUMS.txt`. [Verify the ZIP](guides/en/start.md#archives), unzip it, move `Vimber.app` to Applications and open it.
+2. Use `Tab` and `Enter` on the welcome screen. Vimber checks for tmux and local CLIs. If no CLI is found, install one, sign in from Terminal and choose **Rescan**. For help, choose **Copy setup prompt for AI**.
 
-[Verify the ZIP](guides/en/start.md#archives) against `SHA256SUMS.txt`, unzip it and move Vimber to Applications. Upgrades use your existing `~/.vim-canvas/` profile. Check `:plugins` for personal installations or version pins that take precedence over bundled drivers.
+If you see only **Source code**, that page has no ready-to-install desktop app. Wait for a release or [build from source](#build-from-source).
 
-**Language.** Vimber opens in English by default. Choose **Settings → Language → 简体中文** or enter `:language zh-CN` on the canvas. Use `:language en` to switch back. Updated plugins follow the desktop. Project names, drafts and CLI output keep their original text.
+<details>
+<summary><strong>Copy this prompt to have your AI assistant help install Vimber</strong></summary>
+
+```text
+Help me install Vimber on my Mac. Check for Apple silicon and an existing copy.
+Use only the latest stable release at https://github.com/newObjectccc/vimber/releases
+and its Vimber-<version>-full-arm64.zip and SHA256SUMS.txt.
+Check the digest, then verify the extracted app’s Developer ID and Gatekeeper assessment.
+Stop if the release is unavailable, private or fails verification. Keep Mac security on.
+Ask before installing or replacing anything. Preserve ~/.vim-canvas/. Full includes tmux.
+Use my existing agent CLI. If missing, ask which I want. Leave sign-in to me.
+Guide me through :add, starting a session with o, and checking both plugins in :plugins.
+```
+
+</details>
+
+<details>
+<summary>Standalone app, developer tools and upgrades</summary>
+
+- Choose `Vimber-<version>-arm64.zip` if you have tmux and want to pick your plugins.
+- `Vimber-Plugin-Kit-<version>.zip` contains Node.js 22 tools for plugin authors. It has no desktop app.
+- To upgrade, quit Vimber, replace the app and keep `~/.vim-canvas/`. Personal installations and pinned versions take priority.
+- Use `:language zh-CN` to switch to Simplified Chinese or `:language en` to return to English. [Language settings](guides/en/start.md#language) also apply to recent plugins.
+
+</details>
+
+### Install and update plugins
+
+On the canvas, type `:plugins` or press `Space` followed by uppercase `P`. Use `j` / `k` to move, `Enter` to open and `⌘Enter` to confirm.
+
+- **Install** · Full includes both official plugins. In the standalone app, choose **Get from GitHub** or use **Install plugin…** to open a local `.vimber` file. Review its version and access before confirming.
+- **Update** · Press `u` and choose **View update** to review and confirm. Checks cover bundled and local files by default. To check public releases, select **Update source → Use official GitHub → Save** for that plugin.
+- **Offline or no public release** · Use **Update from file…** for official plugins. You can also [install and update community panels and task sources from files](guides/en/workflows.md#drivers).
 
 ### Your first session
 
 1. Type `:add ~/Projects/Atlas`. Enter adds the highlighted folder or creates it and missing parents if nothing matches. To create the exact name you typed, press `↑` from the first suggestion and choose **Create and add**. Press `o` to pick a CLI.
 2. Return with `⌘;`. Move with `h j k l`, press `Enter` to read, `i` to type or `Shift Z` to zoom in place. Press `?` on the canvas for help.
 3. Press `⌘K` to search across projects or `]a` to jump to the next session needing attention. A Codex session can be **Pending** and **Running** at once. Press `Shift ←` in its terminal to answer queued questions.
+
+While tests run in one card, you can reply in another. Quit and reopen Vimber on the same running Mac, select the original card and press `i` to [reconnect to its tmux session](guides/en/start.md#resume).
 
 **Catch up on replies.** Choose [Unread](guides/en/start.md#unread) or use `]u` and `[u` to visit new replies across projects. Selecting a card keeps it unread. Press `Enter` to read it or `i` to interact.
 

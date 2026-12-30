@@ -56,12 +56,17 @@
         <h1>从工单到暂存一处改动</h1>
         <div class="dek"><p>跟着一条虚构的发布工单试用 Work Station 和 Codediff。只想看看界面时，读完评论就可以停下，不必发出提示或连接外部服务。</p>
 </div>
-        <details class="toc-small"><summary>本页目录</summary><a href="#drivers">安装两个驱动</a><a href="#ticket">先读一条离线工单</a><a href="#delegate">直接委派，或另设验收</a><a href="#diff">只暂存选中的一块</a><a href="#sources">连接服务</a></details>
+        <details class="toc-small"><summary>本页目录</summary><a href="#drivers">安装和更新插件</a><a href="#ticket">先读一条离线工单</a><a href="#delegate">直接委派，或另设验收</a><a href="#diff">只暂存选中的一块</a><a href="#sources">连接服务</a></details>
 
 
-        <div class="prose"><section id="drivers"><h2><a href="#drivers">安装两个驱动</a></h2>
-<p><a href="start.html#archives">预装版</a>已经带上两个驱动。纯主程序里输入 <code>:plugins</code>，分别安装签名的 <code>work-station-&lt;版本&gt;.vimber</code> 和 <code>codediff-&lt;版本&gt;.vimber</code>。确认前核对发布者、版本和访问范围。两个驱动都在主窗口运行，拥有宿主级权限。</p>
-<p><code>Space w</code> 打开工作台，<code>Space g</code> 审阅 Git 会话。改过前缀时可以直接输入 <code>:work</code> 或 <code>:diff</code>。入口缺失时先看驱动是否启用。开发构建生成的未签名 JSON 无法作为官方驱动安装。</p>
+        <div class="prose"><section id="drivers"><h2><a href="#drivers">安装和更新插件</a></h2>
+<p><a href="start.html#archives">完整版</a>已经带有 <strong>Work Station</strong> 和 <strong>Codediff</strong>。在画布输入 <code>:plugins</code> 或按 <code>Space</code> 再按大写 <code>P</code>。用 <code>j</code> / <code>k</code> 选择操作，<code>Enter</code> 打开，<code>Tab</code> 在弹窗中切换，<code>⌘Enter</code> 确认。两个官方插件在主窗口运行，具有宿主权限，请核对发布者、版本和访问范围。</p>
+<ol>
+<li><strong>安装。</strong> 精简版可选「从 GitHub 获取」预览最新公开正式版。也可选「安装插件…」，打开已签名的 <code>work-station-&lt;版本&gt;.vimber</code> 或 <code>codediff-&lt;版本&gt;.vimber</code>。卸载过随附版时选「重新安装」。</li>
+<li><strong>更新。</strong> 按 <code>u</code> 默认只检查随附版和本机更新目录。要检查某个插件的公开发行版，选「更新源」→「使用官方 GitHub」→「保存」。可以选择启动时及每六小时自动检查。发现新版后选「查看更新」，核对后确认。锁定的版本需先解除锁定。</li>
+<li><strong>离线安装或更新。</strong> GitHub 仓库为私有、还没有正式发行版或网络不可用时，选择本机安装包。已安装的官方插件选「从文件更新…」。<a href="plugins.html">社区面板与任务来源</a>通过「安装插件…」选择 <code>.vimber</code> 文件，更新时选择同一标识的新版并核对权限。</li>
+</ol>
+<p><code>Space w</code> 打开 Work Station，可从 Linear 选工单。<code>Space g</code> 打开 Codediff 审阅 Git 改动。也可以输入 <code>:work</code> 或 <code>:diff</code>。入口缺失时，先看插件是否启用。</p>
 <p>使用 Vimber 0.2.2、Work Station 1.5.0、Codediff 1.1.0 和 1.1.0 版来源时，在<a href="start.html#language">桌面端切换语言</a>即可同步更新控件。工单正文、代码差异与草稿保持原文。</p>
 </section>
 <section id="ticket"><h2><a href="#ticket">先读一条离线工单</a></h2>
@@ -129,7 +134,7 @@ npm run build</code></pre></div>
           <span><a href="plugins.html">开发插件</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#drivers">安装两个驱动</a><a href="#ticket">先读一条离线工单</a><a href="#delegate">直接委派，或另设验收</a><a href="#diff">只暂存选中的一块</a><a href="#sources">连接服务</a></nav></aside>
+      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#drivers">安装和更新插件</a><a href="#ticket">先读一条离线工单</a><a href="#delegate">直接委派，或另设验收</a><a href="#diff">只暂存选中的一块</a><a href="#sources">连接服务</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>

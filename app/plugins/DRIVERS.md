@@ -11,9 +11,9 @@ Work Station and Codediff are independently installed and updated. A standalone 
 
 ## Install and update
 
-1. Open `:plugins` or `Space P`, click **Install plugin…** and select a signed `.vimber` file.
+1. Full includes both plugins. Open `:plugins` or press `Space P`. In the standalone build, choose **Get from GitHub** to preview the latest stable public release or **Install plugin…** to select a signed `.vimber` file.
 2. Check its name, publisher, version and access. Confirmation activates the sidebar item, command, shortcuts and Mac menu.
-3. Update from the same card. A mismatched ID, invalid signature, incompatible version or shortcut conflict leaves the current version in place. Installing a lower version explicitly offers rollback.
+3. Press `u` and choose **View update**, or select **Update from file…** on the same card. A mismatched ID, invalid signature, incompatible version or shortcut conflict leaves the current version in place. Installing a lower version explicitly offers rollback.
 4. Disabling or removing retains projects, documents, sessions, connections and settings. Disconnect sources separately when needed. Removed bundled drivers stay removed across restarts until restored.
 
 Vimber 0.2.2, Work Station 1.5.0 and Codediff 1.1.0 support live language changes. Use **Settings → Language** in Vimber. Both drivers follow the host. If a personal or pinned version takes precedence, check its version in the manager. Updating the desktop alone may leave an older driver selected.
@@ -21,7 +21,7 @@ Vimber 0.2.2, Work Station 1.5.0 and Codediff 1.1.0 support live language change
 Press `u` to check for updates, `j/k`, arrows or Tab to select, Enter to open and `⌘ Enter` to confirm. Installed official drivers opted into automatic checks are checked at startup and every six hours. Pin each independently. Pinning a bundled version stores a verified copy. Rollback to the preceding install also pins it.
 
 - Default checks look at bundled versions and `plugin-updates/` in the data directory. Use the exact ID or ID and version, e.g. `work-station.vimber` or `work-station-1.5.0.vimber`.
-- For optional public GitHub updates use `owner/repo`, a stable release tag like `v1.5.0` and matching signed assets. Checks use no personal Git credentials, scripts or source checkout.
+- Under **Update source**, choose **Use official GitHub** or enter a public `owner/repo`. Save to check its latest stable release. Choose **Local only** and save to stop network checks. Use a stable release tag like `v1.5.0` and matching signed assets. Checks use no personal Git credentials, scripts or source checkout.
 - The signed payload supports English `changes` and optional `changesZh`. Checks do not import new code. On confirmation the host validates signature, service, version, entry point and keys, then tries loading before replacement. Failures leave the current version intact.
 - Defer an update until idle to retain the approved package locally. Cancel even after restart. Vimber rechecks it after work finishes and the plugin page closes. Changing the source or uninstalling discards queued packages. Independent panels remain file-based with explicit permission grants.
 

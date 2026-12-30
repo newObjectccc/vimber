@@ -1,8 +1,14 @@
 # <img src="docs/assets/mark.svg" width="40" align="absmiddle" alt="Vimber 四张会话卡片"> Vimber
 
-**用 Vim 键位在一张 macOS 画布上管理多个 Agent 终端。** 一张卡片跑测试，另一张卡片等你确认。原地放大、答复再返回，旁边的任务继续在 tmux 里运行。重新打开 Vimber，还能接回原会话。
+**用 Vim 键位在一张 macOS 画布上管理多个 Agent 终端。**
 
-[English](README.md) · [上手](#在-mac-上开始) · [截图](#桌面截图) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [插件](#开发自己的插件)
+[English](README.md) · [安装](#在-mac-上开始) · [插件](#安装和更新插件) · [截图](#桌面截图) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
+
+我最初写 Vimber 是给自己用的。我习惯了 Vim，切换项目、看 Agent 的进度、回一句话，都希望双手能一直留在键盘上。
+
+Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的代码不多。平时我按 `Space w` 打开 **Work Station**，从 Linear 挑一条工单交给 Agent 开发。偶尔想看看 AI 到底改了什么，就按 `Space g` 打开 **Codediff**，逐块审阅代码。
+
+这套工具用下来挺稳定，也能满足我的日常需要，所以我决定把它开源。
 
 [![左栏按项目列出会话，右侧六张卡片展示进度。高亮边框标出当前会话。](docs/canvas.png)](guides/zh/start.md#session)
 
@@ -10,23 +16,54 @@
 
 ## 在 Mac 上开始
 
-先安装 tmux（Homebrew 用户可执行 `brew install tmux`），在登录终端中启动并登录至少一个 Agent CLI。可以[从源码构建](#从源码构建)，也可以到 [Releases](https://github.com/newObjectccc/vimber/releases) 查看 Apple 芯片 Mac 的可用安装包。
+**Apple 芯片 Mac 推荐 [在 Releases 下载完整版](https://github.com/newObjectccc/vimber/releases)**，文件名以 `-full-arm64.zip` 结尾。内含 tmux、Work Station 和 Codediff，无需编译 Vimber。你只需准备一个已登录的 Agent CLI，例如 Codex 或 Claude Code。
 
-| 选择的文件 | 包含的功能 |
-| --- | --- |
-| `Vimber-<版本>-arm64.zip` | 纯主程序，管理项目、终端、便签与会话 |
-| `Vimber-<版本>-full-arm64.zip` | 主程序和签名的 Work Station、Codediff 驱动 |
-| `Vimber-Plugin-Kit-<版本>.zip` | 插件工具、示例与文档，使用 Node.js 22，不含桌面应用 |
+1. 展开正式版的 **Assets**，下载完整版和 `SHA256SUMS.txt`。[核对后](guides/zh/start.md#archives)解压，把 `Vimber.app` 放进「应用程序」并打开。
+2. 首屏用 `Tab` 选「简体中文」，按 `Enter` 切换。Vimber 会检测 tmux 和本机 CLI。若没找到 CLI，在终端里安装并登录一个，再选「重新检测」。也可以选「复制 AI 配置提示词」。
 
-先对照 `SHA256SUMS.txt` [核对安装包](guides/zh/start.md#archives)，解压后拖入「应用程序」。升级时保留 `~/.vim-canvas/`。个人安装和版本锁定优先于随附驱动，版本与预期不符时可在 `:plugins` 核对。
+如果只有 **Source code**，说明该页没有可直接安装的桌面包。可以等正式版，或[从源码构建](#从源码构建)。
 
-**切换中文。** Vimber 默认显示英文。在 **Settings → Language** 选「简体中文」，或在画布输入 `:language zh-CN`。用 `:language en` 切回英文。新版插件跟随桌面，项目名、草稿和终端输出保留原文。
+<details>
+<summary><strong>让自己的 AI 帮忙安装，复制这段提示词</strong></summary>
+
+```text
+请帮我在 Mac 上安装 Vimber。先确认是 Apple 芯片，并检查是否已安装。
+只从 https://github.com/newObjectccc/vimber/releases 选最新正式版的
+Vimber-<版本>-full-arm64.zip 和同版 SHA256SUMS.txt。
+核对摘要，解压后检查 Developer ID 签名和 macOS 安全评估。
+没有公开包、无权访问或校验失败就停下告诉我。不要绕过系统安全检查。
+安装或替换前问我，保留 ~/.vim-canvas/。完整版随附 tmux。
+优先用我已有的 Agent CLI。缺少时先问我用哪个，由我自己登录。
+最后带我用 :add 添加项目、按 o 创建会话、用 :plugins 核对两个插件。
+```
+
+</details>
+
+<details>
+<summary>精简版、开发工具与升级</summary>
+
+- `Vimber-<版本>-arm64.zip` 适合已有 tmux、想自己挑插件的用户。
+- `Vimber-Plugin-Kit-<版本>.zip` 是插件开发工具，使用 Node.js 22，不含桌面应用。
+- 升级时先退出 Vimber，再替换应用，保留 `~/.vim-canvas/`。自己安装的插件和锁定的版本优先。
+- 输入 `:language zh-CN` 切换中文，`:language en` 切回英文。新版插件跟随[桌面语言](guides/zh/start.md#language)。
+
+</details>
+
+### 安装和更新插件
+
+在画布输入 `:plugins`，或先按 `Space`，再按大写 `P`。用 `j` / `k` 选择操作，`Enter` 打开，`⌘Enter` 确认。
+
+- **安装**　完整版已含两个官方插件。精简版可选「从 GitHub 获取」，也可以用「安装插件…」打开本机的 `.vimber` 文件。核对版本和权限后再确认。
+- **更新**　按 `u` 检查，选「查看更新」后确认。默认只查随附版和本机文件。要查官方发行版，在对应插件上选「更新源」→「使用官方 GitHub」→「保存」。
+- **离线或没有公开发行版**　官方插件可以选「从文件更新…」。社区面板和任务来源包也可[从文件安装和更新](guides/zh/workflows.md#drivers)。
 
 ### 第一个会话
 
 1. 输入 `:add ~/Projects/Atlas`。回车默认添加高亮目录。没有匹配时会创建目标和缺少的上级目录。想按输入的名称新建，从第一条候选按 `↑` 选择「创建并添加」。随后按 `o` 选择 CLI。
 2. 按 `⌘;` 回画布，用 `h j k l` 选卡，`Enter` 只读浏览，`i` 进入终端，`Shift Z` 原地放大。按 `?` 查看当前键位。
 3. 用 `⌘K` 跨项目搜索，或用 `]a` 跳到下一个待处理的会话。Codex 可以边运行边等你回答，同时出现在「待处理」和「进行中」。进入终端后按 `Shift ←` 回答排队的问题。
+
+一张卡片跑测试时，你可以在另一张卡片里回消息。只要 Mac 保持运行，退出再打开 Vimber，选中原卡片按 `i` 就能[接回原来的 tmux 会话](guides/zh/start.md#resume)。
 
 **查看新回复。** 点顶部的[「未读」](guides/zh/start.md#unread)，或用 `]u` 和 `[u` 跨项目跳转。仅选中卡片会保留未读，按 `Enter` 查看或按 `i` 成功接入后标为已读。
 

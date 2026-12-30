@@ -50,6 +50,18 @@ node test/native/official-plugins.mjs "$sandbox"
 
 测试二进制包含脚本执行入口，严禁对外分发。更多场景见[桌面手册](app/README.zh-CN.md)。对照[发行指南](RELEASING.zh-CN.md)从干净源码重新构建发布版。
 
+### 实测没有系统 tmux 的首次启动
+
+接上一步，将 `VIMBER_FULL_LOCAL` 指向自己在本机生成并验证过的完整版 ZIP 绝对路径。在 `app/` 下使用新目录解压，只替换临时副本里的测试程序。测试使用隔离的 socket、临时用户目录和本地模拟的 Pi，覆盖切换语言、输入项目路径、重新检测 CLI 以及接回同一个进程。
+
+```sh
+first="$(mktemp -d)"
+ditto -x -k "$VIMBER_FULL_LOCAL" "$first"
+test_bin="$first/Vimber.app/Contents/MacOS/Vimber"
+cp "$VC_TEST_BINARY" "$test_bin"
+VC_TEST_BINARY="$test_bin" node test/native/first-session.mjs "$first"
+```
+
 ## 更新双语手册
 
 成对修改[中英文原稿](guides/README.md)，保留相同的章节 ID。在 `app/` 装好依赖后，从主仓根目录运行以下命令。

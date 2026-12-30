@@ -1,6 +1,6 @@
 # Vimber
 
-[English](README.md)
+[English](README.md) · [下载完整版与首次设置](../guides/zh/start.md) · [安装和更新插件](../guides/zh/workflows.md#drivers)
 
 **切换语言**　Vimber 默认使用英文。在 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。输入 `:language en` 可切回英文。旧版没有保存过语言偏好时也会默认使用英文。Work Station 1.5.0、Codediff 1.1.0 和新版来源跟随桌面偏好。Pocket 在配对首页或「连接与权限」单独设置语言。切换不改动项目名、草稿和对话内容。
 

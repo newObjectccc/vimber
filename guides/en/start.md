@@ -1,61 +1,64 @@
 # Start on a Mac
 
-Put a project on the canvas, leave a terminal running, then return to the same session. The desktop app works on its own. Add the two drivers when you want tickets and Git review.
+On an Apple silicon Mac, start with Vimber Full and one agent CLI you are signed in to. Open a project, start your first session and reconnect to the same terminal using the keyboard.
+
+<a id="archives"></a>
+
+## Download and open Vimber
+
+Under **Assets** on a stable [GitHub Release](https://github.com/newObjectccc/vimber/releases), look for the file ending in `-full-arm64.zip`. If you see only **Source code**, wait for a desktop package or [build from source](#build).
+
+| Download | When to choose it |
+| --- | --- |
+| `Vimber-<version>-full-arm64.zip` | **Recommended.** Includes tmux, Work Station and Codediff |
+| `Vimber-<version>-arm64.zip` | You have tmux and want to [choose your plugins](workflows.md#drivers) |
+| `Vimber-Plugin-Kit-<version>.zip` | Node.js tools and samples for [plugin authors](plugins.md), no desktop app |
+
+Download the ZIP and `SHA256SUMS.txt` from the same release. In the download directory, substitute the actual filename and compare the full digest with the entry for that exact file.
+
+```sh
+shasum -a 256 Vimber-0.2.5-full-arm64.zip
+```
+
+If the digest matches, unzip the archive, move `Vimber.app` into Applications and open it. To upgrade, quit Vimber first and keep `~/.vim-canvas/`. Stop if the digest differs or macOS cannot verify the developer. Files marked `-local` are for testing on the build machine only.
+
+<a id="ai"></a>
+
+## Ask your AI assistant to install Vimber
+
+Copy this prompt to your assistant. Sign in yourself when prompted.
+
+```text
+Help me install Vimber on my Mac. Check for Apple silicon and an existing copy.
+Use only the latest stable release at https://github.com/newObjectccc/vimber/releases
+and its Vimber-<version>-full-arm64.zip and SHA256SUMS.txt.
+Check the digest, then verify the extracted app’s Developer ID and Gatekeeper assessment.
+Stop if the release is unavailable, private or fails verification. Keep Mac security on.
+Ask before installing or replacing anything. Preserve ~/.vim-canvas/. Full includes tmux.
+Use my existing agent CLI. If missing, ask which I want. Leave sign-in to me.
+Guide me through :add, starting a session with o, and checking both plugins in :plugins.
+```
 
 <a id="tools"></a>
 
-## Check your tools
+## Prepare one agent CLI
 
-Use an Apple silicon Mac for the arm64 packages. In your regular login shell, check that **tmux** and at least one configured agent CLI can start. Use your own CLI in place of Codex.
+Use `Tab` to move and `Enter` to select on the welcome screen. If both tmux and an agent CLI are detected, [add a project](#session). Full uses your existing tmux when available and falls back to its bundled copy. For a standalone or source build, install tmux yourself, for example with `brew install tmux`.
+
+If no CLI is found, choose **Copy setup prompt for AI** for help. Or install one CLI and sign in from your usual terminal, then choose **Rescan** in Vimber. To check for Codex, for example, run the following commands.
 
 ```sh
-tmux -V
 command -v codex
 codex --version
 ```
 
-Homebrew users can run `brew install tmux`. Open the CLI once and complete its own sign-in. Vimber uses that account and its existing usage limits. Neovim is optional for settings and shared notes. Yazi is optional for file browsing.
-
-<a id="build"></a>
-
-## Build from source
-
-Start here if you have the Vimber repository. Install Xcode Command Line Tools, stable Rust and Node.js 22.14 or a newer 22.x. Run this from the repository root. No plugin checkout or release key is needed.
-
-```sh
-cd app
-npm ci --ignore-scripts
-npm run tauri -- build --bundles app -- --locked
-open src-tauri/target/release/bundle/macos/Vimber.app
-```
-
-This builds the standalone desktop. A fresh install will have an empty canvas. An existing profile opens its saved projects from `~/.vim-canvas/`. Close any other running build that uses that profile first.
-
-<a id="archives"></a>
-
-## Choose an archive
-
-When the maintainer publishes a [release](https://github.com/newObjectccc/vimber/releases), choose an asset for your task. A GitHub source archive still requires the build above.
-
-| Asset | Contents |
-| --- | --- |
-| `Vimber-<version>-arm64.zip` | Desktop canvas, notes and terminals |
-| `Vimber-<version>-full-arm64.zip` | Desktop with Work Station and Codediff |
-| `Vimber-Plugin-Kit-<version>.zip` | Node.js tools and examples for [plugin authors](plugins.md), no desktop |
-
-Place the ZIP next to that release’s `SHA256SUMS.txt`. In the download directory, replace the example filename and compare the entire digest with the entry for that exact file.
-
-```sh
-shasum -a 256 Vimber-0.2.5-arm64.zip
-```
-
-Stop if the values differ. Unzip the verified archive, move Vimber to Applications, then open it. For an unidentified developer warning, check the publisher and build notes first. A locally signed test build may lack Apple notarization. You can build from the reviewed source above.
+Vimber uses the CLI’s account and usage limits. Neovim is optional for settings and shared notes. Yazi is optional for file browsing.
 
 <a id="language"></a>
 
 ## Choose your language
 
-The desktop opens in English if you have no saved preference. Use **Settings → Language → 简体中文** or enter `:language zh-CN` on the canvas. Use `:language en` to switch back. Changes apply immediately and persist across launches. Project names, drafts and terminal output keep their original text.
+The desktop opens in English if you have no saved preference. Choose **简体中文** on the welcome screen, use **Settings → Language → 简体中文** or enter `:language zh-CN` on the canvas. Use `:language en` to switch back. Changes apply immediately and persist across launches. Project names, drafts and terminal output keep their original text.
 
 Work Station 1.5.0, Codediff 1.1.0 and the 1.1.0 source packages follow the desktop. If a plugin still uses the old language, check personal installs and version pins in `:plugins`. [Pocket has a separate preference](pocket.md#language).
 
@@ -99,6 +102,21 @@ To review a result alongside the terminal, [open a local HTML report](keys.md#re
 Close and reopen Vimber. Select the same card and press `i`. Vimber keeps live sessions in its own tmux server. While the Mac is running, disconnecting the app leaves the terminal process running.
 
 An exited process is different. Vimber checks the saved session ID, project and available local history for supported CLIs. A resumed conversation cannot restore unsaved process state. Use `Enter` to inspect the preview before deciding to resume.
+
+<a id="build"></a>
+
+## Build from source
+
+Start here if you have the Vimber repository. Install tmux, Xcode Command Line Tools, stable Rust and Node.js 22.14 or a newer 22.x. Run this from the repository root. No plugin checkout or release key is needed.
+
+```sh
+cd app
+npm ci --ignore-scripts
+npm run tauri -- build --bundles app -- --locked
+open src-tauri/target/release/bundle/macos/Vimber.app
+```
+
+This builds the standalone desktop. A fresh install will have a welcome screen. An existing profile opens its saved projects from `~/.vim-canvas/`. Close any other running build that uses that profile first.
 
 <a id="help"></a>
 
