@@ -80,12 +80,26 @@ export class TerminalView {
     this.fitter = fit;
     this.target = target;
 
-    // A macOS IME may commit a symbol via insertText without a printable
-    // keydown. xterm marks *any* keydown as pending before its custom handler
-    // and then ignores that first input. Keep the Shift press off the textarea
-    // without cancelling it or changing shiftKey on the actual keystroke.
-    term.element.addEventListener('keydown', e => {
-      if (e.target === term.textarea && e.key === 'Shift' && !e.isComposing && e.keyCode !== 229) e.stopPropagation();
+    // A macOS IME may insert text before the keydown it belongs to. xterm drops
+    // that text while any earlier key is still down, and its later comparison of
+    // the textarea finds nothing new. Send it here and keep it out of the
+    // textarea so neither path sees it. Keys without an IME reach xterm as a
+    // keypress first, which already sent them.
+    let sent = false, settling = false;
+    term.element.addEventListener('keydown', () => { sent = false; }, true);
+    term.onKey(({ domEvent }) => { sent = domEvent.type === 'keypress'; });
+    // xterm sends a finished composition from a timer. This one, set after it,
+    // tells when text that follows the composition no longer has to wait.
+    term.element.addEventListener('compositionend', () => {
+      settling = true;
+      setTimeout(() => { settling = false; });
+    });
+    term.element.addEventListener('beforeinput', e => {
+      if (e.target !== term.textarea || e.inputType !== 'insertText' || !e.data || e.isComposing) return;
+      if (sent) { sent = false; return; }
+      e.preventDefault();
+      if (settling) setTimeout(() => term.input(e.data));
+      else term.input(e.data);
     }, true);
 
     // Host keymaps run once during window capture. Command belongs to the host.

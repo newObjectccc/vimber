@@ -282,23 +282,79 @@
     await hit('i');
     await wait(() => term.client != null && term.text().includes('24 个用例'), 'attach terminal');
     await check(await reject('deliver_draft', { target, token: ticket }), '预览后已有人接入，禁止写入');
-    // Some macOS IMEs commit punctuation without a printable keydown.
-    // Hold Shift across that commit and an ordinary Shift+/ keystroke.
+    // WebKit can hand over what a macOS IME committed before the keydown it
+    // belongs to, while the previous key or Shift is still down.
     const terminal = term.term, received = [];
     const listener = terminal.onData(data => received.push(data));
-    const shifted = (type, key, code, keyCode, shiftKey = true) => terminal.textarea.dispatchEvent(
-      new KeyboardEvent(type, { key, code, keyCode, shiftKey, bubbles: true, cancelable: true })
+    const press = (type, key, code, keyCode, shiftKey = false, metaKey = false) => terminal.textarea.dispatchEvent(
+      new KeyboardEvent(type, { key, code, keyCode, charCode: type === 'keypress' ? keyCode : 0, shiftKey, metaKey, bubbles: true, cancelable: true })
     );
+    const commit = (text, code) => {
+      document.execCommand('insertText', false, text);
+      press('keydown', text, code, 229);
+    };
+    const arrives = async (expected, label) => {
+      await pause(40);
+      await check(received.splice(0).join('') === expected && !rt.help, label);
+    };
     for (const [side, symbol, code, keyCode] of [['ShiftLeft', '？', 'Slash', 191], ['ShiftRight', '！', 'Digit1', 49]]) {
-      shifted('keydown', 'Shift', side, 16);
+      press('keydown', 'Shift', side, 16, true);
       await insert(symbol);
-      shifted('keyup', symbol, code, keyCode);
-      shifted('keydown', '?', 'Slash', 191);
-      shifted('keyup', '?', 'Slash', 191);
-      shifted('keyup', 'Shift', side, 16, false);
+      press('keyup', symbol, code, keyCode, true);
+      press('keydown', '?', 'Slash', 191, true);
+      press('keyup', '?', 'Slash', 191, true);
+      press('keyup', 'Shift', side, 16);
+    }
+    await arrives('？?！?', '左右 Shift 的首次输入法标点和后续英文问号各输入一次');
+    press('keydown', ' ', 'Space', 229);
+    commit('，', 'Comma');
+    press('keyup', ' ', 'Space', 32);
+    press('keyup', '，', 'Comma', 188);
+    commit('。', 'Period');
+    press('keyup', '。', 'Period', 190);
+    await arrives('，。', '空格没松开时的输入法逗号和随后的句号各输入一次');
+    press('keydown', ' ', 'Space', 229);
+    press('keydown', 'Shift', 'ShiftLeft', 16, true);
+    commit('？', 'Slash');
+    press('keyup', ' ', 'Space', 32, true);
+    press('keyup', '？', 'Slash', 191, true);
+    press('keyup', 'Shift', 'ShiftLeft', 16);
+    await arrives('？', '空格没松开又按 Shift 的问号输入一次');
+    const keyOf = letter => ['Key' + letter.toUpperCase(), letter.toUpperCase().charCodeAt(0), letter !== letter.toLowerCase()];
+    const release = letters => { for (const letter of letters) press('keyup', letter, ...keyOf(letter)); };
+    for (const letter of 'update') commit(letter, keyOf(letter)[0]);
+    release('update');
+    await arrives('update', '输入法英文模式快打，前键没松也不丢字');
+    // Without an IME, xterm sends lowercase on keydown and capitals on
+    // keypress. WebKit still inserts the capitals into the textarea.
+    for (const letter of 'UPdate') {
+      const [code, keyCode, shift] = keyOf(letter);
+      if (press('keydown', letter, code, keyCode, shift) && press('keypress', letter, code, letter.charCodeAt(0), shift)) document.execCommand('insertText', false, letter);
+    }
+    commit('，', 'Comma');
+    release('UPdate');
+    await arrives('UPdate，', '系统英文键盘快打不重复，紧接的输入法逗号不丢');
+    document.execCommand('insertText', false, '🙂');
+    await arrives('🙂', '不经按键的文字输入一次');
+    // WebKit fires keypress for Command shortcuts. xterm sends nothing for it.
+    press('keydown', 'Meta', 'MetaLeft', 91, false, true);
+    press('keypress', 'k', 'KeyK', 107, false, true);
+    document.execCommand('insertText', false, '🎉');
+    press('keyup', 'Meta', 'MetaLeft', 91);
+    await arrives('🎉', '⌘ 快捷键之后选的表情输入一次');
+    // xterm sends a composed word from a timer, after the text that follows it.
+    for (const held of [false, true]) {
+      press('keydown', ' ', 'Space', 229);
+      if (!held) press('keyup', ' ', 'Space', 32);
+      for (const type of ['compositionstart', 'compositionupdate', 'compositionend']) {
+        if (type === 'compositionend') terminal.textarea.value += '你好';
+        terminal.textarea.dispatchEvent(new CompositionEvent(type, { data: '你好', bubbles: true }));
+      }
+      commit('，', 'Comma');
+      press('keyup', '，', 'Comma', 188);
+      await arrives('你好，', '输入法先送字再单独送逗号，顺序不变' + (held ? '（空格没松开）' : ''));
     }
     listener.dispose();
-    await check(received.join('') === '？?！?' && !rt.help, '左右 Shift 的首次输入法标点和后续英文问号各输入一次');
     await hit('M+;');
     await check(rt.mode === 'normal', 'i 接入原终端，⌘; 返回画布');
     await hit('c', 'c');
@@ -340,7 +396,7 @@
     await hit('v', 'l', ' ', 'g');
     await insert('账号与登录');
     await hit('Enter', 'z', 'c');
-    await check($('.folded')?.innerText.includes('1 待处理'), '分组折叠后保留等待数量');
+    await check($('.folded')?.innerText.includes('待处理 1'), '分组折叠后保留等待数量');
     await shot('folded');
     await hit(']', 'a');
     await check(state.cur === 'c2' && !$('.folded'), '跨折叠组定位等待会话');
