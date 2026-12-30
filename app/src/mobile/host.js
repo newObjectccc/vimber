@@ -5,7 +5,8 @@ import { conversationTag, newId, validHostKey } from './wire.js';
 import { streamingText, streamChange } from './live.js';
 import { access } from './settings.js';
 import { availableAgents, blocked, manageCard, sharedCards, startCard, version } from './cards.js';
-import { turnActions, workingTurns } from './turns.js';
+import { liveMessages, turnActions } from './turn-actions.js';
+import { workingTurns } from './turns.js';
 import { receiver } from './receive.js';
 import { downloads } from './downloads.js';
 import { pageSender } from './pages.js';
@@ -60,14 +61,14 @@ export function host(context, config, changed, dial = link) {
       return tr('Check Grok input on your Mac. You can reply after the first turn.');
     if (!ready.has(status)) return tr('Waiting for this reply to finish');
     if (busy.has(card.id)) return tr('Submitting');
-    if (turns.has(card)) return tr('Review your queue before sending');
+    if (turns.has(card) && !turns.manualReply(session, card)) return tr('Review your queue before sending');
     return '';
   };
   const permission = (s, card) => s.device.approve && !onShelf(card) && !attached(card)
     ? approvals.find(p => p.id === card.id) : undefined;
   const uploads = receiver(context, online, (s, u) => {
     const card = selected(s, s.selection);
-    if (u.type || u.turn) return card && card.id === u.id && ['queue', 'now'].includes(u.type) && turns.valid(s, card, u);
+    if (u.type || u.turn) return card && card.id === u.id && liveMessages.has(u.type) && turns.valid(s, card, u);
     return card && card.id === u.id && tag(card) === u.tag && !action(s, card) &&
       s.selection.revision && s.selection.revision === u.revision && sent.get(card.id) !== u.revision;
   });

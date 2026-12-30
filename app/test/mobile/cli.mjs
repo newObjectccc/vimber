@@ -30,7 +30,9 @@ function draw() {
   const stream = !partial ? '' : droid ?
     `\r\n\x1b[48;2;215;95;0m \x1b[48;2;38;38;38m  sample prompt\x1b[0m\r\n\r\n\x1b[1m\x1b[38;2;215;95;0m\x1b[49m⛬\x1b[0m  ${partial}\x1b[${row-2};1H ⠸ Streaming...  (Press ESC to stop)` :
     `\r\n❯ sample prompt\r\n\x1b[38;5;231m\x1b[49m⏺\x1b[39m ${partial}\x1b[${row+2};1Hesc to interrupt`;
-  process.stdout.write(`\x1b[2J\x1b[H${droid ? 'Droid' : 'Claude'} test · ${answer}${stream}\x1b[${row};1H❯ ${draft.replaceAll('\n', '\r\n  ')}`);
+  const editor = droid && partial && partial !== 'Legacy editor' && !draft
+    ? `\x1b[2mEnter to steer · Ctrl+Enter to queue\x1b[0m\x1b[${row};3H` : draft.replaceAll('\n', '\r\n  ');
+  process.stdout.write(`\x1b[2J\x1b[H${droid ? 'Droid' : 'Claude'} test · ${answer}${stream}\x1b[${row};1H❯ ${editor}`);
 }
 process.stdin.setRawMode(true);
 process.stdout.write('\x1b[?2004h');
@@ -53,11 +55,16 @@ process.stdin.on('data', text => {
 if (args.includes('--')) submit(args.at(-1));
 
 async function submit(prompt) {
+  if (prompt.startsWith('STEER_TEST_')) {
+    assert(droid && running, 'a steering message must arrive before interruption');
+    clearTimeout(running);
+    running = partial = null;
+  }
   draft = '';
   record('user', prompt);
   hook('UserPromptSubmit', { prompt });
   if (prompt.startsWith('TURN_TEST_')) {
-    partial = 'Waiting for the test';
+    partial = prompt.endsWith('_legacy') ? 'Legacy editor' : 'Waiting for the test';
     draw();
     await new Promise(resolve => { running = setTimeout(resolve, 10000); });
     running = partial = null;

@@ -301,6 +301,8 @@ button span,button b { min-width:0; }
   .turnButtons .nowTurn svg:not(.lucide-lock-keyhole),.turnButtons .queueTurn svg { display:none; }
 }
 .reason { text-align:center; margin:0 0 9px; font-size:.86rem; color:var(--sub); }
+.turnResult { display:flex; align-items:center; justify-content:center; gap:5px; color:var(--ink); }
+.turnResult svg { flex:none; color:var(--green); }
 .issue { gap:8px; margin:0 0 10px; padding:9px 13px; border-radius:16px; background:var(--alert); color:var(--red); font-size:.86rem; }
 .issue p { flex:1; overflow-wrap:anywhere; }
 .issue .textButton { color:inherit; }

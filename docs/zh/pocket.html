@@ -82,12 +82,19 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 </section>
 <section id="working"><h2><a href="#working">在 Agent 工作时发送消息</a></h2>
 <p><strong>离线试一次。</strong> 打开「体验示例 → 优化首页图片加载」，输入「再测一下弱网。」并点「排队」。在示例回复结束前点「1 条排队中」，试试「取回文字到草稿」。</p>
-<p>Mac 端需要 Vimber 0.2.3 或更高版本，手机端需要 Pocket 0.2.7 或更高版本。打开进行中的 Codex、Claude Code、Pi、Droid 或 Grok Build 会话。如果 Mac 正在操作该终端，先按 <code>⌘;</code> 回到画布。审批和选择题请单独处理。</p>
+<p>要在本轮追加消息，请使用 Vimber 0.2.5 和 Pocket 0.2.9 或更高版本。打开进行中的 Codex、Claude Code、Pi、Droid 或 Grok Build 会话。如果 Mac 正在操作该终端，先按 <code>⌘;</code> 回到画布。审批和选择题请单独处理。</p>
 <ul>
 <li><strong>排队</strong>只需回复权限。Agent 工作时按 <code>⌘ Enter</code> 或 <code>Ctrl Enter</code> 也会排队。每轮回复结束后，Mac 按顺序发下一条。</li>
-<li><strong>暂停 → 中断本轮</strong>会保留草稿，已经执行的操作仍然生效。点「恢复队列」会继续发送排队消息。要继续被中断的任务，需要再发一条指令。</li>
-<li><strong>立即发送 → 中断并发送</strong>可以先核对消息。确认中断后，Mac 会核实原会话能否接收输入，再优先发送这条消息。原队列在新回复结束后继续，已暂停的队列仍需手动恢复。</li>
+<li><strong>暂停 → 中断本轮</strong>会保留原会话和草稿，已经执行的操作仍然生效。之后可以直接发新指令。排队消息会等你点「恢复队列」再发。</li>
+<li><strong>立即发送</strong>优先把消息追加到本轮，输入框上方会说明发送方式。需要打断时，先核对消息，点「中断并发送」后 Mac 才会中断本轮、核实原会话并发送。取消会保留草稿。原队列在回复结束后继续，已暂停的队列仍需手动恢复。</li>
 </ul>
+<p>各个 CLI 如何处理「立即发送」</p>
+<ul>
+<li><strong>Codex</strong> 支持在本轮追加指令。<strong>Pi</strong> 可以在下一步处理追加的指令。</li>
+<li><strong>Droid</strong> 的空输入框显示 <code>Enter to steer · Ctrl+Enter to queue</code> 时可以直接追加。如果手机显示「打断再发」，点它可以核对消息并确认。</li>
+<li><strong>Claude Code 和 Grok Build</strong> 通常会把回车提交的消息排队。Pocket 会先请你确认是否中断再发。旧版组合（从 Vimber 0.2.3 和 Pocket 0.2.7 起）在所有 CLI 上都需要这一步确认。</li>
+</ul>
+<p>若 Mac 无法核对输入框或确认送达，请先查看原终端再决定是否重试。仅支持终端、无法核实会话和轮次记录的 CLI 仍需在 Mac 上使用。</p>
 <p>「暂停」和「立即发送」还需要在 Mac 的「移动端 → 权限」为这台设备开启「中断回复与立即发送」。此权限默认关闭，保存后无需重新配对。</p>
 <p>每个会话只允许一台设备排队，最多五条。Mac 确认排队后，手机可以离线，请保持 Mac 上的 Vimber 运行。每条消息六小时后过期。若无法确认送达，重试前先核对会话，避免重复发送。<a href="https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.zh-CN.md#%E5%9C%A8-agent-%E5%B7%A5%E4%BD%9C%E6%97%B6%E5%8F%91%E9%80%81%E6%B6%88%E6%81%AF">队列恢复和附件处理</a></p>
 </section>
@@ -126,7 +133,7 @@ npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>
-    <span>macOS &nbsp; · &nbsp; v0.2.4</span>
+    <span>macOS &nbsp; · &nbsp; v0.2.5</span>
     <a href="contribute.html">参与贡献</a>
     <a href="../assets/license.txt">Apache 2.0</a>
     <a href="../assets/theme-licenses.txt">主题许可</a>

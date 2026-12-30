@@ -1,6 +1,6 @@
-//! Explicit, previewed delivery. A planned card starts its own agent. A live
-//! one has to be the very same waiting-for-text pane shown in the preview.
-//! Never type into a shell, a permission menu, a busy agent, or an unknown UI.
+//! Ordinary delivery requires the original idle editor. Only the dedicated
+//! turn controls can target a verified running editor. Never type into a
+//! shell, permission menu or unknown UI.
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::io::Write;
@@ -281,7 +281,10 @@ fn ends_at_cursor(lines: &[&str], y: usize) -> bool {
             .any(|prefix| next.starts_with(prefix))
 }
 
+const DROID_STEER_HINT: &str = "Enter to steer · Ctrl+Enter to queue";
+
 fn placeholder(agent: &str, text: &str) -> bool {
+    if agent == "droid" && text == DROID_STEER_HINT { return true; }
     let hints: &[&str] = match agent {
         "codex" => &[
             "Ask Codex",
@@ -306,7 +309,11 @@ fn dim_hint(line: &str, text: &str) -> bool {
         let Some((style, content)) = span.split_once('m') else {
             return false;
         };
-        (style == "2" || style.starts_with("2;") || style == "90" || style == "38;5;8") && content.trim() == text
+        let muted = style == "2" || style.starts_with("2;") || style == "90" || style == "38;5;8";
+        // Droid can render its empty editor hint in truecolor. Restrict
+        // this exception to the exact hint and never accept normal text.
+        let steering = text == DROID_STEER_HINT && style == "38;2;113;118;139";
+        (muted || steering) && content.trim() == text
     })
 }
 
@@ -385,8 +392,18 @@ fn grok_input(pane: &Pane, lines: &[&str], expected: Option<&str>) -> bool {
     })
 }
 
+// On the first few Codex turns the footer can be far above the bottom
+// of the terminal. Ignore only unused rows below the real cursor.
+fn editor_rows<'a>(agent: &str, pane: &'a Pane) -> Vec<&'a str> {
+    let mut lines: Vec<_> = pane.screen.lines().collect();
+    if agent == "codex" {
+        while lines.len() > pane.y + 1 && lines.last() == Some(&"") { lines.pop(); }
+    }
+    lines
+}
+
 fn empty_input(agent: &str, pane: &Pane) -> bool {
-    let lines: Vec<_> = pane.screen.lines().collect();
+    let lines = editor_rows(agent, pane);
     if agent == "grok" { return grok_input(pane, &lines, None); }
     if agent == "claude" && classic_claude_input(pane, &lines, None) {
         return true;
@@ -406,7 +423,7 @@ fn empty_input(agent: &str, pane: &Pane) -> bool {
 // Match the complete, visible input through the cursor. When a CLI compresses
 // a paste, masks the input or wraps it ambiguously, leave Enter to the user.
 fn echo_matches(agent: &str, pane: &Pane, text: &str) -> bool {
-    let lines: Vec<_> = pane.screen.lines().collect();
+    let lines = editor_rows(agent, pane);
     if agent == "grok" { return grok_input(pane, &lines, Some(text)); }
     if agent == "claude" && classic_claude_input(pane, &lines, Some(text)) {
         return true;
@@ -514,9 +531,8 @@ pub(crate) fn relay(
     submit(core, &r, &token, run::PromptSource::Station, &[]).map(|_| ())
 }
 
-fn stage(core: &Core, r: &Recipient, original: &Pane, read: &impl Fn() -> Result<Pane, String>) -> Result<(), DeliveryError> {
+fn stage(core: &Core, r: &Recipient, pane: &str, ready: impl FnOnce() -> bool) -> Result<(), DeliveryError> {
     let tm = &core.tmux;
-    let pane = &original.pane;
     let text = &r.text;
     let buffer = format!("vc-{}", uuid::Uuid::new_v4());
     let mut proc = tm
@@ -530,7 +546,7 @@ fn stage(core: &Core, r: &Recipient, original: &Pane, read: &impl Fn() -> Result
         let _ = tm.run(&["delete-buffer", "-b", &buffer]);
         return Err(crate::language::text("Couldn’t prepare text", "准备文本失败").into());
     }
-    if read().as_ref() != Ok(original) {
+    if !ready() {
         let _ = tm.run(&["delete-buffer", "-b", &buffer]);
         return Err(crate::language::text("Terminal changed before paste. Nothing sent.", "粘贴前终端已变化，未发送").into());
     }
@@ -573,7 +589,7 @@ pub(crate) fn submit(core: &Core, r: &Recipient, expected: &str, source: run::Pr
 
 fn submit_input(core: &Core, r: &Recipient, pane: Pane, read: impl Fn() -> Result<Pane, String>) -> Result<Receipt, DeliveryError> {
     let tm = &core.tmux;
-    stage(core, r, &pane, &read)?;
+    stage(core, r, &pane.pane, || read().as_ref() == Ok(&pane))?;
     // Check the echo. If a TUI folded a large paste, or changed mode, the user
     // can inspect the input in the original pane. Never retry or hit Enter blindly.
     for _ in 0..8 {
@@ -791,6 +807,9 @@ mod tests {
         assert!(dim_hint("› \x1b[2mImplement {feature}\x1b[0m", text));
         assert!(!dim_hint("› Implement {feature}", text));
         assert!(!dim_hint("\x1b[2m› \x1b[0mImplement {feature}", text));
+        assert!(dim_hint(&format!("> \x1b[38;2;113;118;139m{DROID_STEER_HINT}\x1b[0m"), DROID_STEER_HINT));
+        assert!(!dim_hint(&format!("> {DROID_STEER_HINT}"), DROID_STEER_HINT));
+        assert!(!placeholder("droid", &format!("{DROID_STEER_HINT} later")));
         let mut p = sample("› Implement {feature}");
         assert!(!empty_input("codex", &p));
         p.hint = true;

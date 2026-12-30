@@ -2,9 +2,9 @@
 import { tr, feedback } from './i18n.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  ArchiveRestore, ArrowUp, CircleAlert, Clock3, CodeXml, FileText, GitBranch, Image, LoaderCircle, Package, Plus, Quote, X,
+  ArchiveRestore, ArrowUp, Check, CircleAlert, Clock3, CodeXml, FileText, GitBranch, Image, LoaderCircle, Package, Plus, Quote, X,
 } from 'lucide-preact';
-import { TurnButtons, TurnSheet, QueueBar } from './turns.jsx';
+import { TurnButtons, TurnSheet, QueueBar, turnHint } from './turns.jsx';
 import { Option, Sheet } from './sheet.jsx';
 import { draftIssue, grantHelp, insertText, names } from './view.js';
 import { Files, Transfer } from './files.jsx';
@@ -30,13 +30,14 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
   const error = draftIssue(draft) || (files.length ? filesIssue(files, s.uploadLimits) : '');
   const working = card.status === 'working' && s.network === 'online' && s.permissions.reply && !card.fresh;
   const controls = working && s.turnControls && !card.binding;
+  const result = s.notice?.turnAction && s.notice.id === id && !issue && !error && !s.pending && !stalled && s.network === 'online';
   const reason = s.network !== 'online' ? tr('While offline, drafts stay on this device') :
     issue?.uncertain ? tr('Check the last send first') : pending ? tr('Sending to your Mac') : s.pending ? tr('Another session is submitting an action') :
     sent ? tr('Submitted. Waiting for the conversation to sync') : !s.permissions.reply ? tr('This device can only read conversations') :
     card.fresh ? (!s.agents.includes(card.agent) ? tr('Agent unavailable. Choose another.') : '') :
     controls ? card.turnIssue || (!s.turn || !s.revision ? tr('Waiting for the original session to sync') : '') :
     working && !card.binding ? tr('Update Vimber on your Mac to control a running task.') :
-      card.reason || (s.queue ? tr('Review your queue before sending') : '') || (!s.revision ? tr('Waiting for the original session to sync') : '');
+      card.reason || (s.queue && !card.manualReply ? tr('Review your queue before sending') : '') || (!s.revision ? tr('Waiting for the original session to sync') : '');
   const enabled = !s.pending && !reason && (!!draft.trim() || !!files.length) && !error;
   const agent = names[card.agent];
   useLayoutEffect(() => {
@@ -62,8 +63,8 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
     return () => clearTimeout(timer);
   }, [sent, id]);
 
-  function submit() {
-    if (enabled && (controls ? client.control('queue') : client.send())) onSubmit();
+  function submit(intent = 'queue') {
+    if (enabled && (controls ? client.control(intent) : client.send())) onSubmit();
   }
   function add(items) {
     if (client.state.id !== id || !items.length) return;
@@ -108,10 +109,13 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
     {stalled && <div class="issue" role="status"><Clock3 size={18}/><p>{tr('Your Mac received the request, but there’s no new record yet. Check the original session.')}</p><button class="textButton" onClick={client.acknowledge}>{tr('I checked')}</button></div>}
     {s.queue && <QueueBar {...{ s, card, client, panel, setPanel }}/>}
     {panel?.intent && <TurnSheet {...{ s, card, client, panel, onSubmit }} close={() => setPanel(null)}/>}
-    {!transfer && !stalled && !issue?.uncertain && (error || (reason && !pending && !s.queue)) &&
+    {!transfer && !stalled && !issue?.uncertain && (error || (reason && !pending && !s.queue && !result)) &&
       (card.connectionFailed && !error && reason === card.reason
         ? <div class="issue" role="status"><CircleAlert size={17}/><p>{feedback(reason)}</p></div>
         : <p class={'reason' + (error ? ' warn' : '')} role="status">{feedback(error || reason)}</p>)}
+    {result && (!controls || !enabled) ? <p class="reason turnResult" role="status">
+      <Check size={16} aria-hidden="true"/>{feedback(s.notice.text)}
+    </p> : controls && enabled && !issue && <p class="reason">{turnHint(s, card)}</p>}
     {s.permissions.reply && <div class="inputBar">
       <input type="file" hidden multiple accept="image/*" ref={pictures} aria-label={tr('Choose images')} onChange={picked}/>
       <input type="file" hidden multiple ref={documents} aria-label={tr('Choose files')} onChange={picked}/>
@@ -138,7 +142,7 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
         <button class="agentName" onClick={() => setPanel(card.fresh ? 'new' : 'thread')}
           aria-label={card.fresh ? tr('Switch agent') : `${tr('View')} ` + agent + ` ${tr('Session details')}`}>{agent}</button>
         <button aria-label={tr('Send')} class="send" disabled={!enabled}
-          onMouseDown={e => e.preventDefault()} onClick={submit}>
+          onMouseDown={e => e.preventDefault()} onClick={() => submit()}>
           <span>{pending ? <LoaderCircle size={18} class="spin"/> : <ArrowUp size={20} strokeWidth={2.5}/>}</span>
         </button>
         </>}

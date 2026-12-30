@@ -1,3 +1,4 @@
+import { liveMessages } from './turn-actions.js';
 import { tr } from './i18n.js';
 import { access } from './settings.js';
 import { filesIssue, NEW, CHUNK } from './attachments.js';
@@ -49,7 +50,7 @@ export function receiver(ctx, online, recipient) {
   function take(s, msg) {
     if (!msg.upload) return null;
     const u = s.upload;
-    const intent = ['queue', 'now'].includes(msg.type) ? msg.type : undefined;
+    const intent = liveMessages.has(msg.type) ? msg.type : undefined;
     if (!u || u.writing || u.op !== msg.op || u.id !== msg.id || u.agent !== msg.agent ||
         u.tag !== msg.tag || u.revision !== msg.revision || u.turn !== msg.turn ||
         u.type !== intent || !stillValid(s, u))

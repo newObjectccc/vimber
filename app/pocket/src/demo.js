@@ -4,6 +4,7 @@ import { blank } from './client.js';
 import { renderReply } from './markdown.js';
 import { NEW, filesIssue } from '../../src/mobile/attachments.js';
 import { mobileTitle } from '../../src/mobile/title.js';
+import { canSteer } from '../../src/mobile/turn-actions.js';
 const minutesAgo = n => Date.now() - n * 60000;
 let folders;
 localize(() => {
@@ -38,7 +39,7 @@ localize(() => {
 });
 export function demoClient(update, exit) {
   const cards = sample.map(([agent, title, status, branch, age, preview], i) => ({
-    id: 'demo-' + i, agent, title, status, branch, at: minutesAgo(age), approval: i === 0,
+    id: 'demo-' + i, agent, title, status, branch, at: minutesAgo(age), approval: i === 0, steer: canSteer(agent),
     reason: i === 0 ? tr('Waiting') : i === 1 ? tr('Waiting for this reply to finish') : i === 5 ? tr('Resume this session on your Mac') : '', preview,
   }));
   const history = new Map(cards.map((card, i) => [card.id, conversations[i].map((text, j, a) =>
@@ -81,7 +82,7 @@ export function demoClient(update, exit) {
   function queueFor(id, items, reason = '') {
     const queue = items.length ? { items, reason } : null;
     if (queue) queues.set(id, queue); else queues.delete(id);
-    changeCard(id, view => ({ cards: view.cards.map(c => c.id === id ? { ...c, queued: items.length, queuePaused: !!reason } : c),
+    changeCard(id, view => ({ cards: view.cards.map(c => c.id === id ? { ...c, queued: items.length, queuePaused: !!reason, manualReply: !!reason } : c),
       ...(s.id === id ? { queue } : {}) }));
   }
   function next(id) {
@@ -113,7 +114,7 @@ export function demoClient(update, exit) {
       streams.delete(id);
       if (q) queueFor(id, q.items, tr('Queue paused'));
       change({ stream: '', cards: s.cards.map(c => c.id === id ? { ...c, status: 'interrupted', reason: '', eraseReason: '' } : c),
-        notice: { id, text: tr('Reply stopped. Your draft is unchanged.') } });
+        notice: { id, turnAction: true, text: tr('Reply stopped. Your draft is unchanged.') } });
       return true;
     }
     const text = s.drafts[id]?.trim() || '';
@@ -133,10 +134,10 @@ export function demoClient(update, exit) {
           next(id);
         }, 15000);
       }
-    } else if (type === 'now') {
+    } else if (type === 'steer' && card.steer || type === 'now') {
       streams.delete(id);
       add(id, true, text, attachments);
-      change({ stream: '', notice: { id, text: tr('Stopped and sent') } });
+      change({ stream: '', notice: { id, turnAction: true, text: type === 'steer' ? tr('Sent to the running task') : tr('Stopped and sent') } });
       if (q) queueFor(id, q.items, q.reason);
       reply(id, tr('Demo reply to your immediate message.'));
     } else return false;
@@ -265,10 +266,10 @@ export function demoClient(update, exit) {
       const files = (s.attachments[key] || []).map(({ name, size }) => ({ name, size }));
       const text = s.drafts[key]?.trim() || '';
       const current = s.cards.find(c => c.id === key);
-      if (queues.has(key) || (!text && !files.length) || current?.reason || current?.archived || !current && key !== NEW) return false;
+      if (queues.has(key) && !current?.manualReply || (!text && !files.length) || current?.reason || current?.archived || !current && key !== NEW) return false;
       if (key === NEW) {
         const fresh = { id: 'new-' + (++seq), agent: s.newAgent, title: mobileTitle(text).slice(0, 60) || files[0].name,
-          status: 'idle', at: Date.now(), branch: 'main' };
+          status: 'idle', at: Date.now(), branch: 'main', steer: canSteer(s.newAgent) };
         history.set(fresh.id, []);
         change({ cards: [fresh, ...s.cards], total: s.total + 1 });
         select(fresh.id);

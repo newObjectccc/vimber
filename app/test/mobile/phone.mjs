@@ -275,8 +275,40 @@ async function run(rect) {
         assert.equal(count(text), 1);
       };
       client.select(id);
+      const steering = ['codex', 'pi', 'droid'].includes(agent);
+      if (steering) {
+        await hold('steer');
+        assert.equal(card().steer, true);
+        const text = 'STEER_TEST_' + agent + ' 先检查手机界面' +
+          (agent === 'droid' ? '' : '，再验证弱网下首屏加载是否流畅。'.repeat(9) + '\n\n最后给出结论。');
+        client.draft(text);
+        if (agent !== 'droid') assert.equal(client.attach([new File(['original reply'], 'reply.md')], id), '');
+        const start = Date.now();
+        await action('steer');
+        assert(!current().drafts[id]);
+        assert(Date.now() - start < 9000, 'must submit while first response is still held');
+        assert.notEqual(card().status, 'interrupted');
+        await received(text);
+        if (agent !== 'droid') assert.equal(current().messages.find(m => m.user && m.text === text).attachments[0].name, 'reply.md');
+        console.error('PASS', agent, 'live input, no forced stop, recorded once');
+      }
+      if (agent === 'droid' && mode === 'fixture') {
+        await hold('legacy');
+        client.draft('Legacy delivery');
+        assert(client.control('steer'));
+        await until(() => !current().pending, 'unsupported live editor response');
+        assert.equal(current().issues[id]?.needsStop, current().turn);
+        assert(!current().issues[id]?.uncertain);
+        assert.equal(current().drafts[id], 'Legacy delivery');
+        assert.equal(card().status, 'working');
+        assert.equal(count('Legacy delivery'), 0);
+        await action('now');
+        await received('Legacy delivery');
+        console.error('PASS old Droid does not interrupt until explicit confirmation');
+      }
       await hold('queue');
       client.draft('REMOVE_THIS');
+      if (!steering) assert(!client.control('steer'), 'do not steer a queue-only CLI');
       await action('queue');
       await action('unqueue', current().queue.items[0].key);
       for (const word of ['FIRST', 'SECOND']) {
@@ -294,12 +326,17 @@ async function run(rect) {
       assert.deepEqual(current().messages.filter(m => m.user).slice(-2).map(m => m.text), ['FIRST', 'SECOND']);
       console.error('PASS', agent, 'FIFO, attachment, cancel, reconnect, exactly once');
       await hold('pause');
+      client.draft('HELD');
+      await action('queue');
       client.draft('AFTER STOP');
       await action('pause');
       await until(() => card().status === 'interrupted' && !card().reason, agent + ' interrupted');
       assert.equal(current().drafts[id], 'AFTER STOP');
       assert.equal(count('AFTER STOP'), 0);
       await act('AFTER STOP');
+      await until(() => count('AFTER STOP') && card().status === 'done' && !!current().queue?.reason, agent + ' manual reply');
+      assert.equal(count('HELD'), 0);
+      await action('unqueue', current().queue.items[0].key);
       await received('AFTER STOP');
       console.error('PASS', agent, 'stop, keep draft, continue original session');
       await hold('now');

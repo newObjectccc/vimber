@@ -109,7 +109,7 @@ function Grants({ ctx, value, change }) {
       {error && <p role="alert">{error}</p>}
     </>}
     {flag('interrupt', tr('Stop replies and send immediately'), value.reply)}
-    {value.interrupt && <small>{tr('This device can interrupt a running task. Queuing only requires reply access.')}</small>}
+    {value.reply && <small>{tr('Allow live input and interruptions on this device. Queuing only needs reply access.')}</small>}
   </div>;
 }
 

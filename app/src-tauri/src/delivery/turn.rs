@@ -1,8 +1,8 @@
-//! A Pocket operation identifies a user turn, never a key or signal. Stopping
-//! interrupts the current model request only. Never kill the CLI or its pane.
+//! A Pocket operation identifies a user turn, never a key or signal.
+//! Steering never sends an interrupt. Stopping never kills the CLI or pane.
 use super::{
-    dialog, echo_matches, empty_input, ends_at_cursor, observe, prompt_line, submit_input, valid,
-    DeliveryError, Pane, Receipt, Recipient,
+    dialog, echo_matches, editor_rows, empty_input, ends_at_cursor, observe, prompt_line,
+    submit_input, valid, DeliveryError, Pane, Receipt, Recipient,
 };
 use crate::{history, language::text as tr, pocket, poll, App, Core};
 use serde::Deserialize;
@@ -15,12 +15,15 @@ use std::{
 };
 use tauri::State;
 
+mod steer;
+
 #[derive(Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum Intent {
     Queue,
     Pause,
     Now,
+    Steer,
 }
 
 fn changed() -> &'static str {
@@ -75,8 +78,7 @@ fn kind(p: &Pane) -> &str {
 fn footer(p: &Pane) -> String {
     p.screen
         .lines()
-        .rev()
-        .take(14)
+        .skip(p.y.saturating_sub(12))
         .collect::<Vec<_>>()
         .join("\n")
         .to_lowercase()
@@ -84,12 +86,23 @@ fn footer(p: &Pane) -> String {
 
 fn unsafe_ui(tail: &str) -> bool {
     dialog(tail)
+        || tail.lines().any(|s| {
+            let Some((count, label)) = s
+                .trim()
+                .strip_prefix('?')
+                .and_then(|s| s.trim().split_once(' '))
+            else {
+                return false;
+            };
+            count.parse::<u16>().is_ok() && matches!(label.trim(), "question" | "questions")
+        })
         || [
             "enter:confirm",
             "enter:allow",
             "enter:approve",
             "tab:next option",
             "enter:submit",
+            "enter submit",
             "waiting for answers",
             "tab:next answer",
             "shift+x:dismiss",
@@ -104,6 +117,9 @@ fn unsafe_ui(tail: &str) -> bool {
             "follow-up:",
             "messages to be submitted",
             "queued messages",
+            "queued follow-up inputs",
+            "⇧← to answer",
+            "shift+left to answer",
             "sign in with",
         ]
         .iter()
@@ -113,7 +129,7 @@ fn unsafe_ui(tail: &str) -> bool {
 // Match the current editor and the agent’s actual interrupt affordance as
 // well as the session event. Never use Ctrl+C for a shell, dialog or idle TUI.
 fn interrupt_key(agent: &str, p: &Pane) -> Option<&'static str> {
-    let rows: Vec<_> = p.screen.lines().collect();
+    let rows = editor_rows(agent, p);
     let y = p.y;
     if y == 0 || y >= rows.len() || y + 12 < rows.len() || unsafe_ui(&footer(p)) {
         return None;
@@ -142,7 +158,12 @@ fn interrupt_key(agent: &str, p: &Pane) -> Option<&'static str> {
     if p.x > 5 || !(input.is_empty() || p.hint) || !ends_at_cursor(&rows, y) {
         return None;
     }
-    let running = match agent {
+    running_editor(agent, p, &rows, y).then_some("Escape")
+}
+
+fn running_editor(agent: &str, p: &Pane, rows: &[&str], y: usize) -> bool {
+    let above = rows[y.saturating_sub(8)..y].join("\n").to_lowercase();
+    match agent {
         "codex" => kind(p) == "task_started" && above.contains("esc to interrupt"),
         "pi" => {
             kind(p) == "Working" && rows[y - 1].contains("Working") && rows[y - 1].contains("──")
@@ -154,14 +175,16 @@ fn interrupt_key(agent: &str, p: &Pane) -> Option<&'static str> {
             ) =>
         {
             if agent == "claude" {
-                below.contains("esc to interrupt")
+                rows[y + 1..]
+                    .join("\n")
+                    .to_lowercase()
+                    .contains("esc to interrupt")
             } else {
                 above.contains("esc to stop") || above.contains("esc to interrupt")
             }
         }
         _ => false,
-    };
-    running.then_some("Escape")
+    }
 }
 
 // Claude and Grok can leave their last working event in place, and can
@@ -312,7 +335,24 @@ pub fn pocket_turn(
             valid(&r)?;
         }
     }
-    let (_, prompt) = pocket::current_turn(core, &item, &turn)?;
+    let (revision, prompt) = pocket::current_turn(core, &item, &turn)?;
+    if intent == Intent::Steer {
+        // No key has been sent when this returns None. A separate, confirmed
+        // Now request is required to interrupt, even on an unsupported TUI.
+        let mut r = r;
+        let mut files = upload.map(|id| app.uploads.take(&id)).transpose()?;
+        if let Some(batch) = &files {
+            batch.add_to(&mut r.text);
+            valid(&r)?;
+        }
+        let result = steer::send(core, &item, &r, &turn);
+        if matches!(&result, Ok(true)) || result.as_ref().is_err_and(|e| e.uncertain) {
+            if let Some(batch) = &mut files {
+                batch.keep();
+            }
+        }
+        return result.map(|submitted| submitted.then_some(revision));
+    }
     if let Some(handle) = upload {
         app.uploads.hold(&handle)?;
     }
@@ -441,6 +481,11 @@ mod tests {
                 "需要批准",
                 "esc to cancel",
                 "Queued messages",
+                "Queued follow-up inputs",
+                "⇧← to answer",
+                "? 1 question",
+                "? 4 questions",
+                "enter submit  ⌃] skip",
                 "Steering: original",
                 "Tab:next option",
             ] {
@@ -454,6 +499,21 @@ mod tests {
                 None
             );
         }
+    }
+
+    #[test]
+    fn first_codex_turn_can_stop_and_take_a_manual_follow_up_in_a_tall_pane() {
+        let blanks = "\n".repeat(32);
+        let mut p = pane(
+            "turn_aborted",
+            &format!("aborted\n──\n›\n──\n? for shortcuts{blanks}"),
+            2,
+        );
+        assert!(empty_input("codex", &p));
+        p.screen = p.screen.replace('›', "› continue");
+        assert!(echo_matches("codex", &p, "continue"));
+        p.screen += "permission required";
+        assert!(!echo_matches("codex", &p, "continue"));
     }
 
     #[test]

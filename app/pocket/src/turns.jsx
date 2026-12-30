@@ -8,9 +8,19 @@ const permission = () => tr('Stop replies and send immediately');
 const count = n => n === 1 ? tr('1 queued') : tr('{0} queued', n);
 const files = n => tr('Attachments · {0}', n);
 
+export function turnHint(s, card) {
+  if (!s.permissions.interrupt) return tr('Queue now, or enable turn controls on your Mac.');
+  if (card.turnLock) return feedback(card.turnLock);
+  if (!card.steer) return tr('Send now asks before stopping this reply.');
+  if (card.agent === 'droid') return tr('Droid tries live input first. Stopping requires confirmation.');
+  return card.agent === 'pi' ? tr('Send now adds input for Pi’s next step.') : tr('Send now adds to this task without stopping it.');
+}
+
 export function TurnButtons({ s, card, enabled, submit, setPanel }) {
   const locked = !s.permissions.interrupt || !!card.turnLock;
-  const open = intent => setPanel({ intent, turn: s.turn, id: card.id });
+  const needsStop = s.issues[card.id]?.needsStop === s.turn;
+  const direct = !locked && card.steer && !needsStop;
+  const open = intent => setPanel({ intent, turn: s.turn, id: card.id, tag: card.tag, project: s.project });
   const disabled = !!(s.pending || card.turnIssue || !s.turn || s.issues[card.id]?.uncertain || s.outgoing[card.id]);
   const icon = Icon => <Icon aria-hidden="true" size={16}/>;
   const wait = type => s.pending?.id === card.id && s.pending.type === type;
@@ -19,11 +29,11 @@ export function TurnButtons({ s, card, enabled, submit, setPanel }) {
     <button class="pauseTurn" disabled={disabled} onClick={() => open('pause')}>
       {wait('pause') ? spin : locked ? icon(LockKeyhole) : <Square size={12} fill="currentColor"/>}{tr('Stop')}
     </button>
-    <button class="nowTurn" disabled={!enabled || disabled} onClick={() => open('now')}>
-      {wait('now') ? spin : icon(locked ? LockKeyhole : ArrowUp)}{tr('Send now')}
+    <button class="nowTurn" disabled={!enabled || disabled || !!s.queue?.checking} onClick={() => direct ? submit('steer') : open('now')}>
+      {wait('now') || wait('steer') ? spin : icon(locked ? LockKeyhole : ArrowUp)}{needsStop ? tr('Stop & send') : tr('Send now')}
     </button>
-    <button class="queueTurn" disabled={!enabled || disabled || !!s.queue?.reason || s.queue?.items.length >= 5}
-      onMouseDown={e => e.preventDefault()} onClick={submit}>
+    <button class="queueTurn" disabled={!enabled || disabled || !!s.queue?.checking || !!s.queue?.reason || s.queue?.items.length >= 5}
+      onMouseDown={e => e.preventDefault()} onClick={() => submit()}>
       {wait('queue') ? spin : icon(ListEnd)}{tr('Queue')}
     </button>
   </div>;
@@ -31,8 +41,8 @@ export function TurnButtons({ s, card, enabled, submit, setPanel }) {
 
 export function TurnSheet({ s, card, client, panel, close, onSubmit }) {
   const now = panel.intent === 'now', text = s.drafts[card.id]?.trim(), n = s.attachments[card.id]?.length;
-  const stale = panel.id !== s.id || panel.turn !== s.turn || card.status !== 'working' ||
-    card.turnIssue || s.network !== 'online' || !s.permissions.reply;
+  const stale = panel.id !== s.id || panel.turn !== s.turn || card.status !== 'working' || !s.turnControls ||
+    panel.tag !== card.tag || panel.project !== s.project || s.request || card.turnIssue || s.network !== 'online' || !s.permissions.reply;
   const warning = stale ? tr('This turn has changed. Review the conversation first.') :
     !s.permissions.interrupt ? grantHelp(s, permission()) : feedback(card.turnLock);
   const title = warning ? tr('Turn controls') : now ? tr('Stop and send now?') : tr('Stop this reply?');
@@ -46,7 +56,7 @@ export function TurnSheet({ s, card, client, panel, close, onSubmit }) {
       <button class="soft block" onClick={close}>{tr('Close')}</button>
     </> : <>
       <p>{now ? tr('Interrupt the current task and send this message in the same session. Completed actions will stay in effect.') :
-        tr('Interrupt the current task. Your session and draft stay here. Completed actions will stay in effect.')}</p>
+        tr('Stop this reply and wait for your next message. Your session, draft and completed actions are kept.')}</p>
       {now && <div class="turnPreview scroll">{text && <div dir="auto">{text}</div>}{!!n && <small>{files(n)}</small>}</div>}
       {!!s.queue?.items.length && <p>{now && !s.queue.reason ? tr('Queued messages will follow the new reply.') : tr('Your queue will pause until you resume it.')}</p>}
       <div class="buttons">

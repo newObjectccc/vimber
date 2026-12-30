@@ -2,8 +2,8 @@ import { tr } from './i18n.js';
 import { asItem } from '../agent-status.js';
 import { blocked, sharedCards } from './cards.js';
 import { access } from './settings.js';
+import { canSteer } from './turn-actions.js';
 
-export const turnActions = new Set(['queue', 'pause', 'now', 'unqueue', 'resumeQueue']);
 const limit = 5, lifetime = 6 * 60 * 60 * 1000;
 const stale = () => tr('The turn changed. Review the latest messages.');
 const check = () => tr('Check the session on your Mac first');
@@ -23,6 +23,9 @@ export function workingTurns(ctx, { tag, same, busy, sent, post, selected, allow
     const proof = stopped.get(c.id);
     return proof && same(proof.item, c) && proof.at === c.interruptedAt;
   };
+  // Only the owner of an explicitly paused queue can override it with a
+  // regular reply. Failed, missing and uncertain receipts still block sends.
+  const manualReply = (s, c) => !!own(s, c)?.manual && !waiting(c) && !locked(c);
   const locked = c => blocked(ctx, c) || '';
   const live = c => {
     const snap = ctx.snaps.get(c.id);
@@ -45,8 +48,10 @@ export function workingTurns(ctx, { tag, same, busy, sent, post, selected, allow
   }
   function describe(s, c) {
     const q = own(s, c);
-    return { ...(q && { queued: q.jobs.length, queuePaused: !!q.reason }),
-      ...(status(c) === 'working' && access(s.device).reply && { turnIssue: issue(s, c), turnLock: locked(c) }) };
+    return { ...(q && { queued: q.jobs.length, queuePaused: !!q.reason, manualReply: manualReply(s, c) }),
+      ...(status(c) === 'working' && access(s.device).reply && {
+        turnIssue: issue(s, c), turnLock: locked(c), steer: canSteer(c.agent),
+      }) };
   }
   function publish(s, c) {
     const q = own(s, c), sel = s.selection;
@@ -75,11 +80,12 @@ export function workingTurns(ctx, { tag, same, busy, sent, post, selected, allow
 
   function valid(s, c, m) {
     return !!s.selection?.nativeTurn && !!m.turn && m.turn === s.selection?.turn && s.selection.revision && m.tag === tag(c) &&
-      m.project === s.project && !issue(s, c) && (m.type === 'queue' || access(s.device).interrupt && !locked(c));
+      m.project === s.project && !issue(s, c) && (m.type !== 'steer' || canSteer(c.agent)) &&
+      (m.type === 'queue' || access(s.device).interrupt && !locked(c));
   }
   function receipt(q, m) {
     q.resumed = false;
-    q.receipt = { text: m.text, files: !!m.upload, at: Date.now() };
+    q.receipt = { text: m.text, files: !!m.upload, at: Date.now(), steering: m.type === 'steer' };
     q.reason = '';
     q.next = 0;
   }
@@ -101,16 +107,18 @@ export function workingTurns(ctx, { tag, same, busy, sent, post, selected, allow
           m.revision !== selection.revision || q.jobs.some(j => j.failed) || !live(c) || waiting(c) ||
           !['done', 'idle', 'interrupted', 'working'].includes(status(c))) throw Error(stale());
       q.turn = turn;
+      q.manual = false;
       q.resumed = status(c) === 'interrupted';
       q.reason = '';
       q.next = 0;
       return;
     }
     if (!valid(s, c, m)) throw Error(stale());
+    if (type === 'steer' && sent.get(id) === selection.revision) throw Error(stale());
     if (typeof text !== 'string' || (type === 'pause' ? text || m.upload : !text.trim() && !m.upload)) throw Error(check());
     if (type === 'queue' && q?.reason) throw Error(held());
     if (type === 'queue' && (q?.jobs.length >= limit || !q && queues.size >= 32)) throw Error(tr('Queue full. Remove a message or wait for a reply.'));
-    if (q && (q.receipt || q.turn !== turn) && type !== 'pause') throw Error(stale());
+    if (q && (q.receipt || !q.manual && q.turn !== turn) && type !== 'pause') throw Error(stale());
     const item = asItem(c), files = m.upload ? s.upload?.count : 0;
     let upload = uploads.take(s, m);
     try {
@@ -126,6 +134,16 @@ export function workingTurns(ctx, { tag, same, busy, sent, post, selected, allow
         return;
       }
 
+      // Steer sends exactly once in the live editor. A definite "not
+      // supported" requires a new, separately confirmed now operation.
+      if (type === 'steer') {
+        if (revision === null) return { ok: false, needsStop: true,
+          error: tr('Can’t add this message to the running task. Queue it or confirm stopping first.') };
+        if (!revision) throw Error(stale());
+        sent.set(id, revision);
+        if (q && !q.reason) receipt(q, m);
+        return;
+      }
       const continueQueue = q && !q.reason;
       if (q) {
         q.receipt = null;
@@ -134,7 +152,10 @@ export function workingTurns(ctx, { tag, same, busy, sent, post, selected, allow
       if (!revision || !same(item, c)) throw Error(stale());
       c.interruptedAt = Date.now();
       stopped.set(id, { item, at: c.interruptedAt });
-      if (type === 'pause') return;
+      if (type === 'pause') {
+        if (q && continueQueue) q.manual = true;
+        return;
+      }
       // A revoked grant, new selection, Mac attachment or a new question
       // during cancellation must never turn into an unreviewed submission.
       if (!current() || !access(s.device).interrupt || !sharedCards(ctx, s.device).includes(c) ||
@@ -149,7 +170,7 @@ export function workingTurns(ctx, { tag, same, busy, sent, post, selected, allow
         throw e;
       }
     } catch (e) {
-      if (q && type !== 'queue' && e?.uncertain) { q.reason = unconfirmed(); q.receipt = null; }
+      if (q && type !== 'queue' && e?.uncertain) { q.reason = unconfirmed(); q.manual = false; q.receipt = null; }
       throw e;
     } finally { uploads.discard(upload); }
   }
@@ -165,6 +186,8 @@ export function workingTurns(ctx, { tag, same, busy, sent, post, selected, allow
       if (resolve(q) !== c || !data?.turn || !data.revision) { q.reason = check(); return; }
       if (q.receipt) {
         if (data.turn === q.turn) {
+          // Pi may consume the steering message only at the next model step.
+          if (q.receipt.steering && status(c) === 'working') { q.receipt.at = Date.now(); return; }
           if (Date.now() - q.receipt.at > 30000) { q.reason = unconfirmed(); q.receipt = null; }
           return;
         }
@@ -215,6 +238,7 @@ export function workingTurns(ctx, { tag, same, busy, sent, post, selected, allow
         uploads.discard(j.upload);
         j.upload = null;
         j.failed = true;
+        q.manual = false;
         q.reason = tr('Queue expired. Recover your draft to send it again.');
       }
       if (q.reason || q.next > Date.now()) continue;
@@ -231,5 +255,5 @@ export function workingTurns(ctx, { tag, same, busy, sent, post, selected, allow
     }
   }
 
-  return { describe, publish, valid, run, pump, revoke, interrupted, has: c => queues.has(c.id) };
+  return { describe, publish, valid, run, pump, revoke, interrupted, manualReply, has: c => queues.has(c.id) };
 }

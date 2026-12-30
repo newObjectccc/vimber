@@ -133,7 +133,7 @@ export function Sessions({ client, s }) {
       <span>{feedback(s.error) || (s.network === 'connecting' ? tr('Connecting to your Mac…') : tr('Disconnected. Keep your Mac awake with Vimber open.'))}</span>
       <button onClick={client.retry}>{tr('Reconnect')}</button>
     </div>}
-    {s.notice && <button class="notice" onClick={() => { client.dismiss(); if (s.notice.id) choose(s.notice.id); }}>
+    {s.notice && !(s.notice.turnAction && s.notice.id === card?.id) && <button class="notice" onClick={() => { client.dismiss(); if (s.notice.id) choose(s.notice.id); }}>
       {feedback(s.notice.text)}
     </button>}
     <div class="split">

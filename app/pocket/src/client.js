@@ -3,6 +3,7 @@ import { link } from '../../src/mobile/link.js';
 import { endpoint, mobileRequest, newId, readInvitation, validHostKey } from '../../src/mobile/wire.js';
 import { NEW, filesIssue, uploadLimits, supportedLimits } from '../../src/mobile/attachments.js';
 import { sender } from './transfer.js';
+import { liveMessages, turnActions } from '../../src/mobile/turn-actions.js';
 import { pageReader } from './pages.js';
 import { downloader } from './download.js';
 import { mobileTitle } from '../../src/mobile/title.js';
@@ -44,8 +45,8 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       if (state.pending !== packet) return;
       const card = state.cards.find(c => c.id === packet.id);
       if (!state.permissions.upload || state.id !== packet.id ||
-          (['queue', 'now'].includes(packet.type) && (packet.turn !== state.turn || card?.tag !== packet.tag ||
-            card.status !== 'working' || card.turnIssue || packet.type === 'now' && (!state.permissions.interrupt || card.turnLock))) ||
+          (liveMessages.has(packet.type) && (packet.turn !== state.turn || card?.tag !== packet.tag ||
+            card.status !== 'working' || card.turnIssue || packet.type === 'steer' && !card.steer || packet.type !== 'queue' && (!state.permissions.interrupt || card.turnLock))) ||
           (packet.type === 'reply' && (state.revision !== packet.revision || card?.tag !== packet.tag || card.reason))) {
         failUpload(tr('Conversation changed. Attachments weren’t sent. Check and retry.'));
         return;
@@ -97,27 +98,31 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     const body = sentText(p.text, attachments[p.id]);
     if (msg.ok) {
       delete issues[p.id];
-      if (['reply', 'create', 'now', 'queue'].includes(p.type)) {
+      if (p.type === 'reply' || p.type === 'create' || liveMessages.has(p.type)) {
         if (drafts[p.id]?.trim() === p.text) delete drafts[p.id];
         delete attachments[p.id];
       }
       if (p.type === 'unqueue' && msg.recovered) {
         drafts[p.id] = [drafts[p.id], msg.recovered].filter(Boolean).join('\n');
       }
-      if (p.type === 'reply' || p.type === 'now') {
+      if (p.type === 'reply' || p.type === 'now' || p.type === 'steer') {
         if (state.id === p.id && (state.revision === p.revision || latestUser(state.messages) !== body)) {
           submittedAt.set(p.id, p.revision);
           outgoing[p.id] = body;
         }
       }
     } else {
-      issues[p.id] = { message: msg.error || uncertain, uncertain: !!msg.uncertain };
+      issues[p.id] = { message: msg.error || uncertain, uncertain: !!msg.uncertain,
+        ...(p.type === 'steer' && msg.needsStop && !msg.uncertain && (drafts[p.id]?.trim() || '') === p.text && { needsStop: p.turn }) };
     }
     change({ pending: null, transfer: null, issues, drafts, attachments, outgoing,
       deleteReview: msg.ok && p.type === 'prepareDelete' && state.id === p.id ? msg.review : null,
       ...(p.type === 'decide' && state.id === p.id && state.request?.token === p.token ? { request: null } : {}) });
-    if (msg.ok && p.type === 'pause') change({ notice: { id: p.id, text: tr('Reply stopped. Your draft is unchanged.') } });
-    if (msg.ok && p.type === 'now') change({ notice: { id: p.id, text: tr('Stopped and sent') } });
+    if (msg.ok && ['pause', 'steer', 'now'].includes(p.type)) {
+      const text = p.type === 'pause' ? tr('Reply stopped. Your draft is unchanged.') :
+        p.type === 'steer' ? tr('Sent to the running task') : tr('Stopped and sent');
+      change({ notice: { id: p.id, text, turnAction: true } });
+    }
     if (msg.ok && p.type === 'create') {
       if (state.id === NEW) select(msg.created);
       else change({ notice: { id: msg.created, text: tr('New session created') } });
@@ -281,7 +286,9 @@ export function createClient({ vault, local = false, socket, deviceName, update,
         delete outgoing[msg.id];
         submittedAt.delete(msg.id);
       }
-      change({ messages, revision, turn: msg.turn || null, partial, problem: '', previews, outgoing, stream: '' });
+      const retry = state.issues[msg.id]?.needsStop;
+      change({ messages, revision, turn: msg.turn || null, partial, problem: '', previews, outgoing, stream: '',
+        ...(retry && retry !== msg.turn && { issues: { ...state.issues, [msg.id]: null } }) });
     } else if (msg.type === 'approval') change({ request: msg.request, stream: '' });
     else if (msg.type === 'unavailable') {
       pages.close();
@@ -371,13 +378,14 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     const { id, pending, revision, network, issues, request } = state;
     const card = state.cards.find(c => c.id === id);
     if ((!card && id !== NEW) || pending || state.switching || network !== 'online' || issues[id]?.uncertain) return false;
-    const sends = ['reply', 'create', 'queue', 'now'].includes(body.type);
+    const sends = body.type === 'reply' || body.type === 'create' || liveMessages.has(body.type);
     const files = sends ? state.attachments[id] || [] : [];
     if (files.length && (!state.permissions.upload || filesIssue(files, state.uploadLimits))) return false;
     if (sends && (!state.permissions.reply || draftIssue(body.text) || (!body.text && !files.length))) return false;
-    if (['queue', 'now', 'pause', 'unqueue', 'resumeQueue'].includes(body.type)) {
+    if (turnActions.has(body.type)) {
       if (!card || card.archived || !state.turnControls || !state.permissions.reply || !state.project || body.type !== 'unqueue' && (!revision || request)) return false;
-      if (['queue', 'now', 'pause'].includes(body.type)) {
+      if (liveMessages.has(body.type) || body.type === 'pause') {
+        if (body.type === 'steer' && !card.steer) return false;
         if (!state.turn || card.status !== 'working' || card.turnIssue || state.outgoing[id]) return false;
         if (body.type !== 'queue' && (!state.permissions.interrupt || card.turnLock)) return false;
         if (body.type === 'queue' && (state.queue?.items.length >= 5 || state.queue?.reason)) return false;
@@ -387,7 +395,8 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     if (body.type === 'reply' && (!card || !revision || card.reason || request || state.outgoing[id])) return false;
     if (body.type === 'decide' && (!state.permissions.approve || !request || body.token !== request.token || typeof body.allow !== 'boolean')) return false;
     const packet = { id, op: newId(), project: state.project, revision, tag: card?.tag, ...body, ...(files.length ? { upload: true } : {}) };
-    change({ pending: packet, issues: { ...issues, [id]: null } });
+    change({ pending: packet, issues: { ...issues, [id]: null },
+      ...(state.notice?.turnAction && state.notice.id === id && { notice: null }) });
     try {
       if (files.length) upload.start(packet, files);
       else { conn.post(packet); arm(); }
@@ -422,7 +431,8 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       if (!id || id !== state.id || state.pending || !state.permissions.upload) return tr('Can’t add attachments. Choose the session again.');
       const problem = files.length && filesIssue(files, state.uploadLimits);
       if (problem) return problem;
-      change({ attachments: { ...state.attachments, [id]: files } });
+      change({ attachments: { ...state.attachments, [id]: files },
+        ...(state.issues[id]?.needsStop && { issues: { ...state.issues, [id]: null } }) });
       return '';
     },
     cancelUpload: () => failUpload(tr('Send canceled. Attachments and draft kept.')),
@@ -444,14 +454,17 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     },
     cancelDownload: () => apk.cancel(),
     saveDownload: apk.save,
-    draft(text) { if (state.id) change({ drafts: { ...state.drafts, [state.id]: text } }); },
+    draft(text) {
+      const { id, drafts, issues } = state;
+      if (id) change({ drafts: { ...drafts, [id]: text }, ...(issues[id]?.needsStop && { issues: { ...issues, [id]: null } }) });
+    },
     send() {
       const text = state.drafts[state.id]?.trim() || '';
       return submit(state.id === NEW ? { type: 'create', text, agent: state.newAgent } : { type: 'reply', text });
     },
     control(type, key, recover = false) {
-      if (!['queue', 'pause', 'now', 'unqueue', 'resumeQueue'].includes(type)) return false;
-      const text = ['now', 'queue'].includes(type) ? state.drafts[state.id]?.trim() || '' : '';
+      if (!turnActions.has(type)) return false;
+      const text = liveMessages.has(type) ? state.drafts[state.id]?.trim() || '' : '';
       return submit({ type, key, recover, turn: state.turn, text });
     },
     decide(token, allow) { return submit({ type: 'decide', token, allow }); },

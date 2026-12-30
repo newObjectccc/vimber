@@ -1,7 +1,7 @@
 // English message keys with numbered substitutions. Keep values free of markup.
 export default {
   "Stop replies and send immediately": "中断回复与立即发送",
-  "This device can interrupt a running task. Queuing only requires reply access.": "此设备可以中断进行中的任务。仅排队时，开启回复权限即可。",
+  "Allow live input and interruptions on this device. Queuing only needs reply access.": "勾选后，手机可在本轮追加指令或中断回复。只需排队时，开启回复权限即可。",
   "· Interrupt": "· 中断",
   "The turn changed. Review the latest messages.": "本轮已变化，请查看最新消息",
   "Queue paused. Review before continuing.": "队列已暂停，请核对后再继续。",
@@ -13,6 +13,9 @@ export default {
   "Not sent. Check the terminal and recover your draft.": "未发送，请检查终端并取回草稿。",
   "Queue expired. Recover your draft to send it again.": "排队已过期，请取回草稿后重新发送。",
   "Review your queue before sending": "发送前请先检查排队消息",
+  "Can’t add this message to the running task. Queue it or confirm stopping first.": "本条无法直接追加。可排队，或确认打断后发送。",
+  "Couldn’t confirm the live input. Check the original terminal before sending again.": "未能确认追加结果，请先核对原终端，避免重复发送。",
+  "Too long to verify in the live editor. Split this message and try again.": "内容过长，无法在当前输入框核对。请拆分后再发。",
   "Can’t verify the active turn. Check the terminal on your Mac.": "无法核对当前轮次，请检查 Mac 上的终端。",
   "Stop not confirmed. Check the session before trying again.": "尚未确认停止，请先检查会话再重试。",
   "Enter a preview port from 1024 to 65535 or leave it blank.": "预览端口请填写 1024 至 65535 之间的整数，也可以留空。",

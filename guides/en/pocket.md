@@ -42,11 +42,19 @@ In a Codex conversation, recent confirmed progress updates appear between replie
 
 **Try it offline.** Choose **Try demo → Load homepage images faster**. Type “Also check slow networks.” and tap **Queue**. Before the sample reply finishes, tap **1 queued** and choose **Move text to draft**.
 
-Use Vimber 0.2.3 or later on the Mac and Pocket 0.2.7 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. Return to the canvas with `⌘;` on the Mac to release the terminal. Handle pending approvals and CLI questions separately.
+For live input, use Vimber 0.2.5 or later on the Mac and Pocket 0.2.9 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. Return to the canvas with `⌘;` on the Mac to release the terminal. Handle pending approvals and CLI questions separately.
 
 - **Queue** needs reply permission. While the agent works, `⌘ Enter` or `Ctrl Enter` also queues. Your Mac sends one follow-up after each reply.
-- **Stop → Stop reply** interrupts this turn and preserves your draft. Completed actions stay in effect. **Resume queue** sends the remaining messages. To continue the interrupted task, send a new instruction.
-- **Send now → Stop and send** lets you check the message before interrupting. The Mac verifies the same session is ready and sends this message first. An active queue follows the new reply. A paused queue stays paused.
+- **Stop → Stop reply** interrupts this turn and keeps your session and draft. Completed actions stay in effect. Send your next instruction when ready. Queued messages wait until you choose **Resume queue**.
+- **Send now** adds input to the running task when supported. Check the hint above the editor. When an interruption is needed, review the message and choose **Stop and send**. Cancel to keep your draft. The Mac checks the original session before sending. An active queue follows the reply. A paused queue stays paused.
+
+How each CLI handles **Send now**
+
+- **Codex** accepts input during the turn. **Pi** can act on it at its next step.
+- **Droid** accepts live input when the empty editor shows `Enter to steer · Ctrl+Enter to queue`. If you see **Stop & send**, tap it to review and confirm.
+- **Claude Code and Grok Build** normally queue on Enter. Pocket asks before interrupting and sending. Older pairs starting with Vimber 0.2.3 and Pocket 0.2.7 also require confirmation for every CLI.
+
+If the Mac cannot verify the editor or delivery, check the original terminal before retrying. Terminal-only CLIs without a verified session and turn history stay on the Mac.
 
 **Stop** and **Send now** also need **Mobile → Permissions → Stop replies and send immediately** on the Mac. This permission is off by default. Save it for the device you already paired.
 
