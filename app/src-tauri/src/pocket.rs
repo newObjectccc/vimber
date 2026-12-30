@@ -10,6 +10,7 @@ use std::path::Path;
 use tauri::State;
 
 pub mod apks;
+mod codex_updates;
 pub mod folders;
 pub mod pages;
 pub mod permission;
@@ -122,6 +123,7 @@ fn messages(
     let mut remaining = 180 * 1024;
     let mut messages = vec![];
     let mut packages = apks::Catalog::default();
+    let mut updates = codex_updates::Updates::default();
     let mut page_budget = 32;
     let first = if partial {
         data.iter()
@@ -138,8 +140,13 @@ fn messages(
         let Ok(v) = serde_json::from_slice(line) else {
             continue;
         };
-        let Some((user, mut body)) = reader::bound_message(agent, sid, &v) else {
-            continue;
+        let (user, mut body, is_update) = match reader::bound_message(agent, sid, &v) {
+            Some((user, body)) => (user, body, false),
+            None if agent == "codex" => {
+                let Some(body) = updates.take(&v) else { continue };
+                (false, body, true)
+            }
+            None => continue,
         };
         if user && turn.is_none() {
             let stamp = format!("{agent}|{sid}|{}|{}|{pos}|{}", meta.dev(), meta.ino(), digest(line));
@@ -174,7 +181,7 @@ fn messages(
             message["text"] = text.into();
             message["attachments"] = files.into();
         }
-        if !user && reader::final_answer(agent, &v) {
+        if !user && !is_update && reader::final_answer(agent, &v) {
             if let Some(root) = apk_root {
                 let offers = packages.offers(root, &body);
                 if !offers.is_empty() {
