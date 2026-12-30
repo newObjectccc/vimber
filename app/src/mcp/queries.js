@@ -1,8 +1,9 @@
-import { asItem, builtinAgents, needsAttention } from '../agent-status.js';
+import { asItem, attentionReason, builtinAgents } from '../agent-status.js';
 import { cardTitles, groupOf, isNote, workspace } from '../canvas.js';
 import { deliveryState, isConsensus } from '../consensus.js';
 import { dialogue } from '../fork-model.js';
 import { W, H, order } from '../model.js';
+import { hasUnread, replyCompletedAt } from '../replies.js';
 import { shownPaths } from '../visibility.js';
 import { toolsFor } from './extensions.js';
 import {
@@ -11,6 +12,7 @@ import {
   getDocument,
   getSession,
   getWorkspace,
+  hash,
   invalid,
   limits,
   pageNext,
@@ -36,16 +38,18 @@ const deliveryNext = {
   next_prompt: 'The current revision has not been acknowledged. Check again after a user-approved prompt.',
 };
 
-function nextAction(ctx, c) {
+function nextAction(ctx, c, { status, attentionReason: reason }) {
   if (c.deliveryPending) return 'Check the original terminal. Delivery may have happened. Do not retry.';
+  if (reason === 'nonzero_exit')
+    return 'The CLI exited with an error. Inspect the original terminal before resuming it.';
   if (ctx.sessionRule(c)?.blocked) return 'The desktop workflow owns this card. Check Work Station.';
   if (ctx.state.external?.ids?.includes(c.id)) return 'Finish the external editor in Vimber before continuing.';
   if (!builtinAgents.includes(c.agent)) return 'Custom CLI. Use its original terminal.';
-  if (ctx.snaps.get(c.id)?.pendingQuestions)
+  if (reason === 'pending_questions')
     return 'Ask the user to answer the pending questions in the original Codex terminal.';
-  if (c.agent === 'grok' && ctx.statusOf(c) === 'interrupted')
+  if (c.agent === 'grok' && status === 'interrupted')
     return 'Check Grok for an unsent prompt. Complete the next turn in the original terminal.';
-  switch (ctx.statusOf(c)) {
+  switch (status) {
     case 'starting':
     case 'working':
       return 'Wait for the current turn to finish.';
@@ -64,24 +68,45 @@ function nextAction(ctx, c) {
   }
 }
 
-function sessionInfo(ctx, grant, w, c, titleOf) {
-  const stamp = ctx.snaps.get(c.id)?.activity;
+// A pending delivery also needs human verification, independently of the CLI.
+// Never infer completion from activity or acknowledge a reply on an MCP read.
+function sessionState(ctx, c) {
+  const status = ctx.statusOf(c);
+  const reason = c.deliveryPending ? 'delivery_uncertain' : attentionReason(status, ctx.snaps.get(c.id));
+  const completedAt = replyCompletedAt(c);
+  return {
+    status,
+    ...(completedAt && { completedAt }),
+    unread: hasUnread(c),
+    needsAttention: reason !== null,
+    attentionReason: reason,
+  };
+}
+
+function sessionCard(ctx, grant, w, c, state = sessionState(ctx, c)) {
   const allowed = new Set(documents(ctx, grant, w, c.id).map((n) => n.id));
   const related = (id) =>
     grant.role !== 'session' && id && ctx.state.cards.some((x) => x.ws === w.path && !x.kind && x.id === id);
   return {
+    agent: c.agent,
+    ...state,
+    consensusIds: (c.consensus || []).filter((id) => allowed.has(id)),
+    ...(related(c.fork?.parent) && { parentSessionId: c.fork.parent }),
+    ...(related(c.reviewOf) && { reviewOf: c.reviewOf }),
+  };
+}
+
+function sessionInfo(ctx, grant, w, c, titleOf, state = sessionState(ctx, c)) {
+  const stamp = ctx.snaps.get(c.id)?.activity;
+  return {
     sessionId: c.id,
     title: c.title,
     displayTitle: titleOf(c),
-    agent: c.agent,
-    status: ctx.statusOf(c),
+    ...sessionCard(ctx, grant, w, c, state),
     hasDraft: !!c.draft,
     deliveryPending: !!c.deliveryPending,
-    consensusIds: (c.consensus || []).filter((id) => allowed.has(id)),
-    nextAction: nextAction(ctx, c),
+    nextAction: nextAction(ctx, c, state),
     ...(stamp && { lastActivity: stamp }),
-    ...(related(c.fork?.parent) && { parentSessionId: c.fork.parent }),
-    ...(related(c.reviewOf) && { reviewOf: c.reviewOf }),
     ...(c.stationRun && { workflow: 'work_station' }),
   };
 }
@@ -109,7 +134,6 @@ function canvas(ctx, grant, w, args, titleOf) {
   const result = slicePage(projectCards(ctx, w), args, 'cards');
   result.cards = result.cards.map((c) => {
     const group = groupOf(ctx.state, c);
-    const info = !c.kind && sessionInfo(ctx, grant, w, c, titleOf);
     return {
       id: c.id,
       kind: isConsensus(c) ? 'markdown' : 'session',
@@ -119,31 +143,47 @@ function canvas(ctx, grant, w, args, titleOf) {
       y: c.y,
       folded: !!group?.folded,
       ...(group && { groupId: group.id, group: group.name }),
-      ...(info && { agent: c.agent, status: info.status, consensusIds: info.consensusIds }),
-      ...(info.parentSessionId && { parentSessionId: info.parentSessionId }),
-      ...(info.reviewOf && { reviewOf: info.reviewOf }),
+      ...(!c.kind && sessionCard(ctx, grant, w, c)),
     };
   });
   return { ...result, workspaceId: w.mcpId, revision: rev, cardWidth: W, cardHeight: H, gap: 16 };
 }
 
 function overview(ctx, grant, w, cards, receipts, titleOf) {
-  const counts = {},
-    attention = [];
+  const counts = {};
+  const attention = [];
+  let unread = 0;
+  let attentionTotal = 0;
   for (const c of cards) {
-    const status = ctx.statusOf(c);
-    counts[status] = (counts[status] || 0) + 1;
-    if (c.deliveryPending || needsAttention(status, ctx.snaps.get(c.id))) attention.push(c);
+    const state = sessionState(ctx, c);
+    counts[state.status] = (counts[state.status] || 0) + 1;
+    if (state.unread) unread++;
+    if (state.needsAttention) {
+      attentionTotal++;
+      if (attention.length < 20) attention.push(sessionInfo(ctx, grant, w, c, titleOf, state));
+    }
   }
   return {
     total: cards.length,
     byStatus: counts,
-    attention: attention.slice(0, 20).map((c) => sessionInfo(ctx, grant, w, c, titleOf)),
-    moreAttention: Math.max(0, attention.length - 20),
+    unread,
+    attentionTotal,
+    attention,
+    moreAttention: attentionTotal - attention.length,
     working: counts.working || 0,
     planned: counts.planned || 0,
     pendingApprovals: receipts.filter((r) => r.workspaceId === w.mcpId && r.status === 'pending').length,
   };
+}
+
+// Pin only membership and order. Live status updates must not invalidate
+// unrelated pages or change the canvas revision used for human review.
+function listPage(items, args, key, identity) {
+  const listRevision = hash([key, args.workspaceId, args.sessionId, items.map(identity)]);
+  if (args.listRevision && args.listRevision !== listRevision) fail('LIST_CHANGED');
+  const data = slicePage(items, args, key);
+  if (data.nextOffset != null) data.listRevision = listRevision;
+  return data;
 }
 
 export async function readDocument(ctx, grant, w, id) {
@@ -221,15 +261,19 @@ export async function query(ctx, grant, name, args, receipts) {
       );
     }
     case 'list_sessions': {
-      const cards = projectCards(ctx, w).filter(
-        (c) =>
-          !c.kind &&
-          (!args.agent || c.agent === args.agent) &&
-          (!args.status || ctx.statusOf(c) === args.status) &&
-          (!args.query || titleOf(c).toLowerCase().includes(args.query.toLowerCase()))
-      );
-      const data = slicePage(cards, args, 'sessions');
-      data.sessions = data.sessions.map((c) => sessionInfo(ctx, grant, w, c, titleOf));
+      const matches = [];
+      const search = args.query?.toLowerCase();
+      for (const c of projectCards(ctx, w)) {
+        if (c.kind || (args.agent && c.agent !== args.agent)) continue;
+        if (search && !titleOf(c).toLowerCase().includes(search)) continue;
+        const state = sessionState(ctx, c);
+        if (args.status && state.status !== args.status) continue;
+        if (args.unread !== undefined && state.unread !== args.unread) continue;
+        if (args.needsAttention !== undefined && state.needsAttention !== args.needsAttention) continue;
+        matches.push({ c, state });
+      }
+      const data = listPage(matches, args, 'sessions', ({ c }) => c.id);
+      data.sessions = data.sessions.map(({ c, state }) => sessionInfo(ctx, grant, w, c, titleOf, state));
       return success(data, pageNext(data, 'Inspect a matching session with get_session.'));
     }
     case 'get_session': {
@@ -251,7 +295,7 @@ export async function query(ctx, grant, name, args, receipts) {
           receipts,
           titleOf
         ),
-        'Use list_sessions for details. A completed CLI turn alone does not prove task acceptance.'
+        'Use list_sessions with needsAttention=true for the full queue or unread=true for unread replies. Page each filter separately. A completed turn does not prove task acceptance.'
       );
     case 'list_consensus': {
       const cards = workspace(ctx.state, w.path).filter(
@@ -302,8 +346,8 @@ export async function query(ctx, grant, name, args, receipts) {
     case 'list_turns':
     case 'get_turn': {
       const { turns, item } = await history(ctx, grant, w, args.sessionId);
-      if (name === 'list_turns')
-        return paged(
+      if (name === 'list_turns') {
+        const data = listPage(
           turns
             .map((t, i) => ({
               number: i + 1,
@@ -315,9 +359,12 @@ export async function query(ctx, grant, name, args, receipts) {
               compacted: !!t.compacted,
             }))
             .reverse(),
+          args,
           'turns',
-          'Select a completed turnRevision. No conversation text is included here.'
+          (turn) => turn.turnRevision
         );
+        return success(data, pageNext(data, 'Select a completed turnRevision. No conversation text is included here.'));
+      }
       const i = turnAt(turns, args.turnRevision);
       const data = {
         number: i + 1,

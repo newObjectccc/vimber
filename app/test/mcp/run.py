@@ -53,6 +53,7 @@ class Client:
         answer = json.loads(self.p.stdout.readline())
         assert answer["jsonrpc"] == "2.0" and answer["id"] == self.serial
         if error:
+            assert "result" not in answer
             return answer["error"]
         assert "result" in answer, (method, answer)
         return answer["result"]
@@ -232,11 +233,12 @@ def exercise(app, sdk):
             assert planner.rpc("prompts/get", dict(name=prompt["name"]))["messages"]
             assert not planner.rpc("resources/templates/list")["resourceTemplates"]
 
+            meta = {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {},
+            }
+
             def modern(method, **params):
-                meta = {
-                    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-                    "io.modelcontextprotocol/clientCapabilities": {},
-                }
                 reply = planner.rpc(method, dict(_meta=meta, **params))
                 assert reply["resultType"] == "complete"
                 assert reply["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "vim-canvas"
@@ -284,6 +286,8 @@ def exercise(app, sdk):
             new = dict(agent="pi", title="不应出现")
             pid, _ = propose("create_session", new)
             assert call("list_proposals")["total"] == 1
+            assert call("get_progress", ids)["pendingApprovals"] == 1
+            assert reader.tool("get_progress", ids)["pendingApprovals"] == 0
             assert call("cancel_proposal", dict(proposalId=pid))["status"] == "cancelled"
             pid, _ = propose("create_session", new)
             step("reject")
@@ -354,7 +358,12 @@ def exercise(app, sdk):
             assert own.tool("get_consensus", note_args)["markdown"] == edited
             accept("unlink_consensus", dict(sessionId="c1", consensusId=note))
             assert not own.rpc("resources/list")["resources"]
-            assert own.rpc("resources/read", dict(uri=uri), error=True)["code"] == -32002
+            # Switch versions on one connection. A modern call must not affect the next legacy read.
+            for options, expected in [({}, -32002), ({"_meta": meta}, -32602), ({}, -32002)]:
+                error = own.rpc("resources/read", dict(uri=uri, **options), error=True)
+                assert error["code"] == expected and error["data"]["error"]["code"] == "CONSENSUS_UNAVAILABLE"
+                assert "必须保留回滚方案" not in json.dumps(error, ensure_ascii=False)
+            print("PASS unlinked resource returns legacy -32002, modern -32602, legacy -32002 without contents", flush=True)
             own.tool("get_consensus", note_args, error="CONSENSUS_UNAVAILABLE")
             accept("link_consensus", dict(sessionId="c1", consensusId=note))
             assert own.tool("get_consensus", note_args)["markdown"] == edited
@@ -402,6 +411,24 @@ def exercise(app, sdk):
                 if time.monotonic() > deadline:
                     raise AssertionError("CLI Stop event not observed")
                 time.sleep(0.12)
+            target = dict(**ids, sessionId="c1")
+            reply = own.tool("get_session", target)
+            assert reply["unread"] and reply["completedAt"] > 0 and "readThrough" not in reply
+            assert not reply["needsAttention"] and reply["attentionReason"] is None
+            unread = reader.tool("list_sessions", dict(**ids, unread=True, needsAttention=False))
+            assert [row["sessionId"] for row in unread["sessions"]] == ["c1"]
+            assert unread["sessions"][0]["completedAt"] == reply["completedAt"]
+            assert call("get_progress", ids)["unread"] == 1
+            assert json.loads(modern("resources/read", uri=resource["uri"])["contents"][0]["text"])["unread"] == 1
+            before = canvas()
+            assert next(c for c in before["cards"] if c["id"] == "c1")["unread"]
+            step("read-reply")
+            read_reply = own.tool("get_session", target)
+            assert not read_reply["unread"] and read_reply["completedAt"] == reply["completedAt"]
+            assert call("get_progress", ids)["unread"] == 0
+            assert reader.tool("list_sessions", dict(**ids, unread=True))["total"] == 0
+            assert canvas()["revision"] == before["revision"]
+            print("PASS Stop → unread across three grants, tools and resource → desktop Enter clears only unread", flush=True)
             second = accept("send_message", dict(sessionId="c1", message="继续复核原会话"))
             assert second["delivery"] == "submitted"
             received(app, "c1", "sent", "继续复核原会话")

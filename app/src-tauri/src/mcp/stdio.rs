@@ -33,7 +33,38 @@ pub(super) fn fault(method: &str, code: &str, message: &str, next: &str, retryab
     }
 }
 
+// A lost response can follow a successful enqueue. Reads are still safe to
+// retry, but a missing receipt is not evidence that a write never happened.
+pub(super) fn lost_reply(method: &str, params: &Value, code: &str, message: &str) -> Value {
+    if method == "tools/call" {
+        let next = match params["name"].as_str() {
+            Some("cancel_proposal") => Some("Check get_proposal before assuming withdrawal."),
+            Some("workstation_propose") => Some("Check Work Station. Do not repeat an uncertain suggestion."),
+            Some("list_proposals") => None,
+            _ if params["arguments"].get("requestId").is_some() => Some(
+                "Check list_proposals with the original requestId and verify the target. Do not automatically resubmit.",
+            ),
+            _ => None,
+        };
+        if let Some(next) = next {
+            return fault(method, code, message, next, false);
+        }
+    }
+    fault(
+        method,
+        code,
+        message,
+        "Check :mcp and retry the read.",
+        true,
+    )
+}
+
 fn wrap(id: &Value, mut reply: Value, modern: bool) -> Value {
+    // The desktop uses the legacy resource-not-found code internally. Only
+    // the stdio request knows which protocol version its caller negotiated.
+    if modern && reply["error"]["code"] == -32002 {
+        reply["error"]["code"] = json!(-32602);
+    }
     if modern && reply["result"].is_object() {
         reply["result"]["resultType"] = json!("complete");
         reply["result"]["_meta"]["io.modelcontextprotocol/serverInfo"] = server_info();
@@ -96,12 +127,11 @@ fn to_desktop(method: &str, params: &Value) -> Value {
                 true,
             )
         }
-        _ => fault(
+        _ => lost_reply(
             method,
+            params,
             "BRIDGE_UNAVAILABLE",
             "The desktop did not return a complete reply.",
-            "Check :mcp and list_proposals before retrying with the same requestId.",
-            true,
         ),
     }
 }
@@ -307,6 +337,44 @@ mod tests {
         };
         r
     }
+    #[test]
+    fn missing_resource_code_follows_each_request_and_preserves_the_error_body() {
+        let data = json!({"error":{"code":"CONSENSUS_UNAVAILABLE"}});
+        let missing = json!({"error":{"code":-32002,"message":"not available","data":data}});
+        for (modern, expected) in [(true, -32602), (false, -32002)] {
+            let response = wrap(&json!("read-1"), missing.clone(), modern);
+            assert_eq!(response["id"], "read-1");
+            assert_eq!(response["error"]["code"], expected);
+            assert_eq!(response["error"]["data"], data);
+            assert!(response.get("result").is_none());
+        }
+        let other = wrap(&json!(2), fail(-32603, "internal error"), true);
+        assert_eq!(other["error"]["code"], -32603);
+    }
+
+    #[test]
+    fn lost_tool_replies_distinguish_receipt_queries_and_writes() {
+        for (name, retry, check) in [
+            ("send_message", false, "list_proposals"),
+            ("cancel_proposal", false, "get_proposal"),
+            ("workstation_propose", false, "Work Station"),
+            ("list_proposals", true, "retry the read"),
+            ("get_session", true, "retry the read"),
+        ] {
+            let mut params = json!({"name":name,"arguments":{}});
+            if matches!(
+                name,
+                "send_message" | "list_proposals" | "workstation_propose"
+            ) {
+                params["arguments"]["requestId"] = json!("request-1");
+            }
+            let result = lost_reply("tools/call", &params, "DESKTOP_BUSY", "timeout");
+            let body = &result["result"]["structuredContent"];
+            assert_eq!(body["error"]["retryable"], retry, "{name}");
+            assert!(body["next"].as_str().unwrap().contains(check), "{name}");
+        }
+    }
+
     #[test]
     fn discovers_without_legacy_session_and_negotiates_with_old_clients() {
         let mut p = Protocol::default();

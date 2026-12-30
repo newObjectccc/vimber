@@ -39,7 +39,7 @@ const sessionId = string('Canvas sessionId from list_sessions or get_capabilitie
 const consensusId = string('ID from list_consensus, never a file path.');
 const proposalId = string('Proposal ID returned by a proposed change or list_proposals.');
 const requestId = string(
-  'Unique per intent. Reuse the SAME key and arguments after a lost reply. Never reuse it for changes.',
+  'Unique per intent. Deduplication lasts only while the record is retained. Check the original outcome before any retry.',
   80,
   { pattern: '^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,79}$' }
 );
@@ -48,6 +48,10 @@ const target = { workspaceId, sessionId };
 const page = {
   offset: optional(integer('Zero-based start, default 0. Use the previous nextOffset.', 0, 1000000)),
   limit: optional(integer('Items per page, default 25.', 1, 100)),
+};
+const listPage = {
+  ...page,
+  listRevision: optional(string('On later pages echo the first listRevision to detect a change in membership or order.')),
 };
 const windowed = {
   ...page,
@@ -99,12 +103,22 @@ const statuses = [
   'saved',
   'done',
 ];
+const sessionState = {
+  status: str,
+  completedAt: optional({ ...int, description: 'Latest known turn completion, Unix milliseconds. May predate the current turn.' }),
+  unread: { ...bool, description: 'A reply remains unread in Vimber. Reading through MCP never clears it.' },
+  needsAttention: bool,
+  attentionReason: {
+    type: ['string', 'null'],
+    enum: ['delivery_uncertain', 'pending_questions', 'waiting', 'error', 'blocked', 'nonzero_exit', null],
+  },
+};
 const sessionFields = {
   sessionId: str,
   title: str,
   displayTitle: str,
   agent: str,
-  status: str,
+  ...sessionState,
   hasDraft: bool,
   deliveryPending: bool,
   consensusIds: list(str),
@@ -143,7 +157,7 @@ const node = object({
   groupId: optional(str),
   group: optional(str),
   agent: optional(str),
-  status: optional(str),
+  ...Object.fromEntries(Object.entries(sessionState).map(([k, schema]) => [k, optional(schema)])),
   consensusIds: optional(list(str)),
   parentSessionId: optional(str),
   reviewOf: optional(str),
@@ -160,11 +174,13 @@ const turn = object({
 const progress = object({
   total: int,
   byStatus: { type: 'object', additionalProperties: int },
+  unread: { ...int, description: 'Sessions with an unread reply, including those working on another turn.' },
+  attentionTotal: int,
   attention: list(session),
   moreAttention: int,
   working: int,
   planned: int,
-  pendingApprovals: int,
+  pendingApprovals: { ...int, description: 'Pending proposals from this client in this project only.' },
 });
 const proposal = object({
   proposalId: str,
@@ -330,7 +346,8 @@ function add(access, name, title, description, inputs, output, mutates = false) 
         readOnlyHint: !mutates,
         destructiveHint:
           mutates && !['create_session', 'create_consensus', 'link_consensus', 'fork_session'].includes(name),
-        idempotentHint: true,
+        // An evicted requestId can create a new proposal even with identical arguments.
+        idempotentHint: !mutates,
         openWorldHint: ['send_message', 'dispatch_task', 'request_review'].includes(name),
       },
     },
@@ -373,21 +390,23 @@ add(
   'project',
   'list_sessions',
   () => tr('Find sessions'),
-  'Find sessions by displayTitle (including #2 for duplicates), agent or status. Select by sessionId and confirm ambiguous names. No draft or terminal text.',
+  'Find sessions by displayTitle (including #2 for duplicates), agent, status, unread or needsAttention. Filters combine with AND. Follow nextOffset with listRevision. Confirm ambiguous names by sessionId. No draft or terminal text.',
   {
     workspaceId,
-    ...page,
-    agent: optional(agent),
+    ...listPage,
+    agent: optional({ ...str, minLength: 1, description: 'Exact agent ID from a session, including custom CLIs.' }),
     status: optional(choice(statuses, 'Filter to a current state.')),
+    unread: optional({ ...bool, description: 'True for unread replies, false for all other sessions. Does not mark them read.' }),
+    needsAttention: optional({ ...bool, description: 'True for the full attention queue, false to exclude that queue.' }),
     query: optional(string('Case-insensitive title substring.', 100)),
   },
-  paged('sessions', session)
+  paged('sessions', session, { listRevision: optional(str) })
 );
 add(
   'all',
   'get_session',
   () => tr('View session'),
-  'Read status, workflow, recommended action and CLI delivery for linked Markdown. A link alone is not a delivery receipt. A session-only client may only read itself.',
+  'Read status, latest completedAt (Unix ms), unread, attentionReason, workflow and CLI delivery for linked Markdown. A link alone does not confirm delivery. Queries never clear unread. A session-only client may only read itself.',
   target,
   object({ ...sessionFields, consensusDelivery: list(delivery) })
 );
@@ -395,7 +414,7 @@ add(
   'project',
   'get_progress',
   () => tr('View progress'),
-  'Summarize project status and up to 20 sessions needing attention. A completed turn does not prove the task passed acceptance.',
+  'Count sessions with unread replies, sessions needing attention and this client’s pending approvals. Preview up to 20 attention items. Use list_sessions for all matches. Turn completion does not prove task acceptance.',
   { workspaceId },
   progress
 );
@@ -429,8 +448,8 @@ add(
   'list_turns',
   () => tr('List fork points'),
   'Read verified local turn metadata, newest first. Use a complete turnRevision to fork. No conversation text.',
-  { ...target, ...page },
-  paged('turns', turn)
+  { ...target, ...listPage },
+  paged('turns', turn, { listRevision: optional(str) })
 );
 add(
   'history',
@@ -456,7 +475,7 @@ add(
   'planner',
   'list_proposals',
   () => tr('List my proposals'),
-  'Find this client’s proposals and receipts. Check before resubmitting after a timeout.',
+  'Look up this client’s retained receipts by requestId after a timeout. A missing record is inconclusive. Never automatically resubmit.',
   { ...page, requestId: optional(requestId) },
   paged('proposals', proposal)
 );

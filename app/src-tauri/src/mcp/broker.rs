@@ -181,12 +181,11 @@ impl Shared {
     fn route(&self, msg: Value) -> Value {
         let method = msg["method"].as_str().unwrap_or("");
         let unavailable = || {
-            fault(
+            super::stdio::lost_reply(
                 method,
+                &msg["params"],
                 "DESKTOP_BUSY",
                 "Desktop did not reply in time.",
-                "Check :mcp. Check list_proposals before resubmitting the same requestId.",
-                true,
             )
         };
         let denied = || {

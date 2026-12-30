@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
   try {
     const { tools } = await client.listTools();
     assert.equal(tools.length, 28);
+    assert.equal(tools.find(t => t.name === 'send_message').annotations.idempotentHint, false);
     const [{ resources }, { prompts }, caps, workspaces] = await Promise.all([
       client.listResources(),
       client.listPrompts(),
@@ -30,6 +31,16 @@ const assert = require('node:assert/strict');
     assert.equal(w.name, 'atlas');
     const snapshot = await client.callTool({ name: 'get_canvas', arguments: { workspaceId: w.workspaceId } });
     assert.equal(snapshot.structuredContent.data.cards.length, 2);
+    const query = { workspaceId: w.workspaceId, needsAttention: false, unread: false, limit: 1 };
+    const first = await client.callTool({ name: 'list_sessions', arguments: query });
+    const { listRevision, nextOffset, sessions } = first.structuredContent.data;
+    assert.ok(listRevision && nextOffset === 1);
+    assert.equal(sessions[0].attentionReason, null);
+    const page = await client.callTool({
+      name: 'list_sessions',
+      arguments: { ...query, listRevision, offset: nextOffset },
+    });
+    assert.notEqual(page.structuredContent.data.sessions[0].sessionId, sessions[0].sessionId);
     const bad = await client.callTool({
       name: 'get_session',
       arguments: { workspaceId: w.workspaceId, sessionId: 'missing' },

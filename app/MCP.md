@@ -28,6 +28,26 @@ A session grant covers the chosen card and its currently linked, saved Markdown.
 - Send `workspaceId`, `revision` and a unique 1–80 character `requestId` with a change. After a lost reply, look up that ID using `list_proposals`. An identical request can retrieve the existing receipt while retained. Reusing the ID for different arguments is rejected.
 - On `pending`, wait for desktop review. Check `get_proposal` for status, reason, delivery and new IDs after the user acts. Avoid repeated polling. A successful tool call can still describe a rejected or unexecuted proposal.
 
+### Unread replies and sessions needing attention
+
+Ask a project reader to list unread replies with completion times, then list all sessions needing human input and explain why. In `get_progress` and the progress resource, `unread` counts sessions with an unread reply and `attentionTotal` counts sessions needing attention. These sets can overlap. A working session can have an unread answer from a previous turn and a pending question. `pendingApprovals` counts only this client's proposals in this project.
+
+`attention` previews up to 20 sessions. If `moreAttention` is positive, fetch the full queue from the start. Use these as separate `list_sessions` calls with the project ID from `list_workspaces`.
+
+```json
+{ "workspaceId": "PROJECT_ID", "needsAttention": true }
+```
+
+```json
+{ "workspaceId": "PROJECT_ID", "unread": true }
+```
+
+- Filters combine with AND. Pass `false` to exclude a state. You can also match a title, status or the exact `agent` ID on an existing session, including custom CLIs. Launch permissions are unchanged.
+- When `list_sessions` or `list_turns` has more pages, pass `nextOffset` as `offset`, keeping the same filters and `listRevision`. On `LIST_CHANGED`, discard earlier pages and restart at offset 0 without `listRevision`. Offsets alone still work but cannot detect changes in membership or order. A list revision neither freezes live status nor authorizes a canvas change.
+- `get_session`, session lists, canvas session cards and attention previews include booleans `unread` and `needsAttention`. When known, `completedAt` is the latest turn completion in Unix milliseconds. It can predate the current turn. Omit estimates based on terminal `lastActivity`.
+- `attentionReason` is the primary reason, one of `pending_questions`, `waiting`, `blocked`, `error`, `nonzero_exit` or `delivery_uncertain`. It is `null` when no action is needed. Use `nextAction` to guide the user. Never automatically repeat an uncertain delivery.
+- MCP reads and desktop jumps with `]u` or `[u` leave replies unread. Opening the reply with `Enter` or successfully attaching with `i` on the desktop clears that session's marker. Reading times remain private.
+
 ## Canvas tools
 
 | Scope | Tools | Use |
@@ -35,7 +55,7 @@ A session grant covers the chosen card and its currently linked, saved Markdown.
 | All | `get_capabilities`, `get_session` | Effective permissions, CLI availability, turn state, draft presence and shared document delivery |
 | All | `list_consensus`, `get_consensus` | Allowed documents and saved Markdown by revision |
 | Project | `list_workspaces`, `get_canvas` | IDs, visibility, revisions, cards, groups, membership, coordinates and links |
-| Project | `list_sessions`, `get_progress` | Filter by title, agent and status. Summarize proposals and up to 20 cards needing attention. |
+| Project | `list_sessions`, `get_progress` | Count unread and attention items and this client's pending proposals. Filter by title, agent, status, unread and attention. |
 | Project | `list_turns` | Verified metadata, newest first. Use only complete cut points. |
 | Extra grant | `get_turn` | User and assistant text for a completed turn, excluding tool logs and approval prompts |
 | Proposal | `create_session`, `rename_session` | Create a pending card with an optional draft, or change its canvas title |
@@ -48,6 +68,8 @@ A session grant covers the chosen card and its currently linked, saved Markdown.
 | Proposal | `fork_session` | Create a pending independent session in the same folder. Use visible text for Codex, Claude and Pi or a handoff draft for Droid and Grok Build. |
 | Proposal | `dispatch_task`, `request_review` | Choose `draft` or `start`. A review specifies source, criteria and evidence and shares the original folder. Read-only instructions do not change OS permissions. |
 | Proposal | `list_proposals`, `get_proposal`, `cancel_proposal` | Only the client's own proposals, receipts and pending cancellations. Approval is desktop-only. |
+
+Reading a missing or unlinked resource with `resources/read` returns `-32602` under MCP `2026-07-28` and `-32002` under earlier supported versions. Neither reply includes resource contents. Refresh `resources/list` to check access.
 
 ### Example batch
 
@@ -73,6 +95,8 @@ Replace the IDs and call `propose_changes`. The aliases refer to earlier operati
 After approval read real IDs from `aliases`. In `get_session.consensusDelivery`, `supplied` indicates complete text and `excerpt` an excerpt. OpenCode and MiMo read the files themselves and send no receipt: `live` means they read the full text on every prompt, `on_demand` that a long document is only offered as a command. `inactive`, `next_prompt`, `check_hooks`, `restart_required`, `setup_required` and `reopen_required` come with a next step. Inspect them before assuming the CLI has the latest document.
 
 ### Receipts and recovery
+
+Canvas proposals deduplicate only while the receipt is retained. Write tools set `idempotentHint` to `false`. If a reply is lost, look up the original `requestId` with `list_proposals`. A missing receipt can mean the request is still in flight or the record was evicted. Verify the canvas, file or original terminal and never automatically resubmit. Check Work Station suggestions in Work Station itself.
 
 | Result | Next step |
 | --- | --- |

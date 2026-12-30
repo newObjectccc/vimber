@@ -261,7 +261,11 @@ function NewClient({ api, back, onCreate }) {
             </label>}
         </fieldset>
       )}
-      <p>{`${tr('Access limited to')} `}{allowedTools({...grant,projects:paths},!!workstation).length}{` ${tr('tools. Hiding a project suspends MCP access. Private notes, draft text and raw terminal output are never shared.')}`}</p>
+      <p>
+        {tr('Access to {0} tools.', allowedTools({ ...grant, projects: paths }, !!workstation).length)}{' '}
+        {tr('Clients can see completion times and unread status. MCP queries never mark replies as read.')}{' '}
+        {tr('Hiding a project pauses access. Private notes, draft text and raw terminal output stay private.')}
+      </p>
       {error && <p role="alert">{error}</p>}
       <footer>
         <button type="button" onClick={back} disabled={busy}>{tr('Cancel')}</button>

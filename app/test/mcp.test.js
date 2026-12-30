@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Ajv from 'ajv';
 import { EditHistory } from '../src/canvas.js';
-import { catalog } from '../src/mcp/catalog.js';
+import { catalog, pluginCatalog } from '../src/mcp/catalog.js';
 import { createService } from '../src/mcp/service.js';
-import { hash, revision } from '../src/mcp/guards.js';
+import { hash, limits, revision } from '../src/mcp/guards.js';
+import { markRead, observeTurn } from '../src/replies.js';
 
 const ajv = new Ajv({ strict: true, ownProperties: true });
 const results = new Map(catalog.map((t) => [t.name, ajv.compile(t.outputSchema)]));
@@ -214,6 +215,27 @@ test('host-side cancellation leaves the desktop proposal pending until its own r
   assert.deepEqual(changes, []);
 });
 
+test('bounded deduplication never advertises blind write retries or treats an absent receipt as proof', async () => {
+  const { api, write, call, changes } = fixture();
+  for (const tool of [...catalog, ...pluginCatalog]) {
+    if (!tool.annotations.readOnlyHint) assert.equal(tool.annotations.idempotentHint, false, tool.name);
+  }
+  const args = write('send_message');
+  const first = (await call('send_message', args)).data;
+  assert.equal((await api.decide(first.proposalId, true)).delivery, 'submitted');
+  assert.equal((await call('send_message', args)).data.proposalId, first.proposalId);
+  // Fill the journal without editing the canvas. The original revision remains valid.
+  for (let i = 0; i < limits.retainedReceipts; i++) {
+    const next = await call('rename_session', write('rename_session', choices.rename_session, 'rename-' + i));
+    await call('cancel_proposal', { proposalId: next.data.proposalId });
+  }
+  const lookup = await call('list_proposals', { requestId: args.requestId });
+  assert.equal(lookup.data.total, 0);
+  assert.match(lookup.next, /do not (automatically )?resubmit/i);
+  assert.deepEqual(changes, ['submit']);
+  assert.equal(api.queue.pending.length, 0);
+});
+
 test('progress flags a working Codex session once without exposing or answering questions', async () => {
   const { ctx, state, call, changes } = fixture();
   state.cards[0].status = 'working';
@@ -221,11 +243,135 @@ test('progress flags a working Codex session once without exposing or answering 
   const progress = (await call('get_progress', ids)).data;
   assert.equal(progress.working, 1);
   assert.deepEqual(progress.attention.map(s => s.sessionId), ['c1']);
+  assert.equal(progress.attention[0].attentionReason, 'pending_questions');
+  assert.equal(progress.attention[0].needsAttention, true);
   assert.match(progress.attention[0].nextAction, /original Codex terminal/);
   assert.doesNotMatch(JSON.stringify(progress), /private question/);
   ctx.snaps.delete('c1');
   assert.deepEqual((await call('get_progress', ids)).data.attention, []);
   assert.deepEqual(changes, []);
+});
+
+test('MCP returns the desktop reply state across tools and resources without reading on the user’s behalf', async () => {
+  const { state, ctx, call, rpc } = fixture();
+  const [c, other] = state.cards;
+  const at = 1798603200000;
+  observeTurn(c, 'done', at, at + 500);
+  Object.assign(c, { status: 'working', readThrough: at - 1000 });
+  ctx.snaps.set(c.id, { activity: at + 173000, pendingQuestions: 1, screen: 'private question' });
+  // Neither a restored read cutoff nor malformed/tombstoned entries are a completion.
+  other.readThrough = at;
+  other.completedAt = -5;
+  for (const card of state.cards.slice(2)) card.completedAt = at + 1;
+  state.archive.push({ ...c, id: 'shelved', completedAt: at + 2 });
+  const before = structuredClone(state);
+  const resource = async () => {
+    const uri = (await rpc('resources/list', {}, 'viewer')).result.resources[0].uri;
+    return JSON.parse((await rpc('resources/read', { uri }, 'viewer')).result.contents[0].text);
+  };
+  const check = async (unread) => {
+    const canvas = (await call('get_canvas', ids, 'viewer')).data;
+    const session = (await call('get_session', target, 'own')).data;
+    const progress = (await call('get_progress', ids, 'viewer')).data;
+    const filter = { ...ids, unread, needsAttention: true, status: 'working' };
+    const list = (await call('list_sessions', filter, 'viewer')).data;
+    assert.equal(list.total, 1);
+    assert.equal(session.lastActivity, at + 173000);
+    assert.equal(progress.unread, Number(unread));
+    assert.equal(progress.total, 2);
+    assert.deepEqual(await resource(), progress);
+    for (const row of [canvas.cards.find(x => x.id === c.id), list.sessions[0], session, progress.attention[0]]) {
+      assert.equal(row.unread, unread);
+      assert.equal(row.completedAt, at);
+      assert.equal(row.needsAttention, true);
+      assert.equal(row.attentionReason, 'pending_questions');
+    }
+    assert.doesNotMatch(JSON.stringify([canvas, session, list, progress]), /readThrough|private|shelved|secret in B/);
+    const md = canvas.cards.find(x => x.id === 'md1');
+    for (const key of ['unread', 'completedAt', 'needsAttention', 'attentionReason']) assert.ok(!(key in md));
+    const quiet = (await call('list_sessions', { ...ids, unread: false, needsAttention: false })).data.sessions;
+    assert.equal(quiet.length, 1);
+    assert.equal(quiet[0].sessionId, other.id);
+    assert.equal(quiet[0].attentionReason, null);
+    assert.ok(!('completedAt' in quiet[0]));
+    return canvas.revision;
+  };
+  const original = await check(true);
+  assert.deepEqual(state, before);
+  markRead(c, at + 180000);
+  assert.equal(await check(false), original);
+  observeTurn(c, 'done', at + 190000, at + 191000);
+  assert.equal((await call('list_sessions', { ...ids, unread: true })).data.sessions[0].completedAt, at + 190000);
+  assert.equal((await call('list_sessions', { ...ids, unread: 'false' })).error.field, 'unread');
+  assert.equal((await call('list_sessions', { ...ids, needsAttention: 1 })).error.field, 'needsAttention');
+  assert.equal((await call('list_sessions', { ...ids, unread: true }, 'own')).error.code, 'ACCESS_DENIED');
+  state.shownWorkspaces = [];
+  assert.equal((await call('list_sessions', { ...ids, unread: true })).error.code, 'WORKSPACE_HIDDEN');
+});
+
+test('the attention preview and filtered pages agree beyond 20, including failed exits and uncertain sends', async () => {
+  const { state, ctx, call, rpc } = fixture();
+  state.cards = Array.from({ length: 22 }, (_, i) => ({
+    ...base, id: 'a' + i, x: 400 * i, title: 'Check ' + i, status: i < 20 ? 'waiting' : 'exited',
+  }));
+  Object.assign(state.cards[0], { status: 'done', deliveryPending: true, completedAt: 1000 });
+  state.cards[1].status = 'blocked';
+  state.cards[2].status = 'error';
+  ctx.snaps.set('a20', { exitCode: 1 });
+  ctx.snaps.set('a21', { exitCode: 0 });
+  const args = { ...ids, needsAttention: true, limit: 20 };
+  const progress = await call('get_progress', ids);
+  assert.equal(progress.data.attentionTotal, 21);
+  assert.equal(progress.data.moreAttention, 1);
+  assert.equal(progress.data.unread, 1);
+  assert.match(progress.next, /needsAttention/);
+  const first = (await call('list_sessions', args)).data;
+  assert.equal(first.total, 21);
+  assert.equal(first.nextOffset, 20);
+  assert.ok(first.listRevision);
+  assert.deepEqual(first.sessions, progress.data.attention);
+  assert.deepEqual(first.sessions.slice(0, 4).map(x => x.attentionReason),
+    ['delivery_uncertain', 'blocked', 'error', 'waiting']);
+  const next = { ...args, offset: first.nextOffset, listRevision: first.listRevision };
+  const last = (await call('list_sessions', next)).data;
+  assert.equal(last.nextOffset, undefined);
+  assert.deepEqual(last.sessions.map(x => x.sessionId), ['a20']);
+  assert.equal(last.sessions[0].attentionReason, 'nonzero_exit');
+  assert.match(last.sessions[0].nextAction, /exit/i);
+  const failed = (await call('get_session', { ...ids, sessionId: 'a20' })).data;
+  assert.equal(failed.needsAttention, true);
+  assert.ok(!('exitCode' in failed));
+  assert.deepEqual((await call('list_sessions', { ...ids, needsAttention: false })).data.sessions.map(x => x.sessionId), ['a21']);
+  ctx.snaps.set('a21', { exitCode: 1 });
+  ctx.snaps.set('a20', { exitCode: 0 });
+  assert.equal((await call('list_sessions', next)).error.code, 'LIST_CHANGED');
+  const updated = (await call('list_sessions', { ...args, offset: 20 })).data;
+  assert.deepEqual(updated.sessions.map(x => x.sessionId), ['a21']);
+  const prompt = (await rpc('prompts/get', { name: 'review_progress' })).result.messages[0].content.text;
+  for (const field of ['needsAttention', 'unread', 'listRevision', 'nextOffset']) assert.ok(prompt.includes(field));
+});
+
+test('read filters accept the exact CLI on a card without expanding launch permissions', async () => {
+  const { state, call, write } = fixture();
+  state.cards[0].agent = 'qwen';
+  const rows = (await call('list_sessions', { ...ids, agent: 'qwen' })).data;
+  assert.deepEqual(rows.sessions.map(x => x.sessionId), ['c1']);
+  const launch = await call('create_session', write('create_session', { title: 'New', agent: 'qwen' }));
+  assert.equal(launch.error.field, 'agent');
+});
+
+test('turn pages can detect live history shifting while unpinned offsets remain supported', async () => {
+  const { ctx, call } = fixture();
+  const history = [1, 2, 3, 4].map(i => ({ ...turns[0], seal: 'rev-' + i }));
+  ctx.invoke = async () => ({ turns: history });
+  const args = { ...target, limit: 2 };
+  const first = (await call('list_turns', args)).data;
+  const next = { ...args, offset: first.nextOffset, listRevision: first.listRevision };
+  assert.ok(first.listRevision);
+  assert.deepEqual((await call('list_turns', next)).data.turns.map(t => t.number), [2, 1]);
+  history.push({ ...turns[0], seal: 'rev-5' });
+  assert.equal((await call('list_turns', next)).error.code, 'LIST_CHANGED');
+  assert.deepEqual((await call('list_turns', { ...args, offset: 2 })).data.turns.map(t => t.number), [3, 2]);
 });
 
 test('MCP queries paginate, restrict history and omit private notes, drafts, cli ids, terminal contents and other projects', async () => {
@@ -854,23 +1000,35 @@ test('display names resolve duplicate sessions, stay stable across moves and nev
   assert.equal(plan.send.target.text, input.message);
 });
 
-test('published MCP example runs unchanged apart from real project/revision values and covers every tool', async () => {
-  const { readFileSync } = await import('node:fs');
-  const guide = readFileSync(new URL('../MCP.md', import.meta.url), 'utf8');
-  for (const t of catalog) assert.ok(guide.includes('`' + t.name + '`'), t.name + ' missing in MCP.md');
-  const body = JSON.parse(guide.split('```json\n')[1].split('\n```')[0]);
-  const { api, write, call, changes, state } = fixture();
-  const payload = { ...body, ...write('propose_changes', {}, body.requestId) };
-  const proposal = await call('propose_changes', payload);
-  assert.equal(proposal.data?.status, 'pending', JSON.stringify(proposal));
-  assert.equal(proposal.data.effects.length, 7);
-  assert.deepEqual(changes, []);
-  const { aliases, delivery } = await api.decide(proposal.data.proposalId, true);
-  assert.equal(delivery, 'draft_only');
-  for (const id of [aliases.dev, aliases.qa])
-    assert.deepEqual(state.cards.find((c) => c.id === id).consensus, [aliases.rules]);
-  assert.deepEqual(changes, ['canvas']);
-});
+for (const file of ['MCP.md', 'MCP.zh-CN.md']) {
+  test(file + ' covers every tool and its read and proposal examples run with real IDs', async () => {
+    const { readFileSync } = await import('node:fs');
+    const guide = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    for (const t of catalog) assert.ok(guide.includes('`' + t.name + '`'), t.name + ' missing in ' + file);
+    const examples = Array.from(guide.matchAll(/```json\n([\s\S]*?)\n```/g), ([, json]) => JSON.parse(json));
+    const { api, write, call, changes, state } = fixture();
+    state.cards[0].completedAt = 1000;
+    state.cards[1].status = 'waiting';
+    for (const [filter, id] of [['unread', 'c1'], ['needsAttention', 'c2']]) {
+      const query = examples.find((example) => example[filter]);
+      assert.ok(query, filter);
+      const result = await call('list_sessions', { ...query, ...ids }, 'viewer');
+      assert.deepEqual(result.data.sessions.map((s) => s.sessionId), [id]);
+    }
+    const body = examples.find((example) => example.operations);
+    assert.ok(body, 'propose_changes');
+    const payload = { ...body, ...write('propose_changes', {}, body.requestId) };
+    const proposal = await call('propose_changes', payload);
+    assert.equal(proposal.data?.status, 'pending', JSON.stringify(proposal));
+    assert.equal(proposal.data.effects.length, 7);
+    assert.deepEqual(changes, []);
+    const { aliases, delivery } = await api.decide(proposal.data.proposalId, true);
+    assert.equal(delivery, 'draft_only');
+    for (const id of [aliases.dev, aliases.qa])
+      assert.deepEqual(state.cards.find((c) => c.id === id).consensus, [aliases.rules]);
+    assert.deepEqual(changes, ['canvas']);
+  });
+}
 
 test('scoped client configs preserve paths and keep the key out of arguments', async () => {
   const { clientConfig } = await import('../src/mcp/config.js');

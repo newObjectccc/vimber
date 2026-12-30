@@ -15,7 +15,7 @@ function resources(ctx, grant) {
           uri: root + '/progress',
           name: p.name + ' · Progress',
           mimeType: 'application/json',
-          description: 'Current session counts and attention queue. No private notes or drafts.',
+          description: 'Current status and unread counts plus an attention preview. Use list_sessions for all matches.',
         },
       });
     const docs = documents(ctx, grant, w);
@@ -47,9 +47,9 @@ localize(() => {
     {
       name: 'review_progress',
       title: tr('Check progress'),
-      description: 'Surface blocked sessions and separate unfinished tasks from completed turns.',
+      description: 'Report unread replies and sessions needing attention separately.',
       project: true,
-      text: 'Use list_workspaces and get_progress for the selected visible project. Inspect waiting, blocked, uncertain or failed sessions with get_session. Show the next human action. Never answer CLI approvals. Distinguish a submitted prompt from a completed turn and verified delivery.',
+      text: 'Use list_workspaces and get_progress for the selected visible project. For moreAttention > 0, fetch the full queue via list_sessions with needsAttention=true from offset 0. Use a separate unread=true query for unread replies. Follow nextOffset with the same filters and listRevision. Restart a changed list. A session can be in both groups. Report completedAt when known, explain attentionReason and show the next human action. Never answer CLI approvals. Distinguish a submitted prompt, a completed turn and verified delivery.',
     },
     {
       name: 'plan_project',

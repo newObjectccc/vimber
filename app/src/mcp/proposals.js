@@ -174,6 +174,11 @@ export class Proposals {
       args,
       'proposals'
     );
+    if (args.requestId && !data.total)
+      return success(
+        data,
+        'No retained receipt. The request may still be in flight or the record may have been evicted. Verify the target in Vimber. Do not automatically resubmit.'
+      );
     return success(data, pageNext(data, 'Read get_proposal for next steps. A pending proposal has not run.'));
   }
   async decline(grant, id, status = 'cancelled') {

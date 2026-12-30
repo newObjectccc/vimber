@@ -15,7 +15,7 @@
 | 角色 | 可以直接说 | 应看到的结果 |
 |---|---|---|
 | 单会话只读 | 用 vim_canvas 查这张会话的共识，列出标题和当前版本是否已提供给 CLI。 | 只出现此会话当前连线的共识。断线后重新查询，旧 ID 也不能读取。 |
-| 项目只读 | 检查当前项目的进度，告诉我哪些会话需要人处理。 | 返回按状态统计的数量、需关注的卡片和建议。不发送消息。 |
+| 项目只读 | 列出还没读的回复和完成时间，再列出所有需要我处理的会话，说明原因。 | 分开列出未读和待处理项。查询不会清掉未读标记，也不会发送消息。 |
 | 项目可提案 | 在 atlas 里规划实现和验收两张会话卡，新建并连接一份发布共识，编组并排好。只提交一份提案，先别启动。 | 底栏显示待审数。可以放大查看位置和连线，逐步检查草稿，再拒绝或确认。确认后 AI 可查询新卡的 ID。 |
 
 应用自身兼任 stdio 服务。客户端以独立的 `command`、`args` 和 `env` 启动 `/Applications/Vimber.app/Contents/MacOS/Vimber --mcp`，无需另装 Node 服务。配置中 `VIM_CANVAS_HOME` 必须对应这次授权所在的数据目录，`VIM_CANVAS_MCP_TOKEN` 只传给此服务进程。没有授权、全部暂停或桌面退出时不能访问画布。通过本机 Unix socket 通信，不开放 TCP 端口。
@@ -38,6 +38,26 @@
 3. 每个变更请求都带 `workspaceId`、`revision` 和本客户端唯一的 `requestId`。使用随机 UUID 或其他 1–80 字符标识。回复丢失时先按 `requestId` 查询 `list_proposals`。同一标识、同一工具和相同参数在回执保留期内返回原结果。不要用新 ID 重发有可能已生效的操作。
 4. 返回 `pending` 后让用户在桌面审阅。不要用循环密集轮询。用户操作后再用 `get_proposal` 核对 `status`、`reason`、`delivery` 和新卡 ID。工具调用成功仅说明取得了结果，提案仍可能被拒绝或未执行。
 
+### 查询未读和待处理会话
+
+调用 `get_progress` 或读取项目的进度资源。结果中的 `unread` 是有未读回复的会话数，`attentionTotal` 是待处理会话数。两者可能重叠。比如上一轮回复还没读，本轮仍在工作，同时有问题等你回答。`pendingApprovals` 只统计当前客户端在该项目提交的待审提案。
+
+`attention` 最多预览 20 张卡。若 `moreAttention` 大于 0，用 `list_sessions` 从头查完整队列。下面是两次独立调用的参数，把项目 ID 替换为 `list_workspaces` 的返回值。
+
+```json
+{ "workspaceId": "PROJECT_ID", "needsAttention": true }
+```
+
+```json
+{ "workspaceId": "PROJECT_ID", "unread": true }
+```
+
+- 同时传入两个筛选条件会取交集。传 `false` 可排除对应状态。还可按标题、当前状态或会话的原始 `agent` 标识筛选，包括自定义 CLI。能筛选的 CLI 不一定能通过 MCP 启动。
+- `list_sessions` 和 `list_turns` 有下一页时返回 `nextOffset` 和 `listRevision`。保留筛选条件和 `listRevision`，把 `nextOffset` 作为下一次的 `offset`。若返回 `LIST_CHANGED`，丢弃旧页，去掉 `listRevision`，从 0 重新查询。只传偏移量仍可用，但无法发现名单或排序变化。列表版本不锁定实时状态，也不能用于画布提案。
+- `get_session`、会话列表、画布里的会话卡和待处理预览都返回布尔值 `unread` 和 `needsAttention`。`completedAt` 是最近一次已知的回合完成时间，单位为 Unix 毫秒，可能早于当前回合。时间未知时省略该字段。不要用终端活动时间 `lastActivity` 推算完成时间。
+- `attentionReason` 给出主要原因，包括 `pending_questions`（等回答）、`waiting`（等输入）、`blocked`（启动受阻）、`error`（失败）、`nonzero_exit`（异常退出）和 `delivery_uncertain`（需核对投递）。无待处理项时为 `null`。结合 `nextAction` 提示用户，投递不明时禁止自动重发。
+- MCP 查询和桌面 `]u`、`[u` 跳转都会保留未读标记。桌面按 `Enter` 查看或按 `i` 成功接入后，该会话变为已读。客户端看不到具体阅读时间。
+
 ### 28 个工具
 
 | 范围 | 工具 | 用法与边界 |
@@ -46,7 +66,7 @@
 | 全部 | `get_session` | 本轮状态、草稿存在标志、共识连线、CLI 提供记录和下一步。 |
 | 全部 | `list_consensus` · `get_consensus` | 列出获准读取的文档，按版本分页读已保存正文。 |
 | 项目 | `list_workspaces` · `get_canvas` | 目录对应的授权标识、显隐、画布版本、卡片、分组、折叠成员、位置和连线。 |
-| 项目 | `list_sessions` · `get_progress` | 按标题、Agent、状态筛选。统计会话、待审数和至多 20 张需处理的卡。 |
+| 项目 | `list_sessions` · `get_progress` | 统计未读、待处理和本客户端待审数。按标题、Agent、状态、未读和待处理条件分页查询。 |
 | 项目 | `list_turns` | 已核实的回合元数据，最新在前。只用 `complete=true` 的截点。 |
 | 额外授权 | `get_turn` | 只读所选已完成回合的用户和助手可见文字，排除工具日志和审批。 |
 | 可提案 | `create_session` · `rename_session` | 新建待启动卡和可选草稿，或只改画布标题。 |
@@ -61,6 +81,8 @@
 | 可提案 | `list_proposals` · `get_proposal` · `cancel_proposal` | 只查询自己的提案和回执，只能撤回自己的待审提案。不能通过 MCP 批准提案。 |
 
 角色默认依次开放 4、9、27 个工具。给两种项目级角色分别启用对话正文后为 10、28 个。另提供 `read_consensus`、`review_progress`、`plan_project` 三种按权限分发的提示词，以及 `resources/list` 列出的共识和进度资源。资源每页最多 50 条。资源太大时改用 `get_consensus`。不要自行拼接文件路径或资源 URI。
+
+读取不存在或已断开连线的资源时，`resources/read` 在 MCP `2026-07-28` 返回 `-32602`，旧版协议保留 `-32002`。两种响应都不含资源正文。刷新 `resources/list` 核对权限。
 
 ### 一份批量提案
 
@@ -86,6 +108,8 @@
 批准后从回执的 `aliases` 取得真实 ID。检查 `get_session.consensusDelivery`。`supplied` 和 `excerpt` 分别表示 Hook 提供了当前版本的全文或节选。OpenCode 和 MiMo 自己读取文件，不会回报：`live` 表示每次提问都会读取全文，`on_demand` 表示文档较长、只提供读取命令。`inactive`、`next_prompt`、`check_hooks`、`restart_required`、`setup_required` 和 `reopen_required` 等状态会附带下一步。不能从「已连线」推断 CLI 已收到内容，也不能据此推断任务验收已经通过。
 
 ### 回执与恢复
+
+画布提案只在回执保留期间去重。写入工具的 `idempotentHint` 为 `false`。响应丢失时用原 `requestId` 查 `list_proposals`。查不到可能是请求仍在处理中，也可能是记录已经淘汰。先核对画布、文件或原终端，切勿自动重发。Work Station 的建议在工作台单独核对。
 
 | 结果或问题 | 接下来做什么 |
 |---|---|

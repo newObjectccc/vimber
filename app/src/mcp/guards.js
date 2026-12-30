@@ -54,6 +54,10 @@ const problems = {
     'The project changed after the snapshot.',
     'Read get_canvas again. Rebuild the proposal with its revision and a new requestId.',
   ],
+  LIST_CHANGED: [
+    'The matching entries or their order changed between pages.',
+    'Discard previous pages. Restart at offset 0 with the same filters and no listRevision.',
+  ],
   SESSION_CHANGED: [
     'The target conversation or its input has changed.',
     'Check get_session and review the original terminal. Do not send blindly.',
@@ -136,7 +140,7 @@ const problems = {
   ],
   DESKTOP_BUSY: [
     'The desktop is completing another operation.',
-    'Wait for it to finish. Retry the identical request with the same requestId.',
+    'Wait for it to finish. For a proposal, check list_proposals with the original requestId before retrying.',
     true,
   ],
   INTERNAL_ERROR: [
@@ -293,7 +297,8 @@ export function slicePage(items, args, key, defaultLimit = 25) {
 export const pageNext = (result, done) =>
   result.nextOffset == null
     ? done
-    : 'Continue using offset ' + result.nextOffset + ' with the same filters and any returned revision.';
+    : 'Continue using offset ' + result.nextOffset + ' with the same filters and ' +
+      (result.listRevision ? 'listRevision.' : 'any returned revision.');
 export function textPage(text, args, key) {
   const result = slicePage(Array.from(text), args, key, 8000);
   return {

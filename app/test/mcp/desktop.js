@@ -34,6 +34,7 @@ async function run() {
     input.value = name;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await click('[data-role=' + role + ']');
+    assert(el('.mc-setup').innerText.includes('不会将回复标为已读'), 'grant explains how unread status is used');
     if (role === 'planner') {
       await click('input[name=history]');
       await snapshot('01-grant');
@@ -169,6 +170,17 @@ async function run() {
       await close();
       await window.__vc.persist();
       if (action === 'preview') await snapshot('03-applied');
+    } else if (action === 'read-reply') {
+      await press(']');
+      await press('u');
+      const stamp = () => el('.card[data-id="c1"] time')?.textContent;
+      await until(() => state.cur === 'c1' && stamp()?.includes('未读'), 'unread after MCP inspection');
+      await snapshot('03-unread');
+      await press('Enter');
+      assert(rt.mode === 'read', 'opened the reply on the desktop');
+      await press('q');
+      await until(() => rt.mode === 'normal' && stamp() && !stamp().includes('未读'), 'read with age intact');
+      await snapshot('03-read');
     } else if (action === 'show-all') {
       await cmd('showall');
       assert(state.shownWorkspaces.length === 2, 'show both projects');

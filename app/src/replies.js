@@ -3,7 +3,11 @@ import { tr } from './i18n.js';
 // One timestamp per card, not a counter per poll. An unread reply can still
 // be waiting when another turn starts, or after the terminal goes to sleep.
 const timestamp = at => Number.isSafeInteger(at) && at > 0 && at <= 8.64e15;
-export const hasUnread = c => !!c && !c.kind && timestamp(c.completedAt) && c.completedAt > (c.readThrough || 0);
+export const replyCompletedAt = c => c && !c.kind && timestamp(c.completedAt) ? c.completedAt : undefined;
+export function hasUnread(c) {
+  const at = replyCompletedAt(c);
+  return at !== undefined && at > (c.readThrough || 0);
+}
 
 // Old layouts have no read history. Suppress replayed completions, even if
 // finding the log takes several polls. A previously active turn can finish

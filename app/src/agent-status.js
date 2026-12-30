@@ -180,8 +180,13 @@ export function agentState(card, snap, now, screenText, typed = {}) {
 }
 
 export const deriveStatus = (...args) => agentState(...args).status;
-export const needsAttention = (s, snap) => snap?.pendingQuestions > 0 ||
-  ['waiting', 'error', 'blocked'].includes(s) || (s === 'exited' && !!snap?.exitCode);
+// The desktop and MCP must agree even when the CLI is still working.
+export function attentionReason(status, snap) {
+  if (snap?.pendingQuestions > 0) return 'pending_questions';
+  if (status === 'waiting' || status === 'error' || status === 'blocked') return status;
+  return status === 'exited' && snap?.exitCode ? 'nonzero_exit' : null;
+}
+export const needsAttention = (status, snap) => attentionReason(status, snap) !== null;
 export const isRunning = s => s === 'starting' || s === 'working';
 export const unstarted = c => !!c.stationRun && !c.sid && !c.startedAt;
 export let sessionLabels;
