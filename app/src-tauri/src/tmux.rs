@@ -56,6 +56,21 @@ pub struct Tmux {
     pub conf: PathBuf,
 }
 
+// Only look for an embedded executable inside the running app. Never run a
+// file from a neighboring checkout, the data directory or a plugin package.
+fn bundled_tmux(exe: &Path) -> Option<PathBuf> {
+    let macos = exe.parent()?;
+    if !macos.ends_with("Contents/MacOS") {
+        return None;
+    }
+    let helper = macos.parent()?.join("Helpers/tmux");
+    if helper.symlink_metadata().ok()?.is_file() && env::executable(&helper) {
+        Some(helper)
+    } else {
+        None
+    }
+}
+
 impl Tmux {
     pub fn new(home: &Path) -> Self {
         let conf = home.join("tmux.conf");
@@ -69,7 +84,10 @@ impl Tmux {
     }
 
     pub fn bin() -> Result<PathBuf, String> {
-        env::which("tmux").ok_or_else(|| crate::language::text("tmux not found (brew install tmux)", "找不到 tmux（brew install tmux）").into())
+        // Keep using the user's client for existing private tmux servers.
+        env::which("tmux")
+            .or_else(|| bundled_tmux(&std::env::current_exe().ok()?))
+            .ok_or_else(|| crate::language::text("Install Vimber Full or run brew install tmux", "请使用 Vimber 完整版，或执行 brew install tmux").into())
     }
 
     pub fn base_args(&self) -> Vec<String> {
@@ -267,6 +285,26 @@ fn reap(started: Vec<Process>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_client_is_only_a_regular_executable_in_the_app() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let contents = dir.join("My Vimber.app/Contents");
+        let exe = contents.join("MacOS/Vimber");
+        let binary = contents.join("Helpers/tmux");
+        fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        assert_eq!(bundled_tmux(&exe), None);
+        symlink("/bin/sh", &binary).unwrap();
+        assert_eq!(bundled_tmux(&exe), None);
+        fs::remove_file(&binary).unwrap();
+        fs::write(&binary, "").unwrap();
+        assert_eq!(bundled_tmux(&exe), None);
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(bundled_tmux(&contents.join("bin/Vimber")), None);
+        assert_eq!(bundled_tmux(&exe), Some(binary));
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn reused_server_passes_the_current_proxy_and_unsets_stale_values() {

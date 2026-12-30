@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { notices } from './notices.mjs';
+import { buildTmux, runtime, verifyTmux } from './macos-tmux.mjs';
 import { verifyDriver } from '../app/src/plugins/official/catalog.js';
 
 const root = fileURLToPath(new URL('../',import.meta.url));
@@ -67,6 +68,7 @@ function checksum(dir,files) {
 function metadata(full,packages) {
   return {version,architecture:'arm64',channel:local ? 'local' : 'public',
     commit:local ? null : get('git',['rev-parse','HEAD']),
+    ...(full ? {runtime} : {}),
     drivers:full ? packages.map(({id,version})=>({id,version})) : []};
 }
 function licenseFiles(packages) {
@@ -83,9 +85,18 @@ function licenseFiles(packages) {
   return files;
 }
 
-function sign(path) {
+function signCode(path) {
   if (local) return run('codesign',['--force','--sign','-','--timestamp=none',path]);
   run('codesign',['--force','--sign',identity,'--options','runtime','--timestamp',path]);
+}
+function verifyCode(path) {
+  run('codesign',['--verify','--strict','--deep',path]);
+  if (!local)
+    run('codesign',['--verify','-R=anchor apple generic and certificate leaf[subject.OU] = "'+team+'" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists',path]);
+}
+function sign(path) {
+  signCode(path);
+  if (local) return;
   const submission = path + '.zip';
   zip(path,submission);
   run('xcrun',['notarytool','submit',submission,'--keychain-profile',profile,'--wait']);
@@ -122,6 +133,7 @@ function build() {
     if (full) run(process.execPath,['plugins/seed.mjs',join(resources,'Plugins'),...paths],{cwd:app});
     const dir = join(resources,'Licenses');
     mkdirSync(dir);
+    if (full) buildTmux(join(copy,'Contents'),signCode);
     for (const [name,value] of Object.entries(licenseFiles(full ? packs : [])))
       writeFileSync(join(dir,name),value);
     writeFileSync(join(dir,'dependencies.txt'),deps);
@@ -185,9 +197,9 @@ function verify(dir) {
     assert.equal(get('plutil',['-extract','CFBundleIdentifier','raw',plist]),config.identifier);
     assert.equal(get('lipo',['-archs',exe]),'arm64');
     assert.ok(!readFileSync(exe).includes(Buffer.from('VIM_CANVAS_E2E')),tr('Cannot publish a test binary', '禁止发布测试二进制'));
-    run('codesign',['--verify','--strict','--deep',copy]);
+    verifyCode(copy);
+    verifyTmux(contents,full,verifyCode);
     if (!local) {
-      run('codesign',['--verify','-R=anchor apple generic and certificate leaf[subject.OU] = "'+team+'" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists',copy]);
       run('xcrun',['stapler','validate',copy]);
       run('spctl',['--assess','--type','execute',copy]);
     }

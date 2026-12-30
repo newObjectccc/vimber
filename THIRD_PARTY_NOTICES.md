@@ -7,6 +7,7 @@ Vimber 自有代码见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。依赖和素材
 | 主题和配色 | [theme-licenses.txt](app/public/theme-licenses.txt) |
 | 插件脚本运行时 | [QuickJS 及其绑定](app/public/plugin-runtime-licenses.txt) |
 | 桌面 JavaScript 与 Rust | [npm 锁文件](app/package-lock.json) · [Cargo 锁文件](app/src-tauri/Cargo.lock) · [清单生成器](scripts/notices.mjs) |
+| 完整版终端 | [构建脚本与上游源码](scripts/macos-tmux.mjs)固定 tmux、libevent、utf8proc、jemalloc 的版本与 SHA-256。对应许可原文随应用放在 `Contents/Resources/Licenses/`。 |
 | 可选的官方驱动 | Work Station 签名负载中的 `notices` 提供浏览器依赖声明。Codediff 的 esbuild 仅用于构建。各驱动的发布目录含自己的 LICENSE 和 NOTICE。 |
 | 移动端与中继 | Pocket 复用桌面的 npm 锁文件，原生版本见 [Pocket Cargo.lock](app/pocket/src-tauri/Cargo.lock)。独立的 [Relay](relay/package-lock.json) 使用 [ws](https://github.com/websockets/ws) 和 [MIT 许可](scripts/licenses/ws.txt)。移动端和中继均不在 macOS 应用压缩包内。 |
 
