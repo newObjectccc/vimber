@@ -46,7 +46,7 @@ When the maintainer publishes a [release](https://github.com/newObjectccc/vimber
 Place the ZIP next to that release’s `SHA256SUMS.txt`. In the download directory, replace the example filename and compare the entire digest with the entry for that exact file.
 
 ```sh
-shasum -a 256 Vimber-0.2.3-arm64.zip
+shasum -a 256 Vimber-0.2.4-arm64.zip
 ```
 
 Stop if the values differ. Unzip the verified archive, move Vimber to Applications, then open it. For an unidentified developer warning, check the publisher and build notes first. A locally signed test build may lack Apple notarization. You can build from the reviewed source above.
@@ -78,7 +78,15 @@ In the folder picker use `Tab` to descend, `Ctrl W` to go up and `Esc` to cancel
 
 Press `⌘K` to search sessions across projects. Choose **Pending** to see questions, approvals, login prompts and errors. **Running** includes work that is starting or in progress. A Codex session with two queued questions appears in both filters but counts once in each. Press `i` on that card, then `Shift ←` in Codex to answer without stopping the task.
 
-When a reply finishes in the background, the card shows **Unread · 3m ago**. Click **Unread** in the title bar to see all projects. Press `]` then `u` for the next unread reply, or `[u` for the previous one. Jumping expands groups and returns archived cards to the canvas. The reply stays unread until you open the card with `Enter` or connect with `i`.
+<a id="unread"></a>
+
+## Catch up on unread replies
+
+When a reply finishes in the background, its card shows **Unread · 3m ago**. Click **Unread** in the title bar to see new replies across projects. Each session counts once. Vimber remembers what you have read when it reopens.
+
+- **Keep an archived card off the canvas.** In the session list, press `Enter` to read it in place. Use `⌘Enter` to locate a card without marking it as read.
+- **Move between cards.** Press `]u` for the next unread reply or `[u` for the previous one. These jumps expand groups and restore archived cards to the canvas. Selecting a card keeps it unread. `Enter` marks it read, as does a successful connection with `i`.
+- **Revisit a completed turn.** Use `]d` or `[d` to include replies you have already read.
 
 Hover over the time to see when the latest reply finished. Replies you follow live in the foreground count as read. New replies stay unread while you browse earlier output. The time appears only when Vimber can detect a completed turn.
 

@@ -56,7 +56,7 @@
         <h1>在 Mac 上开始</h1>
         <div class="dek"><p>把项目放上画布，离开正在运行的终端，再接回同一张卡片。只管理会话时，桌面主程序就够用。需要接工单或审阅 Git 改动时，再安装对应驱动。</p>
 </div>
-        <details class="toc-small"><summary>本页目录</summary><a href="#tools">准备本机工具</a><a href="#build">从源码构建</a><a href="#archives">选择安装包</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#resume">接回原终端</a><a href="#help">遇到问题时</a></details>
+        <details class="toc-small"><summary>本页目录</summary><a href="#tools">准备本机工具</a><a href="#build">从源码构建</a><a href="#archives">选择安装包</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#unread">跨项目查看未读回复</a><a href="#resume">接回原终端</a><a href="#help">遇到问题时</a></details>
 
 
         <div class="prose"><section id="tools"><h2><a href="#tools">准备本机工具</a></h2>
@@ -98,7 +98,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
 </tbody>
 </table></div>
 <p>将 ZIP 和同一发行页的 <code>SHA256SUMS.txt</code> 放在一起。在下载目录把示例文件名换成实际文件名，逐字核对同名文件的完整摘要。</p>
-<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.3-arm64.zip</code></pre></div>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.4-arm64.zip</code></pre></div>
 <p>摘要不符就停止安装。核对后解压，把 Vimber 拖入「应用程序」再打开。遇到无法验证开发者的提示，先核对发布者和构建说明。本地签名的测试包可能没有经过 Apple 公证，也可以选择从已审阅的源码构建。</p>
 </section>
 <section id="language"><h2><a href="#language">先切换到中文</a></h2>
@@ -117,7 +117,14 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
 </section>
 <section id="pending"><h2><a href="#pending">找到正在等你的会话</a></h2>
 <p>用 <code>⌘K</code> 跨项目搜索。「待处理」包含提问、审批、登录提示与异常，「进行中」包含正在启动或执行的任务。同一 Codex 会话有两个待答问题时，可能同时出现在两个筛选里，每边都只计一个会话。选中卡片按 <code>i</code>，再在 Codex 里按 <code>Shift ←</code>，无需停下任务就能回答。</p>
-<p>后台回复完成后，卡片会显示「未读 · 3 分钟前」这样的提示。点顶部「未读」可查看所有项目的未读会话。依次按 <code>]</code>、<code>u</code> 跳到下一张，<code>[u</code> 回到上一张。跳转会展开卡组，遇到已收起的卡片会把它放回画布。按 <code>Enter</code> 查看或按 <code>i</code> 成功接入后，这张卡片才会标为已读。</p>
+</section>
+<section id="unread"><h2><a href="#unread">跨项目查看未读回复</a></h2>
+<p>后台回复完成后，卡片会显示「未读 · 3 分钟前」。点顶部「未读」可查看所有项目的新回复。每个会话只计一次，重启后仍会保留已读状态。</p>
+<ul>
+<li><strong>保持卡片收起。</strong> 在会话列表中按 <code>Enter</code> 可以直接阅读，无需将卡片放回画布。若只想定位，可按 <code>⌘Enter</code>，未读提醒会保留。</li>
+<li><strong>逐个查看。</strong> 依次按 <code>]</code>、<code>u</code> 跳到下一个未读会话，<code>[u</code> 跳到上一个。跳转会展开卡组，并将已收起的卡片放回画布。仅选中卡片会保留未读，按 <code>Enter</code> 查看或按 <code>i</code> 成功接入后标为已读。</li>
+<li><strong>找回看过的结果。</strong> 用 <code>]d</code> 和 <code>[d</code> 在本轮已结束的会话之间跳转，包括已读的回复。</li>
+</ul>
 <p>时间从最近一轮回复完成时算起，悬停可看具体时间。正在前台跟看最新输出时，新回复直接算已读。翻看历史时收到的新回复会保留提醒。只有能识别到本轮结束的会话才会显示完成时间。</p>
 <p>要边看结果边追问，可以<a href="keys.html#reports">打开本地 HTML 报告</a>。给多个会话同步需求时，先看<a href="settings.html#notes">共识怎样送达</a>。</p>
 </section>
@@ -138,11 +145,11 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
           <span><a href="settings.html">配置指南</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#tools">准备本机工具</a><a href="#build">从源码构建</a><a href="#archives">选择安装包</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#resume">接回原终端</a><a href="#help">遇到问题时</a></nav></aside>
+      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#tools">准备本机工具</a><a href="#build">从源码构建</a><a href="#archives">选择安装包</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#unread">跨项目查看未读回复</a><a href="#resume">接回原终端</a><a href="#help">遇到问题时</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>
-    <span>macOS &nbsp; · &nbsp; v0.2.3</span>
+    <span>macOS &nbsp; · &nbsp; v0.2.4</span>
     <a href="contribute.html">参与贡献</a>
     <a href="../assets/license.txt">Apache 2.0</a>
     <a href="../assets/theme-licenses.txt">主题许可</a>

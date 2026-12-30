@@ -158,7 +158,7 @@ export function templates(lang, themes, version) {
         <div class="chapter-mark">03 &nbsp; / &nbsp; ${t('Field guide','使用手册')}</div>
         <div class="topics">
           ${topic('settings', t('Resize the sidebar, remap keys and share context across CLIs.', '调侧栏宽度、改键，了解各 CLI 如何接收共识。'))}
-          ${topic('pocket', t('Try the mobile demo and pair your Mac.', '先试离线示例，再和 Mac 配对。'))}
+          ${topic('pocket', t('Pair a phone, queue a follow-up or read a report from your Mac.', '配对手机、排队追问，或查看 Mac 上的报告。'))}
           ${topic('contribute', t('Find the right repository for a change.', '看看七个仓库分别维护什么。'))}
         </div>
       </section>

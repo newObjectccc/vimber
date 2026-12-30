@@ -14,7 +14,9 @@ Check the mode in the lower left before pressing a key. `Space w` means Space, t
 | `]a` / `[a` | Next or previous card that needs attention |
 | `]u` / `[u` | Jump to the next or previous unread reply across projects. The reply stays unread. |
 | `]d` / `[d` | Next or previous completed turn, including replies you have read |
-| `⌘K` | Search across projects. Enter reads, ⌘Enter locates |
+| `⌘K` | Search across projects. `Enter` reads in place, `⌘Enter` locates a card without marking its [reply](start.md#unread) as read |
+| `Space` | Show the next key for each action. `Esc` cancels |
+| `?` then `/` | Search keyboard help. Use `↑` and `↓` to choose a match, then `Enter` to see it in context |
 | `Enter` | Read the selected card |
 | `i` | Interact with the terminal |
 | `Shift Z` | Zoom a card in place and interact |
@@ -79,6 +81,8 @@ Click a visible local `.html` or `.htm` path to open it directly. In Codex, a no
 **Reload** reads the saved file again. **View source** shows the open snapshot. Scripts start off. Use **Enable interaction** only on a trusted page, then **Stop scripts** to return to static reading. Remote requests and navigation to other pages are blocked.
 
 For a report an agent can link to, save UTF-8 HTML up to 2 MiB in the project, for example `.report/release/index.html`. Put local styles and images in the adjacent `assets/` folder. Use the file picker if the path is missing from recent output.
+
+To read a report away from your Mac, [enable HTML preview in Pocket](pocket.md#html).
 
 <a id="tools"></a>
 

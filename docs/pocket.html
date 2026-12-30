@@ -60,7 +60,7 @@
 
 
         <div class="prose"><section id="language"><h2><a href="#language">Choose the phone language</a></h2>
-<p>Pocket 0.2.7 starts in English. Choose <strong>English → 简体中文</strong> on the pairing screen, or tap the Mac name in the session list and open <strong>Connection and permissions → Language</strong>. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.</p>
+<p>Pocket 0.2.8 starts in English. Choose <strong>English → 简体中文</strong> on the pairing screen, or tap the Mac name in the session list and open <strong>Connection and permissions → Language</strong>. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.</p>
 </section>
 <section id="demo"><h2><a href="#demo">Try it without an account</a></h2>
 <p>Choose <strong>Try demo</strong>. Open <strong>Travel Journal → Fix calendar dates across time zones</strong>. Tap <strong>Review and allow</strong> to inspect <code>npm test -- calendar</code>. Tap <strong>Cancel</strong> and check that the request is still pending. In a live session, the second action, <strong>Allow once</strong>, would approve the request. Open <strong>Offline map cache strategy</strong> to try code and a reply. The sample never runs the command. Exiting the demo clears its messages.</p>
@@ -78,16 +78,18 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <li>Within two minutes, compare the six digits and device type on both screens. Approve on the Mac only if both match. Keep pairing codes, QR images and relay keys private.</li>
 <li>Return to the Mac canvas with <code>⌘;</code>. Open the original session on the phone. If replies are enabled, check the latest message and send a short follow-up. It should appear on the same card.</li>
 </ol>
+<p>In a Codex conversation, recent confirmed progress updates appear between replies, including after you reconnect. They stay in the thread and do not trigger system notifications.</p>
 </section>
 <section id="working"><h2><a href="#working">While an agent is running</a></h2>
-<p>Use Vimber 0.2.3 or later on the Mac and Pocket 0.2.7 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. To try the controls offline, choose <strong>Try demo → Load homepage images faster</strong>.</p>
+<p><strong>Try it offline.</strong> Choose <strong>Try demo → Load homepage images faster</strong>. Type “Also check slow networks.” and tap <strong>Queue</strong>. Before the sample reply finishes, tap <strong>1 queued</strong> and choose <strong>Move text to draft</strong>.</p>
+<p>Use Vimber 0.2.3 or later on the Mac and Pocket 0.2.7 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. Return to the canvas with <code>⌘;</code> on the Mac to release the terminal. Handle pending approvals and CLI questions separately.</p>
 <ul>
-<li><strong>Queue</strong> adds a follow-up with reply permission. <code>⌘ Enter</code> or <code>Ctrl Enter</code> also queues while the agent is running. The Mac submits one message after each reply. Tap the queue to remove an item or move its text back to your draft. Removing a message also discards its queued attachments.</li>
-<li><strong>Stop</strong> asks for confirmation, interrupts this turn and keeps the session and your draft. Completed work stays in effect. Any queued messages wait until you choose <strong>Resume queue</strong>. To continue the interrupted task, send a new instruction.</li>
-<li><strong>Send now</strong> shows your message for confirmation. The Mac stops the turn, verifies the same session is ready, then sends your message ahead of the active queue. If it cannot confirm delivery, check the conversation before retrying.</li>
+<li><strong>Queue</strong> needs reply permission. While the agent works, <code>⌘ Enter</code> or <code>Ctrl Enter</code> also queues. Your Mac sends one follow-up after each reply.</li>
+<li><strong>Stop → Stop reply</strong> interrupts this turn and preserves your draft. Completed actions stay in effect. <strong>Resume queue</strong> sends the remaining messages. To continue the interrupted task, send a new instruction.</li>
+<li><strong>Send now → Stop and send</strong> lets you check the message before interrupting. The Mac verifies the same session is ready and sends this message first. An active queue follows the new reply. A paused queue stays paused.</li>
 </ul>
-<p>Enable <strong>Mobile → Permissions → Stop replies and send immediately</strong> on the Mac for this phone and save. This optional permission starts off. Existing pairings work without pairing again. Return to the canvas with <code>⌘;</code> to release the terminal. Resolve approvals and CLI questions separately.</p>
-<p>The queue holds up to five messages per session for one device. Once the Mac confirms a queued message, the phone can disconnect. Keep Vimber running on the Mac. Unsent items expire after six hours and do not survive quitting Vimber, restarting the Mac or revoking reply access. If another turn intervenes, review the conversation and queue before continuing.</p>
+<p><strong>Stop</strong> and <strong>Send now</strong> also need <strong>Mobile → Permissions → Stop replies and send immediately</strong> on the Mac. This permission is off by default. Save it for the device you already paired.</p>
+<p>One device can queue up to five messages per session. Once the Mac confirms them, the phone may disconnect. Keep Vimber open. Each message expires after six hours. If delivery is uncertain, check the conversation before retrying. <a href="https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.md#while-an-agent-is-running">Queue recovery and attachments</a></p>
 </section>
 <section id="projects"><h2><a href="#projects">Add an existing Mac project</a></h2>
 <p>On the Mac, open <code>:mobile</code> and grant <strong>Allow adding projects</strong> for this device. Choose a parent folder that you are comfortable sharing, including existing and future projects under it. In Pocket tap <strong>Add project</strong>, browse to the folder, check its name and confirm. In the demo try <strong>Trip Photos</strong>. <a href="media/pocket-confirm-en.webp">Check the confirmation screen</a>.</p>
@@ -98,7 +100,7 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <ol>
 <li>Update both apps to builds that support HTML preview. Keep the Mac awake with Vimber running. Open <strong>Mobile → Permissions</strong> for your phone, enable <strong>Preview HTML from agent replies</strong> and save. An existing pairing works, even with replies disabled.</li>
 <li>Tap a report link in an agent reply. For a plain file path, tap <strong>Preview</strong> below the message. Jump to sections or tap a picture to enlarge it. Reload to read an updated copy from the Mac. Going back keeps your draft.</li>
-<li>For a link like <code>http://localhost:8080/</code>, check that port 8080 on the Mac is dedicated to a static site you trust. Enter <code>8080</code> under <strong>Local preview port</strong> in the same permissions panel and save. Leave it empty for local files alone.</li>
+<li>For a link like <code>http://localhost:8080/</code>, check that port 8080 on the Mac is dedicated to a static site you trust. Enter <code>8080</code> under <strong>Local preview port</strong> in the same permissions panel and save. Leave the port blank for files. A port grant applies across the projects this device can see. Avoid admin and API ports.</li>
 </ol>
 <p>Pocket uses the existing encrypted connection. The devices can be on different networks and the report can stay private. Ask the agent to put the report in the shared project, for example <code>.report/trip/index.html</code> with styles and pictures in an adjacent <code>assets/</code> folder. Pocket displays static content. Open pages that depend on JavaScript on the Mac.</p>
 </section>
@@ -124,7 +126,7 @@ npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
-    <span>macOS &nbsp; · &nbsp; v0.2.3</span>
+    <span>macOS &nbsp; · &nbsp; v0.2.4</span>
     <a href="contribute.html">Contribute</a>
     <a href="assets/license.txt">Apache 2.0</a>
     <a href="assets/theme-licenses.txt">Theme credits</a>

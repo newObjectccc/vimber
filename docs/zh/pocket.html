@@ -60,7 +60,7 @@
 
 
         <div class="prose"><section id="language"><h2><a href="#language">在手机上切换语言</a></h2>
-<p>Pocket 0.2.7 默认使用英文。首次配对时点 <strong>English</strong> 选择「简体中文」。已连接时，在会话列表点 Mac 名称，打开 <strong>Connection and permissions → Language</strong>。每台设备独立保存，切换桌面语言不会改变手机界面或消息原文。</p>
+<p>Pocket 0.2.8 默认使用英文。首次配对时点 <strong>English</strong> 选择「简体中文」。已连接时，在会话列表点 Mac 名称，打开 <strong>Connection and permissions → Language</strong>。每台设备独立保存，切换桌面语言不会改变手机界面或消息原文。</p>
 </section>
 <section id="demo"><h2><a href="#demo">免登录试用</a></h2>
 <p>在 Pocket 选择<strong>体验示例</strong>。打开「漫游日记」，进入「修复日历跨时区显示」，点「核对并允许」查看 <code>npm test -- calendar</code>。点「取消」，审批请求仍然保留。在真实会话里，只有再点「允许一次」才会批准这条请求。再进「离线地图缓存策略」看代码并试着回复。示例不会执行命令，退出示例后消息清空。</p>
@@ -78,16 +78,18 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <li>两分钟内检查两端显示的六位数字和设备类型。完全一致时才在 Mac 允许。请勿分享配对码、二维码或中继密钥。</li>
 <li>在 Mac 按 <code>⌘;</code> 回画布。手机打开原会话。如果授权了回复，核对最后一条消息再发一句，原卡片应出现新一轮内容。</li>
 </ol>
+<p>Codex 确认发出的进度通知会显示在原会话的回复之间。重新连接后可补读近期通知，手机不会为此发送系统推送。</p>
 </section>
 <section id="working"><h2><a href="#working">在 Agent 工作时发送消息</a></h2>
-<p>Mac 端需要 Vimber 0.2.3 或更高版本，手机端需要 Pocket 0.2.7 或更高版本。打开进行中的 Codex、Claude Code、Pi、Droid 或 Grok Build 会话，输入框下方会出现三个操作。</p>
+<p><strong>离线试一次。</strong> 打开「体验示例 → 优化首页图片加载」，输入「再测一下弱网。」并点「排队」。在示例回复结束前点「1 条排队中」，试试「取回文字到草稿」。</p>
+<p>Mac 端需要 Vimber 0.2.3 或更高版本，手机端需要 Pocket 0.2.7 或更高版本。打开进行中的 Codex、Claude Code、Pi、Droid 或 Grok Build 会话。如果 Mac 正在操作该终端，先按 <code>⌘;</code> 回到画布。审批和选择题请单独处理。</p>
 <ul>
-<li><strong>排队</strong>。有回复权限即可使用。进行中按 <code>⌘ Enter</code> 或 <code>Ctrl Enter</code> 也会排队。每轮回复结束后，Mac 按顺序发下一条。点队列可移除消息或取回文字到草稿。取回文字或移除消息时会丢弃该条排队附件。</li>
-<li><strong>暂停</strong>。确认后中断本轮，保留原会话和草稿，已经执行的操作仍然生效。队列同时暂停，点「恢复队列」才会继续发送。想继续被中断的任务，需要再发一条指令。</li>
-<li><strong>立即发送</strong>。先预览消息，确认后 Mac 中断当前任务，核实原会话已能接收输入，再优先发送这条消息。原先排队中的消息会在新回复结束后依次发送。如果提示未确认送达，请核对会话再决定是否重试。</li>
+<li><strong>排队</strong>只需回复权限。Agent 工作时按 <code>⌘ Enter</code> 或 <code>Ctrl Enter</code> 也会排队。每轮回复结束后，Mac 按顺序发下一条。</li>
+<li><strong>暂停 → 中断本轮</strong>会保留草稿，已经执行的操作仍然生效。点「恢复队列」会继续发送排队消息。要继续被中断的任务，需要再发一条指令。</li>
+<li><strong>立即发送 → 中断并发送</strong>可以先核对消息。确认中断后，Mac 会核实原会话能否接收输入，再优先发送这条消息。原队列在新回复结束后继续，已暂停的队列仍需手动恢复。</li>
 </ul>
-<p>后两项需要在 Mac 的「移动端 → 权限」为这台手机勾选「中断回复与立即发送」并保存。默认关闭，已配对手机无需重新配对。在 Mac 按 <code>⌘;</code> 回到画布，释放正在使用的终端。审批和选择题请单独处理。</p>
-<p>每个会话由一台设备排队，最多五条。Mac 确认排队后，手机可以离线。请保持 Mac 上的 Vimber 运行。消息六小时后过期，退出 Vimber、重启 Mac 或撤销回复权限都会清空待发队列。如果电脑先发了另一条指令，请核对会话和队列后再继续。</p>
+<p>「暂停」和「立即发送」还需要在 Mac 的「移动端 → 权限」为这台设备开启「中断回复与立即发送」。此权限默认关闭，保存后无需重新配对。</p>
+<p>每个会话只允许一台设备排队，最多五条。Mac 确认排队后，手机可以离线，请保持 Mac 上的 Vimber 运行。每条消息六小时后过期。若无法确认送达，重试前先核对会话，避免重复发送。<a href="https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.zh-CN.md#%E5%9C%A8-agent-%E5%B7%A5%E4%BD%9C%E6%97%B6%E5%8F%91%E9%80%81%E6%B6%88%E6%81%AF">队列恢复和附件处理</a></p>
 </section>
 <section id="projects"><h2><a href="#projects">从手机添加已有的 Mac 项目</a></h2>
 <p>在 Mac 的 <code>:mobile</code> 里给这台设备开启「允许添加项目」。只授权愿意共享的父目录，范围包括其中已有和将来的项目。在手机上点「添加项目」，逐级进入文件夹，核对名称再确认。离线示例可以试试「实验室」里的「山野天气」。<a href="../media/pocket-confirm-zh.webp">查看确认页</a>。</p>
@@ -98,7 +100,7 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <ol>
 <li>将 Mac 和 Pocket 都更新到支持 HTML 预览的版本。Mac 保持唤醒并打开 Vimber。在「移动端」找到已配对的手机，点「权限」，开启「预览 Agent 回复中的 HTML」并保存。无需重新配对，也可以只给阅读权限。</li>
 <li>在手机原会话中点 Agent 回复里的报告链接。如果回复只写了文件路径，点下方的「预览」。可以读正文、跳到页内章节、点开配图。点右上角刷新可重新读取 Mac 上的版本，返回时保留草稿。</li>
-<li>若链接是 <code>http://localhost:8080/</code>，手机会提示需要的端口。请先确认 Mac 上的 8080 只用于你信任的静态网站，再在该设备的「本机预览端口」中填 <code>8080</code> 并保存。只看文件时留空即可。</li>
+<li>若链接是 <code>http://localhost:8080/</code>，手机会提示需要的端口。请先确认 Mac 上的 8080 只用于你信任的静态网站，再在该设备的「本机预览端口」中填 <code>8080</code> 并保存。只看文件时请留空。端口授权对这台设备能访问的所有项目生效，请避开管理后台和 API 端口。</li>
 </ol>
 <p>报告内容通过原配对的加密连接传输。手机和 Mac 可以在不同网络，无需将网页发布到公网。请让 Agent 把报告、样式和图片放在共享项目里，例如 <code>.report/行程/index.html</code> 及其旁边的 <code>assets/</code>。手机显示静态内容，依赖 JavaScript 的页面请在 Mac 上打开。</p>
 </section>
@@ -124,7 +126,7 @@ npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>
-    <span>macOS &nbsp; · &nbsp; v0.2.3</span>
+    <span>macOS &nbsp; · &nbsp; v0.2.4</span>
     <a href="contribute.html">参与贡献</a>
     <a href="../assets/license.txt">Apache 2.0</a>
     <a href="../assets/theme-licenses.txt">主题许可</a>

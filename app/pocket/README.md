@@ -13,7 +13,7 @@ Pocket opens in English. On the pairing screen choose **English → 简体中文
 Choose **Try demo**. The fictitious Travel Journal project runs offline. Open **Offline map cache strategy** to try code blocks and drafts or **Fix calendar dates across time zones** to preview an approval. Leaving the demo clears its contents.
 
 - Tap the Mac name for connection details and permissions. Tap the project to switch projects or branches. Search by title, agent or branch. Filter recent sessions by pending requests, running work or drafts.
-- Open a session. Copy a complete response or just a code block. Use **+** to format a selection as code or quote the latest reply. Send with the arrow, `⌘ Enter` or `Ctrl Enter`. Enter alone adds a line.
+- Open a session. Copy a complete response or just a code block. Use **+** to format a selection as code or quote the latest reply. When the agent is ready, send with the arrow, `⌘ Enter` or `Ctrl Enter`. [While it works](#while-an-agent-is-running), these shortcuts queue the message. Enter alone adds a line.
 - Return with the back control or swipe from the left edge. A tablet with 760 CSS pixels of available width shows a collapsible list alongside the thread. Switching sessions, rotating and changing the split preserve separate drafts during the current run. Quitting clears them.
 - For an authorized Claude approval, choose a decision, check the project, session and full command, then confirm. Cancel returns the request to pending.
 
@@ -22,22 +22,28 @@ Choose **Try demo**. The fictitious Travel Journal project runs offline. Open **
 Both devices need outbound access to the same [private relay](../../relay/README.md). Production builds require `wss://` with a trusted certificate.
 
 1. Keep the Mac awake. Open **Mobile** or `:mobile` in Vimber. Choose **Set up relay** and enter the URL, relay key and computer name. Keep model and SSH credentials out of these fields.
-2. Choose **Pair new device** and verify the shared project. Replies are enabled by default. Uploads, APK downloads, session management, deletion and Claude command approvals have separate grants. Disable replies and other grants for read-only access.
+2. Choose **Pair new device** and check the shared project. Replies are enabled by default. Stopping turns, uploads and session management require replies and their own grants. To allow deletion, enable both session management and card deletion. Adding projects, HTML preview, APK downloads and Claude command approvals have separate grants. Enable only what you need.
 3. Scan the QR code in Pocket or paste the pairing code. Within two minutes compare the six digits and device type on both sides. Confirm on the Mac only if they match. Keep the code and relay key private.
 4. Return to the canvas with `⌘;`. Open an existing thread on the phone, check its last response and reply. A new turn should appear on the original card with the same session ID. Local drafts, an active Mac terminal or an ambiguous prompt can temporarily prevent sending.
 5. Revoke access from **Mobile** on the Mac. Online devices clear the pairing. Offline devices lose the ability to reconnect and can remove the stale Mac locally. Removing a Mac on the phone alone leaves the Mac grant intact.
 
 ## While an agent is running
 
-Use Vimber 0.2.3 or later on the Mac and Pocket 0.2.7 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. To try the controls offline, choose **Try demo → Load homepage images faster**.
+Use Vimber 0.2.3 or later on the Mac and Pocket 0.2.7 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. Return to the canvas with `⌘;` on the Mac to release the terminal. Handle pending approvals and CLI questions separately.
 
-- **Queue** adds a follow-up with reply permission. `⌘ Enter` or `Ctrl Enter` also queues while the agent is running. The Mac submits one message after each reply. Tap the queue to remove an item or move its text back to your draft. Removing a message also discards its queued attachments.
-- **Stop** asks for confirmation, interrupts this turn and keeps the session and your draft. Completed work stays in effect. Any queued messages wait until you choose **Resume queue**. To continue the interrupted task, send a new instruction.
-- **Send now** shows your message for confirmation. The Mac stops the turn, verifies the same session is ready, then sends your message ahead of the active queue. If it cannot confirm delivery, check the conversation before retrying.
+**Try it offline.** Choose **Try demo → Load homepage images faster**. Type “Also check slow networks.” and tap **Queue**. Before the sample reply finishes, tap **1 queued** and choose **Move text to draft**.
 
-Enable **Mobile → Permissions → Stop replies and send immediately** on the Mac for this phone and save. This optional permission starts off. Existing pairings work without pairing again. Return to the canvas with `⌘;` to release the terminal. Resolve approvals and CLI questions separately.
+- **Queue** needs reply permission. While the agent works, `⌘ Enter` or `Ctrl Enter` also queues. Your Mac sends one follow-up after each reply.
+- **Stop → Stop reply** interrupts this turn and preserves your draft. Completed actions stay in effect. **Resume queue** sends the remaining messages. To continue the interrupted task, send a new instruction.
+- **Send now → Stop and send** lets you check the message before interrupting. The Mac verifies the same session is ready and sends this message first. An active queue follows the new reply. A paused queue stays paused.
 
-The queue holds up to five messages per session for one device. Once the Mac confirms a queued message, the phone can disconnect. Keep Vimber running on the Mac. Unsent items expire after six hours and do not survive quitting Vimber, restarting the Mac or revoking reply access. If another turn intervenes, review the conversation and queue before continuing.
+**Stop** and **Send now** also need **Mobile → Permissions → Stop replies and send immediately** on the Mac. This permission is off by default. Save it for the device you already paired.
+
+One device can queue up to five messages per session. Once the Mac confirms them, the phone may disconnect. Keep Vimber open. Each message expires after six hours. If delivery is uncertain, check the conversation before retrying.
+
+Tap the queue to **Remove** an item or **Move text to draft**. Both discard its attachments. Recover or remove failed and expired items before resuming. Check the conversation if another turn started on the Mac.
+
+Quitting Vimber on the Mac, restarting the Mac, revoking replies or changing the authorized root clears unsent messages. Revoking uploads also clears a queue that contains attachments.
 
 ## Add a project
 
@@ -152,4 +158,4 @@ python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/apk" --features --i
 python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/approval" --installed-approval
 ```
 
-For view logic alone run `node --test test/pocket-view.test.js` in `app/`. Check both languages, narrow and tablet widths, dark mode, keyboard, empty search recovery, draft isolation, code scrolling and cancelled approvals.
+To check the queue, HTML transfer and view logic, run `node --test test/mobile-turns.test.js test/mobile-pages.test.js test/pocket-view.test.js` in `app/`. Check both languages, narrow and tablet widths, dark mode, keyboard, empty search recovery, draft isolation, code scrolling and cancelled approvals.

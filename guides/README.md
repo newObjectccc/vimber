@@ -27,7 +27,10 @@ open docs/zh/index.html
 | [Switch the desktop language](en/start.md#language) · [Pocket language](en/pocket.md#language) | [桌面切换中文](zh/start.md#language) · [更改手机语言](zh/pocket.md#language) |
 | [Create a folder on Mac](en/start.md#session) · [Add from Pocket](en/pocket.md#projects) | [新建项目目录](zh/start.md#session) · [从手机添加项目](zh/pocket.md#projects) |
 | [Answer queued Codex questions](en/start.md#pending) | [回答 Codex 待答问题](zh/start.md#pending) |
+| [Catch up on unread replies](en/start.md#unread) | [跨项目查看未读回复](zh/start.md#unread) |
+| [Queue a follow-up or stop a turn in Pocket](en/pocket.md#working) | [在手机上排队追问、暂停或立即发送](zh/pocket.md#working) |
 | [Open a local HTML report](en/keys.md#reports) | [在任意 Agent 旁查看 HTML 报告](zh/keys.md#reports) |
+| [Read a private Mac report in Pocket](en/pocket.md#html) | [在手机上看 Mac 里的 HTML 报告](zh/pocket.md#html) |
 | [Check how each CLI receives context](en/settings.md#notes) | [核对共识的接入方式与最低版本](zh/settings.md#notes) |
 | [Resize the sidebar](en/settings.md#appearance) | [调整侧栏宽度并保存](zh/settings.md#appearance) |
 | [Localize a plugin](en/plugins.md#language) | [给插件加上中英文界面](zh/plugins.md#language) |

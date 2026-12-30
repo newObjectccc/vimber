@@ -6,7 +6,7 @@ Read an agent’s reply on a phone or tablet. The Mac still runs the terminal. T
 
 ## Choose the phone language
 
-Pocket 0.2.7 starts in English. Choose **English → 简体中文** on the pairing screen, or tap the Mac name in the session list and open **Connection and permissions → Language**. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.
+Pocket 0.2.8 starts in English. Choose **English → 简体中文** on the pairing screen, or tap the Mac name in the session list and open **Connection and permissions → Language**. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.
 
 <a id="demo"></a>
 
@@ -34,19 +34,23 @@ open app/pocket/gen/demo/preview.html
 4. Within two minutes, compare the six digits and device type on both screens. Approve on the Mac only if both match. Keep pairing codes, QR images and relay keys private.
 5. Return to the Mac canvas with `⌘;`. Open the original session on the phone. If replies are enabled, check the latest message and send a short follow-up. It should appear on the same card.
 
+In a Codex conversation, recent confirmed progress updates appear between replies, including after you reconnect. They stay in the thread and do not trigger system notifications.
+
 <a id="working"></a>
 
 ## While an agent is running
 
-Use Vimber 0.2.3 or later on the Mac and Pocket 0.2.7 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. To try the controls offline, choose **Try demo → Load homepage images faster**.
+**Try it offline.** Choose **Try demo → Load homepage images faster**. Type “Also check slow networks.” and tap **Queue**. Before the sample reply finishes, tap **1 queued** and choose **Move text to draft**.
 
-- **Queue** adds a follow-up with reply permission. `⌘ Enter` or `Ctrl Enter` also queues while the agent is running. The Mac submits one message after each reply. Tap the queue to remove an item or move its text back to your draft. Removing a message also discards its queued attachments.
-- **Stop** asks for confirmation, interrupts this turn and keeps the session and your draft. Completed work stays in effect. Any queued messages wait until you choose **Resume queue**. To continue the interrupted task, send a new instruction.
-- **Send now** shows your message for confirmation. The Mac stops the turn, verifies the same session is ready, then sends your message ahead of the active queue. If it cannot confirm delivery, check the conversation before retrying.
+Use Vimber 0.2.3 or later on the Mac and Pocket 0.2.7 or later. Open a running Codex, Claude Code, Pi, Droid or Grok Build session. Return to the canvas with `⌘;` on the Mac to release the terminal. Handle pending approvals and CLI questions separately.
 
-Enable **Mobile → Permissions → Stop replies and send immediately** on the Mac for this phone and save. This optional permission starts off. Existing pairings work without pairing again. Return to the canvas with `⌘;` to release the terminal. Resolve approvals and CLI questions separately.
+- **Queue** needs reply permission. While the agent works, `⌘ Enter` or `Ctrl Enter` also queues. Your Mac sends one follow-up after each reply.
+- **Stop → Stop reply** interrupts this turn and preserves your draft. Completed actions stay in effect. **Resume queue** sends the remaining messages. To continue the interrupted task, send a new instruction.
+- **Send now → Stop and send** lets you check the message before interrupting. The Mac verifies the same session is ready and sends this message first. An active queue follows the new reply. A paused queue stays paused.
 
-The queue holds up to five messages per session for one device. Once the Mac confirms a queued message, the phone can disconnect. Keep Vimber running on the Mac. Unsent items expire after six hours and do not survive quitting Vimber, restarting the Mac or revoking reply access. If another turn intervenes, review the conversation and queue before continuing.
+**Stop** and **Send now** also need **Mobile → Permissions → Stop replies and send immediately** on the Mac. This permission is off by default. Save it for the device you already paired.
+
+One device can queue up to five messages per session. Once the Mac confirms them, the phone may disconnect. Keep Vimber open. Each message expires after six hours. If delivery is uncertain, check the conversation before retrying. [Queue recovery and attachments](https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.md#while-an-agent-is-running)
 
 <a id="projects"></a>
 
@@ -64,7 +68,7 @@ To try this offline, choose **Try demo → Prepare release notes** and tap **Pre
 
 1. Update both apps to builds that support HTML preview. Keep the Mac awake with Vimber running. Open **Mobile → Permissions** for your phone, enable **Preview HTML from agent replies** and save. An existing pairing works, even with replies disabled.
 2. Tap a report link in an agent reply. For a plain file path, tap **Preview** below the message. Jump to sections or tap a picture to enlarge it. Reload to read an updated copy from the Mac. Going back keeps your draft.
-3. For a link like `http://localhost:8080/`, check that port 8080 on the Mac is dedicated to a static site you trust. Enter `8080` under **Local preview port** in the same permissions panel and save. Leave it empty for local files alone.
+3. For a link like `http://localhost:8080/`, check that port 8080 on the Mac is dedicated to a static site you trust. Enter `8080` under **Local preview port** in the same permissions panel and save. Leave the port blank for files. A port grant applies across the projects this device can see. Avoid admin and API ports.
 
 Pocket uses the existing encrypted connection. The devices can be on different networks and the report can stay private. Ask the agent to put the report in the shared project, for example `.report/trip/index.html` with styles and pictures in an adjacent `assets/` folder. Pocket displays static content. Open pages that depend on JavaScript on the Mac.
 
