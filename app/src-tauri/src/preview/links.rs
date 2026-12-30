@@ -262,10 +262,10 @@ pub fn list_html_previews(
 #[tauri::command]
 pub fn choose_html_file(app: State<'_, App>, client: u32) -> Result<Option<Offer>, &'static str> {
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel};
+    use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK};
     use objc2_foundation::{NSArray, NSString, NSURL};
     let (_, run) = session(&app, client)?;
-    let panel = NSOpenPanel::openPanel(MainThreadMarker::new().ok_or(UNAVAILABLE)?);
+    let panel = crate::open_panel(MainThreadMarker::new().ok_or(UNAVAILABLE)?)?;
     panel.setCanChooseFiles(true);
     panel.setCanChooseDirectories(false);
     panel.setCanCreateDirectories(false);

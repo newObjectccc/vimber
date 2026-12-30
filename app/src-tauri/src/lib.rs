@@ -333,14 +333,24 @@ fn create_project_dir(input: String) -> Result<String, String> {
     store::create_project_dir(&input)
 }
 
+/// macOS returns nil here once an update has replaced the app on disk while it
+/// runs. `NSOpenPanel::openPanel` panics on that and takes the whole app down.
+fn open_panel(_: objc2::MainThreadMarker) -> Result<objc2::rc::Retained<objc2_app_kit::NSOpenPanel>, &'static str> {
+    let panel: Option<_> = unsafe { objc2::msg_send![objc2::class!(NSOpenPanel), openPanel] };
+    panel.ok_or_else(|| language::text(
+        "macOS didn’t open the file chooser, usually because Vimber was updated while open. Quit and reopen Vimber, then try again. Your sessions keep running.",
+        "macOS 没有打开选择窗口，通常是因为 Vimber 开着时被更新了。请退出并重新打开 Vimber 后再试，会话不会中断。",
+    ))
+}
+
 /// A synchronous Tauri command runs on the UI thread. The returned path
 /// still goes through resolve_dir and the normal workspace registration.
 #[tauri::command]
 fn choose_project() -> Result<Option<String>, String> {
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel};
+    use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK};
     let mtm = MainThreadMarker::new().ok_or(crate::language::text("Choose a project in the main window", "请在主窗口选择项目"))?;
-    let panel = NSOpenPanel::openPanel(mtm);
+    let panel = open_panel(mtm)?;
     panel.setCanChooseFiles(false);
     panel.setCanChooseDirectories(true);
     panel.setCanCreateDirectories(false);

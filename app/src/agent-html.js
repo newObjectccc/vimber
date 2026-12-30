@@ -93,7 +93,8 @@ export function mountAgentPreview(term, parent, agent, client, updateGuide) {
       updateGuide();
       return;
     }
-    const message = error ? tr('Can’t open this page. Choose a local UTF-8 HTML file up to 2 MiB.') :
+    const message = typeof error === 'string' ? esc(error) :
+      error ? tr('Can’t open this page. Choose a local UTF-8 HTML file up to 2 MiB.') :
       !options.length ? tr('No local HTML links found in this session. You can choose a file from your Mac.') : '';
     content.innerHTML = (message ? `<p role="status" class="${error ? 'html-error' : ''}">${message}</p>` : '') +
       `<div class="html-options">${options.map((item, i) => {
@@ -106,10 +107,10 @@ export function mountAgentPreview(term, parent, agent, client, updateGuide) {
     updateGuide();
   }
 
-  function failed(version) {
+  function failed(version, reason = true) {
     if (generation !== version) return;
     release();
-    error = true;
+    error = reason;
     busy = false;
     render();
   }
@@ -153,7 +154,7 @@ export function mountAgentPreview(term, parent, agent, client, updateGuide) {
       }
       options = [];
       open(item);
-    } catch { failed(version); }
+    } catch (e) { failed(version, e === 'unavailable' ? true : e); }
   }
   function click(e) {
     const target = e.target.closest('button');

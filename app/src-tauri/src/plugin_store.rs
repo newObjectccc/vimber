@@ -279,8 +279,8 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
 #[tauri::command]
 pub(crate) fn choose_plugin_file(bundle: bool) -> Result<Option<Value>, String> {
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel};
-    let panel = NSOpenPanel::openPanel(MainThreadMarker::new().ok_or(crate::language::text("Choose a file in the main window", "请在主窗口选择文件"))?);
+    use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK};
+    let panel = crate::open_panel(MainThreadMarker::new().ok_or(crate::language::text("Choose a file in the main window", "请在主窗口选择文件"))?)?;
     panel.setCanChooseFiles(true);
     panel.setCanChooseDirectories(false);
     panel.setCanCreateDirectories(false);

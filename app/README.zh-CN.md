@@ -16,7 +16,7 @@
 
 ## 从旧版升级
 
-Vimber 和 Vimber Pocket 继续使用原有的应用标识、配对记录和数据目录。Mac 端仍读取 `~/.vim-canvas/`。升级后无需迁移项目。如果 MCP 客户端的启动命令写死了旧应用路径，请在 `:mcp` 重新复制配置，或只把可执行文件路径改为 `/Applications/Vimber.app/Contents/MacOS/Vimber`。
+Vimber 和 Vimber Pocket 继续使用原有的应用标识、配对记录和数据目录。Mac 端仍读取 `~/.vim-canvas/`。升级后无需迁移项目。替换应用前请先正常退出正在运行的 Vimber，会话留在 tmux 里继续运行，重新打开后即可接回。如果 MCP 客户端的启动命令写死了旧应用路径，请在 `:mcp` 重新复制配置，或只把可执行文件路径改为 `/Applications/Vimber.app/Contents/MacOS/Vimber`。
 
 ## 构建和运行
 
@@ -732,6 +732,8 @@ npm run build
 (cd src-tauri && cargo build --release --locked --features tauri/custom-protocol,e2e)
 python3 test/native/keyboard.py
 VC_TEST_BINARY=src-tauri/target/release/vim-canvas python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html
+# 核对三个文件选择窗口，以及应用在运行中被替换后只给提示、不闪退
+VC_TEST_BINARY=src-tauri/target/release/vim-canvas python3 -B test/agents/file_chooser.py ../.e2e/runs/file-chooser
 # 安装 Claude Code 和 Pi 后，还可以配合本机模拟服务验证真实 CLI
 VC_TEST_BINARY=src-tauri/target/release/vim-canvas python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html-installed --installed
 VC_TEST_BINARY=src-tauri/target/release/vim-canvas python3 -B test/agents/html_preview.py ../.e2e/runs/html-preview

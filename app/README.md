@@ -258,6 +258,8 @@ node test/native/settings.mjs "$(mktemp -d)"
 # With Yazi, check GPU rendering, live switching, the fallback and picture previews
 VC_TEST_BINARY=src-tauri/target/debug/vim-canvas node test/native/gpu-renderer.mjs ../.e2e/runs
 python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html
+# Check that the file choosers work, and explain themselves after the running app was replaced
+python3 -B test/agents/file_chooser.py ../.e2e/runs/file-chooser
 # With Claude Code and Pi installed, check both CLIs using a local model stub
 python3 -B test/agents/agent_html.py ../.e2e/runs/agent-html-installed --installed
 ```
