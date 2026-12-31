@@ -11,18 +11,18 @@ import shlex
 import shutil
 import socket
 import subprocess
-import tempfile
 import time
 from pathlib import Path
 
 import relay_inbox
 from grok import tool_response
 from provider import Handler, TEXT, setup
-from run import APP, HERE, Desktop, script
+from run import APP, HERE, Desktop, script, temporary_home
 
 FILES = ("opencode", "mimo")  # reread the linked files themselves
 SETUP = ("kimi", "gemini", "zcode")  # need the hook from the README
-CLIS = ("claude", "pi", "codex", "qwen", "copilot", *FILES, *SETUP)
+TERMINALS = ("qwen", "copilot", *FILES, *SETUP)
+CLIS = ("claude", "pi", "codex", *TERMINALS)
 OWN = "OWN-INSTRUCTION-OF-THE-USER"
 ONE, TWO, HEAD, TAIL = "MARK-ONE", "MARK-TWO", "LONG-HEAD", "LONG-TAIL"
 
@@ -168,7 +168,7 @@ def parsed(path):
     return json.loads(text) if path.suffix == ".json" else {"text": text}
 
 
-def scenario(home, binary, artifacts, programs):
+def scenario(home, binary, artifacts, programs, turns=False):
     cwd = home / "工程 with spaces"
     cwd.mkdir()
     server, env = setup(home, cwd)
@@ -194,11 +194,11 @@ def scenario(home, binary, artifacts, programs):
         install(agent)
         version = subprocess.run([app.bin / agent, "--version"], cwd=cwd, env=app.env, capture_output=True, text=True, timeout=30)
         print(agent, (version.stdout.strip() or version.stderr.strip()).splitlines()[:1], flush=True)
-    if "copilot" in programs:
+    if not turns and "copilot" in programs:
         (app.bin / "copilot").unlink()
         script(app.bin / "copilot", '[ "$*" != --version ] || { echo "GitHub Copilot CLI 1.0.110."; exit; }\nexec '
                + shlex.join(programs["copilot"]) + ' "$@"')
-    app.config.update(agents=list(programs), files=FILES, setup=SETUP, one=ONE, two=TWO, head=HEAD, tail=TAIL)
+    app.config.update(agents=list(programs), files=FILES, setup=SETUP, one=ONE, two=TWO, head=HEAD, tail=TAIL, turns=turns)
     asked, saved = {}, {agent: parsed(path) for agent, path in configs.items()}
     started = time.monotonic()
 
@@ -220,6 +220,8 @@ def scenario(home, binary, artifacts, programs):
         question = tools and f"VCA-{number}" not in json.dumps(messages(data))
         if question:
             asked[number] = data
+            if turns:
+                assert server.release.wait(timeout=30), "desktop did not release the reply"
         for frame in stream:
             yield json.loads(json.dumps(frame).replace(TEXT, f"VCA-{number}" if question else "Untitled"))
 
@@ -232,6 +234,13 @@ def scenario(home, binary, artifacts, programs):
                     saved[agent] = parsed(configs[agent])
                 elif agent == "copilot":
                     install(agent)
+        elif name == "model" and turns:
+            action = json.loads(data)
+            server.status = 401 if action == "reject" else 200
+            if action == "hold":
+                server.release.clear()
+            elif action == "release":
+                server.release.set()
         elif name == "turn":
             turn = json.loads(data)
             agent, step = turn["agent"], turn["step"]
@@ -252,7 +261,12 @@ def scenario(home, binary, artifacts, programs):
 
     server.stream_test = answer
     try:
-        app.run(1, (HERE / "context.js").read_text(), 90 + 75 * len(programs), event)
+        source = (HERE / "context.js").read_text()
+        if turns:
+            event("setup")
+        app.run(1, source, 90 + 75 * len(programs), event)
+        if turns:
+            app.run(2, source, 90 + 45 * len(programs), event)
         for agent, path in configs.items():
             assert kept(saved[agent], parsed(path)), (agent, "config changed")
             assert agent in SETUP or not re.search("vimber|vc-consensus|canvas 'test", path.read_text()), (agent, "config touched")
@@ -265,6 +279,7 @@ def scenario(home, binary, artifacts, programs):
             print("-----", json.loads(path.read_text())["agent"], *[l for l in pane.stdout.splitlines() if l.strip()][-25:], sep="\n", flush=True)
         raise
     finally:
+        server.release.set()
         app.cleanup()
         server.shutdown()
         server.server_close()
@@ -274,10 +289,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, default=APP / "src-tauri/target/release/vim-canvas")
     parser.add_argument("--artifacts", type=Path)
-    parser.add_argument("--only", nargs="+", choices=CLIS, default=CLIS)
+    parser.add_argument("--only", nargs="+", choices=CLIS)
+    parser.add_argument("--turns", action="store_true",
+                        help="test terminal errors, background replies, unread navigation and restart")
     parser.add_argument("--cli", action="append", default=[], metavar="NAME=COMMAND",
                         help="use this command instead of the one on PATH")
     options = parser.parse_args()
+    options.only = options.only or (TERMINALS if options.turns else CLIS)
+    if options.turns and not set(options.only).issubset(TERMINALS):
+        parser.error("--turns supports " + ", ".join(TERMINALS))
     if options.artifacts:
         options.artifacts.mkdir(parents=True, exist_ok=True)
     commands = {name: shlex.split(command) for name, command in (item.split("=", 1) for item in options.cli)}
@@ -288,14 +308,6 @@ if __name__ == "__main__":
             print("SKIP", name, "is not installed", flush=True)
     if not commands.keys() & set(options.only):
         parser.error("none of these CLIs is installed")
-    root = Path(tempfile.mkdtemp(prefix="vc-context-")).resolve()
-    try:
+    with temporary_home("vc-context-") as root:
         scenario(root, options.binary.resolve(strict=True), str(options.artifacts.resolve()) if options.artifacts else "",
-                 {name: commands[name] for name in options.only if name in commands})
-    finally:
-        # A CLI can still write its log while it quits.
-        for _ in range(20):
-            shutil.rmtree(root, ignore_errors=True)
-            if not root.exists():
-                break
-            time.sleep(0.5)
+                 {name: commands[name] for name in options.only if name in commands}, options.turns)

@@ -119,7 +119,9 @@ fn prepare(agent: &str, home: &Path, card: &str, user: &Path, vars: &HashMap<Str
                 return None;
             }
             let files = crate::consensus::folder(home, card).join("*.md");
-            Some(Attached { vars: vec![(name, json!({"instructions":[files]}).to_string())], ..Default::default() })
+            let plugin = url::Url::from_file_path(home.join("hooks/terminal-status.mjs")).ok()?;
+            let config = json!({"instructions":[files], "plugin":[plugin.as_str()]});
+            Some(Attached { vars: vec![(name, config.to_string())], ..Default::default() })
         }
         // No option for a single launch. The README shows the hook to add once.
         "kimi" => hooked(dir("KIMI_CODE_HOME", user.join(".kimi-code")).join("config.toml")),
@@ -137,16 +139,18 @@ fn qwen_defaults(home: &Path, base: &Path) -> Option<String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({}),
         Err(_) => return None,
     };
-    let command = shell_path(&home.join("hooks/vc-consensus.sh"));
-    settings
+    if settings["disableAllHooks"] == true { return None; }
+    let command = shell_path(&home.join("hooks/vc-turn.sh"));
+    let hooks = settings
         .as_object_mut()?
         .entry("hooks")
         .or_insert_with(|| json!({}))
-        .as_object_mut()?
-        .entry("UserPromptSubmit")
-        .or_insert_with(|| json!([]))
-        .as_array_mut()?
-        .push(json!({"hooks":[{"type":"command", "command":command, "timeout":5000}]}));
+        .as_object_mut()?;
+    for event in ["UserPromptSubmit", "Stop", "StopFailure"] {
+        hooks.entry(event).or_insert_with(|| json!([])).as_array_mut()?.push(json!({
+            "hooks":[{"type":"command", "command":format!("{command} {event}"), "timeout":5000}]
+        }));
+    }
     let path = home.join("hooks/qwen-defaults.json");
     install(&path, &serde_json::to_vec_pretty(&settings).ok()?, 0o600).ok()?;
     Some(path.display().to_string())
@@ -156,9 +160,10 @@ pub(super) fn write_copilot_plugin(dir: &Path, script: &Path) -> std::io::Result
     fs::create_dir_all(dir)?;
     let write = |name: &str, data: Value| install(&dir.join(name), &serde_json::to_vec_pretty(&data)?, 0o600);
     write("plugin.json", json!({"name":"vimber-context", "version":"1.0.0", "description":"Shared context linked on the Vimber canvas"}))?;
-    write("hooks.json", json!({"version":1, "hooks":{"userPromptSubmitted":[
-        {"type":"command", "bash":shell_path(script), "timeoutSec":10}
-    ]}}))
+    let hook = |event: &str| json!({"type":"command", "bash":format!("{} {event}", shell_path(script)), "timeoutSec":10});
+    write("hooks.json", json!({"version":1, "hooks":{
+        "userPromptSubmitted":[hook("UserPromptSubmit")], "agentStop":[hook("Stop")]
+    }}))
 }
 
 fn version(text: &str) -> Option<Release> {
@@ -226,7 +231,7 @@ mod tests {
     #[test]
     fn copilot_plugin_runs_the_worker_from_a_folder_with_quotes_and_spaces() {
         let t = Temp::new();
-        let script = t.write("hooks/vc-consensus.sh", "#!/bin/sh\nprintf ran\n");
+        let script = t.write("hooks/vc-turn.sh", "#!/bin/sh\nprintf %s \"$1\"\n");
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
         let dir = t.0.join("hooks/copilot");
         for _ in 0..2 {
@@ -234,9 +239,12 @@ mod tests {
         }
         let read = |name: &str| serde_json::from_slice::<Value>(&fs::read(dir.join(name)).unwrap()).unwrap();
         assert_eq!(read("plugin.json")["name"], "vimber-context");
-        let hook = &read("hooks.json")["hooks"]["userPromptSubmitted"][0];
-        let out = std::process::Command::new("/bin/bash").arg("-c").arg(hook["bash"].as_str().unwrap()).output().unwrap();
-        assert_eq!(out.stdout, b"ran");
+        let config = read("hooks.json");
+        for (key, expected) in [("userPromptSubmitted", "UserPromptSubmit"), ("agentStop", "Stop")] {
+            let cmd = config["hooks"][key][0]["bash"].as_str().unwrap();
+            let out = std::process::Command::new("/bin/bash").arg("-c").arg(cmd).output().unwrap();
+            assert_eq!(out.stdout, expected.as_bytes());
+        }
     }
 
     #[test]
@@ -247,7 +255,9 @@ mod tests {
             assert!(out.args.is_empty());
             assert_eq!(out.vars[0].0, name);
             let value: Value = serde_json::from_str(&out.vars[0].1).unwrap();
-            assert_eq!(value, json!({"instructions":[t.0.join("context/card/*.md")]}));
+            assert_eq!(value["instructions"], json!([t.0.join("context/card/*.md")]));
+            let plugin = url::Url::parse(value["plugin"][0].as_str().unwrap()).unwrap();
+            assert_eq!(plugin.to_file_path().unwrap(), t.0.join("hooks/terminal-status.mjs"));
             assert_eq!(t.prepare(agent, &[(name, Path::new(r#"{"provider":{}}"#))]), None);
         }
     }
@@ -262,21 +272,24 @@ mod tests {
         };
         let missing = t.0.join("missing/settings.json");
         let fresh = read(t.prepare("qwen", &[("QWEN_CODE_SYSTEM_SETTINGS_PATH", &missing)]).unwrap());
-        let command = fresh["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].as_str().unwrap();
-        assert_eq!(command, shell_path(&t.0.join("hooks/vc-consensus.sh")));
+        for event in ["UserPromptSubmit", "Stop", "StopFailure"] {
+            let command = fresh["hooks"][event][0]["hooks"][0]["command"].as_str().unwrap();
+            assert_eq!(command, format!("{} {event}", shell_path(&t.0.join("hooks/vc-turn.sh"))));
+        }
 
-        let own = r#"{"ui":{"theme":"x"},"hooks":{"UserPromptSubmit":[{"hooks":[]}],"Stop":[]}}"#;
+        let own = r#"{"ui":{"theme":"x"},"hooks":{"UserPromptSubmit":[{"hooks":[]}],"Stop":[{"hooks":[]}]}}"#;
         let base = t.write("admin/system-defaults.json", own);
         for vars in [[(name, base.as_path())], [("QWEN_CODE_SYSTEM_SETTINGS_PATH", &t.0.join("admin/settings.json"))]] {
             // Launching twice must not stack a second copy of the hook.
             t.prepare("qwen", &vars).unwrap();
             let merged = read(t.prepare("qwen", &vars).unwrap());
             assert_eq!(merged["ui"]["theme"], "x");
-            assert!(merged["hooks"]["Stop"].is_array());
+            assert_eq!(merged["hooks"]["Stop"].as_array().unwrap().len(), 2);
+            assert_eq!(merged["hooks"]["Stop"][0], json!({"hooks":[]}));
             assert_eq!(merged["hooks"]["UserPromptSubmit"].as_array().unwrap().len(), 2);
         }
         assert_eq!(fs::read_to_string(&base).unwrap(), own);
-        for bad in ["// comment\n{}", "[]", r#"{"hooks":[]}"#, r#"{"hooks":{"UserPromptSubmit":{}}}"#] {
+        for bad in ["// comment\n{}", "[]", r#"{"disableAllHooks":true}"#, r#"{"hooks":[]}"#, r#"{"hooks":{"UserPromptSubmit":{}}}"#] {
             fs::write(&base, bad).unwrap();
             assert_eq!(t.prepare("qwen", &[(name, &base)]), None, "{bad}");
         }

@@ -9,11 +9,28 @@ import subprocess
 import tempfile
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 APP = HERE.parents[1]
 AGENTS = ["claude", "droid", "pi", "codex", "helper"]
+
+
+@contextmanager
+def temporary_home(prefix):
+    """A CLI can still flush logs while its private tmux server quits."""
+    root = Path(tempfile.mkdtemp(prefix=prefix)).resolve()
+    try:
+        yield root
+    finally:
+        for _ in range(20):
+            shutil.rmtree(root, ignore_errors=True)
+            if not root.exists():
+                break
+            time.sleep(0.25)
+        else:
+            shutil.rmtree(root)
 
 
 def script(path, body):
@@ -296,8 +313,8 @@ def main():
         binary = Path(os.environ.get("CARGO_TARGET_DIR", APP / "src-tauri/target")) / "release/vim-canvas"
     if args.artifacts:
         args.artifacts.mkdir(exist_ok=True, parents=True)
-    with tempfile.TemporaryDirectory(prefix="vc-tests-") as tmp:
-        home, binary = Path(tmp).resolve(), binary.resolve(strict=True)
+    with temporary_home("vc-tests-") as home:
+        binary = binary.resolve(strict=True)
         artifacts = str(args.artifacts.resolve()) if args.artifacts else ""
         if args.installed:
             return installed(home, binary, artifacts)

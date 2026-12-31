@@ -613,6 +613,12 @@ pub fn run() {
         consensus::emit(std::env::args_os().nth(2).map(|s| s.to_string_lossy().into_owned()));
         return;
     }
+    if std::env::args_os().nth(1).is_some_and(|s| s == "--vc-turn") {
+        if let Some(action) = std::env::args_os().nth(2) {
+            agents::turns::emit(&action.to_string_lossy());
+        }
+        return;
+    }
     // Reading the login shell takes a moment; start before the window asks.
     std::thread::spawn(env::login_env);
 

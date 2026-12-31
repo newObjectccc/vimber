@@ -471,6 +471,9 @@ impl Monitor {
                 } else {
                     hook_state(status_dir, key, &mut snap)
                 };
+                if let Some(run) = run.as_ref().filter(|_| candidate.is_none() && snap.exists && !snap.dead) {
+                    agents::turns::observe(status_dir, run, &mut snap);
+                }
                 if candidate.is_none() && snap.exists && !snap.dead && now.saturating_sub(started) > 5000 {
                     if snap.sid.is_none() && matches!(item.agent.as_str(), "codex" | "droid") {
                         snap.warning = Some(crate::language::text("No session ID yet. Resume unavailable.", "尚未取得会话 ID，暂不能断点恢复").into());

@@ -54,6 +54,7 @@ async function run() {
     }
     throw new Error('unknown start screen of ' + card.title);
   };
+  if (config.turns) return terminalTurns({ start, go, ready });
   const ask = async (card, step, extra = '') => {
     const n = ++turn;
     await go(card);
@@ -177,4 +178,83 @@ async function run() {
     await press('Escape');
   }
   await round('unlinked');
+}
+
+// With --turns the same real CLIs make requests to a model we can pause.
+// A held reply must stay in progress even when the pane stops repainting.
+async function terminalTurns({ start, go, ready }) {
+  let turn = config.phase * 100;
+  const unread = c => c.completedAt > (c.readThrough || 0);
+  const report = (step, c) => log(step, { agent:c.agent, status:statusOf(c), event:snaps.get(c.id)?.event,
+    completedAt:c.completedAt, unread:unread(c) });
+  const ask = async (c, reject = false) => {
+    await log('model', reject ? 'reject' : 'hold');
+    await go(c);
+    await press('i');
+    await attached();
+    if (reject) await ready(c);
+    const last = c.completedAt || 0;
+    const n = ++turn;
+    term.send('VCQ-' + n);
+    await until(() => term.text().includes('VCQ-' + n), 'typed in ' + c.agent);
+    await wait(500);
+    term.send('\r');
+    await wait(150);
+    await back();
+    const reply = () => snaps.get(c.id)?.screen?.includes('VCA-' + n);
+    if (reject) {
+      await expect(c, 'error');
+      assert(!c.completedAt && !reply(), 'failed request produced a reply in ' + c.agent);
+      await report('rejected', c);
+      return;
+    }
+    await wait(3600);
+    await expect(c, 'working');
+    assert(!unread(c) && !reply(), 'premature completion in ' + c.agent);
+    await report('held', c);
+    await log('model', 'release');
+    await expect(c, 'done', () => reply() && unread(c) && c.completedAt > last);
+    assert(!c.sid, 'unexpected session binding for ' + c.agent);
+    await report('unread', c);
+  };
+  if (config.phase === 1) {
+    await cmd('add ' + config.cwd);
+    await until(() => state.ws === config.cwd, 'workspace');
+    const cards = [];
+    for (const agent of config.agents) cards.push(await start(agent, '接口 ' + agent));
+    for (const c of cards) {
+      await ask(c, true);
+      await ask(c);
+    }
+    await fit();
+    await snapshot('01-unread');
+    assert(cards.every(unread), 'all background replies are unread');
+    return;
+  }
+
+  const cards = state.cards.filter(c => config.agents.includes(c.agent));
+  assert(cards.length === config.agents.length, 'restored every terminal');
+  await until(() => cards.every(c => statusOf(c) === 'done' && unread(c)), 'restored unread replies');
+  const visited = new Set();
+  for (let i = 0; i < cards.length; i++) {
+    await press(']'); await press('u');
+    const c = byId(state.cur);
+    assert(c && unread(c) && !visited.has(c.id), 'jump preserves unread and selects another reply');
+    visited.add(c.id);
+    const stamp = c.completedAt;
+    if (i % 2) {
+      await press('i'); await attached(); await back();
+    } else {
+      await press('Enter'); await until(() => rt.mode === 'read', 'reader');
+      await press('q'); await until(() => rt.mode === 'normal', 'close reader');
+    }
+    await report(i % 2 ? 'interact' : 'read', c);
+    assert(!unread(c) && stamp === c.completedAt, 'acknowledged ' + c.agent);
+  }
+  await fit();
+  await snapshot('02-read');
+  assert(cards.every(c => !unread(c)), 'no replay after redraw');
+  for (const c of cards) await ask(c);
+  assert(cards.every(unread), 'a later reply is unread again');
+  await snapshot('03-next-turn');
 }

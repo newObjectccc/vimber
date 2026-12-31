@@ -757,7 +757,7 @@ function apply(s, asked) {
   if (!c || asItem(c).startedAt !== asked.startedAt || rt.starting.has(s.id) || stopping.has(s.id) || shuttingDown) return;
   const previous = snaps.get(c.id);
   // Live input controls expire with this poll. Never restore them from a card preview.
-  const { status, detail, ...controls } = agentState(c, s, now, plain(s.screen), c);
+  const { status, detail, ...controls } = agentState(c, s, now, plain(s.screen), c, previous);
   Object.assign(s, controls);
   snaps.set(c.id, s);
   statuses.set(c.id, status);
@@ -767,7 +767,7 @@ function apply(s, asked) {
   reader.sync(s);
   // Work Station can report a completed delivery after its pane has exited.
   const phase = plugins.canvas.status(c, status);
-  if (s.exists || phase !== 'saved') observeTurn(c, phase, status === 'done' ? s.eventAt : 0, now);
+  if (s.exists || phase !== 'saved') observeTurn(c, phase, status === 'done' ? s.eventAt || s.estimatedAt : 0, now);
   acknowledgeVisible(c);
   if (!s.exists) return;
   if (!s.dead) launchErrors.delete(c.id);

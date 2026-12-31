@@ -1,4 +1,5 @@
 import { tr, localize } from './i18n.js';
+import { terminalTurn } from './terminal-turns.js';
 // Agent events describe the turn. Process existence, pending decisions and
 // the ability to resume are independent. Screen matching is only a fallback.
 const ASKING_TOOLS = /^(AskUser|AskUserQuestion|ExitPlanMode|ExitSpecMode)$/i;
@@ -22,14 +23,14 @@ function terminalPrompt(agent, screen, tail) {
       /^ *❯? *Trust and continue *$/im.test(tail)) {
     return result('waiting', tr('Trust this folder'));
   }
-  if (agent === 'qwen' && /^ *│? *Connect a Provider *│? *$/im.test(screen) &&
-      /^ *│? *[>❯›] +(?:Qwen Account|QwenCloud|Alibaba ModelStudio|Third-party Providers|Custom Provider)/im.test(screen)) {
+  if (agent === 'qwen' && /^ *│? *(?:Connect a Provider|连接服务商) *│? *$/im.test(screen) &&
+      /^ *│? *[>❯›] +(?:Qwen Account|QwenCloud|Alibaba ModelStudio|Third-party Providers|Custom Provider|Qwen 会员账号|千问AI平台)/im.test(screen)) {
     return result('waiting', tr('Select a provider'));
   }
   if (agent === 'aider' && /^No git repo found, create one to track aider's changes.*\(Y\)es\/\(N\)o \[Yes\]: *$/i.test(tail.split('\n').at(-1))) {
     return result('waiting', tr('Needs confirmation'));
   }
-  if (agent === 'copilot' && /enter to select · esc to cancel/i.test(tail) &&
+  if (agent === 'copilot' && /enter to select · esc to cancel[ \t]*│?\s*(?:╰─+╯)?$/i.test(tail) &&
       /Allow path access|Do you want to allow this\?/i.test(tail)) {
     return result('waiting', tr('Needs your approval'));
   }
@@ -115,7 +116,7 @@ function fromEvent(event, hook) {
   }
 }
 
-export function agentState(card, snap, now, screenText, typed = {}) {
+export function agentState(card, snap, now, screenText, typed = {}, previous) {
   if (!snap?.exists) return result('saved');
   if (snap.dead) return result('exited', snap.exitCode ? `${tr('Exit code')} ` + snap.exitCode : '');
   const quiet = now - snap.activity;
@@ -126,6 +127,7 @@ export function agentState(card, snap, now, screenText, typed = {}) {
   const codex = card.agent === 'codex';
   const grok = card.agent === 'grok';
   const scripted = builtinAgents.includes(card.agent);
+  let sample;
   // A finished answer can quote an entire menu. The live selection hint is
   // the final line, never part of the history above a new prompt.
   const menu = MENU.test(lines.at(-1).trim());
@@ -164,9 +166,32 @@ export function agentState(card, snap, now, screenText, typed = {}) {
     return result('waiting', tr('Check the hook'));
   }
   if (menu && UPDATES.test(tail)) return result('waiting', tr('Version notice'));
-  if (!scripted && !event) {
+  if (!scripted) {
+    // The plugin observes both sides of an approval. A keystroke or quoted
+    // question in the transcript cannot tell us whether it is still open.
+    if (event && (card.agent === 'opencode' || card.agent === 'mimo')) return current;
     const prompt = terminalPrompt(card.agent, screenText || '', tail);
-    if (prompt) return prompt;
+    if (prompt && (prompt.status === 'waiting' || !event)) return prompt;
+    // Older Qwen versions do not emit StopFailure. Only inspect the latest
+    // turn above the idle editor, never an error preceding a retry.
+    if (card.agent === 'qwen' && current.status === 'working' && !busy) {
+      const editor = lines.findLastIndex(l => /^ *> +Type your message\b/.test(l));
+      if (editor > 0) {
+        const row = lines.slice(0, editor).findLast(l => /^ *(?:> |✦ |✕ )/.test(l))?.trim();
+        if (row?.startsWith('✕ [API Error:')) return failure(row);
+      }
+    }
+    // Copilot can finish a failed or cancelled request without agentStop.
+    if (card.agent === 'copilot' && current.status === 'working' && !/ctrl\+c interrupt/i.test(tail)) {
+      const line = lines.findLast(l => /^ *(?:❯ +\S|✗ |● )/.test(l))?.trim();
+      if (line?.startsWith('✗ Authentication failed with provider')) return failure('authentication_failed');
+      if (line === '● Operation cancelled by user') return result('interrupted');
+    }
+    if (!event) {
+      sample = terminalTurn(card, lines, tail, previous, now);
+      if (sample?.error) return { ...failure(sample.error), terminalTurn: sample.terminalTurn };
+      if (sample?.status) return { detail: '', ...sample };
+    }
   }
   if (startup && LOGIN.test(tail)) return result('waiting', tr('Sign-in required'));
   if (startup && TRUST.test(tail)) return result('waiting', tr('Trust this folder'));
@@ -192,7 +217,7 @@ export function agentState(card, snap, now, screenText, typed = {}) {
   }
   if (!event) {
     if (scripted && !card.prompted && card.startedAt > 0 && now - card.startedAt < 3000) return result('starting');
-    return result(quiet < 3000 && !codex ? 'working' : 'idle');
+    return { ...result(quiet < 3000 && !codex ? 'working' : 'idle'), ...sample };
   }
   if (current.status === 'waiting' && !codex && event !== 'UiPrompt' && eventAt > 0 && typed.answeredAt > eventAt) {
     return result('working');

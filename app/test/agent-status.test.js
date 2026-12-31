@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { agentState, asItem, needsAttention, resumeCandidate, singleFlight } from '../src/agent-status.js';
 import { plain } from '../src/ansi.js';
+import { hasUnread, markRead, observeTurn } from '../src/replies.js';
 import piStatus from '../src-tauri/hooks/pi-status.mjs';
 
 const now = 2_000_000;
@@ -175,6 +176,7 @@ test('provider, trust, path permission and repository questions stay visible unt
   for (const [agent, panel, detail] of [
     ['kimi', 'Trust this project?\n↑↓ navigate · Enter select · Esc exit\n❯ Trust and continue\n  Exit', '目录信任'],
     ['qwen', '│ Connect a Provider   │\n│ > Qwen Account with Subscription │\n│   Custom Provider   │', '选择服务商'],
+    ['qwen', '│ 连接服务商   │\n│ > Qwen 会员账号 │\n│   千问AI平台   │', '选择服务商'],
     ['aider', "No git repo found, create one to track aider's changes (recommended)? (Y)es/(N)o [Yes]:", '等你确认'],
     ['copilot', '│ Allow path access │\n│ Do you want to allow this? │\n│   1. Yes │\n│ ❯ 3. No (Esc) │\n│ ↑/↓ to navigate · enter to select · esc to cancel │\n╰────╯', '等你批准'],
     ['zcode', '╭─model setup required────╮\n│ No available models. Configure a provider or sign in with /login. │\n│ Use /model to view models, or /login to connect a Coding Plan account. │\n╰────╯\n│ Type a prompt', '选择模型'],
@@ -187,6 +189,90 @@ test('provider, trust, path permission and repository questions stay visible unt
     assert.equal(read(agent, null, 'Ready for input').status, 'idle');
   }
 });
+
+test('older Qwen failures are only actionable until a new prompt appears', () => {
+  const failed = '> test\n✕ [API Error: 401 invalid api key] (Press Ctrl+Y to retry)\n';
+  const editor = '────\n>   Type your message or @path/to/file\n────\n? for shortcuts';
+  assert.equal(read('qwen', 'Working', failed + editor).status, 'error');
+  assert.equal(read('qwen', 'Working', failed + '> retry\n' + editor).status, 'working');
+  assert.equal(read('qwen', 'Stop', failed + '> retry\n✦ OK\n' + editor).status, 'done');
+});
+
+test('a live terminal approval needs an answer, even if the previous event was Working', () => {
+  const popup = '│ Allow path access │\n│ Do you want to allow this? │\n│ ❯ 3. No (Esc) │\n│ ↑/↓ to navigate · enter to select · esc to cancel │\n╰────╯';
+  const answered = { answeredAt: now - 1000 };
+  assert.equal(read('copilot', 'Working', popup, {}, answered).status, 'waiting');
+  assert.equal(read('copilot', 'Working', '● Operation cancelled by user\n❯\n/ commands').status, 'interrupted');
+  assert.equal(read('copilot', 'Working', '✗ Authentication failed with provider at localhost\n❯').status, 'error');
+  assert.equal(read('copilot', 'Working', '✗ Authentication failed with provider at localhost\n❯ follow up\n❯').status, 'working');
+  assert.equal(read('copilot', 'Stop', popup + '\n● The above is an example\n❯').status, 'done');
+  for (const agent of ['opencode', 'mimo']) {
+    assert.equal(read(agent, 'PermissionRequest', '', {}, answered).status, 'waiting');
+    assert.equal(read(agent, 'Working', 'Do you want to proceed?').status, 'working');
+    assert.equal(read(agent, 'Stop', 'Do you want to proceed?').status, 'done');
+  }
+});
+
+const kimiEditor = '\n╭──────────────╮\n│ >            │\n╰──────────────╯\ncontext: 20%';
+const geminiEditor = '\n  ? for shortcuts\n  ────\n  Shift+Tab to accept edits\n  ▄▄▄▄▄▄\n  >   Type your message or @path/to/file\n  ▀▀▀▀▀▀';
+const zcodeEditor = '\n╭─ Build ────╮\n│ Type a prompt │\n╰────────────╯';
+for (const [agent, ready, busy, reply, cancelled, rejected] of [
+  ['kimi', 'No session yet' + kimiEditor, '❯ hi\n🌕 · Tip: ! to run a shell command' + kimiEditor,
+    '❯ hi\n● OK\nWorked for 5s · done 9:09 AM' + kimiEditor, '❯ hi\nInterrupted by user' + kimiEditor,
+    'Error: [provider.auth_error] invalid api key' + kimiEditor],
+  ['gemini', 'Tips for getting started:' + geminiEditor, '  > hi\n  ⠙ Thinking (esc to cancel, 2s)  ? for shortcuts\n  >   Type your message',
+    '  > hi\n  ✦ OK' + geminiEditor, '  > hi\n  ℹ Request cancelled.' + geminiEditor,
+    '  ✕ [API Error: {"message":"invalid api key"}]' + geminiEditor],
+  ['zcode', 'Status\nReady.\nLast  idle' + zcodeEditor, '│ Type to queue input │\n⠦ esc to interrupt',
+    'Status\nReady.\nLast  turn turn_36eefc41-6236-42c...' + zcodeEditor,
+    'Operation cancelled.\nLast    turn complete' + zcodeEditor, 'Turn failed.\nLast    turn error\nError: invalid api key' + zcodeEditor],
+]) {
+  test(agent + ' recognizes only a new finished reply, including after a failed or interrupted turn', () => {
+    const card = { agent, lastStatus: 'idle', startedAt: now - 1000 };
+    let previous, clock = now;
+    const poll = screen => {
+      clock += 1000;
+      const snap = { exists: true, activity: clock - 30000 };
+      const state = agentState(card, snap, clock, screen, card, previous);
+      observeTurn(card, state.status, state.estimatedAt, clock);
+      previous = state;
+      return state.status;
+    };
+    assert.equal(poll(ready), 'idle');
+    assert.equal(poll(busy), 'working');
+    assert.equal(poll(cancelled), 'interrupted');
+    assert.equal(poll(rejected), 'error');
+    assert.equal(card.completedAt, undefined);
+    assert.equal(poll(busy), 'working');
+    assert.equal(poll(reply), 'done');
+    assert.equal(card.completedAt, clock);
+    assert.equal(hasUnread(card), true);
+    const first = card.completedAt;
+    markRead(card, clock);
+    for (const screen of [reply, '', 'A draft', reply, busy, cancelled, reply]) poll(screen);
+    assert.equal(card.completedAt, first);
+    assert.equal(hasUnread(card), false);
+    previous = undefined;
+    assert.equal(poll(reply), 'done');
+    assert.equal(hasUnread(card), false);
+    assert.equal(poll(busy), 'working');
+    assert.equal(poll(reply), 'done');
+    assert.ok(card.completedAt > first);
+    assert.equal(hasUnread(card), true);
+  });
+
+  test(agent + ' ignores startup history and bare transcript text without the editor', () => {
+    const card = { agent, lastStatus: 'idle' };
+    const snap = { exists: true, activity: now - 30000 };
+    const blank = agentState(card, snap, now, '', card);
+    const restored = agentState(card, snap, now, reply, card, blank);
+    assert.equal(restored.status, 'idle');
+    const partial = reply.split(/╭─|\? for shortcuts/)[0];
+    assert.notEqual(agentState(card, snap, now, partial, card, restored).status, 'done');
+    const start = agentState(card, snap, now, ready, card);
+    assert.equal(agentState(card, snap, now, reply, card, start).status, 'done');
+  });
+}
 
 test('a keypress does not suppress a second approval or one still visible', () => {
   const answered = { answeredAt: now - 500 };

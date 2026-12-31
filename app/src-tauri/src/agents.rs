@@ -13,6 +13,7 @@ use crate::{codex, env, history};
 
 mod context;
 mod discovery;
+pub(crate) mod turns;
 pub use context::{attach, context_version, reads_files};
 pub use discovery::unavailable;
 pub(crate) use discovery::{manual_pickup, MANUAL_PICKUP};
@@ -229,7 +230,10 @@ pub fn write_hooks(home: &Path) -> std::io::Result<Hooks> {
     events.push(("StopFailure", false));
     settings(&hooks.claude_failures, &events)?;
     install(&hooks.pi, PI_EXTENSION.as_bytes(), 0o600)?;
-    context::write_copilot_plugin(&dir.join("copilot"), &hooks.consensus)?;
+    let turn = dir.join("vc-turn.sh");
+    install(&turn, format!("#!/bin/sh\nexec {exe} --vc-turn \"$1\"\n").as_bytes(), 0o700)?;
+    install(&dir.join("terminal-status.mjs"), include_bytes!("../hooks/terminal-status.mjs"), 0o600)?;
+    context::write_copilot_plugin(&dir.join("copilot"), &turn)?;
     Ok(hooks)
 }
 

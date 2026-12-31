@@ -228,7 +228,7 @@ pub fn spawn(
     }
     crate::consensus::reset_delivery(home, &item.id);
     let old = previous.as_ref().map_or(item.id.as_str(), |r| &r.key);
-    for suffix in ["", ".prompt", ".notice", ".watch", ".frame"] {
+    for suffix in ["", ".prompt", ".notice", ".watch", ".frame", ".turn"] {
         let _ = fs::remove_file(dir.join(format!("{old}{suffix}")));
     }
     Ok(Spawned {
