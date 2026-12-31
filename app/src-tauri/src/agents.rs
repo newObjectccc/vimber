@@ -232,7 +232,6 @@ pub fn write_hooks(home: &Path) -> std::io::Result<Hooks> {
     install(&hooks.pi, PI_EXTENSION.as_bytes(), 0o600)?;
     let turn = dir.join("vc-turn.sh");
     install(&turn, format!("#!/bin/sh\nexec {exe} --vc-turn \"$1\"\n").as_bytes(), 0o700)?;
-    install(&dir.join("terminal-status.mjs"), include_bytes!("../hooks/terminal-status.mjs"), 0o600)?;
     context::write_copilot_plugin(&dir.join("copilot"), &turn)?;
     Ok(hooks)
 }

@@ -119,8 +119,9 @@ fn prepare(agent: &str, home: &Path, card: &str, user: &Path, vars: &HashMap<Str
                 return None;
             }
             let files = crate::consensus::folder(home, card).join("*.md");
-            let plugin = url::Url::from_file_path(home.join("hooks/terminal-status.mjs")).ok()?;
-            let config = json!({"instructions":[files], "plugin":[plugin.as_str()]});
+            // Even a local file plugin makes OpenCode wait for npm on a
+            // fresh profile. Keep terminal observation off the startup path.
+            let config = json!({"instructions":[files]});
             Some(Attached { vars: vec![(name, config.to_string())], ..Default::default() })
         }
         // No option for a single launch. The README shows the hook to add once.
@@ -255,9 +256,7 @@ mod tests {
             assert!(out.args.is_empty());
             assert_eq!(out.vars[0].0, name);
             let value: Value = serde_json::from_str(&out.vars[0].1).unwrap();
-            assert_eq!(value["instructions"], json!([t.0.join("context/card/*.md")]));
-            let plugin = url::Url::parse(value["plugin"][0].as_str().unwrap()).unwrap();
-            assert_eq!(plugin.to_file_path().unwrap(), t.0.join("hooks/terminal-status.mjs"));
+            assert_eq!(value, json!({"instructions":[t.0.join("context/card/*.md")]}));
             assert_eq!(t.prepare(agent, &[(name, Path::new(r#"{"provider":{}}"#))]), None);
         }
     }

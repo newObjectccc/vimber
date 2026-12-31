@@ -45,6 +45,15 @@ function terminalPrompt(agent, screen, tail) {
   if (agent === 'crush' && /Choose a Model/i.test(screen) && /enter accept/i.test(screen)) {
     return result('waiting', tr('Select a model'));
   }
+  if (agent === 'opencode' || agent === 'mimo') {
+    const footer = tail.split('\n').slice(-3).join('\n');
+    if (/enter +confirm/i.test(footer) && /Allow once +Allow always +Reject/i.test(tail)) {
+      return result('waiting', tr('Needs your approval'));
+    }
+    if (/enter +submit +esc +dismiss/i.test(footer) && /┃.*(?:select|Type your own answer)/i.test(tail)) {
+      return result('waiting', tr('Needs your answer'));
+    }
+  }
   if (agent === 'mimo' && !BUSY.test(tail) && /Xiaomi/i.test(screen) && /输入消息|Type a message|Ask anything/i.test(screen)) {
     return result('idle');
   }
@@ -167,9 +176,6 @@ export function agentState(card, snap, now, screenText, typed = {}, previous) {
   }
   if (menu && UPDATES.test(tail)) return result('waiting', tr('Version notice'));
   if (!scripted) {
-    // The plugin observes both sides of an approval. A keystroke or quoted
-    // question in the transcript cannot tell us whether it is still open.
-    if (event && (card.agent === 'opencode' || card.agent === 'mimo')) return current;
     const prompt = terminalPrompt(card.agent, screenText || '', tail);
     if (prompt && (prompt.status === 'waiting' || !event)) return prompt;
     // Older Qwen versions do not emit StopFailure. Only inspect the latest

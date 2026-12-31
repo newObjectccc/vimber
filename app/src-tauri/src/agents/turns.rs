@@ -32,7 +32,7 @@ fn read(path: &Path) -> Option<(Marker, u64)> {
 }
 
 pub(crate) fn observe(dir: &Path, run: &Run, snap: &mut Snapshot) {
-    if !matches!(run.agent.as_str(), "qwen" | "copilot" | "opencode" | "mimo") {
+    if !matches!(run.agent.as_str(), "qwen" | "copilot") {
         return;
     }
     let Some((marker, at)) = read(&dir.join(format!("{}.turn", run.key))) else {
@@ -41,7 +41,7 @@ pub(crate) fn observe(dir: &Path, run: &Run, snap: &mut Snapshot) {
     if at >= run.started_at
         && matches!(
             marker.event.as_str(),
-            "Working" | "Stop" | "StopFailure" | "Interrupted" | "UiPrompt" | "PermissionRequest"
+            "Working" | "Stop" | "StopFailure" | "Interrupted"
         )
     {
         snap.event = Some(marker.event);

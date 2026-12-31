@@ -33,9 +33,27 @@ function crushFrame(lines, tail) {
   return { key: row.match(completed)?.[0], ready: last < 0 };
 }
 
+function openCodeFrame(lines) {
+  // Both CLIs render an assistant footer before a response exists. The
+  // duration only appears on successful completion, never while using tools.
+  const footer = lines.at(-1);
+  if (!/ctrl\+p (?:commands|设置)/i.test(footer)) return {};
+  if (/esc (?:again to )?interrupt/i.test(footer)) return { active: true };
+  const last = lines.findLastIndex(l => /^ *▣ +.+? · /.test(l));
+  if (last < 0) return { ready: /\btab (?:agents|切换模式)/.test(footer) };
+  const row = lines[last];
+  const stamp = row.match(/^ *▣ +.{1,90}? · .{1,100}? · (?:[\d.]+(?:ms|[hms]) *){1,3}(?= |$)/);
+  if (stamp) return { key: stamp[0].trim() };
+  if (/ · interrupted\b/.test(row)) return { interrupted: true };
+  const problem = lines.slice(Math.max(0, last - 6), last).findLast(l =>
+    /^ *(?:✗ +|┃ +(?:invalid api key|unauthorized|authentication failed|rate limit|(?:API )?Error:|40[13]\b|429\b))/i.test(l));
+  return problem ? { error: problem } : {};
+}
+
 function frame(agent, lines, tail) {
   if (agent === 'aider') return aiderFrame(lines);
   if (agent === 'crush') return crushFrame(lines, tail);
+  if (agent === 'opencode' || agent === 'mimo') return openCodeFrame(lines);
   if (agent === 'zcode') {
     if (/esc to interrupt/i.test(tail) && /Type to queue input/i.test(tail)) return { active: true };
     if (!/│[ \t]*Type a prompt\b/i.test(tail)) return {};
@@ -73,7 +91,7 @@ function frame(agent, lines, tail) {
 }
 
 export function terminalTurn(card, lines, tail, previous, now) {
-  if (!['kimi', 'gemini', 'zcode', 'aider', 'crush'].includes(card.agent)) return;
+  if (!['kimi', 'gemini', 'zcode', 'aider', 'crush', 'opencode', 'mimo'].includes(card.agent)) return;
   const prior = previous?.terminalTurn;
   const sample = frame(card.agent, lines, tail);
   // undefined = no editor observed. null = observed a fresh, empty editor.

@@ -209,9 +209,12 @@ test('a live terminal approval needs an answer, even if the previous event was W
   assert.equal(read('copilot', 'Working', '✗ Authentication failed with provider at localhost\n❯ follow up\n❯').status, 'working');
   assert.equal(read('copilot', 'Stop', popup + '\n● The above is an example\n❯').status, 'done');
   for (const agent of ['opencode', 'mimo']) {
-    assert.equal(read(agent, 'PermissionRequest', '', {}, answered).status, 'waiting');
-    assert.equal(read(agent, 'Working', 'Do you want to proceed?').status, 'working');
-    assert.equal(read(agent, 'Stop', 'Do you want to proceed?').status, 'done');
+    const permission = '┃  △ Permission required\n┃   Allow once   Allow always   Reject    ctrl+f fullscreen  ⇆ select  enter confirm\n┃';
+    const question = '┃  3. Type your own answer\n┃  ↑↓ select  enter submit  esc dismiss\n┃';
+    assert.equal(read(agent, null, permission, {}, answered).detail, '等你批准');
+    assert.equal(read(agent, null, question, {}, answered).detail, '等你回答');
+    assert.equal(read(agent, null, '┃  △ Permission required').status, 'idle');
+    assert.equal(read(agent, null, '▣  Build · Fixture\ntab agents  ctrl+p commands').status, 'idle');
   }
 });
 
@@ -220,7 +223,15 @@ const geminiEditor = '\n  ? for shortcuts\n  ────\n  Shift+Tab to accept
 const zcodeEditor = '\n╭─ Build ────╮\n│ Type a prompt │\n╰────────────╯';
 const crushEditor = '\n  > Ready!\n  :::\n  :::\n  tab focus chat • ctrl+p commands • ctrl+l models • ctrl+c quit';
 const aiderEditor = '\n───────────────\n>';
+const openCodeEditor = '\n ┃  Build · Fixture Fixture\n tab agents  ctrl+p commands   • OpenCode 1.17.12';
+const mimoEditor = '\n ┃  Build · Fixture\n tab 切换模式  ctrl+p 设置   • MiMoCode 0.1.0';
 for (const [agent, ready, busy, reply, cancelled, rejected] of [
+  ['opencode', 'Ask anything' + openCodeEditor, '▣  Build · Fixture\n■■■⬝⬝  esc interrupt   tab agents  ctrl+p commands',
+    '▣  Build · Fixture · 5.3s' + openCodeEditor, '▣  Build · Fixture · interrupted' + openCodeEditor,
+    '┃  invalid api key\n▣  Build · Fixture' + openCodeEditor],
+  ['mimo', 'Ready' + mimoEditor, '▣  Build · Fixture\n·🛸  esc interrupt    tab 切换模式  ctrl+p 设置',
+    '▣  Build · Fixture · 4.1s    █' + mimoEditor, '▣  Build · Fixture · interrupted    █' + mimoEditor,
+    '✗ invalid api key\n▣  Build · Fixture' + mimoEditor],
   ['aider', 'Repo-map: disabled' + aiderEditor, '> hi\n   █░   Waiting for local/model',
     '> hi\nOK\nTokens: 684 sent, 4 received. Cost: $0.00011 message, $0.00011 session.' + aiderEditor,
     '> hi\n^C again to exit' + aiderEditor, '> hi\nlitellm.AuthenticationError: invalid api key' + aiderEditor],
@@ -277,7 +288,7 @@ for (const [agent, ready, busy, reply, cancelled, rejected] of [
     const blank = agentState(card, snap, now, '', card);
     const restored = agentState(card, snap, now, reply, card, blank);
     assert.equal(restored.status, 'idle');
-    const partial = reply.split(/╭─|\? for shortcuts|─{4,}|> Ready!/)[0];
+    const partial = reply.split(/╭─|\? for shortcuts|─{4,}|> Ready!|ctrl\+p/)[0];
     assert.notEqual(agentState(card, snap, now, partial, card, restored).status, 'done');
     const start = agentState(card, snap, now, ready, card);
     assert.equal(agentState(card, snap, now, reply, card, start).status, 'done');
