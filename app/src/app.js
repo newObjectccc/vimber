@@ -194,6 +194,19 @@ const plugins = new PluginHost($('station'), {
     if (!await persist()) throw new Error(tr('Couldn’t save the canvas. Check disk space and try again.'));
   },
   addWorkspace: input => registerWorkspace(input),
+  // The on-call form can add a folder without switching the active board.
+  registerProject(path) { registerPath(path); render(); },
+  showProject(path) {
+    const {ws,shownWorkspaces}=state;
+    openWorkspace(path);
+    render();
+    // A failed binding or save should leave the previous shift visible.
+    return () => {
+      if (state.ws !== path) return;
+      openWorkspace(ws,shownWorkspaces);
+      render();
+    };
+  },
   canvas(r) {
     const c = byId(r.card);
     if (!c) return;

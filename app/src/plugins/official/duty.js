@@ -12,6 +12,43 @@ export function dutyAdapter(h, enabled) {
     (api.state.shownWorkspaces || [api.state.ws]).includes(path);
   const eligible = (c,path) => c && c.ws === path && (!c.cwd || c.cwd === path) &&
     !c.kind && !c.stationRun && !c.fork && !c.archivedAt && agents().includes(c.agent);
+  const sessions = path => api.state.cards.filter(c=>eligible(c,path) && !c.deliveryPending);
+  // Keep directory writes out of the general driver and source APIs. Only a
+  // committed selection in the on-call form can add a project. Browsing and
+  // cancelling must not hide the current board or interrupt an existing shift.
+  function checkForm(form) {
+    if (!enabled() || !form?.querySelector('[data-wd-project]') || !h.dialog.open || h.dialog.querySelector('form') !== form)
+      throw Error(tr('The monitored session or project changed. Choose again.'));
+  }
+  const projects = {
+    async search(input) {
+      const form = h.dialog.querySelector('form');
+      checkForm(form);
+      const result = await api.invoke('project_dirs', {input});
+      checkForm(form);
+      return result;
+    },
+    async select(input, create = false) {
+      const form = h.dialog.querySelector('form');
+      checkForm(form);
+      const path = await api.invoke(create ? 'create_project_dir' : 'resolve_dir', {input});
+      checkForm(form);
+      if (!api.state.workspaces.some(w => w.path === path)) {
+        api.registerProject(path);
+        await api.flush();
+        checkForm(form);
+      }
+      return {
+        path, sessions:sessions(path),
+        show() {
+          checkForm(form);
+          if (!h.submitting || !api.state.workspaces.some(w => w.path === path))
+            throw Error(tr('The monitored session or project changed. Choose again.'));
+          if (!visible(path)) return api.showProject(path);
+        },
+      };
+    },
+  };
   function card(b) {
     const c = api.byId(b.card);
     if (!enabled() || !visible(b.workspace) || !eligible(c,b.workspace) || c.agent !== b.agent ||
@@ -88,8 +125,8 @@ export function dutyAdapter(h, enabled) {
     }
   }
   return {
-    agents,bind,card,wait,send,
-    sessions:path => visible(path) ? api.state.cards.filter(c=>eligible(c,path) && !c.deliveryPending) : [],
+    agents,bind,card,wait,send,projects,
+    sessions:path => visible(path) ? sessions(path) : [],
     status:b => api.status(card(b)),
   };
 }
