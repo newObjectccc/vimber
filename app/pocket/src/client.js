@@ -3,6 +3,7 @@ import { link } from '../../src/mobile/link.js';
 import { endpoint, mobileRequest, newId, readInvitation, validHostKey } from '../../src/mobile/wire.js';
 import { NEW, filesIssue, uploadLimits, supportedLimits } from '../../src/mobile/attachments.js';
 import { sender } from './transfer.js';
+import { resolveSend, sendsMessage, uncertainSend } from './delivery.js';
 import { liveMessages, turnActions } from '../../src/mobile/turn-actions.js';
 import { pageReader } from './pages.js';
 import { downloader } from './download.js';
@@ -95,7 +96,10 @@ export function createClient({ vault, local = false, socket, deviceName, update,
 
   function finish(msg) {
     const p = state.pending;
-    if (!p || msg.op !== p.op || msg.id !== p.id) return;
+    if (!p || msg.op !== p.op || msg.id !== p.id) {
+      if (msg.ok) resolve(msg.id, msg.op, 'delivered', msg);
+      return;
+    }
     clearTimeout(timeout);
     if (state.transfer) upload.cancel();
     const issues = { ...state.issues }, outgoing = { ...state.outgoing }, drafts = { ...state.drafts };
@@ -103,7 +107,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     const body = sentText(p.text, attachments[p.id]);
     if (msg.ok) {
       delete issues[p.id];
-      if (p.type === 'reply' || p.type === 'create' || liveMessages.has(p.type)) {
+      if (sendsMessage(p.type)) {
         if (drafts[p.id]?.trim() === p.text) delete drafts[p.id];
         delete attachments[p.id];
       }
@@ -118,6 +122,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       }
     } else {
       issues[p.id] = { message: msg.error || uncertain, uncertain: !!msg.uncertain,
+        ...(msg.uncertain && sendsMessage(p.type) && { delivery: uncertainSend(p, attachments[p.id]) }),
         ...(p.type === 'steer' && msg.needsStop && !msg.uncertain && (drafts[p.id]?.trim() || '') === p.text && { needsStop: p.turn }) };
     }
     change({ pending: null, transfer: null, issues, drafts, attachments, outgoing,
@@ -139,10 +144,34 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     }
     if (msg.ok && p.type === 'decide') change({ notice: { id: p.id, text: p.allow ? tr('One-time approval sent') : tr('Rejection sent') } });
   }
+  function checkReceipt(id) {
+    const sent = state.issues[id]?.delivery;
+    if (!sent || conn?.status !== 'online' || !state.permissions.reply) return;
+    // Lookup only. An older or restarted Mac may have no answer at all.
+    try { conn.post({ type: 'receipt', id, tag: sent.tag, project: sent.project, op: sent.op }); }
+    catch { /* Keep the manual check and the draft. */ }
+  }
+  function resolve(id, op, outcome, receipt) {
+    const result = resolveSend(state, id, op, outcome);
+    if (!result) return;
+    const { update, undo } = result;
+    const current = state.id === id;
+    if (current && outcome === 'delivered') {
+      const text = receipt ? tr('Mac confirmed receipt') : tr('Marked as delivered');
+      update.notice = { id, text, undo };
+    }
+    change(update);
+    if (current && id === NEW && receipt?.created && !state.drafts[id] && !state.attachments[id]?.length)
+      select(receipt.created);
+  }
   const lost = () => {
     endProject({ error: tr('Connection lost. Check the current project after reconnecting.') });
     if (state.transfer) return failUpload(tr('Transfer interrupted. Message unsent. Retry after reconnecting.'));
-    if (state.pending) finish({ ...state.pending, error: uncertain, uncertain: true });
+    if (state.pending) {
+      const { id } = state.pending;
+      finish({ ...state.pending, error: uncertain, uncertain: true });
+      checkReceipt(id);
+    }
   };
 
   function endProject(msg) {
@@ -215,9 +244,11 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     const keep = state.cards.filter(c => state.drafts[c.id] || state.attachments[c.id]?.length ||
       state.issues[c.id]?.uncertain || state.pending?.id === c.id).map(c => c.tag);
     for (const entry of clipped.values()) keep.push(entry.tag);
-    try { conn.post({ type: 'select', project: state.project, id: ready ? id : null, stream: true, tag: ready ? card.tag : undefined,
-      ...(keep.length && { keep: keep.slice(0, 300) }) }); }
-    catch { conn.reconnect(); }
+    try {
+      conn.post({ type: 'select', project: state.project, id: ready ? id : null, stream: true, tag: ready ? card.tag : undefined,
+        ...(keep.length && { keep: keep.slice(0, 300) }) });
+      checkReceipt(id);
+    } catch { conn.reconnect(); }
   }
 
   function select(id) {
@@ -296,8 +327,9 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       }
       const changed = cards.find(c => !c.archived && c.id !== state.id && live.has(c.id) && old.get(c.id)?.status !== c.status &&
         (c.status === 'waiting' || (old.get(c.id)?.status === 'working' && ['done', 'error'].includes(c.status))));
-      const notice = changed ? { id: changed.id, text: changed.title + (changed.status === 'waiting' ? ` ${tr('Waiting')}` :
+      let notice = changed ? { id: changed.id, text: changed.title + (changed.status === 'waiting' ? ` ${tr('Waiting')}` :
         changed.status === 'done' ? ` ${tr('Reply complete')}` : ` ${tr('Failed')}`) } : !state.notice?.id || live.has(state.notice?.id) ? state.notice : null;
+      if (notice?.undo && (!permissions.reply || (!permissions.upload && notice.undo.files))) notice = null;
       if (cards.find(c => c.id === state.id)?.status !== 'working') cleared.stream = '';
       change({ cards, name, workspace, total, permissions, notice, agents, features, archivedTotal,
         project, projects, projectRoot, folderGrant: msg.folderGrant, moreProjects: msg.moreProjects, ...cleared });
@@ -420,7 +452,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     const { id, pending, revision, network, issues, request } = state;
     const card = state.cards.find(c => c.id === id);
     if ((!card && id !== NEW) || pending || state.switching || network !== 'online' || issues[id]?.uncertain) return false;
-    const sends = body.type === 'reply' || body.type === 'create' || liveMessages.has(body.type);
+    const sends = sendsMessage(body.type);
     const files = sends ? state.attachments[id] || [] : [];
     if (files.length && (!state.permissions.upload || filesIssue(files, state.uploadLimits))) return false;
     if (sends && (!state.permissions.reply || draftIssue(body.text) || (!body.text && !files.length))) return false;
@@ -438,7 +470,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     if (body.type === 'decide' && (!state.permissions.approve || !request || body.token !== request.token || typeof body.allow !== 'boolean')) return false;
     const packet = { id, op: newId(), project: state.project, revision, tag: card?.tag, ...body, ...(files.length ? { upload: true } : {}) };
     change({ pending: packet, issues: { ...issues, [id]: null },
-      ...(state.notice?.turnAction && state.notice.id === id && { notice: null }) });
+      ...((state.notice?.turnAction || state.notice?.undo) && state.notice.id === id && { notice: null }) });
     try {
       if (files.length) upload.start(packet, files);
       else { conn.post(packet); arm(); }
@@ -474,6 +506,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       const problem = files.length && filesIssue(files, state.uploadLimits);
       if (problem) return problem;
       change({ attachments: { ...state.attachments, [id]: files },
+        ...(state.notice?.undo && { notice: null }),
         ...(state.issues[id]?.needsStop && { issues: { ...state.issues, [id]: null } }) });
       return '';
     },
@@ -498,7 +531,8 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     saveDownload: apk.save,
     draft(text) {
       const { id, drafts, issues } = state;
-      if (id) change({ drafts: { ...drafts, [id]: text }, ...(issues[id]?.needsStop && { issues: { ...issues, [id]: null } }) });
+      if (id) change({ drafts: { ...drafts, [id]: text }, ...(state.notice?.undo && { notice: null }),
+        ...(issues[id]?.needsStop && { issues: { ...issues, [id]: null } }) });
     },
     send() {
       const text = state.drafts[state.id]?.trim() || '';
@@ -512,7 +546,20 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     decide(token, allow) { return submit({ type: 'decide', token, allow }); },
     refresh() { if (state.network === 'online' && state.id) select(state.id); else conn?.reconnect(); },
     retry() { conn?.reconnect(); },
-    acknowledge() { submittedAt.delete(state.id); change({ issues: { ...state.issues, [state.id]: null }, outgoing: { ...state.outgoing, [state.id]: null } }); },
+    resolveDelivery(op, outcome) { resolve(state.id, op, outcome); },
+    undoDelivery() {
+      const { id, notice, permissions, pending } = state;
+      const undo = notice?.undo;
+      if (!undo || id !== notice.id || pending || !permissions.reply || (undo.files && !permissions.upload)) return;
+      change({ notice: null,
+        ...(undo.draft && !state.drafts[id] && { drafts: { ...state.drafts, [id]: undo.draft } }),
+        ...(undo.files && { attachments: { ...state.attachments, [id]: [...undo.files, ...(state.attachments[id] || [])] } }) });
+    },
+    acknowledge() {
+      if (state.issues[state.id]?.delivery) return;
+      submittedAt.delete(state.id);
+      change({ issues: { ...state.issues, [state.id]: null }, outgoing: { ...state.outgoing, [state.id]: null } });
+    },
     dismiss() { change({ notice: null, error: '' }); },
   };
 }

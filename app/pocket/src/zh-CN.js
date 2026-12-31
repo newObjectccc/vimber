@@ -1,5 +1,15 @@
 // English message keys with numbered substitutions. Keep values free of markup.
 export default {
+  "Mac confirmed receipt": "Mac 已确认收到",
+  "Marked as delivered": "已标记为送达",
+  "Check the session list before creating this task again.": "请先核对会话列表，避免重复创建。",
+  "Check your queue and conversation before sending again.": "请核对队列和最新对话，避免重复排队。",
+  "Check the latest messages before sending again.": "请核对最新对话，避免重复发送。",
+  "Delivery unconfirmed. {0}": "尚未确认送达。{0}",
+  "Delivery unconfirmed. Check after reconnecting. Your draft is safe.": "尚未确认送达。已保留草稿，重连后请核对。",
+  "Delivered · clear original": "已送达，收起原稿",
+  "Not sent · keep editing": "未送达，继续编辑",
+  "Undo": "撤销",
   "Review your queue before sending": "发送前请先检查排队消息",
   "Waiting for Mac": "等待 Mac 返回画布",
   "Queue full": "队列已满",

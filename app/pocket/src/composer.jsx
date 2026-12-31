@@ -11,6 +11,21 @@ import { Files, Transfer } from './files.jsx';
 import { filesIssue, limitText } from '../../src/mobile/attachments.js';
 
 export function Issue({ issue, client }) {
+  const sent = issue.delivery;
+  if (sent) {
+    const online = client.state.network === 'online';
+    const check = sent.type === 'create' ? tr('Check the session list before creating this task again.') :
+      sent.type === 'queue' ? tr('Check your queue and conversation before sending again.') :
+        tr('Check the latest messages before sending again.');
+    return <div class="deliveryCheck" role="alert">
+      <p><CircleAlert size={16}/><span>{online ? tr('Delivery unconfirmed. {0}', check) :
+        tr('Delivery unconfirmed. Check after reconnecting. Your draft is safe.')}</span></p>
+      {online && <div class="buttons">
+        <button onClick={() => client.resolveDelivery(sent.op, 'delivered')}>{tr('Delivered · clear original')}</button>
+        <button onClick={() => client.resolveDelivery(sent.op, 'edit')}>{tr('Not sent · keep editing')}</button>
+      </div>}
+    </div>;
+  }
   return <div class="issue" role="alert"><CircleAlert size={17}/><p>{feedback(issue.message)}</p>
     {issue.uncertain ? <button class="textButton" onClick={client.acknowledge}>{tr('I checked')}</button> :
       <button class="icon" aria-label={tr('Dismiss')} onClick={client.acknowledge}><X size={17}/></button>}

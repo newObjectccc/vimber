@@ -79,6 +79,13 @@ export function host(context, config, changed, dial = link) {
     allowed: c => !approvals.some(p => p.id === c.id) && !onShelf(c) });
   const pages = pageSender(context, selected, post);
 
+  // Each device already has a bounded replay window. Keep just enough
+  // metadata there to verify a *successful* send after a lost receipt.
+  function reserve(s, op) {
+    s.seen.set(op, null);
+    if (s.seen.size > 256) s.seen.delete(s.seen.keys().next().value);
+  }
+
   function resetProject(s, scope) {
     uploads.cancel(s);
     apks.cancel(s);
@@ -261,7 +268,25 @@ export function host(context, config, changed, dial = link) {
       return;
     }
     if (!validHostKey(op)) return;
-    const ack = result => post(s, { type: 'result', op, id, ...result });
+    if (type === 'receipt') {
+      const receipt = s.seen.get(op);
+      if (!receipt || stale || s.switching || !s.device.reply || receipt.project !== s.project ||
+          receipt.id !== id || receipt.tag !== message.tag) return;
+      const { created } = receipt;
+      const card = find(s, created || id);
+      if (!card || (created ? !access(s.device).manage || card.startedAt !== receipt.launch :
+          tag(card) !== receipt.tag)) return;
+      post(s, { type: 'result', op, id, ok: true, created });
+      return;
+    }
+    let sending;
+    const ack = result => {
+      if (result.ok && sending && s.seen.has(op)) {
+        const created = result.created;
+        s.seen.set(op, { ...sending, ...(created && { created, launch: find(s, created)?.startedAt }) });
+      }
+      post(s, { type: 'result', op, id, ...result });
+    };
     const fail = err => {
       if (s.page?.op === op) pages.cancel(s);
       if (s.download?.op === op) apks.cancel(s);
@@ -278,8 +303,7 @@ export function host(context, config, changed, dial = link) {
         return;
       }
       if (s.seen.has(op)) return fail(tr('Request processed. Check the current project.'));
-      s.seen.add(op);
-      if (s.seen.size > 256) s.seen.delete(s.seen.values().next().value);
+      reserve(s, op);
       s.switching = op;
       try {
         const current = () => online(s) && s.switching === op;
@@ -325,12 +349,12 @@ export function host(context, config, changed, dial = link) {
     }
     if (!['reply', 'decide', 'create'].includes(type) && !management.has(type) && !turnActions.has(type)) return;
     if (s.seen.has(op)) return ack({ error: tr('Request processed. Check the session.'), uncertain: true });
-    s.seen.add(op);
-    if (s.seen.size > 256) s.seen.delete(s.seen.values().next().value);
+    reserve(s, op);
     if (type === 'create') {
       if (id !== NEW || typeof message.text !== 'string' || !message.text.trim() && !message.upload)
         return fail(tr('Enter a first message or select an attachment'));
       if (s.creating) return fail(tr('The previous card is still being created'));
+      sending = { id, project: s.project };
       s.creating = true;
       let upload;
       try {
@@ -350,6 +374,7 @@ export function host(context, config, changed, dial = link) {
     const card = selected(s, selection);
     if (!card || card.id !== id) return fail(tr('Reopen this session'));
     if (busy.has(id)) return fail(tr('Another device is busy. Try again shortly.'));
+    if (type === 'reply' || liveMessages.has(type)) sending = { id, project: s.project, tag: tag(card) };
     if (turnActions.has(type)) {
       busy.add(id);
       try {
@@ -440,7 +465,7 @@ export function host(context, config, changed, dial = link) {
   function add(device) {
     if (connections.has(device.room)) return;
     const s = { device, grant: device, folderGrant: device.projectRoot ? newId() : undefined,
-      projectIds: new Map(), seen: new Set(), selection: null };
+      projectIds: new Map(), seen: new Map(), selection: null };
     connections.set(device.room, s);
     s.conn = dial({ ...device, relay: config.relay, hostKey: config.hostKey, local: context.local,
       onState: status => {

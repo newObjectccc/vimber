@@ -298,3 +298,27 @@ test('an active editor survives list overflow, leaving the thread, and reconnect
   await until(() => phone.state.id === null);
   assert.deepEqual(phone.state.drafts, {});
 });
+
+test('reconnect queries a dropped receipt on the original device without another CLI call', async t => {
+  const { clients: [phone], devices: [device], connection, replies } = await setup(t);
+  const wire = connection(device), post = wire.post;
+  let dropped;
+  wire.post = msg => {
+    if (!dropped && msg.type === 'result' && msg.ok) { dropped = msg; return; }
+    post(msg);
+  };
+  phone.draft('只运行一次');
+  assert(phone.send());
+  await until(() => !!dropped);
+  phone.retry();
+  await until(() => phone.state.issues.card?.uncertain);
+  assert(!phone.send());
+  await until(() => !phone.state.issues.card && phone.state.revision === '2');
+  assert.equal(replies.length, 1);
+  assert.equal(phone.state.drafts.card, undefined);
+  assert(!phone.send());
+  assert(phone.state.notice?.undo);
+  phone.undoDelivery();
+  assert.equal(phone.state.drafts.card, '只运行一次');
+  assert.equal(replies.length, 1);
+});

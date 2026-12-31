@@ -240,3 +240,33 @@ test('a full packet still keeps the active thread with escaped titles and archiv
   assert(next.archived.some(c => c.id === archivedId));
   assert(Buffer.byteLength(JSON.stringify(next)) <= 350 * 1024);
 });
+
+test('receipt lookups never submit, follow rebindings or cross projects, and expire with the replay window', async () => {
+  const { controller, device, messages, calls, card, send, select } = setup();
+  await select();
+  const { project, cards } = messages.find(m => m.type === 'list');
+  const tag = cards[0].tag, op = newId();
+  await send({ type: 'reply', tag, project, op, revision: 'rev', text: '仅此一次' });
+  const lookup = async (extra = {}) => {
+    const before = messages.length;
+    await send({ type: 'receipt', tag, project, op, ...extra });
+    return messages.slice(before).find(m => m.type === 'result');
+  };
+  assert((await lookup()).ok);
+  assert(!(await lookup({ id: 'not-the-original' })));
+  assert(!(await lookup({ project: 'different' })));
+  assert(!(await lookup({ tag: 'replaced' })));
+  assert(!(await lookup({ op: newId() })));
+  const s = controller.connections.get(device.room);
+  assert(!JSON.stringify(s.seen.get(op)).includes('仅此一次'));
+  card.sid = 'another';
+  assert(!(await lookup()));
+  card.sid = 'session';
+  controller.update({ ...device, reply: false });
+  assert(!(await lookup()));
+  controller.update(device);
+  for (let i = 0; i < 256; i++) await send({ type: 'reply', id: 'unknown' });
+  assert.equal(s.seen.size, 256);
+  assert(!(await lookup()));
+  assert.equal(calls.filter(c => c.name === 'pocket_reply').length, 1);
+});

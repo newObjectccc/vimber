@@ -89,7 +89,62 @@ test('unknown delivery requires manual acknowledgement, no retries send messages
   assert.equal(seen.filter(m => m.type === 'reply').length, 1);
   assert.equal(state().drafts.card, '不要自动重试');
   client.acknowledge();
+  assert(!client.send(), 'a generic dismiss cannot decide whether a submission arrived');
+  const op = state().issues.card.delivery.op;
+  client.resolveDelivery('different', 'edit');
+  assert(!client.send());
+  client.resolveDelivery(op, 'delivered');
   assert(!state().issues.card);
+  assert(!state().drafts.card);
+  assert(!client.send());
+  client.undoDelivery();
+  assert.equal(state().drafts.card, '不要自动重试');
+  assert.equal(seen.filter(m => m.type === 'reply').length, 1);
+});
+
+test('not delivered returns to editing without sending or accepting a stale receipt', async t => {
+  const { client, state, seen, post } = await setup(t);
+  client.draft('先核对原会话');
+  assert(client.send());
+  const op = state().pending.op;
+  post('result', { op, uncertain: true });
+  await until(() => state().issues.card?.uncertain);
+  assert(!client.send());
+  client.resolveDelivery(op, 'edit');
+  assert.equal(state().drafts.card, '先核对原会话');
+  client.draft('修改后的第二条');
+  post('result', { op, ok: true });
+  post('approval', { request: { token: 'after' } });
+  await until(() => state().request);
+  assert(!state().issues.card);
+  assert.equal(state().drafts.card, '修改后的第二条');
+  assert.equal(seen.filter(m => m.type === 'reply').length, 1);
+});
+
+test('resolving a lost upload only removes the original files and leaves later edits intact', async t => {
+  const { client, state, post } = await setup(t);
+  post('list', { permissions: { reply: true, upload: true }, cards: state().cards, total: 1 });
+  await until(() => state().permissions.upload);
+  const first = new File(['original'], 'a.txt'), next = new File(['later'], 'a.txt');
+  client.draft('第一条');
+  assert.equal(client.attach([first], 'card'), '');
+  assert(client.send());
+  const op = state().pending.op;
+  post('result', { op, uncertain: true });
+  await until(() => state().issues.card?.uncertain);
+  client.draft('下一条');
+  assert.equal(client.attach([first, next], 'card'), '');
+  post('result', { op, ok: true });
+  await until(() => !state().issues.card);
+  assert.equal(state().drafts.card, '下一条');
+  assert.deepEqual(state().attachments.card, [next]);
+  assert.equal(state().attachments.card[0], next);
+  client.undoDelivery();
+  assert.equal(state().attachments.card[0], first);
+  assert.equal(state().attachments.card[1], next);
+  client.draft('保留我的改动');
+  client.undoDelivery();
+  assert.equal(state().drafts.card, '保留我的改动');
 });
 
 test('an identical earlier message cannot acknowledge a new send on the old revision', async t => {

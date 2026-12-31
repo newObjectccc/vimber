@@ -93,7 +93,7 @@ export function Sessions({ client, s }) {
   }, [wide, card?.id, s.cards.length, online]);
   useEffect(() => {
     if (!s.notice) return;
-    const timer = setTimeout(client.dismiss, 4200);
+    const timer = setTimeout(client.dismiss, s.notice.undo ? 6500 : 4200);
     return () => clearTimeout(timer);
   }, [s.notice]);
   useEffect(() => {
@@ -133,7 +133,9 @@ export function Sessions({ client, s }) {
       <span>{feedback(s.error) || (s.network === 'connecting' ? tr('Connecting to your Mac…') : tr('Disconnected. Keep your Mac awake with Vimber open.'))}</span>
       <button onClick={client.retry}>{tr('Reconnect')}</button>
     </div>}
-    {s.notice && !(s.notice.turnAction && s.notice.id === card?.id) && <button class="notice" onClick={() => { client.dismiss(); if (s.notice.id) choose(s.notice.id); }}>
+    {s.notice?.undo ? <div class="notice undo" role="status">
+      {feedback(s.notice.text)}<button onClick={client.undoDelivery}>{tr('Undo')}</button>
+    </div> : s.notice && !(s.notice.turnAction && s.notice.id === card?.id) && <button class="notice" onClick={() => { client.dismiss(); if (s.notice.id) choose(s.notice.id); }}>
       {feedback(s.notice.text)}
     </button>}
     <div class="split">
