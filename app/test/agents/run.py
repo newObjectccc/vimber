@@ -96,9 +96,31 @@ class Desktop:
         )
 
     def cleanup(self):
-        subprocess.run(
-            [*self.tmux, "kill-server"], env=self.env, capture_output=True, timeout=10, check=False
-        )
+        try:
+            if self.socket.startswith("vc-test-") and self.home.name.startswith(("vc-context-", "vc-relay-")):
+                self._exit_opencode()
+        finally:
+            subprocess.run(
+                [*self.tmux, "kill-server"], env=self.env, capture_output=True, timeout=10, check=False
+            )
+
+    def _exit_opencode(self):
+        # OpenCode 1.2.9's npm launcher can exit on hangup and leave its
+        # native child running. Ask only the fixture's own TUI to exit first.
+        def active():
+            fmt = "#{pane_id} #{pane_dead} #{VC_AGENT} #{pane_current_command}"
+            result = subprocess.run([*self.tmux, "list-panes", "-a", "-F", fmt], env=self.env,
+                                    capture_output=True, text=True, timeout=3)
+            return {line.split()[0] for line in result.stdout.splitlines() if line.endswith(" 0 opencode node")}
+
+        targets = active()
+        for pane in targets:
+            subprocess.run([*self.tmux, "send-keys", "-t", pane, "C-d"], env=self.env,
+                           capture_output=True, timeout=3)
+        if targets:
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and targets.intersection(active()):
+                time.sleep(0.05)
 
     def panes(self):
         result = subprocess.run(
