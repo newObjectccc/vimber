@@ -1,0 +1,24 @@
+.pageViewer.pagePhoto { background:#101114; color:#fff; }
+.pagePhoto .pageHead { padding:6px 12px 6px 20px; border:0; }
+.pagePhoto .pageHead div { text-align:start; }
+.pagePhoto .pageHead h2 { font-size:.92rem; }
+.pagePhoto .placeholder, .pagePhoto .placeholder p { color:#d7d8dd; }
+.pagePhoto .soft { color:var(--ink); }
+.pictureArea {
+  flex:1; min-height:0; overflow:hidden; touch-action:none; position:relative;
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+}
+.pictureArea img { width:100%; height:100%; object-fit:contain; display:block; pointer-events:none; }
+.pictureTools {
+  flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:10px clamp(10px,4vw,24px); font-variant-numeric:tabular-nums;
+}
+.pictureTools small { color:#cbcdd3; font-size:.79rem; }
+.pictureTools > div { display:flex; border-radius:28px; align-items:center; padding:2px; background:#27282e; }
+.pictureTools button { font-size:.88rem; min-width:44px; border-radius:24px; }
+.pictureTools button:not(.icon) { min-width:78px; }
+.pagePhoto button:active { background:#41434a; }
+@media (max-height:480px) {
+  .pictureTools { padding-block:2px; }
+  .pagePhoto .pageHead { padding-block:0; }
+}

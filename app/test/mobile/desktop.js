@@ -88,7 +88,7 @@ async function run() {
     await until(() => button('保存权限'), 'permissions');
     const grant = text => [...panel.querySelectorAll('.grants label')]
       .find(label => label.textContent.trim().startsWith(text)).querySelector('input');
-    for (const text of config.turns ? ['中断回复与立即发送', '发送图片和文件'] : ['发送图片和文件', '下载 Agent 回复中的 APK', '新建、收起', '删除卡片', '预览 Agent 回复中的 HTML']) {
+    for (const text of config.turns ? ['中断回复与立即发送', '发送图片和文件'] : ['发送图片和文件', '下载 Agent 回复中的 APK', '新建、收起', '删除卡片', '预览 Agent 回复中的 HTML', '预览会话图片']) {
       const flag = grant(text);
       assert(!flag.checked && !flag.disabled, 'new permission defaults to off');
       flag.click();

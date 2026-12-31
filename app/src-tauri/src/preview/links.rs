@@ -63,11 +63,11 @@ pub(crate) fn from_link(cwd: &Path, home: &Path, link: &str) -> Option<PathBuf> 
     html::target(cwd, home, file)
 }
 
-fn plain(text: &str, add: &mut impl FnMut(&str, &str) -> bool) -> bool {
+fn plain(text: &str, pattern: &regex::bytes::Regex, add: &mut impl FnMut(&str, &str) -> bool) -> bool {
     // Never reinterpret the tail of an https:// URL as a local file.
     for token in text.split(|c: char| c.is_whitespace() || "\"'`<>()（）【】。，、；：".contains(c))
     {
-        if HTML.is_match(token.as_bytes()) && !add("", token.trim_end_matches([',', ';', '.', '!']))
+        if pattern.is_match(token.as_bytes()) && !add("", token.trim_end_matches([',', ';', '.', '!']))
         {
             return false;
         }
@@ -77,26 +77,35 @@ fn plain(text: &str, add: &mut impl FnMut(&str, &str) -> bool) -> bool {
 
 // The mobile history can offer the same destinations without opening any files.
 // Stop scanning as soon as the caller reaches its own budget.
-pub(crate) fn visit(text: &str, mut add: impl FnMut(&str, &str) -> bool) {
+pub(crate) fn visit(text: &str, add: impl FnMut(&str, &str) -> bool) {
+    visit_matching(text, &HTML, add);
+}
+
+pub(crate) fn visit_matching(
+    text: &str,
+    pattern: &regex::bytes::Regex,
+    mut add: impl FnMut(&str, &str) -> bool,
+) {
     // Consume entire Markdown links so labels and spaces in destinations
     // are preserved, even if the label happens to be a file name.
     static LINK: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\[([^\]\r\n]*)\]\(\s*<?((?:[^<>\r\n()]|\([^()\r\n]*\))*?)>?\s*\)").unwrap()
+        // A quoted Markdown title belongs to the label, never the path.
+        Regex::new(r#"\[([^\]\r\n]*)\]\(\s*<?((?:[^<>\r\n()]|\([^()\r\n]*\))*?)>?(?:\s+(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^()\r\n]*\)))?\s*\)"#).unwrap()
     });
     for line in text.lines().rev() {
-        if !HTML.is_match(line.as_bytes()) {
+        if !pattern.is_match(line.as_bytes()) {
             continue;
         }
         let mut after = 0;
         for found in LINK.captures_iter(line) {
-            if !plain(&line[after..found.get(0).unwrap().start()], &mut add)
+            if !plain(&line[after..found.get(0).unwrap().start()], pattern, &mut add)
                 || !add(&found[1], found[2].trim())
             {
                 return;
             }
             after = found.get(0).unwrap().end();
         }
-        if !plain(&line[after..], &mut add) {
+        if !plain(&line[after..], pattern, &mut add) {
             break;
         }
     }

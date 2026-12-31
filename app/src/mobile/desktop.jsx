@@ -87,6 +87,8 @@ function Grants({ ctx, value, change }) {
     {flag('manage', tr('Create, archive, view and restore sessions'), value.reply)}
     {flag('erase', tr('Delete cards (confirm on phone)'), value.manage)}
     {value.erase && <small>{tr('Deletion stops related processes and removes the card and draft. CLI history is kept.')}</small>}
+    {flag('images', tr('Preview conversation images'))}
+    {value.images && <small>{tr('This device can open sent images and pictures linked in final replies within the shared project. Images are fetched on request.')}</small>}
     {flag('html', tr('Preview HTML from agent replies'))}
     {value.html && <>
       <small>{tr('Read-only pages, styles and images inside the shared project. Content is sent when you open a link on this device.')}</small>
@@ -272,7 +274,7 @@ function Panel({ api, dialog }) {
         const state = hub.connections.get(d.room)?.conn.status;
         return <div class="device" key={d.room}><Smartphone size={20}/>
           <div><b>{deviceLabel(d.name)}</b> <span class={state}>{labels[state] || tr('Not connected')}</span>
-            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? tr('Can reply') : tr('Read only')}{d.interrupt ? ` ${tr('· Interrupt')}` : ''}{d.approve ? ` ${tr('· Approve')}` : ''}{d.upload ? ` ${tr('· Upload')}` : ''}{d.download ? ` ${tr('· APK download')}` : ''}{d.html ? ' · HTML' : ''}{d.htmlPort ? ' · localhost:' + d.htmlPort : ''}{d.manage ? ` ${tr('· Manage')}` : ''}{d.erase ? ` ${tr('· Delete')}` : ''}</p>
+            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? tr('Can reply') : tr('Read only')}{d.interrupt ? ` ${tr('· Interrupt')}` : ''}{d.approve ? ` ${tr('· Approve')}` : ''}{d.upload ? ` ${tr('· Upload')}` : ''}{d.download ? ` ${tr('· APK download')}` : ''}{d.images ? ` ${tr('· Images')}` : ''}{d.html ? ' · HTML' : ''}{d.htmlPort ? ' · localhost:' + d.htmlPort : ''}{d.manage ? ` ${tr('· Manage')}` : ''}{d.erase ? ` ${tr('· Delete')}` : ''}</p>
             {d.projectRoot && <p>{`${tr('Can add projects ·')} `}{ctx.tilde(d.projectRoot)}</p>}
           </div>
           {removing === d.room ? <><button onClick={() => setRemoving(null)}>{tr('Cancel')}</button><button class="danger" onClick={() => revoke(d)}>{tr('Confirm revocation')}</button></> :

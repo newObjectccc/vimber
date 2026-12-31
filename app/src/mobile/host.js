@@ -10,6 +10,7 @@ import { liveMessages, turnActions } from './turn-actions.js';
 import { workingTurns } from './turns.js';
 import { receiver } from './receive.js';
 import { downloads } from './downloads.js';
+import { previewFiles, canPreview } from './previews.js';
 import { pageSender } from './pages.js';
 import { NEW, uploadLimits } from './attachments.js';
 import { browseFolders, openProject, projectCatalog } from './projects.js';
@@ -221,10 +222,7 @@ export function host(context, config, changed, dial = link) {
       if (data) {
         selection.completedAt = completedAt;
         selection.download = download;
-        selection.pages = new Map();
-        for (const msg of data.messages) {
-          if (!msg.user) for (const page of msg.pages || []) if (page.key) selection.pages.set(page.key, page);
-        }
+        selection.pages = new Map(previewFiles(data.messages).filter(f => f.key).map(f => [f.key, f]));
         if (s.page && (s.page.revision !== data.revision || !selection.pages.has(s.page.key))) pages.cancel(s);
         selection.apks = new Map();
         if (download) for (const msg of data.messages) {
@@ -513,7 +511,7 @@ export function host(context, config, changed, dial = link) {
     const s = connections.get(device.room);
     if (!s || s.grant.scope !== device.scope) return;
     uploads.cancel(s);
-    if (!access(device).html || s.device.htmlPort !== device.htmlPort) pages.cancel(s);
+    if (s.page && !canPreview(access(device), s.selection?.pages?.get(s.page.key))) pages.cancel(s);
     if (!access(device).download) {
       apks.cancel(s);
       s.selection?.apks?.clear();

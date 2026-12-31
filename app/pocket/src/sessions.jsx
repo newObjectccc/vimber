@@ -1,5 +1,7 @@
 /** @jsxImportSource preact */
 import { LanguagePicker } from './language.jsx';
+import { PictureViewer } from './picture.jsx';
+import { pageName } from './pages.js';
 import { tr, feedback } from './i18n.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Check, Laptop, MessageSquareText, WifiOff } from 'lucide-preact';
@@ -30,6 +32,8 @@ function Settings({ client, s, close }) {
       <div>{`${tr('Send images and files')} `}<span>{s.permissions.upload ? tr('Allowed') : tr('Not allowed')}</span></div>
       <div>{`${tr('Download APKs from agent replies')} `}<span>{s.permissions.download ? tr('Allowed') :
         s.permissions.download === false ? tr('Not allowed') : s.features ? tr('Update Mac app') : tr('Waiting for sync')}</span></div>
+      <div>{tr('Preview conversation images')}<span>{s.permissions.images ? tr('Allowed') :
+        s.permissions.images === false ? tr('Not allowed') : s.features ? tr('Update Mac app') : tr('Waiting for sync')}</span></div>
       <div>{tr('HTML preview')}<span>{s.permissions.html ? tr('Allowed') + (s.permissions.htmlPort ? ' · localhost:' + s.permissions.htmlPort : '') :
         s.permissions.html === false ? tr('Not allowed') : s.features ? tr('Update Mac app') : tr('Waiting for sync')}</span></div>
       <div>{`${tr('Create, archive and restore')} `}<span>{s.permissions.manage ? tr('Allowed') : tr('Not allowed')}</span></div>
@@ -59,7 +63,7 @@ export function Sessions({ client, s }) {
   const [collapsed, setCollapsed] = useState(false);
   const card = selectedCard(s);
   const online = s.network === 'online';
-  const close = () => setPanel(null);
+  const close = () => setPanel(panel?.returnTo || null);
   const unsaved = s.download?.stage === 'ready';
   const inFlight = !!s.transfer || !!downloadHint(s);
   const choose = (id, confirmed = false, updates = false) => {
@@ -106,6 +110,7 @@ export function Sessions({ client, s }) {
     if (panel?.leave !== undefined && !inFlight) close();
   }, [panel, inFlight]);
   useEffect(() => {
+    if (panel?.photo && (panel.id !== s.id || (!s.demo && !s.attachments[s.id]?.includes(panel.photo)))) setPanel(null);
     if ((panel === 'queue' && !s.queue?.items.length) ||
         (panel === 'files' && (s.request || !s.attachments[s.id]?.length || card?.archived)) ||
         (panel?.intent && (s.request || panel.id !== card?.id || !s.permissions.reply))) close();
@@ -153,7 +158,7 @@ export function Sessions({ client, s }) {
       <Sidebar key={s.project + '/' + listReset} s={s} client={client} choose={choose} search={search} setSearch={setSearch} panel={panel} setPanel={setPanel}/>
       {card ? <Thread key={card.id} s={s} client={client} card={card} panel={panel} setPanel={setPanel}
         covered={!!(s.page || review || s.deleteReview || panel)}
-        review={setReview} back={() => choose(null)} wide={wide} collapsed={collapsed} toggle={() => setCollapsed(!collapsed)}/> :
+        review={setReview} choose={choose} back={() => choose(null)} wide={wide} collapsed={collapsed} toggle={() => setCollapsed(!collapsed)}/> :
         <div class="emptyDetail placeholder"><MessageSquareText size={34}/><b>{tr('Choose a session')}</b><p>{tr('Open a conversation from your Mac on the left.')}</p></div>}
     </div>
     {review && review.token === s.request?.token && online &&
@@ -168,7 +173,11 @@ export function Sessions({ client, s }) {
       </Sheet>}
     {panel === 'settings' && <Settings client={client} s={s} close={close}/>}
     {panel?.html && <PageHelp s={s} client={client} file={panel.file} close={close}/>}
-    {s.page && <PageViewer key={s.page.op} page={s.page} client={client} name={s.name} back={pageBack}/>}
+    {panel?.photo && <PictureViewer file={panel.photo} name={panel.photo.name} close={close} back={pageBack}/>}
+    {s.page?.file.picture ? <PictureViewer key={s.page.op} page={s.page}
+      name={s.page.file.attachment ? s.page.file.link : pageName(s.page.file.link)} close={client.closePreview}
+      retry={() => client.preview(s.page.file)} back={pageBack}/> :
+      s.page && <PageViewer key={s.page.op} page={s.page} client={client} name={s.name} back={pageBack}/>}
     {panel?.leave !== undefined && inFlight && <Sheet title={tr('Leave this session?')} close={close}>
       {s.transfer && <p>{tr('Leaving stops the send and keeps your draft and attachments.')}</p>}
       {unsaved ? <p>{tr('This APK hasn’t been saved. Leaving discards the temporary file. You’ll need to download it again.')}</p> :

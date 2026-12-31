@@ -132,14 +132,13 @@ pub fn update<'a>(row: &'a Value, sid: &str) -> Option<&'a Value> {
     Some(&params["update"])
 }
 
-/// The ACP log also contains thinking, terminal output, environment and
-/// tool data. Only two kinds of public plain-text update are conversation.
-pub fn message(row: &Value) -> Option<(bool, String)> {
+/// Both text and image readers must exclude private ACP events, tool data,
+/// thoughts and hidden content, including visibility flags in metadata.
+fn public_content(row: &Value) -> Option<(bool, &Value)> {
     let params = &row["params"];
     let u = &params["update"];
     let content = &u["content"];
     if row["method"] != "session/update"
-        || content["type"] != "text"
         || [
             row,
             params,
@@ -160,7 +159,26 @@ pub fn message(row: &Value) -> Option<(bool, String)> {
         "agent_message_chunk" => false,
         _ => return None,
     };
+    Some((user, content))
+}
+
+pub fn message(row: &Value) -> Option<(bool, String)> {
+    let (user, content) = public_content(row)?;
+    if content["type"] != "text" {
+        return None;
+    }
     reader::visible_text(user, vec![content["text"].as_str()?]).map(|s| (user, s))
+}
+
+// Only a bound user image may be projected to Pocket. Never follow a URI
+// or treat an arbitrary ACP resource as an image.
+pub(crate) fn user_image<'a>(row: &'a Value, sid: &str) -> Option<(&'a str, &'a str)> {
+    update(row, sid)?;
+    let (true, content) = public_content(row)? else { return None };
+    if content["type"] != "image" {
+        return None;
+    }
+    Some((content["mimeType"].as_str()?, content["data"].as_str()?))
 }
 
 // Grok appends this snapshot even on --resume of a never-prompted session.

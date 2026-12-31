@@ -1,5 +1,11 @@
 // English message keys with numbered substitutions. Keep values free of markup.
 export default {
+  "Added {0}, skipped {1}. {2} · {3}": "添加了 {0} 个，跳过了 {1} 个。{2} · {3}",
+  "Preview conversation images": "预览会话图片",
+  "This device can open sent images and pictures linked in final replies within the shared project. Images are fetched on request.": "允许这台设备点开会话中已发送的图片，以及最终回复中链接到的共享项目图片。仅在点开时传输。",
+  "· Images": "· 图片",
+  "Reopen this session and choose the image again.": "请重新打开会话，再点一次图片。",
+  "Check that the file is still in the shared project or sent attachments. Use PNG, JPEG, WebP or GIF up to 16 MiB and 24 MP.": "请确认图片仍在共享项目或已发送的附件中，格式为 PNG、JPEG、WebP 或 GIF，且不超过 16 MiB 和 2400 万像素。",
   "Stop replies and send immediately": "中断回复与立即发送",
   "Allow live input and interruptions on this device. Queuing only needs reply access.": "勾选后，手机可在本轮追加指令或中断回复。只需排队时，开启回复权限即可。",
   "· Interrupt": "· 中断",

@@ -51,6 +51,22 @@ fn valid_picture(mime: &str, data: &[u8]) -> bool {
 }
 
 impl Document {
+    // A standalone image uses the same ordered stream, with a single binary
+    // part. It must never be interpreted as HTML or as an active SVG document.
+    pub(super) fn picture(bytes: Vec<u8>, mime: &'static str) -> Option<Self> {
+        if bytes.len() > 16 * MIB || mime == "image/svg+xml" || !valid_picture(mime, &bytes) {
+            return None;
+        }
+        Some(Self {
+            bytes,
+            mime,
+            assets: Vec::new(),
+            partial: false,
+            remaining: 0,
+            source: Source::File,
+        })
+    }
+
     fn register(&mut self, base: &Path, name: &str) -> Option<usize> {
         let path = self.source.resource(base, name)?;
         let mime = image(&path)?;

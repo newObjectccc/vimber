@@ -318,3 +318,249 @@ fn same_server_css_and_images_work_but_redirects_and_other_types_do_not() {
     assert!(resolve(&history, &f.0, &f.0, &key, Some(port)).is_err());
     task.join().unwrap();
 }
+
+const PNG: &[u8] = include_bytes!("../../../icons/32x32.png");
+
+impl Folder {
+    fn media_log(&self, rows: &[Value], agent: &str) -> Messages {
+        let path = self.0.join("session.jsonl");
+        fs::write(
+            &path,
+            rows.iter().map(|r| format!("{r}\n")).collect::<String>(),
+        )
+        .unwrap();
+        messages(
+            File::open(path).unwrap(),
+            agent,
+            "sid",
+            "rev".into(),
+            &self.0,
+            None,
+        )
+        .unwrap()
+    }
+
+    fn picture(&self, link: &str) -> Result<document::Document, &'static str> {
+        let history = self.history(&format!("![picture](<{link}>)"));
+        let key = history.messages.last().unwrap()["pictures"][0]["key"]
+            .as_str()
+            .ok_or_else(changed)?;
+        pictures::resolve(&history, &self.0.join("project"), &self.0, key)
+    }
+}
+
+#[test]
+fn images_are_on_demand_and_never_grant_an_html_or_arbitrary_file_read() {
+    let folder = Folder::new();
+    let root = folder.0.join("project");
+    let report = root.join(".report/demo/assets/图 x.png");
+    fs::write(&report, PNG).unwrap();
+    let history = folder.history(r#"![截图](<.report/demo/assets/图%20x.png> "Image title") [web](https://example.org/picture.png) [report](index.html 'Report') ./bare.webp。"#);
+    let m = history.messages.last().unwrap();
+    assert_eq!(m["pictures"].as_array().unwrap().len(), 2);
+    assert_eq!(m["pages"].as_array().unwrap().len(), 1);
+    let key = m["pictures"][0]["key"].as_str().unwrap();
+    assert!(resolve(&history, &root, &folder.0, key, None).is_err());
+    assert!(pictures::resolve(&history, &root, &folder.0, &digest(b"index.html")).is_err());
+    assert!(pictures::resolve(&history, &root, &folder.0, "/tmp/x.png").is_err());
+    let doc = pictures::resolve(&history, &root, &folder.0, key).unwrap();
+    assert_eq!(doc.mime, "image/png");
+    assert_eq!(doc.bytes, PNG);
+    assert!(doc.assets.is_empty());
+    assert!(folder
+        .picture(&format!("file://{}", report.display()))
+        .is_ok());
+    assert!(folder
+        .picture("~/project/.report/demo/assets/图%20x.png#v")
+        .is_ok());
+    fs::remove_file(&report).unwrap();
+    assert!(pictures::resolve(&history, &root, &folder.0, key).is_err());
+    let many = (0..100).map(|i| format!(" i{i}.png")).collect::<String>();
+    assert_eq!(pictures::offers(&many, &mut 32).len(), 32);
+}
+
+#[test]
+fn images_deny_untrusted_sources_and_check_mime_size_and_file_type_at_open() {
+    let f = Folder::new();
+    let root = f.0.join("project");
+    let external = f.0.join("outside.png");
+    fs::write(&external, PNG).unwrap();
+    fs::write(root.join(".private.png"), PNG).unwrap();
+    fs::write(root.join("broken.png"), b"<html>not an image").unwrap();
+    fs::write(root.join("wrong.jpg"), PNG).unwrap();
+    let large = File::create(root.join("large.png")).unwrap();
+    large.set_len(16 * 1024 * 1024 + 1).unwrap();
+    symlink(&external, root.join("symlink.png")).unwrap();
+    fs::hard_link(&external, root.join("hard.png")).unwrap();
+    for bad in [
+        "https://example.org/file.png",
+        "http://localhost:1010/test.jpg",
+        "//remote/share.png",
+        "file://server/x.png",
+        "../outside.png",
+        "%2e%2e/outside.png",
+        external.to_str().unwrap(),
+        "x.svg",
+        "bad.exe",
+        "symlink.png",
+        "hard.png",
+        ".private.png",
+        "broken.png",
+        "wrong.jpg",
+        "large.png",
+        "missing.png",
+    ] {
+        assert!(f.picture(bad).is_err(), "{bad}");
+    }
+    let log = f.media_log(
+        &["user", "tool", "assistant"].map(|role| {
+            json!({
+        "type":"response_item","payload":{"type":"message","phase":"commentary","role":role,
+        "content":[{"type":"text","text":"![test](hidden.png)"}]}})
+        }),
+        "codex",
+    );
+    assert!(log.messages.iter().all(|p| p.get("pictures").is_none()));
+}
+
+#[test]
+fn selected_mobile_photos_round_trip_without_paths_and_are_rechecked_on_tap() {
+    let f = Folder::new();
+    let dir = f.0.join("uploads/0123456789abcdef01234567");
+    fs::create_dir_all(&dir).unwrap();
+    let photo = dir.join("1-中文.png");
+    fs::write(&photo, PNG).unwrap();
+    fs::write(dir.join("2-notes.txt"), "note").unwrap();
+    let log = f.media_log(
+        &[json!({"type":"user","message":{"role":"user","content":
+         format!("check\nRead the mobile attachments in this folder: {}",dir.display())}})],
+        "claude",
+    );
+    let m = &log.messages[0];
+    assert_eq!(m["text"], "check");
+    let chips = &m["attachments"];
+    assert!(chips[1].get("picture").is_none());
+    let key = chips[0]["picture"].as_str().unwrap();
+    assert_eq!(chips[0]["name"], "中文.png");
+    let serialized = serde_json::to_string(&log).unwrap();
+    assert!(!serialized.contains("uploads") && !serialized.contains("0123456789abcdef01234567"));
+    let read = || pictures::resolve(&log, &f.0.join("project"), &f.0, key);
+    assert_eq!(read().unwrap().bytes, PNG);
+    fs::remove_file(&photo).unwrap();
+    fs::write(f.0.join("other.png"), PNG).unwrap();
+    symlink(f.0.join("other.png"), &photo).unwrap();
+    assert!(read().is_err());
+}
+
+#[test]
+fn embedded_images_use_only_visible_user_content_and_never_follow_a_pasted_tag() {
+    let f = Folder::new();
+    let encoded = STANDARD.encode(PNG);
+    let photo =
+        json!({"type":"input_image","image_url":format!("data:image/png;base64,{encoded}")});
+    let row = |parts: Value| json!({"type":"response_item","payload":{"type":"message","role":"user","content":parts}});
+    let mut hidden = photo.clone();
+    hidden["hidden"] = true.into();
+    let history=f.media_log(&[
+        row(json!([{"type":"input_text","text":"<image name=[Image #1] path=\"/tmp/private.png\">"},photo,
+            {"type":"input_text","text":"</image>"},{"type":"input_text","text":"hello"},hidden])),
+        row(json!([photo])),
+        row(json!([hidden])),
+        row(json!([{"type":"tool_result"},photo])),
+        row(json!([{"type":"input_image","image_url":"https://example.org/test.png"}])),
+        row(json!([{"type":"input_text","text":"<image name=[Image #1] path=\"/secret.png\">\n</image>"}])),
+    ],"codex");
+    assert_eq!(history.messages.len(), 3);
+    assert_eq!(history.messages[0]["text"], "hello");
+    assert_eq!(history.messages[1]["text"], "");
+    assert!(history.messages[2].get("attachments").is_none());
+    assert_eq!(history.messages[2]["imageUnavailable"], true);
+    assert!(!serde_json::to_string(&history)
+        .unwrap()
+        .contains("secret.png"));
+    assert!(!serde_json::to_string(&history).unwrap().contains(&encoded));
+    for m in &history.messages[..2] {
+        assert_eq!(m["attachments"].as_array().unwrap().len(), 1);
+        let key = m["attachments"][0]["picture"].as_str().unwrap();
+        assert_eq!(
+            pictures::resolve(&history, &f.0, &f.0, key).unwrap().bytes,
+            PNG
+        );
+    }
+}
+
+#[test]
+fn supported_public_cli_photos_have_matching_bytes_and_no_serialized_data() {
+    let f = Folder::new();
+    let encoded = STANDARD.encode(PNG);
+    let part = json!({"type":"image","mimeType":"image/png","data":encoded});
+    let claude = json!({"type":"image","source":{
+        "type":"base64","media_type":"image/png","data":encoded}});
+    for agent in ["claude", "droid", "pi"] {
+        let image = if agent == "claude" { &claude } else { &part };
+        let kind = if agent == "claude" { "user" } else { "message" };
+        let row = |role, parts| json!({"type":kind,"message":{"role":role,"content":parts}});
+        let mut hidden = row("user", json!([image]));
+        hidden["isSidechain"] = true.into();
+        let history = f.media_log(
+            &[
+                row("user", json!([image,{"type":"text","text":"hello"}])),
+                row("user", json!([image])),
+                row("user", json!([{"type":"tool_result","content":[image]}])),
+                row(
+                    "user",
+                    json!([{"type":"text","text":"<system-reminder>context"},image]),
+                ),
+                row("assistant", json!([image])),
+                hidden,
+            ],
+            agent,
+        );
+        assert_eq!(history.messages.len(), 2, "{agent}");
+        for m in &history.messages {
+            let key = m["attachments"][0]["picture"].as_str().unwrap();
+            assert_eq!(
+                pictures::resolve(&history, &f.0, &f.0, key).unwrap().bytes,
+                PNG
+            );
+        }
+        assert!(!serde_json::to_string(&history).unwrap().contains(&encoded));
+    }
+}
+
+#[test]
+fn grok_photos_require_a_bound_public_user_chunk_and_never_accept_private_events() {
+    let f = Folder::new();
+    let encoded = STANDARD.encode(PNG);
+    let public = json!({"method":"session/update","params":{"sessionId":"sid","update":{
+        "sessionUpdate":"user_message_chunk","content":{"type":"image","data":encoded,"mimeType":"image/png"}}}});
+    let mut events = vec![public.clone()];
+    for (path, value) in [
+        ("/params/sessionId", json!("unrelated")),
+        ("/method", json!("_x.ai/session/update")),
+        ("/params/update/sessionUpdate", json!("agent_thought_chunk")),
+        ("/params/update/sessionUpdate", json!("tool_call_update")),
+        ("/params/update/sessionUpdate", json!("agent_message_chunk")),
+        ("/params/update/content/type", json!("resource")),
+        ("/params/update/content/mimeType", json!("image/svg+xml")),
+    ] {
+        let mut row = public.clone();
+        *row.pointer_mut(path).unwrap() = value;
+        events.push(row);
+    }
+    for path in ["", "/params", "/params/update", "/params/update/content"] {
+        let mut row = public.clone();
+        row.pointer_mut(path).unwrap()["_meta"] = json!({"isHidden":true});
+        events.push(row);
+    }
+    let history = f.media_log(&events, "grok");
+    assert_eq!(history.messages.len(), 1);
+    let key = history.messages[0]["attachments"][0]["picture"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        pictures::resolve(&history, &f.0, &f.0, key).unwrap().bytes,
+        PNG
+    );
+    assert!(!serde_json::to_string(&history).unwrap().contains(&encoded));
+}

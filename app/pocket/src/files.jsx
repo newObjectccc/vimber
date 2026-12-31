@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { tr, feedback } from './i18n.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Check, ChevronDown, ChevronRight, ChevronUp, Download, FileText, Image, Package, Paperclip, X } from 'lucide-preact';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Download, FileText, Image, Maximize2, Package, Paperclip, X } from 'lucide-preact';
 import { fileSize, isImage } from '../../src/mobile/attachments.js';
 import { downloadHint } from './view.js';
 
@@ -12,16 +12,20 @@ function Thumbnail({ file }) {
   const [ready, show] = useState(false);
   useEffect(() => {
     show(false);
-    if (typeof createImageBitmap !== 'function' || !file.slice || !isImage(file) || file.size > 12 * 1024 * 1024) return;
+    if (typeof createImageBitmap !== 'function' || !file.slice || !isImage(file) || file.size > 16 * 1024 * 1024) return;
     let disposed = false;
     const observer = new IntersectionObserver(async ([entry]) => {
       if (!entry.isIntersecting || disposed) return;
       observer.disconnect();
       try {
-        const bitmap = await createImageBitmap(file, { resizeWidth: 88, resizeHeight: 88, resizeQuality: 'low' });
+        const bitmap = await createImageBitmap(file, { resizeWidth: 112, resizeQuality: 'medium' });
         try {
           if (!disposed) {
-            ref.current.getContext('2d').drawImage(bitmap, 0, 0, 88, 88);
+            const canvas = ref.current;
+            const ratio = 112 / Math.max(bitmap.width, bitmap.height);
+            const w = bitmap.width * ratio, h = bitmap.height * ratio;
+            canvas.width = canvas.height = 112;
+            canvas.getContext('2d').drawImage(bitmap, (112 - w) / 2, (112 - h) / 2, w, h);
             show(true);
           }
         } finally { bitmap.close(); }
@@ -32,11 +36,21 @@ function Thumbnail({ file }) {
   }, [file]);
   return <>
     {!ready && (isImage(file) ? <Image size={21}/> : <FileText size={21}/>)}
-    <canvas width="88" height="88" hidden={!ready} ref={ref}/>
+    <canvas width="112" height="112" hidden={!ready} ref={ref}/>
   </>;
 }
 
-export function Files({ files, remove, disabled, review }) {
+function FileLabel({ file, preview }) {
+  const picture = preview && (file.picture || isImage(file));
+  const info = <>
+    <Thumbnail file={file}/>
+    <div><span dir="auto">{file.name}</span><small>{fileSize(file.size)}{picture && <> · {tr('Preview')}</>}</small></div>
+    {picture && <Maximize2 size={15}/>}
+  </>;
+  return picture ? <button class="filePreview" aria-label={tr('Preview {0}', file.name)} onClick={() => preview(file)}>{info}</button> : info;
+}
+
+export function Files({ files, remove, disabled, review, preview }) {
   const strip = useRef();
   const [expanded, setExpanded] = useState(false);
   const count = useRef(0);
@@ -56,15 +70,16 @@ export function Files({ files, remove, disabled, review }) {
     {review && <button class="compactFiles" aria-haspopup="dialog" onClick={review}>
       <Paperclip size={16}/>{summary}<ChevronRight size={16}/>
     </button>}
-    {remove && files.length > 1 && <small class="fileCount">{summary}</small>}
+    {review && files.length > 1 && <button class="fileCount" aria-haspopup="dialog" onClick={review}>
+      {summary}<b>{tr('Review all')}<ChevronRight size={15}/></b>
+    </button>}
     <section ref={strip} class={remove ? 'fileStrip' : fold ? 'sentFiles grouped' : 'sentFiles'}
       aria-label={remove ? tr('Unsent attachments') : tr('Sent attachments')}>
       {fold && <button class="fileSummary soft" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         <FileText size={18}/>{summary}{expanded ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}
       </button>}
       {(!fold || expanded) && files.map((file, i) => <div class="fileItem" key={file.name + '/' + i}>
-        <Thumbnail file={file}/>
-        <div><span dir="auto">{file.name}</span><small>{fileSize(file.size)}</small></div>
+        <FileLabel file={file} preview={preview}/>
         {remove && <button class="icon" disabled={disabled} onClick={() => remove(i)} aria-label={`${tr('Remove')} ` + file.name}><X size={16}/></button>}
       </div>)}
     </section>
@@ -92,7 +107,7 @@ export function PackageFile({ file, s, client }) {
   const label = fetching ? `${Math.floor(100 * received / file.size)}% · ${fileSize(received)} / ${fileSize(file.size)}` :
     saving ? tr('Choose a save location') : ready ? tr('Verified. Ready to save') : saved ? tr('Saved to the selected location') :
       file.size ? `${tr('Android APK ·')} ` + fileSize(file.size) : tr('Android APK');
-  return <section class="apk" aria-label={`${tr('APK')} ` + file.name}>
+  return <section class="apk" tabIndex={-1} aria-label={`${tr('APK')} ` + file.name}>
     <div class="apkRow">
       <div class={'apkIcon' + (saved ? ' saved' : '')}>{saved ? <Check size={21}/> : <Package size={21}/>}</div>
       <div class="apkInfo">

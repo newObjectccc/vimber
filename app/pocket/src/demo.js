@@ -52,7 +52,7 @@ export function demoClient(update, exit) {
   const notes = { link: 'release-notes.html', key: 'demo-notes' };
   history.get('demo-2')[1].pages = [notes];
   let s = { ...blank(), demo: true, stage: 'sessions', network: 'online', name: 'MacBook Pro',
-    workspace: tr('Travel Journal'), turnControls: true, permissions: { reply: true, interrupt: true, approve: true, manage: true, upload: true, download: true, html: true, erase: true },
+    workspace: tr('Travel Journal'), turnControls: true, permissions: { reply: true, interrupt: true, approve: true, manage: true, upload: true, download: true, html: true, images: true, erase: true },
     features: 3, project: 'diary', projectRoot: tr('Development'), projects: [demoFolder('diary')],
     agents: ['codex', 'claude', 'pi', 'droid'], cards, total: cards.length,
     previews: Object.fromEntries(cards.map(c => [c.id, c.preview])) };
@@ -123,7 +123,7 @@ export function demoClient(update, exit) {
       return true;
     }
     const text = s.drafts[id]?.trim() || '';
-    const attachments = (s.attachments[id] || []).map(({ name, size }) => ({ name, size }));
+    const attachments = (s.attachments[id] || []).slice();
     if (!text && !attachments.length) return false;
     if (type === 'queue') {
       if (q?.items.length >= 5 || q?.reason) return false;
@@ -273,7 +273,7 @@ export function demoClient(update, exit) {
     draft(text) { change({ drafts: { ...s.drafts, [s.id]: text } }); },
     send() {
       const key = s.id;
-      const files = (s.attachments[key] || []).map(({ name, size }) => ({ name, size }));
+      const files = (s.attachments[key] || []).slice();
       const text = s.drafts[key]?.trim() || '';
       const current = s.cards.find(c => c.id === key);
       if (queues.has(key) && !current?.manualReply || (!text && !files.length) || current?.reason || current?.archived || !current && key !== NEW) return false;

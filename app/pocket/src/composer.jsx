@@ -8,7 +8,7 @@ import { TurnButtons, TurnSheet, QueueBar, turnHint } from './turns.jsx';
 import { Option, Sheet } from './sheet.jsx';
 import { draftIssue, grantHelp, insertText, names } from './view.js';
 import { Files, Transfer } from './files.jsx';
-import { filesIssue, limitText } from '../../src/mobile/attachments.js';
+import { filesIssue, limitText, pickedFiles } from '../../src/mobile/attachments.js';
 
 export function Issue({ issue, client }) {
   const sent = issue.delivery;
@@ -79,11 +79,17 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
   }, [sent, id]);
 
   function submit(intent = 'queue') {
-    if (enabled && (controls ? client.control(intent) : client.send())) onSubmit();
+    if (enabled && (controls ? client.control(intent) : client.send())) {
+      setFileIssue('');
+      onSubmit();
+    }
   }
   function add(items) {
     if (client.state.id !== id || !items.length) return;
-    setFileIssue(client.attach([...(client.state.attachments[id] || []), ...items], id));
+    const previous = client.state.attachments[id] || [];
+    const result = pickedFiles(previous, items, s.uploadLimits);
+    const error = result.files.length > previous.length && client.attach(result.files, id);
+    setFileIssue(error || result.issue);
   }
   function picked(e) {
     const el = e.currentTarget;
@@ -109,6 +115,7 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
     client.draft(text);
   }
   const last = panel === 'insert' ? [...s.messages].reverse().find(m => !m.user)?.text : null;
+  const preview = photo => setPanel({ photo, id, returnTo: panel === 'files' ? 'files' : null });
   const remove = i => setFileIssue(client.attach(files.filter((_, j) => j !== i), id));
   if (card.archived) return <div class="composer">
     {issue && <Issue issue={issue} client={client}/>}
@@ -135,7 +142,7 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
     {s.permissions.reply && <div class="inputBar">
       <input type="file" hidden multiple accept="image/*" ref={pictures} aria-label={tr('Choose images')} onChange={picked}/>
       <input type="file" hidden multiple ref={documents} aria-label={tr('Choose files')} onChange={picked}/>
-      {!transfer && <Files files={files} disabled={!!s.pending} remove={remove} review={() => setPanel('files')}/>}
+      {!transfer && <Files files={files} preview={preview} disabled={!!s.pending} remove={remove} review={() => setPanel('files')}/>}
       <textarea ref={input} aria-label={tr('Reply')} autoCapitalize="sentences" autoComplete="off" enterKeyHint="enter"
         rows={1} value={draft} placeholder={working ? tr('Write your next message') : card.fresh ? tr('Describe your task') : tr('Continue the conversation')}
         onPaste={e => {
@@ -165,7 +172,7 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
       </div>
     </div>}
     {panel === 'files' && !!files.length && <Sheet className="draftFiles" title={tr('Unsent attachments')} close={() => setPanel(null)}>
-      <Files files={files} disabled={!!s.pending} remove={remove}/>
+      <Files files={files} preview={preview} disabled={!!s.pending} remove={remove}/>
     </Sheet>}
     {panel === 'insert' && <Sheet title={tr('Insert')} close={() => setPanel(null)}>
       <div class="optionGroup">
@@ -177,7 +184,7 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
         <Option icon={Quote} disabled={!last} onClick={() => insert('quote', last)}>{tr('Quote last reply')}</Option>
       </div>
       <p>{!s.permissions.upload ? grantHelp(s, tr('Send images and files to Mac')) :
-        tr('{0}. {1}', limitText(s.uploadLimits), s.demo ? tr('The demo shows file information only.') : tr('Sent files are saved on your Mac for the agent to read.'))}</p>
+        tr('{0}. {1}', limitText(s.uploadLimits), s.demo ? tr('The demo keeps attachments on this device until you exit.') : tr('Sent files are saved on your Mac for the agent to read.'))}</p>
     </Sheet>}
   </div>;
 }

@@ -1,5 +1,6 @@
 import { asItem } from '../agent-status.js';
 import { CHUNK } from './attachments.js';
+import { canPreview } from './previews.js';
 import { access } from './settings.js';
 import { conversationTag } from './wire.js';
 import { tr } from './i18n.js';
@@ -20,10 +21,9 @@ export function pageSender(ctx, selected, post) {
     const selection = s.selection;
     const card = selected(s, selection);
     const file = selection?.pages?.get(key);
-    const changed = tr('Reopen this session and choose the HTML link again.');
+    const changed = file?.picture ? tr('Reopen this session and choose the image again.') : tr('Reopen this session and choose the HTML link again.');
     if (!card || card.id !== id || conversationTag(card) !== tag || !msg.project ||
-        msg.project !== s.project || !access(s.device).html || !file ||
-        (file.port != null && access(s.device).htmlPort !== file.port) ||
+        msg.project !== s.project || !canPreview(access(s.device), file) ||
         !selection.revision || selection.revision !== revision) throw Error(changed);
     if (!s.page && index === 0 && offset === 0) {
       s.page = { op, key, selection, revision, index, offset };
@@ -31,13 +31,13 @@ export function pageSender(ctx, selected, post) {
     const d = s.page;
     if (!d || d.reading || d.selection !== selection || d.op !== op || d.key !== key ||
         d.index !== index || d.offset !== offset || d.revision !== revision) throw Error(changed);
-    const current = () => s.page === d && access(s.device).html && selected(s, selection) &&
+    const current = () => s.page === d && canPreview(access(s.device), file) && selected(s, selection) &&
       selection.revision === revision && selection.pages.has(key) && !s.switching;
     d.reading = true;
     clearTimeout(d.expiry);
     const item = asItem(card);
     if (!d.handle) {
-      d.handle = await ctx.invoke('pocket_html_open', { item, key, revision, port: file.port ?? null });
+      d.handle = await ctx.invoke('pocket_html_open', { item, key, revision, port: file.port ?? null, picture: !!file.picture });
       if (!current()) { release(d.handle); throw Error(changed); }
     }
     const part = await ctx.invoke('pocket_html_chunk', { item, handle: d.handle, index, offset });

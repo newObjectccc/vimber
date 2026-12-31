@@ -1,15 +1,30 @@
 /** @jsxImportSource preact */
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { ChevronLeft, FileText, LoaderCircle, Monitor, RotateCw, X } from 'lucide-preact';
+import { ChevronLeft, FileText, LoaderCircle, Monitor, RotateCw } from 'lucide-preact';
 import { feedback, tr } from './i18n.js';
+import { readablePath } from './markdown.js';
 import { pageName } from './pages.js';
 import { Sheet } from './sheet.jsx';
+import { PictureViewer } from './picture.jsx';
+import { canPreview, previewFiles } from '../../src/mobile/previews.js';
 import './page.css';
 
 export function PageHelp({ s, close, file, client }) {
   const needsPort = file?.port != null && file.port !== s.permissions.htmlPort;
-  const ready = s.network === 'online' && !!s.revision && s.permissions.html && !needsPort &&
-    file && s.messages.some(m => !m.user && m.pages?.some(p => p.key === file.key));
+  const ready = s.network === 'online' && !!s.revision && canPreview(s.permissions, file) &&
+    previewFiles(s.messages).some(p => p.key === file.key);
+  if (file?.picture) return <Sheet title={tr('Image preview')} close={close}>
+    <p>{file.attachment && !/\.(?:png|webp|gif|jpe?g)$/i.test(file.link) ?
+      tr('This attachment was sent. Pocket can reopen PNG, JPEG, WebP and GIF images from your Mac.') :
+      s.network !== 'online' ? tr('Disconnected. Keep your Mac awake with Vimber open.') :
+      s.permissions.images === undefined ? tr('Update Vimber on your Mac to preview conversation images.') :
+      !s.permissions.images ? tr('On your Mac, open Mobile → this device → Permissions and turn on “Preview conversation images”. No need to pair again.') :
+      ready ? tr('Permission granted. Open this image from your Mac?') :
+      file.attachment ? tr('This image is no longer available in the current conversation. Reopen the session or check the original file on your Mac.') :
+      tr('This image isn’t available here. Ask the agent to link a PNG, JPEG, WebP or GIF in the shared project in its final reply.')}</p>
+    {ready && <button class="primary" onClick={() => { close(); client.preview(file); }}>{tr('Preview')}</button>}
+    {file.link && <p class="linkAddress" dir="auto">{readablePath(file.link)}</p>}
+  </Sheet>;
   return <Sheet title={tr('HTML preview')} close={close}>
     <p>{s.network !== 'online' ? tr('Disconnected. Keep your Mac awake with Vimber open.') :
       s.permissions.html === undefined ? tr('Update Vimber on your Mac to preview local HTML on this phone.') :
@@ -172,9 +187,6 @@ export function PageViewer({ page, client, name, back }) {
     back.current = dismiss;
     return () => { back.current = null; };
   });
-  useLayoutEffect(() => {
-    if (photo) ref.current.querySelector('.pagePhoto button')?.focus({ preventScroll: true });
-  }, [photo]);
   const loading = page.stage === 'receiving';
   return <dialog ref={ref} class="pageViewer" aria-label={tr('HTML preview')}
     onCancel={e => { e.preventDefault(); dismiss(); }}>
@@ -194,9 +206,6 @@ export function PageViewer({ page, client, name, back }) {
       {loading ? <><LoaderCircle size={14} class="spin"/>{tr('Loading images · {0} of {1}', page.images.length, page.count)}</> :
         <>{feedback(page.error) || tr('Some images or styles are unavailable.')}<button onClick={reload}>{tr('Retry')}</button></>}
     </div>}
-    {photo && <div class="pagePhoto" onClick={() => setPhoto(null)}>
-      <img src={photo} alt={tr('Enlarged image')}/>
-      <button class="round" aria-label={tr('Close')}><X size={20}/></button>
-    </div>}
+    {photo && <PictureViewer source={photo} name={tr('Enlarged image')} close={() => setPhoto(null)}/>}
   </dialog>;
 }

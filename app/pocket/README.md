@@ -85,6 +85,15 @@ Change grants under the device's **Permissions** on the Mac. Older pairings neve
 - Archive from the thread menu. Confirm unlinking any shared context. Restore from **Archived** without automatically reattaching documents.
 - Before deleting a card, review its project, title and drafts. Confirmation expires after 60 seconds, a relevant change or a lost connection. Deletion ends the terminal, removes the canvas card, drafts and local fork snapshots, and preserves CLI history. Handle running sessions, local interactions and pending approvals on the Mac first.
 
+## Check pictures and follow links
+
+- **Before sending**, use **+ → Image** for photos or **+ → File** for a mixed selection. If a file is empty or over the limit, Pocket keeps valid files and shows how many it skipped and the first reason. Use **Review all** or the compact attachment count to inspect the selection. Tap a picture to enlarge it. Close the preview to keep editing. Some devices rename photos in the system picker.
+- **After sending**, update both apps. On your Mac, open **Mobile → your phone → Permissions**, turn on **Preview conversation images** and save. Each phone starts with this permission off. It works with read-only access and is separate from uploading, APK downloads and HTML previews. You do not need to pair again.
+- Tap a sent picture or an image link in a final reply. Pinch or double-tap to zoom, drag to pan, and tap the percentage to fit. The Mac checks each request. Removing access closes a conversation picture on the connected device. A draft preview uses only the local file.
+- Pocket can show PNG, JPEG, WebP and GIF files up to 16 MiB and 24 megapixels (at most 16,384 pixels on either edge). This is a preview limit. Large files can still be sent within the upload limits. Use images inside the shared project, including its `.report/` directory. Other hidden paths, links outside the project, symbolic links and hard links are excluded.
+- Pocket can reopen mobile uploads still stored on the Mac and supported inline photos saved in recent, visible user messages. A clipboard path alone cannot restore a picture. If the image is missing, ask for a new link to an image inside the project. Remote images load only when you choose to open a web address.
+- Tap a `codex://threads/…` link and check the title before opening the matching shared Codex session. If there is no unique match in this project, copy the link for your Mac. For other local documents such as PDFs, copy the path. An APK link points to the matching download card in that reply when available. Downloading still requires a separate tap.
+
 ## Download an APK from a reply
 
 Enable **Download APKs from agent replies** on the Mac for that device. Downloads work with read-only access. Requesting a build requires replies. Use **+** for the APK request template or ask the agent for a link to a package inside the project.
@@ -173,4 +182,4 @@ python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/apk" --features --i
 python3 -B test/mobile/run.py "$bin" --artifacts "$artifacts/approval" --installed-approval
 ```
 
-To check the queue, HTML transfer and view logic, run `node --test test/mobile-turns.test.js test/mobile-pages.test.js test/pocket-view.test.js` in `app/`. Check both languages, narrow and tablet widths, dark mode, keyboard, empty search recovery, draft isolation, code scrolling and cancelled approvals.
+To check the queue, HTML transfer and view logic, run `node --test test/mobile-turns.test.js test/mobile-pages.test.js test/pocket-media.test.js test/pocket-view.test.js` in `app/`. Check both languages, narrow and tablet widths, dark mode, keyboard, empty search recovery, draft isolation, code scrolling and cancelled approvals.

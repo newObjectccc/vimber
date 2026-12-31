@@ -119,6 +119,8 @@ pub struct Messages {
     partial: bool,
     #[serde(skip)]
     packages: apks::Catalog,
+    #[serde(skip)]
+    pictures: pages::pictures::Catalog,
 }
 
 fn messages(
@@ -137,6 +139,8 @@ fn messages(
     let mut packages = apks::Catalog::default();
     let mut updates = codex_updates::Updates::default();
     let mut page_budget = 32;
+    let mut picture_budget = 32;
+    let mut pictures = pages::pictures::Catalog::default();
     let first = if partial {
         data.iter()
             .position(|&b| b == b'\n')
@@ -152,13 +156,20 @@ fn messages(
         let Ok(v) = serde_json::from_slice(line) else {
             continue;
         };
+        let mut standalone = vec![];
         let (user, mut body, is_update) = match reader::bound_message(agent, sid, &v) {
             Some((user, body)) => (user, body, false),
-            None if agent == "codex" => {
-                let Some(body) = updates.take(&v) else { continue };
-                (false, body, true)
+            None => {
+                standalone = pictures.standalone(agent, sid, &v, pos);
+                if !standalone.is_empty() {
+                    (true, String::new(), false)
+                } else if agent == "codex" {
+                    let Some(body) = updates.take(&v) else { continue };
+                    (false, body, true)
+                } else {
+                    continue;
+                }
             }
-            None => continue,
         };
         if user && turn.is_none() {
             let stamp = format!("{agent}|{sid}|{}|{}|{pos}|{}", meta.dev(), meta.ino(), digest(line));
@@ -187,11 +198,27 @@ fn messages(
                 .filter(|t| t.len() <= 48)
                 .map(serde_json::Value::from)
         };
-        let attachments = user.then(|| uploads::display(home, &body)).flatten();
+        let attachments = user.then(|| uploads::display(home, &body, &mut pictures)).flatten();
         let mut message = serde_json::json!({ "user": user, "text": body, "time": time });
-        if let Some((text, files)) = attachments {
+        if !standalone.is_empty() {
+            message["attachments"] = standalone.into();
+        } else if let Some((text, files)) = attachments {
             message["text"] = text.into();
             message["attachments"] = files.into();
+        } else if user {
+            let files = pictures.embedded(agent, &v, pos);
+            if agent == "codex" {
+                let (clean, missing) = pages::pictures::codex_prompt(&body, files.len());
+                if missing {
+                    message["imageUnavailable"] = true.into();
+                }
+                if clean.len() != body.len() {
+                    message["text"] = clean.into();
+                }
+            }
+            if !files.is_empty() {
+                message["attachments"] = files.into();
+            }
         }
         let final_reply = !user && !is_update && reader::final_answer(agent, &v);
         if final_reply {
@@ -203,6 +230,10 @@ fn messages(
             }
             // Only label links already present in the visible text. No disk
             // lookup or indication of file existence until an authorized tap.
+            let images = pages::pictures::offers(&body, &mut picture_budget);
+            if !images.is_empty() {
+                message["pictures"] = images.into();
+            }
             let pages = pages::offers(&body, &mut page_budget);
             if !pages.is_empty() {
                 message["pages"] = pages.into();
@@ -231,6 +262,7 @@ fn messages(
         messages,
         partial,
         packages,
+        pictures,
     })
 }
 

@@ -6,6 +6,7 @@ import { sender } from './transfer.js';
 import { resolveSend, sendsMessage, uncertainSend } from './delivery.js';
 import { markVisibleReply, readMarkers, updateNotice } from './replies.js';
 import { liveMessages, turnActions } from '../../src/mobile/turn-actions.js';
+import { previewFiles, canPreview } from '../../src/mobile/previews.js';
 import { pageReader } from './pages.js';
 import { downloader } from './download.js';
 import { mobileTitle } from '../../src/mobile/title.js';
@@ -315,7 +316,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       const live = new Set(cards.filter(c => old.get(c.id)?.tag === c.tag || binding(c)).map(c => c.id));
       if (permissions.manage) live.add(NEW);
       const bound = cards.find(c => c.id === state.id && binding(c));
-      if (!live.has(state.id) || !permissions.html || state.permissions.htmlPort !== permissions.htmlPort) pages.close();
+      if (!live.has(state.id) || !canPreview(permissions, state.page?.file)) pages.close();
       if (!live.has(state.id) || !permissions.download) apk.cancel();
       if (state.transfer && (!live.has(state.id) || !permissions.upload)) failUpload(tr('Permissions or session changed. Attachments weren’t sent.'));
       // A Mac may archive, replace, or unshare a conversation while offline.
@@ -373,8 +374,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     } else if (msg.type === 'history') {
       const { messages, revision, partial } = msg;
       apk.sync(messages);
-      if (state.page && (!messages.some(m => !m.user && m.pages?.some(p => p.key === state.page.file.key)) ||
-          (state.page.stage === 'receiving' && revision !== state.revision))) pages.close();
+      if (state.page) pages.sync(previewFiles(messages), revision);
       const previews = { ...state.previews }, outgoing = { ...state.outgoing };
       if (messages.length) previews[state.id] = messages.at(-1).text.replace(/\s+/g, ' ').slice(0, 90);
       if (outgoing[msg.id] && submittedAt.get(msg.id) !== revision && latestUser(messages) === outgoing[msg.id]) {
@@ -544,10 +544,10 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     preview(file) {
       const { id, revision, permissions, network, cards, messages } = state;
       const card = cards.find(c => c.id === id);
-      const page = messages.flatMap(m => m.user ? [] : m.pages || []).find(p => p.key === file.key);
-      if (!card || !revision || !permissions.html || network !== 'online' || !page ||
-          (page.port != null && permissions.htmlPort !== page.port)) return;
+      const page = previewFiles(messages).find(p => p.key === file.key);
+      if (!card || !revision || network !== 'online' || !canPreview(permissions, page)) return false;
       pages.open({ id, revision, tag: card.tag }, page);
+      return true;
     },
     closePreview: pages.close,
     download(file) {

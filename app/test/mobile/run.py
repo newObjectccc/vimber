@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
         shutil.copyfile(HERE.parents[1] / "src-tauri/icons/128x128.png", report / "icon.png")
     if args.installed and args.features:
         provider.stream_test = stream_test
-        PARTS[-1] += "\n\n[验收报告](.report/example/index.html)"
+        PARTS[-1] += "\n\n[验收报告](.report/example/index.html)\n\n![截图](.report/example/icon.png)"
         if "codex" in agents:
             # A real local package can replace this deterministic transfer fixture.
             output = cwd / "build" / "Pocket 试用.apk"

@@ -132,7 +132,27 @@ async function manage(agent) {
   const { id } = card();
   await until(() => active() && last()?.includes(fixture ? 'ALL_BYTES_OK' : 'LOCAL_REPLY_OK'), 'new conversation ' + agent, 42000);
   const msg = current().messages.find(m => m.user && m.text.includes('Mobile task'));
-  assert.deepEqual(msg?.attachments, files.map(({ name, size }) => ({ name, size })));
+  assert.deepEqual(msg?.attachments.map(({ name, size }) => ({ name, size })), files.map(({ name, size }) => ({ name, size })));
+  assert(msg.attachments[0].picture && !msg.attachments[1].picture);
+  assert(!JSON.stringify(msg).includes('/uploads/'));
+  const picture = current().messages.flatMap(m => m.pictures || []).find(f => f.link === '.report/example/icon.png');
+  assert(picture?.key, 'visible project screenshot offered');
+  for (const [key, bytes] of [
+    [msg.attachments[0].picture, Buffer.from(await files[0].arrayBuffer())],
+    [picture.key, readFileSync(join(project, '.report/example/icon.png'))],
+  ]) {
+    client.draft('Keep my draft');
+    assert(client.preview({ key, link: '/private/ignored.png' }));
+    await until(() => ['ready', 'failed'].includes(current().page?.stage), 'conversation image');
+    const page = current().page;
+    assert.equal(page.stage, 'ready', page.error);
+    assert(page.file.picture && !page.html);
+    assert.equal(page.images[0], 'data:image/png;base64,' + bytes.toString('base64'));
+    client.closePreview();
+    assert.equal(current().drafts[id], 'Keep my draft');
+    client.draft('');
+  }
+  console.error('PASS sent attachment and linked picture returned byte-for-byte, draft intact', agent);
   assert.equal(msg.text, 'Mobile task ' + agent);
   assert.equal(current().cards.length, count + 1);
   assert.equal(current().stream, '');
@@ -198,7 +218,7 @@ async function run(rect) {
   out({ code: current().code });
   await until(() => current().cards.length === agents.length, 'expected scoped cards');
   assert(store && !store.includes(hostKey));
-  assert(!current().permissions.manage && !current().permissions.upload && !current().permissions.download && !current().permissions.html && !current().permissions.erase);
+  assert(!current().permissions.manage && !current().permissions.upload && !current().permissions.download && !current().permissions.html && !current().permissions.images && !current().permissions.erase);
   assert(!current().projectRoot);
   assert(!current().permissions.interrupt);
   console.error('PASS QR, Mac approval, pairing record, scoped session list');
@@ -361,7 +381,7 @@ async function run(rect) {
     }
   }
   if (features) {
-    await until(() => current().permissions.manage && current().permissions.upload && current().permissions.download && current().permissions.html && current().permissions.erase, 'new grants');
+    await until(() => current().permissions.manage && current().permissions.upload && current().permissions.download && current().permissions.html && current().permissions.images && current().permissions.erase, 'new grants');
     console.error('PASS Mac granted extra actions on the paired phone without re-pairing');
     const original = current().project;
     if (mode === 'fixture') {

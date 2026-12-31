@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use tauri::State;
 
 mod document;
+pub(super) mod pictures;
 mod source;
 #[cfg(test)]
 mod tests;
@@ -144,6 +145,7 @@ pub fn pocket_html_open(
     revision: String,
     key: String,
     port: Option<u16>,
+    picture: Option<bool>,
 ) -> Result<String, String> {
     let core = app.core()?;
     let (file, version) = transcript(core, &item)?;
@@ -152,13 +154,16 @@ pub fn pocket_html_open(
     }
     let sid = item.sid.as_deref().ok_or_else(changed)?;
     let history = messages(file, &item.agent, sid, version, &core.home, None)?;
-    let document = resolve(
-        &history,
-        Path::new(&item.cwd),
-        &crate::env::home_dir(),
-        &key,
-        port,
-    )?;
+    let cwd = Path::new(&item.cwd);
+    let home = crate::env::home_dir();
+    let document = if picture == Some(true) {
+        if port.is_some() {
+            return Err(changed().into());
+        }
+        pictures::resolve(&history, cwd, &home, &key)?
+    } else {
+        resolve(&history, cwd, &home, &key, port)?
+    };
     let run = binding(core, &item)?.key;
     let mut pages = app.pages.0.lock().map_err(|_| changed())?;
     pages.retain(|_, p| p.updated.elapsed() < Duration::from_secs(75));

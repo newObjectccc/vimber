@@ -24,6 +24,23 @@ export function filesIssue(files, limits = uploadLimits) {
   return bytes > limits.bytes ? tr('Attachments exceed {0} MiB in total', limits.bytes / MIB) + help : '';
 }
 
+// The picker can return a mixture of empty, oversized and valid files.
+// Keep the existing draft and accept valid new files in the chosen order.
+export function pickedFiles(current, items, limits = uploadLimits) {
+  const files = [...current];
+  let first, skipped = 0;
+  for (const file of items) {
+    const problem = filesIssue([...files, file], limits);
+    if (!problem) files.push(file);
+    else {
+      skipped++;
+      first ||= { name: String(file?.name || '').slice(0, 60), problem };
+    }
+  }
+  const issue = first ? tr('Added {0}, skipped {1}. {2} · {3}', files.length - current.length, skipped, first.name, first.problem) : '';
+  return { files, issue };
+}
+
 export function fileSize(size) {
   if (size < 1024) return size + ' B';
   if (size < MIB) return Math.ceil(size / 1024) + ' KiB';
