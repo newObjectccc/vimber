@@ -65,6 +65,18 @@ export VIMBER_LINUX_DIR="$PWD/../linux"
 
 在同一 Shell 执行下面的演练或正式打包命令。脚本先核对各架构的 Linux 清单，再生成统一的 `SHA256SUMS.txt`。验证全部摘要，并与可信构建机上的原文件比对。Apple 签名和公证只覆盖 Mac 应用。完整版和随附的 tmux 仅供 Apple 芯片使用。标注 Intel 真机验证前需在 Intel 设备上运行。
 
+## 仅发布 Linux 与 Windows WSL 2 安装包
+
+在干净的 Apple 芯片 Mac 发布检出中，使用上面的 `VIMBER_LINUX_DIR` 汇总已测试的产物。每种架构都需要完整的 DEB、RPM、tar 包和 WSL 2 ZIP。脚本同时生成插件开发包、许可文件和校验清单。
+
+```sh
+tag="v$(node -p 'require("./app/package.json").version')"
+node scripts/macos-release.mjs linux release
+node scripts/macos-release.mjs verify-linux release "$tag"
+```
+
+进入下方 GitHub 发布步骤，把两处 `verify` 都改为 `verify-linux`。这个模式会逐字节核对 WSL 内的 DEB 与安装脚本，拒绝任何 Mac 包。只要发行包含 Mac 应用，就必须使用下方签名、公证和 `verify` 流程。
+
 ## 2. 本机演练
 
 在仓库根目录运行，输出目录必须不存在。脚本重新构建发行二进制，复制到新目录，核对驱动，附上声明，签名后压缩并解压复核。不要用测试构建替代这一步。
@@ -103,7 +115,7 @@ node scripts/macos-release.mjs verify release "$tag"
 
 ## 4. GitHub Release
 
-把 `-full-arm64.zip` 下载放在发行说明最前面，列出校验值、适用硬件、插件版本和[首次使用步骤](guides/zh/start.md)。宣传在线安装前，两个插件仓库需各自发布带签名安装包的正式版，再从发行包实测无需 GitHub 凭据的 `:plugins` 下载和 `u` 更新检查。
+如有完整版，把 `-full-arm64.zip` 下载放在发行说明最前面，列出校验值、适用硬件、插件版本和[首次使用步骤](guides/zh/start.md)。宣传在线安装前，两个插件仓库需各自发布带签名安装包的正式版，再从发行包实测无需 GitHub 凭据的 `:plugins` 下载和 `u` 更新检查。
 
 确认已登录预期发布账号、远端仓库和标签均正确。由维护者单独建立并推送对应已验收提交的 `vX.Y.Z` 标签。创建草稿前确认本次检出的提交与该标签一致，重新检查 `release/`，只上传验证过的目录。以下步骤需要发布权限，只有决定公开该版本时才执行。
 

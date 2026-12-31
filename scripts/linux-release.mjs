@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { notices } from './notices.mjs';
-import { desktopFiles, linuxArch } from './desktop-files.mjs';
+import { desktopFiles, linuxArch, wslInstallers } from './desktop-files.mjs';
 
 // Build on the target architecture. A host build used with --target can
 // accidentally mix WebKit or OpenSSL versions from two distributions.
@@ -82,10 +82,8 @@ try {
   // WSL uses exactly the tested Debian package. Bind the installer to its
   // digest and keep all Linux paths out of the Windows command interpreter.
   copyFileSync(deb,join(windows,names.deb));
-  const template = name => text(join(root,'scripts/windows',name)).replaceAll('\r\n','\n');
-  writeFileSync(join(windows,'Install-Vimber.cmd'),template('Install-Vimber.cmd').replaceAll('\n','\r\n'));
-  writeFileSync(join(windows,'Install-Vimber.sh'),template('Install-Vimber.sh')
-    .replace('@PACKAGE@',names.deb).replace('@SHA256@',sha(deb)).replace('@ARCH@',arch));
+  for (const [name,content] of Object.entries(wslInstallers(arch,names.deb,sha(deb))))
+    writeFileSync(join(windows,name),content);
   run('bash',['-n',join(windows,'Install-Vimber.sh')]);
   run('zip',['-qX',join(bundle,names.windows),...readdirSync(windows).sort()],{cwd:windows});
   run('unzip',['-tq',join(bundle,names.windows)]);

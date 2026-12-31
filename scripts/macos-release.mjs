@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { notices } from './notices.mjs';
-import { desktopFiles, linuxArch } from './desktop-files.mjs';
+import { desktopFiles, linuxArch, wslInstallers } from './desktop-files.mjs';
 import { buildTmux, runtime, verifyTmux } from './macos-tmux.mjs';
 import { verifyDriver } from '../app/src/plugins/official/catalog.js';
 
@@ -19,16 +19,17 @@ const read = path => readFileSync(path,'utf8');
 const config = JSON.parse(read(join(app,'src-tauri/tauri.conf.json')));
 const { version } = config;
 const [mode,target,...extra] = process.argv.slice(2);
-const check = mode === 'verify' || mode === 'verify-local';
+const check = ['verify','verify-local','verify-linux'].includes(mode);
+const linuxOnly = mode === 'linux' || mode === 'verify-linux';
 const local = mode === 'local' || mode === 'verify-local';
 const env = process.env;
 const team = env.VIMBER_TEAM_ID;
 const identity = env.VIMBER_DEVELOPER_ID;
 const profile = env.VIMBER_NOTARY_PROFILE;
 
-if (!['local','public','verify','verify-local'].includes(mode) || !target ||
-    (check ? extra.length !== 1 : ![0,2].includes(extra.length)))
-  throw Error(tr('macos-release.mjs local|public <new-folder> [driver driver] or verify|verify-local <folder> <vX.Y.Z>', 'macos-release.mjs local|public <新目录> [驱动包 驱动包] 或 verify|verify-local <目录> <v版本号>'));
+const argCounts = check ? [1] : linuxOnly ? [0] : [0,2];
+if ((!check && !['local','public','linux'].includes(mode)) || !target || !argCounts.includes(extra.length))
+  throw Error(tr('macos-release.mjs local|public <new-folder> [driver driver], linux <new-folder> or verify|verify-local|verify-linux <folder> <vX.Y.Z>', 'macos-release.mjs local|public <新目录> [驱动包 驱动包]、linux <新目录> 或 verify|verify-local|verify-linux <目录> <v版本号>'));
 assert.equal(process.platform,'darwin',tr('Requires macOS', '仅支持 macOS'));
 assert.equal(process.arch,'arm64',tr('This release script requires Apple silicon', '当前发行脚本只覆盖 Apple 芯片的 Mac'));
 assert.equal(JSON.parse(read(join(app,'package.json'))).version,version,tr('Desktop versions differ', '桌面版本不一致'));
@@ -37,7 +38,8 @@ const cargoVersion = read(join(app,'src-tauri/Cargo.toml')).split('[dependencies
   .match(/^version\s*=\s*"([^"]+)"/m)?.[1];
 assert.equal(cargoVersion,version,tr('Rust and desktop versions differ', 'Rust 和桌面版本不一致'));
 if (check) assert.equal(extra[0],'v'+version,tr('Tag and app versions differ', '标签与应用版本不一致'));
-if (!local) {
+if (mode === 'linux') assert.ok(env.VIMBER_LINUX_DIR,'Set VIMBER_LINUX_DIR');
+if (!local && !linuxOnly) {
   assert.match(team || '',/^[A-Z0-9]{10}$/,tr('Set VIMBER_TEAM_ID', '必须设置 VIMBER_TEAM_ID'));
   if (!check) {
     assert.ok(identity?.startsWith('Developer ID Application: ') && identity.endsWith('('+team+')'),
@@ -118,8 +120,10 @@ function build() {
   // Tauri's automatic signing would run before our drivers and notices are sealed.
   for (const k of Object.keys(buildEnv)) if (k.startsWith('APPLE_')) delete buildEnv[k];
   mkdirSync(base);
-  bundle('arm64',packs);
-  if (env.VIMBER_WITH_INTEL === '1') bundle('x86_64',[]);
+  if (!linuxOnly) {
+    bundle('arm64',packs);
+    if (env.VIMBER_WITH_INTEL === '1') bundle('x86_64',[]);
+  }
   if (env.VIMBER_LINUX_DIR) {
     const dir = resolve(env.VIMBER_LINUX_DIR);
     for (const arch of Object.keys(linuxArch)) {
@@ -196,21 +200,53 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   run('ditto',['-x','-k','--norsrc','--noextattr',path,dir]);
   return join(dir,top);
 }
+function verifyLinux(dir,arch) {
+  const { deb, rpm, tar, windows } = desktopFiles(version,arch);
+  const path = join(dir,deb);
+  const installers = wslInstallers(arch,deb,digest(path));
+  // Never run the downloaded installer. Compare the three ZIP entries in
+  // memory to the standalone DEB and the scripts generated from this tag.
+  run('python3',['-c',`
+import json, pathlib, stat, sys, zipfile
+deb, rpm, tar, windows = map(pathlib.Path, sys.argv[1:5])
+for path, magic in [(deb, b'!<arch>\\n'), (rpm, bytes.fromhex('edabeedb')), (tar, bytes.fromhex('1f8b'))]:
+    with path.open('rb') as f:
+        if f.read(len(magic)) != magic:
+            raise ValueError("Invalid package format: " + path.name)
+expected = {name: text.encode() for name, text in json.loads(sys.argv[5]).items()}
+expected[deb.name] = deb.read_bytes()
+with zipfile.ZipFile(windows) as z:
+    if sorted(z.namelist()) != sorted(expected):
+        raise ValueError("Unexpected WSL ZIP inventory")
+    for item in z.infolist():
+        content = expected[item.filename]
+        if (stat.S_IFMT(item.external_attr >> 16) not in (0,stat.S_IFREG)
+            or item.file_size != len(content) or z.read(item) != content):
+            raise ValueError("WSL package or installer mismatch: " + item.filename)
+`,path,join(dir,rpm),join(dir,tar),join(dir,windows),JSON.stringify(installers)]);
+  console.log('✓',deb,rpm,tar,windows);
+}
 function verify(dir) {
-  const files = [appZip(false),kitZip,...licenses];
-  if (existsSync(join(dir,appZip(true)))) files.push(appZip(true));
-  if (existsSync(join(dir,appZip(false,'x86_64')))) files.push(appZip(false,'x86_64'));
-  for (const arch of Object.keys(linuxArch)) {
-    const group = Object.values(desktopFiles(version,arch));
-    if (group.some(name=>existsSync(join(dir,name)))) files.push(...group);
+  const files = [kitZip,...licenses];
+  // A Linux-only release has a closed inventory. Never admit a Mac ZIP
+  // without the normal Developer ID, notarization and metadata checks.
+  if (!linuxOnly) {
+    files.push(appZip(false));
+    if (existsSync(join(dir,appZip(true)))) files.push(appZip(true));
+    if (existsSync(join(dir,appZip(false,'x86_64')))) files.push(appZip(false,'x86_64'));
   }
+  const arches = Object.keys(linuxArch).filter(arch =>
+    Object.values(desktopFiles(version,arch)).some(name => existsSync(join(dir,name))));
+  if (linuxOnly) assert.ok(arches.length,'No Linux packages found');
+  for (const arch of arches) files.push(...Object.values(desktopFiles(version,arch)));
   assert.deepEqual(readdirSync(dir).sort(),[...files,sums].sort(),tr('Missing or extra release files', '发行文件不完整或存在额外文件'));
   for (const f of [...files,sums]) {
     const info = lstatSync(join(dir,f));
-    assert.ok(info.isFile() && info.size <= 100*1024*1024,tr('Invalid file type or size · ', '文件类型或大小不符 ')+f);
+    assert.ok(info.isFile() && info.size > 0 && info.size <= 100*1024*1024,tr('Invalid file type or size · ', '文件类型或大小不符 ')+f);
   }
   assert.equal(read(join(dir,sums)),checksum(dir,files),tr('Downloaded checksums do not match', '下载校验值不匹配'));
   for (const f of licenses) assert.equal(read(join(dir,f)),read(join(root,f)));
+  for (const arch of arches) verifyLinux(dir,arch);
   const kit = unpack(join(dir,kitZip),kitName);
   const expectedKit = join(temp,'expected');
   run(process.execPath,['plugins/kit.mjs',expectedKit],{cwd:app});
@@ -252,7 +288,8 @@ try {
   if (!check) build();
   verify(check ? out : base);
   if (!check) renameSync(base,out);
-  console.log('✓',local ? tr('For local testing only', '仅供本机测试') : tr('Verified Developer ID and notarization', '已核对 Developer ID 和公证'),out);
+  console.log('✓',linuxOnly ? tr('Verified Linux and WSL 2 packages', '已核对 Linux 和 WSL 2 安装包')
+    : local ? tr('For local testing only', '仅供本机测试') : tr('Verified Developer ID and notarization', '已核对 Developer ID 和公证'),out);
 } finally {
   rmSync(temp,{recursive:true,force:true});
 }

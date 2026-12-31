@@ -28,7 +28,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/download"
-      - name: Verify Apple signatures, notarization, drivers and kit
+      - name: Verify packages, plugin kit and any signed Mac apps
         env:
           VIMBER_TEAM_ID: ${{ vars.VIMBER_TEAM_ID }}
-        run: node scripts/macos-release.mjs verify "$RUNNER_TEMP/download" "$GITHUB_REF_NAME"
+        run: |
+          dir="$RUNNER_TEMP/download"
+          mode=verify
+          prefix="$dir/Vimber-${GITHUB_REF_NAME#v}"
+          if [[ ! -e "$prefix-arm64.zip" && ( -f "$prefix-linux-amd64.deb" || -f "$prefix-linux-arm64.deb" ) ]]; then
+            mode=verify-linux
+          fi
+          node scripts/macos-release.mjs "$mode" "$dir" "$GITHUB_REF_NAME"

@@ -61,6 +61,18 @@ export VIMBER_LINUX_DIR="$PWD/../linux"
 
 Use the local or public Mac commands below in the same shell. The packager checks each Linux manifest before producing one combined `SHA256SUMS.txt`. Verify all checksums and compare the Linux files against the trusted build output. Apple signing and notarization apply only to the Mac apps. Full and its bundled tmux are Apple silicon only. Test an Intel build on Intel hardware before claiming native hardware coverage.
 
+## Publish only Linux and Windows WSL 2 packages
+
+On a clean Apple silicon checkout, use `VIMBER_LINUX_DIR` from the previous step to collect the tested builds. Each architecture needs a complete set of DEB, RPM, tar and WSL 2 ZIP files. The script also prepares the plugin kit, notices and checksum manifest.
+
+```sh
+tag="v$(node -p 'require("./app/package.json").version')"
+node scripts/macos-release.mjs linux release
+node scripts/macos-release.mjs verify-linux release "$tag"
+```
+
+Continue to the GitHub steps below and use `verify-linux` in place of `verify` for both checks. This mode compares the embedded DEB and installer scripts byte for byte and rejects all Mac archives. A release containing a Mac app always requires the signing, notarization and `verify` steps below.
+
 ## Rehearse locally
 
 At the repository root choose a new output directory. The script rebuilds, copies, checks optional drivers, adds notices, signs locally, compresses and verifies the extracted result.
@@ -101,7 +113,7 @@ Omit both package paths for a standalone release. Public mode submits to Apple, 
 
 The maintainer verifies the account, repository and reviewed commit, then separately creates and pushes the matching `vX.Y.Z` tag. Confirm the checked-out commit matches before creating a draft.
 
-Put the `-full-arm64.zip` download first in the notes, alongside its checksum, supported hardware, plugin versions and [first steps](guides/en/start.md). Publish signed plugin assets in their own repositories under stable version tags before advertising online installation. Test both `:plugins` downloads and `u` checks from the distributed build without GitHub credentials.
+When shipping Full, put the `-full-arm64.zip` download first in the notes, alongside its checksum, supported hardware, plugin versions and [first steps](guides/en/start.md). Publish signed plugin assets in their own repositories under stable version tags before advertising online installation. Test both `:plugins` downloads and `u` checks from the distributed build without GitHub credentials.
 
 ```sh
 set -e
