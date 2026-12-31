@@ -4,9 +4,51 @@
 
 [English](README.md) · [系统要求](#系统要求与依赖) · [安装](#安装桌面版) · [插件](#安装和更新插件) · [截图](#桌面截图) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
 
-<a name="demo"></a>**36 秒演示** · 小票上，9 美分怎么变成了 10 美分？看四个 Codex 会话如何分工修复。
+<a name="demo"></a>**同名的两张照片** · 28 秒
+
+导入两张同名照片，相册里怎么只剩一张？看七个会话如何共用一份 Markdown 共识，修复导入逻辑，再用测试确认两张照片都在。
+
+https://github.com/user-attachments/assets/9a8798bd-24f5-4d90-8071-e129fcb008a4
+
+**更多演示** · 展开标题即可观看
+
+<details>
+<summary><strong>从会话跳到代码</strong> · 键盘操作 · 19 秒</summary>
+
+按 `⌘K` 从 21 个会话中找到修复记录，再按 `Space g` 打开 Codediff，查看代码和测试改动。
+
+https://github.com/user-attachments/assets/0644beaa-b79b-49aa-b6e0-65461c1f4dd3
+
+</details>
+
+<details>
+<summary><strong>蓝调时刻</strong> · HTML 预览 · 24 秒</summary>
+
+先在终端画出东京塔的轮廓。按 `⌘P` 在会话旁预览相册封面，再展开看完整的城市天际线。
+
+https://github.com/user-attachments/assets/9cd7775b-2d04-452f-a338-ae67db23c21d
+
+</details>
+
+<details>
+<summary><strong>东京塔，从像素到夜景</strong> · 竖屏短片 · 18 秒</summary>
+
+从像素草图到万家灯火，看看同一张封面如何适应窄屏预览。
+
+https://github.com/user-attachments/assets/d941b20a-6668-4f83-9808-d660228d9469
+
+</details>
+
+<details>
+<summary><strong>9 美分怎么变成了 10 美分？</strong> · 四个 Codex 会话 · 36 秒</summary>
+
+看四个 Codex 会话如何分工排查并修复小票上的金额舍入问题。
 
 https://github.com/user-attachments/assets/ef12e318-b0e5-4eb7-aaf2-31ff20c9fa4e
+
+</details>
+
+*相册演示使用独立示例项目，会话内容经过编排。测试结果、Git 差异和 HTML 预览均来自本地实际运行。*
 
 我最初写 Vimber 是给自己用的。我习惯了 Vim，切换项目、看 Agent 的进度、回一句话，都希望双手能一直留在键盘上。
 

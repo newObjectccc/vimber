@@ -4,9 +4,51 @@
 
 [简体中文](README.zh-CN.md) · [Requirements](#system-requirements) · [Install](#install-the-desktop-app) · [Plugins](#install-and-update-plugins) · [Screenshots](#desktop-screenshots) · [Handbook](guides/README.md) · [Themes](#twelve-themes) · [Pocket](#continue-on-a-phone-or-tablet) · [Build a plugin](#build-a-plugin)
 
-<a name="demo"></a>**36-second demo** · Watch four Codex sessions fix a receipt that rounds 9¢ up to 10¢.
+<a name="demo"></a>**Two photos, one filename** · 28s
+
+Only one photo made it into the album. Follow seven sessions as they use a shared Markdown brief to fix the import and verify that both photos appear.
+
+https://github.com/user-attachments/assets/9a8798bd-24f5-4d90-8071-e129fcb008a4
+
+**More demos** · Expand a title to watch
+
+<details>
+<summary><strong>From a session to the diff</strong> · Keyboard shortcuts · 19s</summary>
+
+Find the fix among 21 sessions with `⌘K`, then press `Space g` to review the code and tests in Codediff.
+
+https://github.com/user-attachments/assets/0644beaa-b79b-49aa-b6e0-65461c1f4dd3
+
+</details>
+
+<details>
+<summary><strong>Blue Hour</strong> · HTML preview · 24s</summary>
+
+Start with a sketch of Tokyo Tower in the terminal. Press `⌘P` to preview the album cover beside the session, then expand it to reveal the skyline.
+
+https://github.com/user-attachments/assets/9cd7775b-2d04-452f-a338-ae67db23c21d
+
+</details>
+
+<details>
+<summary><strong>Tokyo Tower at dusk</strong> · Vertical cut · 18s</summary>
+
+Watch the same cover adapt to a narrow preview, from the first pixels to the city lights.
+
+https://github.com/user-attachments/assets/d941b20a-6668-4f83-9808-d660228d9469
+
+</details>
+
+<details>
+<summary><strong>Why did 9¢ become 10¢?</strong> · Four Codex sessions · 36s</summary>
+
+Watch four Codex sessions track down and fix a rounding error on a receipt.
 
 https://github.com/user-attachments/assets/8f4fefbf-06ea-438e-a3ce-2e390d6a774f
+
+</details>
+
+*The album demos use scripted sessions in a sample project. The test results, Git diffs and HTML previews come from local runs.*
 
 I built Vimber for myself. I’m a Vim user, and I wanted to keep both hands on the keyboard while switching projects, checking on an agent, or typing a quick reply.
 
