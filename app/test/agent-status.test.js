@@ -153,10 +153,11 @@ test('terminal startup screens distinguish sign-in and animated idle from actual
 });
 
 test('quoted buttons and example menus cannot replace a completed turn or an error', () => {
+  const review = "Hooks need review\n  1 hook is new or changed.\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip";
   for (const [agent, event] of [
     ['codex', 'task_complete'], ['claude', 'Stop'], ['pi', 'Stop'], ['grok', 'task_complete'], ['droid', 'Stop'],
   ]) {
-    for (const text of ['Update now', '推荐把按钮命名为「立即更新」。', 'Hooks need review',
+    for (const text of ['Update now', '推荐把按钮命名为「立即更新」。', 'Hooks need review', review,
       'The example text is Do you want to proceed?', '› 1. Update now\n  2. Skip\n  enter continue · esc skip']) {
       const transcript = text + '\n────────────\n› Ask Codex\n────────────\n  ? for shortcuts';
       assert.equal(read(agent, event, transcript).status, 'done', agent + ' ' + text);
@@ -166,6 +167,7 @@ test('quoted buttons and example menus cannot replace a completed turn or an err
     assert.equal(read(agent, event, 'Hooks need review').status, 'done');
   }
   for (const event of [null, 'task_complete']) {
+    assert.equal(read('codex', event, review).detail, '请核对 Hook');
     assert.equal(read('codex', event, 'Hooks need review\n1 hook is new or changed.\n› 1. Review hooks').detail, '请核对 Hook');
     assert.equal(read('codex', event, '› 1. Update now\n  2. Skip\n  enter continue · esc skip').detail, '版本提示');
     assert.equal(read('codex', event, '› 1. 立即更新\n  2. 跳过\n  按回车确认 · Esc 跳过').detail, '版本提示');

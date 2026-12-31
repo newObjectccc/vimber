@@ -4,7 +4,7 @@ import { terminalTurn } from './terminal-turns.js';
 // the ability to resume are independent. Screen matching is only a fallback.
 const ASKING_TOOLS = /^(AskUser|AskUserQuestion|ExitPlanMode|ExitSpecMode)$/i;
 const APPROVAL = /Do you want to (proceed|make this edit|create|run)|Would you like to (run|apply|make)|Allow command\?|Press enter to confirm|\(y\/n\)|\[y\/N\]|❯ 1\. Yes|是否(?:允许|批准|执行|继续)|允许(?:执行|运行|此操作)|确认执行/i;
-const MENU = /^(?:enter (?:select|continue) · esc\b|按回车(?:选择|确认)|回车确认.*取消)/i;
+const MENU = /^(?:enter (?:select|continue|confirm) · esc\b|按回车(?:选择|确认)|回车确认.*取消)/i;
 const TRUST = /trust this (?:project )?folder|trust parent folder|Do you trust|是否信任|信任此目录/i;
 const LOGIN = /please log ?in with your factory account|select (?:a |your )?login method|sign in (?:with|to) (?:chatgpt|claude|a factory custom deployment)|选择登录方式/i;
 const SETUP = /(?:press )?enter to (?:confirm|continue|start)|choose the text style|select (?:a |your )?theme|按回车(?:键)?继续/i;

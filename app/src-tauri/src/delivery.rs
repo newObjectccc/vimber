@@ -239,6 +239,7 @@ fn dialog_controls(lower: &str) -> bool {
         "tab:next option",
         "enter select",
         "enter continue",
+        "enter confirm · esc",
         "(y/n)",
         "[y/n]",
         "1. yes",
@@ -806,7 +807,7 @@ mod tests {
                 assert!(empty_input(agent, &framed(text, prompt)), "{agent} {text}");
                 assert!(echo_matches(agent, &framed(text, &format!("{prompt}hello")), "hello"));
             }
-            for control in ["Do you want to proceed?\n❯ 1. Yes", "enter select · esc back",
+            for control in ["Do you want to proceed?\n❯ 1. Yes", "enter select · esc back", "enter confirm · esc skip",
                 "按回车确认 · Esc 取消", "esc to interrupt", "Allow command? (y/n)", "Enter to confirm"] {
                 assert!(!empty_input(agent, &framed(control, prompt)), "{agent} {control}");
                 assert!(!echo_matches(agent, &framed(control, &format!("{prompt}hello")), "hello"));
