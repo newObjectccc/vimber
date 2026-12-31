@@ -216,7 +216,15 @@ test('a live terminal approval needs an answer, even if the previous event was W
 const kimiEditor = '\n╭──────────────╮\n│ >            │\n╰──────────────╯\ncontext: 20%';
 const geminiEditor = '\n  ? for shortcuts\n  ────\n  Shift+Tab to accept edits\n  ▄▄▄▄▄▄\n  >   Type your message or @path/to/file\n  ▀▀▀▀▀▀';
 const zcodeEditor = '\n╭─ Build ────╮\n│ Type a prompt │\n╰────────────╯';
+const crushEditor = '\n  > Ready!\n  :::\n  :::\n  tab focus chat • ctrl+p commands • ctrl+l models • ctrl+c quit';
+const aiderEditor = '\n───────────────\n>';
 for (const [agent, ready, busy, reply, cancelled, rejected] of [
+  ['aider', 'Repo-map: disabled' + aiderEditor, '> hi\n   █░   Waiting for local/model',
+    '> hi\nOK\nTokens: 684 sent, 4 received. Cost: $0.00011 message, $0.00011 session.' + aiderEditor,
+    '> hi\n^C again to exit' + aiderEditor, '> hi\nlitellm.AuthenticationError: invalid api key' + aiderEditor],
+  ['crush', '◇ Fixture model\nctrl+p commands • ctrl+l models', '> Working!\n esc cancel • tab focus chat • ctrl+p commands',
+    ' │ hi\n  OK\n  ◇ Fixture model 4s ──────────' + crushEditor,
+    ' │ hi\n   Canceled' + crushEditor, ' │ hi\n   ERROR  API Error\n   invalid api key' + crushEditor],
   ['kimi', 'No session yet' + kimiEditor, '❯ hi\n🌕 · Tip: ! to run a shell command' + kimiEditor,
     '❯ hi\n● OK\nWorked for 5s · done 9:09 AM' + kimiEditor, '❯ hi\nInterrupted by user' + kimiEditor,
     'Error: [provider.auth_error] invalid api key' + kimiEditor],
@@ -267,7 +275,7 @@ for (const [agent, ready, busy, reply, cancelled, rejected] of [
     const blank = agentState(card, snap, now, '', card);
     const restored = agentState(card, snap, now, reply, card, blank);
     assert.equal(restored.status, 'idle');
-    const partial = reply.split(/╭─|\? for shortcuts/)[0];
+    const partial = reply.split(/╭─|\? for shortcuts|─{4,}|> Ready!/)[0];
     assert.notEqual(agentState(card, snap, now, partial, card, restored).status, 'done');
     const start = agentState(card, snap, now, ready, card);
     assert.equal(agentState(card, snap, now, reply, card, start).status, 'done');

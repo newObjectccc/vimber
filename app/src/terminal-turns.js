@@ -1,7 +1,41 @@
 // These terminals have no per-launch completion hook. Match their live UI,
 // including the editor, never a timeout or just the end of screen activity.
 // Only keep the last observation on the in-memory snapshot, not in the layout.
+function aiderFrame(lines) {
+  if (/^ *[█░]+ +Waiting for \S/.test(lines.at(-1))) return { active: true };
+  if (lines.at(-1) !== '>') return {};
+  const body = lines.filter(l => l.trim());
+  if (!/^─{4,}$/.test(body.at(-2))) return {};
+  // Token statistics appear before returning to the prompt. An older
+  // response must not complete a rejected or interrupted request.
+  const last = body.slice(0, -2).findLastIndex(l => /^(?:> |Tokens: |litellm\.\w+Error:|\^C again to exit)/.test(l));
+  const row = body[last] || '';
+  if (/^litellm\.\w+Error:/.test(row)) return { error: row };
+  if (row.startsWith('^C again to exit')) return { interrupted: true };
+  if (/^Tokens: [\d,.]+k? sent, [1-9][\d,.]*k? received\./i.test(row)) return { key: row };
+  return { ready: last < 0 };
+}
+
+function crushFrame(lines, tail) {
+  const footer = lines.at(-1);
+  if (/esc cancel [·•]/i.test(footer) && /ctrl\+p commands/i.test(footer)) return { active: true };
+  if (!/tab focus chat.*ctrl\+p commands/.test(footer)) {
+    if (/ctrl\+p commands.*ctrl\+l models/.test(footer) && lines.some(l => /^ *◇ /.test(l))) return { ready: true };
+    return /^ *ERROR +/.test(footer) && /:::/m.test(tail) ? { error: footer } : {};
+  }
+  // The sidebar shows the model too. Only the reply footer includes a
+  // duration and a rule. Ignore the changing tips in the input field.
+  const completed = /^ *◇ +.{1,128}? +(?:[\d.]+(?:ms|[hms]) *){1,3}─{3}/;
+  const last = lines.findLastIndex(l => completed.test(l) || /^ *(?:│ +\S|ERROR +API Error|Canceled\b)/.test(l));
+  const row = lines[last] || '';
+  if (/^ *ERROR +API Error/.test(row)) return { error: lines.slice(last, last + 3).join(' ') };
+  if (/^ *Canceled\b/.test(row)) return { interrupted: true };
+  return { key: row.match(completed)?.[0], ready: last < 0 };
+}
+
 function frame(agent, lines, tail) {
+  if (agent === 'aider') return aiderFrame(lines);
+  if (agent === 'crush') return crushFrame(lines, tail);
   if (agent === 'zcode') {
     if (/esc to interrupt/i.test(tail) && /Type to queue input/i.test(tail)) return { active: true };
     if (!/│[ \t]*Type a prompt\b/i.test(tail)) return {};
@@ -39,7 +73,7 @@ function frame(agent, lines, tail) {
 }
 
 export function terminalTurn(card, lines, tail, previous, now) {
-  if (!['kimi', 'gemini', 'zcode'].includes(card.agent)) return;
+  if (!['kimi', 'gemini', 'zcode', 'aider', 'crush'].includes(card.agent)) return;
   const prior = previous?.terminalTurn;
   const sample = frame(card.agent, lines, tail);
   // undefined = no editor observed. null = observed a fresh, empty editor.

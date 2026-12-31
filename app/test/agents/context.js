@@ -43,6 +43,16 @@ async function run() {
   };
 
   const ready = async card => {
+    if (card.agent === 'crush') {
+      await until(() => /Choose a Model|Fixture model/.test(term.text()), 'Crush fixture');
+      await log('prepareCrush', card.id);
+      await until(() => /◇ Fixture model/.test(term.text()) && /ctrl\+p commands/.test(term.text()), 'Crush ready');
+      return wait(600);
+    }
+    if (card.agent === 'aider') {
+      await until(() => term.text().includes('Repo-map:'), 'Aider ready', 35000);
+      return wait(600);
+    }
     const input = /Type your message|Type a prompt|Ask anything|Ask Codex|输入消息|No session yet|auto mode on|\/ (for )?commands|\(fixture\)/;
     for (let i = 0; i < 150; i++) {
       const text = term.text();

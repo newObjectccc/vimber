@@ -91,14 +91,15 @@ max_context_size = 120000
 
 def prepare_tui(app, leg):
     # Only the temporary desktop's tmux server and the empty fixture project.
-    assert app.socket.startswith('vc-test-') and app.home.name.startswith('vc-relay-')
+    assert app.socket.startswith('vc-test-') and app.home.name.startswith(('vc-relay-', 'vc-context-'))
     assert leg['agent'] in ('kimi','crush') and leg['card'] in app.panes()
     target = '=vc-' + leg['card'] + ':'
     def tm(*args):
         return subprocess.check_output([*app.tmux, *args], env=app.env, text=True, timeout=3)
     for _ in range(14):
         output = tm('capture-pane', '-p', '-t', target)
-        if 'Trust this folder?' in output and '工程 with spaces' in output:
+        trust = 'Trust this folder?' in output or ('Trust this project?' in output and 'Trust and continue' in output)
+        if trust and '工程 with spaces' in output:
             tm('send-keys', '-t', target, 'Enter')
         elif 'Choose a Model' in output and 'Fixture model' in output:
             tm('send-keys', '-t', target, 'Enter')
@@ -132,7 +133,7 @@ def handle(data, root, rounds, sent):
     script = directory / (role + '.sh')
     assert script.is_file() and not script.is_symlink()
     # Copilot treats absolute executables as additional directory reads.
-    executable = 'sh' if 'write_bash' in tools else '/bin/sh'
+    executable = 'sh' if 'write_bash' in tools or 'read_bash' in tools else '/bin/sh'
     cmd = shlex.join([executable, str(script)])
     match = re.search(r'第 (\d+)/3 轮 · (执行|验收)。.*?report ([a-f0-9]{16}) CODE', text, re.S)
     if match:

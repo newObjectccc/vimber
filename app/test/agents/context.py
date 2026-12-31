@@ -21,8 +21,8 @@ from run import APP, HERE, Desktop, script, temporary_home
 
 FILES = ("opencode", "mimo")  # reread the linked files themselves
 SETUP = ("kimi", "gemini", "zcode")  # need the hook from the README
-TERMINALS = ("qwen", "copilot", *FILES, *SETUP)
-CLIS = ("claude", "pi", "codex", *TERMINALS)
+CLIS = ("claude", "pi", "codex", "qwen", "copilot", *FILES, *SETUP)
+TERMINALS = ("qwen", "copilot", *FILES, *SETUP, "aider", "crush")
 OWN = "OWN-INSTRUCTION-OF-THE-USER"
 ONE, TWO, HEAD, TAIL = "MARK-ONE", "MARK-TWO", "LONG-HEAD", "LONG-TAIL"
 
@@ -89,6 +89,17 @@ def configure(agent, home, env, server):
         path = home / ".config" / relay_inbox.REAL[agent] / (relay_inbox.REAL[agent] + ".json")
         (home / "own.md").write_text(OWN)
         path.write_text(json.dumps(dict(json.loads(path.read_text()), instructions=[str(home / "own.md")])))
+    elif agent == "crush":
+        path = home / ".config/crush/crush.json"
+    elif agent == "aider":
+        # Avoid a network fetch for model prices inside our offline test.
+        cache = home / ".aider/caches/model_prices_and_context_window.json"
+        cache.parent.mkdir(parents=True)
+        cache.write_text('{"fixture":{}}')
+        env.update(AIDER_CHECK_UPDATE="false", AIDER_ANALYTICS_DISABLE="1",
+                   AIDER_SHOW_RELEASE_NOTES="false", LITELLM_LOCAL_MODEL_COST_MAP="True")
+        path = home / ".aider.conf.yml"
+        path.write_text("show-model-warnings: false\nsuggest-shell-commands: false\n")
     elif agent == "copilot":
         path = home / ".copilot/hooks/own.json"
         path.parent.mkdir()
@@ -185,6 +196,11 @@ def scenario(home, binary, artifacts, programs, turns=False):
         if agent == "pi":
             flags = ["--no-approve", "--no-extensions", "--no-skills", "--no-mcp",
                      "--provider", "fixture", "--model", "fixture-model"]
+        elif agent == "crush":
+            flags = ["--data-dir", str(home / "data/crush")]
+        elif agent == "aider":
+            flags = ["--no-git", "--model", "openai/gpt-4o-mini", "--openai-api-base", proxy + "/v1",
+                     "--openai-api-key", "test-only"]
         if len(programs[agent]) + len(flags) == 1:
             path.symlink_to(programs[agent][0])  # the way npm installs them
         else:
@@ -217,7 +233,7 @@ def scenario(home, binary, artifacts, programs, turns=False):
             yield from tool_response("bash", {"command": command, "description": "Read the linked document"})
             return
         # Titles carry no tools. Suggestions for a next question already include the reply.
-        question = tools and f"VCA-{number}" not in json.dumps(messages(data))
+        question = (tools or (turns and number)) and f"VCA-{number}" not in json.dumps(messages(data))
         if question:
             asked[number] = data
             if turns:
@@ -234,6 +250,8 @@ def scenario(home, binary, artifacts, programs, turns=False):
                     saved[agent] = parsed(configs[agent])
                 elif agent == "copilot":
                     install(agent)
+        elif name == "prepareCrush" and turns:
+            relay_inbox.prepare_tui(app, {"agent": "crush", "card": json.loads(data)})
         elif name == "model" and turns:
             action = json.loads(data)
             server.status = 401 if action == "reject" else 200
@@ -289,7 +307,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, default=APP / "src-tauri/target/release/vim-canvas")
     parser.add_argument("--artifacts", type=Path)
-    parser.add_argument("--only", nargs="+", choices=CLIS)
+    parser.add_argument("--only", nargs="+", choices=(*CLIS, "aider", "crush"))
     parser.add_argument("--turns", action="store_true",
                         help="test terminal errors, background replies, unread navigation and restart")
     parser.add_argument("--cli", action="append", default=[], metavar="NAME=COMMAND",
@@ -298,6 +316,8 @@ if __name__ == "__main__":
     options.only = options.only or (TERMINALS if options.turns else CLIS)
     if options.turns and not set(options.only).issubset(TERMINALS):
         parser.error("--turns supports " + ", ".join(TERMINALS))
+    if not options.turns and not set(options.only).issubset(CLIS):
+        parser.error("Aider and Crush support --turns only")
     if options.artifacts:
         options.artifacts.mkdir(parents=True, exist_ok=True)
     commands = {name: shlex.split(command) for name, command in (item.split("=", 1) for item in options.cli)}

@@ -10,13 +10,12 @@ import shlex
 import shutil
 import sqlite3
 import subprocess
-import tempfile
 from pathlib import Path
 
 import relay_inbox
 from linear import seed
 from provider import setup, TEXT
-from run import APP, HERE, Desktop, script
+from run import APP, HERE, Desktop, script, temporary_home
 
 
 LOCAL = {
@@ -286,5 +285,5 @@ if __name__ == '__main__':
     options = parser.parse_args()
     if options.artifacts:
         Path(options.artifacts).mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='vc-relay-') as tmp:
-        scenario(Path(tmp).resolve(), options)
+    with temporary_home('vc-relay-') as home:
+        scenario(home, options)
