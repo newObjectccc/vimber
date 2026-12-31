@@ -51,6 +51,10 @@ open src-tauri/target/release/bundle/macos/Vimber.app
 
 卡片上的「未读 · 3 分钟前」从最近一次回复完成时算起，悬停可看具体时间。优先采用 CLI 的完成时间，缺少时间戳时按首次观察到状态变为「本轮结束」的时间估算。终端长时间安静不会触发未读。
 
+- Codex、Claude Code、Droid、Pi、Grok Build 通过会话记录、hook 或扩展报告轮次。新开的 Qwen Code 和 GitHub Copilot 会话可通过[启动时附加的 hook](#支持共识的-cli) 报告轮次，无需先连接文档。
+- OpenCode、MiMo Code、Kimi Code、Gemini CLI、ZCode、Aider 和 Crush 通过终端里的回复标记和输入区估算完成时间。CLI 版本、主题、语言或窗口过窄可能影响识别。其他没有可识别完成信号的终端只显示活动状态。
+- 登录、目录信任、工具审批、失败和中断不会新增未读。之前没读的回复会保留。能识别回复的终端仍需按原有方式接回，自动发送和历史恢复能力不变。
+
 按 `]u`、`[u` 跨项目跳转会展开卡组，遇到已收起的卡片会把它放回画布。要保留收起状态，在「未读」列表按 `Enter` 只读查看。选中卡片、跳转或 `⌘Enter` 定位都保留未读。按 `Enter` 查看、按 `i` 成功接入或在前台跟看最新输出后，会话标为已读。重启后仍保留已读和未读状态。
 
 Codex 运行时也可能排队等你回答问题。这时同一会话会同时出现在「待处理」和「进行中」里。「待答 2」表示这个会话里有两个问题，待处理会话只计一次。进入该会话的 AGENT 模式，按 `Shift ←` 查看并回答。无需先停止任务。
@@ -424,6 +428,8 @@ Linear 随主程序提供。在 Work Station 1.5.0 中按 `s` 打开数据来源
 
 Kimi Code、Gemini CLI 和 ZCode 没有适合单次启动的选项，需要你把下面的内容加到自己的配置中。配置里已有 `hooks` 时请合并，保留原有内容。保存后另开会话。这条命令只在 Vimber 打开的对应会话中附上共识，平时使用这些 CLI 时不输出任何内容。已用 Kimi Code 2.11.1、Gemini CLI 0.74.1 和 ZCode 0.18.4 验证。
 
+Vimber 会核对提问事件下的实际命令。只在注释中写到脚本、禁用 hook 或把它放在其他事件下，都不会显示已接入。使用自定义包装脚本时，请在下次提问后核对回执。这三款 CLI 的回复识别不需要配置共识 hook。
+
 Kimi Code 加到 `~/.kimi-code/config.toml` 末尾。
 
 ```toml
@@ -623,7 +629,7 @@ Vimber 从当前终端以及能核实的本次会话近期可见回复里查找�
 - **检测范围**　启动、回到窗口、打开选择器和创建会话时会检测已知命令。选择器打开期间每 3 秒检查一次，切到其他窗口安装工具时也会更新。先查登录 Shell 的 PATH 中的绝对目录，再查 `~/.local/bin`、`~/.bun/bin`、各自的安装目录和 Devin.app 内的 CLI。悬停可看实际命令。检测不会启动候选程序、安装软件或验证登录。
 - **安装后没出现**　若安装脚本修改了 PATH，在选择器里按 `Ctrl+R` 或点击「重新检测」重新读取登录 Shell。未能读取时会保留原路径。只写在 Shell 里的别名或函数需要改成可执行文件，其他启动方式可用下方配置。
 - **DeepSeek Harness**　`dsh` 也可能是同名的分布式 Shell。自动识别要求有 DeepSeek 的包路径或启动器标记，且需先安装 `$DSH_HOME/profiles/tui`（默认 `~/.dsh/profiles/tui`）。仅有 Web 配置时不会自动打开网页。其他命名的终端配置可通过 `agents.json` 指定。
-- **终端接入**　CLI 在项目目录中使用原有终端界面，按 `⌘;` 返回画布、`i` 接回运行中的进程。进程退出后保留原卡，可另开卡片使用 CLI 自己的历史命令。状态按终端活动估计，暂不支持画布恢复历史、草稿自动发送和 MCP 创建此类会话。能否使用共识见[支持共识的 CLI](#支持共识的-cli)。草稿可复制到终端手动发送。上文列出的兼容 CLI 在 Work Station 中另有专用的首条提示与本地交接方式。
+- **终端接入**　CLI 在项目目录中使用原有终端界面，按 `⌘;` 返回画布、`i` 接回运行中的进程。进程退出后保留原卡，可另开卡片使用 CLI 自己的历史命令。部分 CLI 能标记本轮结束和未读，暂不支持画布恢复历史、草稿自动发送和 MCP 创建此类会话。能否使用共识见[支持共识的 CLI](#支持共识的-cli)。草稿可复制到终端手动发送。上文列出的兼容 CLI 在 Work Station 中另有专用的首条提示与本地交接方式。
 
 ## 自定义 agent
 
@@ -662,9 +668,12 @@ npm run test:agents                 # 可重复的本地 CLI 测试程序，覆�
 npm run test:agents -- --installed  # 额外调用 PATH 中的 claude、codex、pi、droid
 python3 -B test/agents/grok.py      # 复用上一步构建，单独运行已安装的 Grok Build，可用 --grok 指定路径
 python3 -B test/agents/context.py --artifacts ../.e2e/runs/shared-context  # 用已安装的 CLI 核对共识
+python3 -B test/agents/context.py --turns --artifacts ../.e2e/runs/terminal-turns  # 核对后台回复与未读
 ```
 
 `context.py` 需要 nvim。它使用临时 HOME、独立 tmux 和本地模拟模型，在画布上连接、修改、断开共识，每一步都向 CLI 提问，再核对 CLI 实际发出的请求。同时检查长文读取、版本过旧时的提示、本文给出的 hook 配置，以及用户自己的 CLI 配置没有被 Vimber 改动。Droid 需要登录，不在其中。没有安装的 CLI 会跳过。用 `--only qwen kimi` 选择要测的 CLI，用 `--cli "zcode=node /path/to/zcode.cjs"` 指定其他版本或启动命令。
+
+加上 `--turns` 会改测终端回复。本地模型先拒绝请求，重试时暂停回复，等返回画布后再放行。测试会重启桌面应用，核对未读时间、`]u` 跳转、`Enter` 查看、`i` 接回以及下一轮新回复。
 
 `grok.py` 使用临时 HOME、GROK_HOME、独立 tmux 和本地模拟模型，实际启动已安装的 Grok Build。覆盖复用旧 tmux 时的代理继承、手机纯文字与带图新会话、断线重试、同项目双会话、对话阅读、侧栏复制、交接草稿确认、提问与审批、移动端宿主回复、401、中断、重启恢复与历史缺失。
 

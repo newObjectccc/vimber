@@ -48,6 +48,10 @@ The top session list includes archived sessions across projects, excluding notes
 
 Click **Unread** to see sessions with a new reply. Each card counts once and shows the age of its latest completed turn, for example **Unread · 3m ago**. Hover for the completion time. Vimber uses the CLI event time when available and otherwise estimates it from a change to **Turn complete**. Idle time alone never triggers an unread reply.
 
+- Codex, Claude Code, Droid, Pi and Grok Build report turns through their hooks, extensions or session logs. New Qwen Code and GitHub Copilot sessions can also report turns through the [per-launch hooks](#clis-that-support-shared-context), even without a linked document.
+- OpenCode, MiMo Code, Kimi Code, Gemini CLI, ZCode, Aider and Crush use recognizable reply and input controls in the live terminal. Times are approximate. A different CLI version, theme, language or a narrow pane can hide those controls. Other terminals without a recognized finish signal show activity only.
+- Login, trust, tool approval and failed or interrupted requests do not create unread replies. An earlier unread reply can still be waiting. Turn detection does not enable automatic input or history restoration for a terminal-only session.
+
 Use `]u` and `[u` to jump across projects. This expands folded groups and restores archived cards. To read an archived result in place, use `Enter` in the session list. Selecting a card or locating it with `⌘Enter` keeps the reply unread. Opening it with `Enter`, connecting with `i` or following live output in the foreground marks it as read. Vimber saves this state across launches.
 
 In the sidebar enable **Sessions only** to hide notes and shared documents. Choose a quick status filter or open the filter menu. While the list has focus, `t` toggles session-only mode, `f` opens filters, `j/k` or arrows move, Enter applies and Esc cancels. Filtering does not modify projects or sessions. Use the eye to toggle project visibility, Option-click to show only one, and `:showall` to restore all. Hidden projects keep their processes and saved links. Hiding also affects [MCP access](MCP.md#scope-and-visibility).
@@ -144,6 +148,8 @@ When you open a session from the canvas, Vimber connects shared context to that 
 #### Add the hook once
 
 Kimi Code, Gemini CLI and ZCode have no suitable option for a single launch, so add the following to your own settings. If the file already has `hooks`, merge them and keep what is there. Save, then open a new session. The command only adds context in the matching session opened by Vimber. It prints nothing when you use the CLI elsewhere. Tested with Kimi Code 2.11.1, Gemini CLI 0.74.1 and ZCode 0.18.4.
+
+Vimber checks the command under the expected prompt event. A comment, a disabled hook or a different event does not connect the session. For a custom wrapper, check the receipt after your next prompt. Terminal reply detection works independently of this hook.
 
 For Kimi Code, append this to `~/.kimi-code/config.toml`.
 
@@ -279,5 +285,7 @@ VC_TEST_BINARY="$sandbox/Vimber" node test/native/language.mjs "$sandbox"
 ```
 
 To check [shared context](#clis-that-support-shared-context) with supported versions of CLIs on your PATH, run `python3 -B test/agents/context.py --binary src-tauri/target/debug/vim-canvas --artifacts "$(mktemp -d)"` with the debug build above. It needs Python 3.9 or later, tmux and Neovim. It links, edits and unlinks a document on the canvas and compares what each CLI sends to a local stand-in model, inside a temporary home folder and a private tmux server. Droid is left out because it needs a login. Use `--only qwen kimi` to choose CLIs and `--cli "zcode=node /path/to/zcode.cjs"` to test another version or command.
+
+Add `--turns` to run the terminal reply checks instead. The local model rejects the first request and holds the retry while you are on the canvas. The test checks completion, unread navigation, reading, interacting, restarting the desktop and receiving a later reply. It skips CLIs missing from PATH.
 
 See the [Pocket checks](pocket/README.md#local-regression), [MCP checks](MCP.md#test-from-the-app-directory) and [official driver checks](plugins/DRIVERS.md#native-checks) for other flows.
