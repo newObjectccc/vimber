@@ -149,3 +149,48 @@ test('vault not accessible or malformed requires explicit recovery, never specul
     client.close();
   }
 });
+
+test('a truncated legacy list suspends an editor until its exact identity is offered again', async t => {
+  const { client, state, post } = await setup(t);
+  const list = (cards, total, upload = true, reply = true) => post('list', {
+    permissions: { reply, upload }, cards, total, name: 'Mac', workspace: '工程',
+  });
+  const original = state().cards[0];
+  const recent = [{ ...original, id: 'other', tag: 'other-tag' }];
+  list([original], 1);
+  await until(() => state().permissions.upload);
+  client.draft('保留文字');
+  const file = new File(['payload'], 'file.txt');
+  assert.equal(client.attach([file], 'card'), '');
+  const omit = async () => {
+    list(recent, 2);
+    await until(() => state().cards[0].id === 'other');
+    assert(!client.send());
+    assert.deepEqual(state().drafts, {});
+    assert.deepEqual(state().attachments, {});
+  };
+  const recover = async (card = original) => {
+    list([card], 1);
+    await until(() => state().cards[0].id === 'card');
+  };
+  await omit();
+  await recover();
+  assert.equal(state().drafts.card, '保留文字');
+  assert.equal(state().attachments.card[0], file);
+  await omit();
+  list(recent, 2, false);
+  await until(() => !state().permissions.upload);
+  await recover();
+  assert.equal(state().drafts.card, '保留文字');
+  assert.deepEqual(state().attachments, {});
+  await omit();
+  await recover({ ...original, tag: 'replacement' });
+  assert.deepEqual(state().drafts, {});
+  client.select('card');
+  client.draft('不恢复');
+  await omit();
+  list(recent, 1);
+  await until(() => state().total === 1);
+  await recover({ ...original, tag: 'replacement' });
+  assert.deepEqual(state().drafts, {});
+});

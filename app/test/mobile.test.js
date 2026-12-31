@@ -194,3 +194,49 @@ test('invalid stored devices never give a partial or implicit grant', () => {
   assert.throws(() => readSettings(local));
   assert.equal(readSettings(local, true).name, 'Mac');
 });
+
+test('bounded session lists prefer the selection and matching draft tags, never replaced grants', async () => {
+  const { context, card, controller, messages, send, select } = setup();
+  const current = () => messages.filter(m => m.type === 'list').at(-1);
+  await select();
+  const tag = current().cards[0].tag;
+  for (let i = 0; i < 180; i++) context.state.cards.push({ ...card, id: 'new-' + i, startedAt: 20 + i });
+  await controller.tick();
+  assert.equal(current().total, 181);
+  assert.equal(current().cards.length, 180);
+  assert.equal(current().cards.at(-1).id, card.id);
+  assert.equal(current().cards[0].id, 'new-179');
+  await send({ type: 'select', id: null, keep: [tag] });
+  assert.equal(current().cards.at(-1).id, card.id);
+  card.sid = 'rebound';
+  await controller.tick();
+  assert(!current().cards.some(c => c.id === card.id));
+  assert.equal(current().cards.at(-1).id, 'new-0');
+  card.ws = '/different';
+  await send({ type: 'select', keep: [tag] });
+  await controller.tick();
+  assert.equal(current().total, 180);
+  assert(!current().cards.some(c => c.id === card.id));
+});
+
+test('a full packet still keeps the active thread with escaped titles and archive pressure', async () => {
+  const { context, controller, card, device, messages, select, send } = setup();
+  controller.update({ ...device, manage: true, erase: true });
+  await select();
+  card.title = '\x01'.repeat(120);
+  card.branch = '\x02'.repeat(80);
+  const others = Array.from({ length: 179 }, (_, i) => ({ ...card, id: 't-' + i, startedAt: i + 11 }));
+  context.state.cards.push(...others);
+  context.state.archive = others.map(c => ({ ...c, id: 'old-' + c.id, archivedAt: 1234 }));
+  await controller.tick();
+  const current = messages.filter(m => m.type === 'list').at(-1);
+  assert.equal(current.archivedTotal, 179);
+  assert(current.archived.length < 120);
+  assert.equal(current.cards.at(-1).id, card.id);
+  assert(Buffer.byteLength(JSON.stringify(current)) <= 350 * 1024);
+  const archivedId = context.state.archive.at(-1).id;
+  await send({ type: 'select', id: archivedId });
+  const next = messages.filter(m => m.type === 'list').at(-1);
+  assert(next.archived.some(c => c.id === archivedId));
+  assert(Buffer.byteLength(JSON.stringify(next)) <= 350 * 1024);
+});

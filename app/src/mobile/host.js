@@ -12,6 +12,7 @@ import { downloads } from './downloads.js';
 import { pageSender } from './pages.js';
 import { NEW, uploadLimits } from './attachments.js';
 import { browseFolders, openProject, projectCatalog } from './projects.js';
+import { sessionWindow } from './session-window.js';
 export { sharedCards } from './cards.js';
 
 const ready = new Set(['idle', 'done', 'interrupted', 'error']);
@@ -83,6 +84,7 @@ export function host(context, config, changed, dial = link) {
     apks.cancel(s);
     pages.cancel(s);
     s.folders = s.listing = s.review = s.selection = s.approval = null;
+    s.keep = undefined;
     s.device = scope === s.grant.scope ? s.grant : { ...s.grant, scope };
     s.lastList = '';
   }
@@ -97,6 +99,10 @@ export function host(context, config, changed, dial = link) {
     const scope = session.device.scope;
     session.project = catalog.project;
     const permissions = access(session.device);
+    const activity = c => {
+      const snap = snaps.get(c.id);
+      return Math.max(snap?.activity || 0, snap?.eventAt || 0, c.startedAt);
+    };
     const describe = (card, archived) => {
       const snap = snaps.get(card.id);
       const request = permission(session, card);
@@ -106,24 +112,18 @@ export function host(context, config, changed, dial = link) {
         status, branch: String(card.branch || '').slice(0, 80),
         ...(retry ? { networkRetry: retry } : {}),
         ...(!archived && status === 'error' && connectionFailed(card, snap) ? { connectionFailed: true } : {}),
-        at: Math.max(snap?.activity || 0, snap?.eventAt || 0, card.startedAt),
+        at: activity(card),
         ...(permissions.manage ? { archived, version: version(card, archived),
           binding: !card.sid, launch: card.startedAt, links: card.consensus?.length || 0, locked: blocked(context, card),
           eraseReason: permissions.erase ? blocked(context, card, true) : '' } : {}),
         reason: action(session, card), approval: !!request, ...(!archived && turns.describe(session, card)) };
     };
-    const list = cards(session).map(c => describe(c, false)).sort((a, b) => b.at - a.at);
+    const list = cards(session).sort((a, b) => activity(b) - activity(a));
     const archive = sharedCards(context, session.device, true);
     const data = { type: 'list', name: config.name, permissions, uploadLimits, features: 3, turnControls: 1, ...catalog, folderGrant: session.folderGrant,
       agents: permissions.manage && state.workspaces.some(w => w.path === scope) ? availableAgents(context) : [],
-      cards: list.slice(0, 180), total: list.length,
-      archived: archive.slice(0, 120).map(c => describe(c, true)), archivedTotal: archive.length };
-    // Pathologically long escaped titles must not take down the connection.
-    let view = JSON.stringify(data);
-    while (new TextEncoder().encode(view).length > 350 * 1024 && data.cards.length + data.archived.length) {
-      (data.archived.length ? data.archived : data.cards).splice(-10);
-      view = JSON.stringify(data);
-    }
+      cards: list, total: list.length, archived: archive, archivedTotal: archive.length };
+    const view = sessionWindow(data, session, tag, describe);
     if (view !== session.lastList) {
       post(session, JSON.parse(view));
       session.lastList = view;
@@ -246,6 +246,9 @@ export function host(context, config, changed, dial = link) {
     if (type === 'select') {
       if (stale || s.switching) return;
       const card = find(s, id);
+      // Only opaque conversation tags, never draft text or attachment names.
+      s.keep = new Set(Array.isArray(message.keep) && s.device.reply
+        ? message.keep.slice(0, 300).filter(t => typeof t === 'string' && t.length === 24) : []);
       apks.cancel(s);
       pages.cancel(s);
       if (s.upload && s.upload.id !== id && !(s.upload.id === NEW && !id)) uploads.cancel(s);
@@ -441,6 +444,7 @@ export function host(context, config, changed, dial = link) {
     connections.set(device.room, s);
     s.conn = dial({ ...device, relay: config.relay, hostKey: config.hostKey, local: context.local,
       onState: status => {
+        if (s.selection && s.device.reply) s.keep?.add(conversationTag(s.selection));
         uploads.cancel(s);
         s.folders = s.listing = s.switching = null;
         apks.cancel(s);
@@ -479,6 +483,7 @@ export function host(context, config, changed, dial = link) {
     }
     turns.revoke(s, device);
     const rootChanged = s.grant.projectRoot !== device.projectRoot;
+    if (!device.reply) s.keep = undefined;
     s.grant = device;
     s.switching = s.review = null;
     if (rootChanged) {

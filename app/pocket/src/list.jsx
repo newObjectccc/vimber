@@ -167,7 +167,7 @@ export function Sidebar({ s, client, choose, search, setSearch, panel, setPanel 
           offline ? <p>{tr('Keep your Mac awake with Vimber open.')}</p> :
             <button class="textButton" onClick={() => setPanel('new')}>{hasNew ? tr('Continue new session draft') : tr('Start a new session')}</button>}
       </div>}
-      {total > shown && <p class="faint">{tr('Showing the latest {0} of {1} sessions', shown, total)}</p>}
+      {total > shown && <p class="faint">{tr('Showing {0} of {1} sessions. Counts cover synced sessions only.', shown, total)}</p>}
     </div>
     {(panel === 'filters' || panel === 'project') &&
       <Filters s={s} client={client} query={query} value={value} change={setValue} project={panel === 'project'} close={() => setPanel(null)}/>}

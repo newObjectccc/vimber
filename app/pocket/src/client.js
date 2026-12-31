@@ -28,6 +28,10 @@ localize(() => {
 });
 export function createClient({ vault, local = false, socket, deviceName, update, apkStorage }) {
   const parked = new Map();
+  // Older Macs and the first list after a reconnect can omit an editor.
+  // Keep only unsent work, outside the actionable card list, until the Mac
+  // supplies the same project and conversation tag again.
+  let clipped = new Map();
   let submittedAt = new Map(), projectRequest;
   let state = blank(), paired, conn, expiry, timeout, generation = 0;
   const change = delta => {
@@ -78,6 +82,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     close();
     paired = null;
     parked.clear();
+    clipped.clear();
     submittedAt.clear();
     replace({ stage: 'loading' });
     try {
@@ -176,9 +181,10 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       if (state.transfer) failUpload(tr('Project changed. Attachments weren’t sent.'));
       clearTimeout(timeout);
       const { cards, drafts, attachments, issues, outgoing, newAgent } = state;
-      if (allowed.has(state.project)) parked.set(state.project, { cards, drafts, attachments, issues, outgoing, newAgent, submittedAt });
+      if (allowed.has(state.project)) parked.set(state.project, { cards, drafts, attachments, issues, outgoing, newAgent, submittedAt, clipped });
       const saved = parked.get(project);
       submittedAt = saved?.submittedAt || new Map();
+      clipped = saved?.clipped || new Map();
       parked.delete(project);
       state = { ...state, id: null, messages: [], revision: null, turn: null, queue: null, problem: '', stream: '', request: null, notice: null,
         pending: null, transfer: null, download: null, page: null, partial: false, deleteReview: null, previews: {},
@@ -186,9 +192,12 @@ export function createClient({ vault, local = false, socket, deviceName, update,
         drafts: saved?.drafts || {}, attachments: saved?.attachments || {}, outgoing: saved?.outgoing || {} };
     }
     for (const [id, view] of parked) {
-      if (!allowed.has(id)) parked.delete(id);
+      if (!allowed.has(id) || !permissions.reply) parked.delete(id);
       else {
-        if (!permissions.upload) view.attachments = {};
+        if (!permissions.upload) {
+          view.attachments = {};
+          for (const entry of view.clipped.values()) delete entry.files;
+        }
         if (!permissions.manage) {
           delete view.drafts[NEW];
           delete view.attachments[NEW];
@@ -203,7 +212,11 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     // before binding races the first tagged list and can close the new thread.
     const card = state.cards.find(c => c.id === id);
     const ready = card && !card.binding;
-    try { conn.post({ type: 'select', project: state.project, id: ready ? id : null, stream: true, tag: ready ? card.tag : undefined }); }
+    const keep = state.cards.filter(c => state.drafts[c.id] || state.attachments[c.id]?.length ||
+      state.issues[c.id]?.uncertain || state.pending?.id === c.id).map(c => c.tag);
+    for (const entry of clipped.values()) keep.push(entry.tag);
+    try { conn.post({ type: 'select', project: state.project, id: ready ? id : null, stream: true, tag: ready ? card.tag : undefined,
+      ...(keep.length && { keep: keep.slice(0, 300) }) }); }
     catch { conn.reconnect(); }
   }
 
@@ -215,6 +228,33 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     change({ id, messages: [], partial: false, problem: '', revision: null, turn: null, queue: null, request: null, notice: null, download: null,
       stream: '', deleteReview: null });
     if (state.network === 'online') subscribe(id);
+  }
+
+  function reconcileClipped(msg, cards, cleared) {
+    const { permissions, total, archivedTotal } = msg;
+    if (!permissions.reply) {
+      clipped.clear();
+      cleared.drafts = {};
+      return;
+    }
+    const current = new Map(cards.map(c => [c.id, c]));
+    const truncated = archived => archived
+      ? permissions.manage && archivedTotal > (msg.archived?.length || 0) : total > msg.cards.length;
+    for (const { id, tag, archived } of state.cards) {
+      if (!tag || current.has(id) || !truncated(archived)) continue;
+      const draft = state.drafts[id], files = state.attachments[id], issue = state.issues[id];
+      if (draft || files?.length || issue?.uncertain) clipped.set(id, { tag, archived, draft, files, issue });
+    }
+    for (const [id, entry] of clipped) {
+      const card = current.get(id);
+      if (!permissions.upload) delete entry.files;
+      if (!card && truncated(entry.archived)) continue;
+      clipped.delete(id);
+      if (card?.tag !== entry.tag) continue;
+      if (entry.draft) cleared.drafts[id] = entry.draft;
+      if (entry.files?.length) cleared.attachments[id] = entry.files;
+      if (entry.issue) cleared.issues[id] = entry.issue;
+    }
   }
 
   function message(msg) {
@@ -246,6 +286,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       if (!permissions.reply || !cards.find(c => c.id === state.id)?.queued) cleared.queue = null;
       for (const key of ['previews', 'drafts', 'issues', 'outgoing', 'attachments']) cleared[key] = retained(state[key]);
       if (!permissions.upload) cleared.attachments = {};
+      reconcileClipped(msg, cards, cleared);
       if (!permissions.erase || state.deleteReview?.version !== cards.find(c => c.id === state.id)?.version)
         cleared.deleteReview = null;
       for (const id of submittedAt.keys()) if (!live.has(id)) submittedAt.delete(id);
@@ -308,7 +349,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
         if (gen !== generation) return;
         if (status === 'online') {
           change({ network: status, error: '' });
-          if (state.id) subscribe(state.id);
+          if (state.id || clipped.size || state.cards.some(c => state.drafts[c.id] || state.attachments[c.id]?.length)) subscribe(state.id);
         } else {
           pages.close();
           apk.disconnect();
@@ -328,6 +369,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
   async function start() {
     close();
     parked.clear();
+    clipped.clear();
     submittedAt.clear();
     replace({ stage: 'loading' });
     const gen = generation;
