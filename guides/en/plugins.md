@@ -6,6 +6,8 @@ Add a small panel or map your team’s issues without changing the Vimber app. B
 
 ## Choose an extension point
 
+Looking for [installation and updates](updates.md)? You can install signed packages without setting up a development environment. This chapter covers building an extension.
+
 | I want to… | Start here | Delivered as |
 | --- | --- | --- |
 | Show my own controls and data | [Panel API v2](#panel) | `.vimber` |
@@ -35,7 +37,7 @@ node plugins/check.mjs my-counter.vimber
 
 ## Localize your plugin
 
-On Vimber 0.2.2, open `:my-counter` in English and check the **Add one** button. Close with `Esc`, enter `:language zh-CN` and reopen it. The same action now reads **加一**. Use `:language en` to switch back.
+Open `:my-counter` in English and check the **Add one** button. Close with `Esc`, enter `:language zh-CN` and reopen it. The same action now reads **加一**. Use `:language en` to switch back.
 
 - Use English labels by default. Provide `title` and `description` together under `locales["zh-CN"]` for the panel listing.
 - Read `ctx.language` in `render`. Translate labels while keeping IDs, commands and stored user content stable. Fall back to English when a host omits the language.
@@ -92,7 +94,7 @@ For installation errors, check the version and command in `plugin.json`, then re
 
 ## Map a local task file
 
-Return to the kit root or `app/`. The source interface needs Vimber 0.2.1 and Work Station 1.4.0 or compatible later versions. For bilingual controls, use Vimber 0.2.2 and Work Station 1.5.0. Read `ctx.language` in `sync` to localize your diagnostics. Keep imported titles, account IDs, codes and links unchanged.
+Return to the kit root or `app/`. The source interface needs Vimber 0.2.1 and Work Station 1.4.0 or compatible later versions. The following steps use Vimber 0.2.7 and Work Station 1.5.1. Read `ctx.language` in `sync` to localize your diagnostics. Keep imported titles, account IDs, codes and links unchanged.
 
 ```sh
 node plugins/source-sdk/init.mjs my-company

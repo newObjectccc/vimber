@@ -1,6 +1,6 @@
 # 安装 Vimber 并启动会话
 
-安装 Vimber 0.2.7 时，按系统选择 [Linux](#linux)、[Windows 与 WSL 2](#windows) 或 [macOS](#requirements)。新电脑还要准备一个 Agent CLI 并登录。也可以复制 [AI 安装提示词](#ai)。 从同一次 [GitHub 正式发布](https://github.com/newObjectccc/vimber/releases)下载对应的安装包和 `SHA256SUMS.txt`。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。
+安装 Vimber 0.2.7 时，按系统选择 [Linux](#linux)、[Windows 与 WSL 2](#windows) 或 [macOS](#requirements)。新电脑还要准备一个 Agent CLI 并登录。也可以复制 [AI 安装提示词](#ai)。从同一次 [GitHub 正式发布](https://github.com/newObjectccc/vimber/releases)下载对应的安装包和 `SHA256SUMS.txt`。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。
 
 <a id="linux"></a>
 
@@ -39,7 +39,7 @@ tar -xzf Vimber-0.2.7-linux-amd64.tar.gz
 | 启动或接回会话 | 必需 tmux 3.2+、登录 Shell、进程工具（`procps`）和已配置的 Agent CLI。用同一个 Shell 检查 `tmux -V` 和 CLI。 |
 | 可选功能 | Git 用于审阅改动，`jq` 解析钩子消息，`nc` 用于本地回调，`xdg-open` 打开外部链接。安装包会一起安装这些工具。 |
 | 桌面集成 | tmux 复制模式用 `wl-copy`（Wayland）或 `xclip`（X11）。保存令牌需要 `secret-tool` 和已解锁的 D-Bus Secret Service 服务，如 GNOME Keyring。中文显示方框时请安装中文字体。 |
-| 按需安装 | Neovim 用于编辑，Yazi 用于浏览，在 `:plugins` 中[安装签名插件](workflows.md#drivers)。使用安装包无需编译工具。 |
+| 按需安装 | Neovim 用于编辑，Yazi 用于浏览，在 `:plugins` 中[安装签名插件](updates.md#versions)。使用安装包无需编译工具。 |
 
 Linux 与 Windows 提供精简版。手册中出现 `⌘` 时按 `Ctrl+Alt`。用 `Ctrl+Alt+;` 返回画布、`Ctrl+Alt+K` 搜索、`Ctrl+Shift+C` 和 `Ctrl+Shift+V` 复制粘贴终端内容。`Ctrl+C` 仍用于中断 CLI。[开始第一个会话](#session)或[从源码构建](#linux-build)。
 
@@ -100,7 +100,7 @@ sw_vers -productVersion
 | 让 Agent 工作 | 自备一个可执行的 CLI，例如 Codex、Claude Code、Droid、Pi 或 Grok Build。先在终端完成所选工具的登录、模型和网络设置。Vimber 沿用该工具的权限和额度。[共识钩子有单独的版本要求](settings.md#notes)。 |
 | 编辑和浏览（可选） | `⌘E`、在 Vimber 中编辑共识或配置需要 Neovim（`nvim --version`）。`⌘Y` 需要 Yazi（`yazi --version`）。两者通过 tmux 打开。无需安装截图中的 LazyGit。 |
 | 审阅和自动验收（可选） | Codediff 和 Work Station 的 Git 操作使用 `/usr/bin/git`。在终端检查 `/usr/bin/git --version`，缺少工具时用 `xcode-select --install`。自动验收还需有初始提交、干净且独占的 Git 工作区。 |
-| 安装插件或读取工单（可选） | 完整版含 Work Station 1.5.0 和 Codediff 1.1.0。精简版可离线安装签名的 `.vimber` 文件，无需 Node.js。从 GitHub 获取或更新需联网。[在线来源](workflows.md#sources)各自授权，离线示例免登录。 |
+| 安装插件或读取工单（可选） | 完整版含 Work Station 和 Codediff。在[插件管理](updates.md#versions)查看各自的实际版本。精简版可离线安装签名的 `.vimber` 文件，无需 Node.js。从 GitHub 获取或更新需联网。[在线来源](workflows.md#sources)各自授权，离线示例免登录。 |
 | 连接手机（可选） | [Pocket](pocket.md#requirements) 的真实会话需要运行中的 Mac 和专用中继。只用桌面端无需中继、Docker 或手机。 |
 
 安装包已包含 SQLite。Homebrew 只是安装其他工具的一种方式。所选 CLI 自己需要的运行时请按该 CLI 的说明安装。
@@ -116,7 +116,7 @@ sw_vers -productVersion
 | 下载项 | 适用场景 |
 | --- | --- |
 | `Vimber-<版本>-full-arm64.zip` | **推荐。** 内含 tmux、Work Station 和 Codediff |
-| `Vimber-<版本>-arm64.zip` | 已有 tmux，想自己[选择插件](workflows.md#drivers) |
+| `Vimber-<版本>-arm64.zip` | 已有 tmux，想自己[选择插件](updates.md#versions) |
 | `Vimber-<版本>-x86_64.zip` | Intel Mac 精简试用版，另装 tmux。目前仅在 Rosetta 下测试。 |
 | `Vimber-Plugin-Kit-<版本>.zip` | [开发插件](plugins.md)用的 Node.js 工具与示例，不含桌面程序 |
 
@@ -167,7 +167,7 @@ Vimber 沿用 CLI 自己的账号和额度。需要编辑配置或共识时可�
 
 未保存过语言偏好的用户会看到英文界面。在首屏选择「简体中文」，在 **Settings → Language** 选择「简体中文」，或在画布输入 `:language zh-CN`。输入 `:language en` 切回英文。改动立即生效，重启后保留。项目名、草稿和终端输出保持原文。
 
-Work Station 1.5.0、Codediff 1.1.0 和 1.1.0 版任务来源会跟随主程序。如果插件仍显示旧语言，在 `:plugins` 核对个人安装和版本锁定。[Pocket 在手机上单独设置语言](pocket.md#language)。
+Work Station 1.5.0 及以上、Codediff 1.1.0 及以上和 1.1.0 版任务来源会跟随主程序。如果插件仍显示旧语言，在 `:plugins` 核对个人安装和版本锁定。[Pocket 在手机上单独设置语言](pocket.md#language)。
 
 <a id="session"></a>
 
@@ -195,10 +195,10 @@ Work Station 1.5.0、Codediff 1.1.0 和 1.1.0 版任务来源会跟随主程序�
 后台回复完成后，卡片会显示「未读 · 3 分钟前」。点顶部「未读」可查看所有项目的新回复。每个会话只计一次，重启后仍会保留已读状态。
 
 - **保持卡片收起。** 在会话列表中按 `Enter` 可以直接阅读，无需将卡片放回画布。若只想定位，可按 `⌘Enter`，未读提醒会保留。
-- **逐个查看。** 依次按 `]`、`u` 跳到下一个未读会话，`[u` 跳到上一个。跳转会展开卡组，并将已收起的卡片放回画布。仅选中卡片会保留未读，按 `Enter` 查看或按 `i` 成功接入后标为已读。
+- 要**逐个查看**，按 `]u`（先按 `]` 再按 `u`）跳到下一个未读会话，按 `[u` 跳到上一个。跳转会展开卡组，并将已收起的卡片放回画布。仅选中卡片会保留未读，按 `Enter` 查看或按 `i` 成功接入后标为已读。
 - **找回看过的结果。** 用 `]d` 和 `[d` 在本轮已结束的会话之间跳转，包括已读的回复。
 
-时间从最近一轮回复完成时算起，悬停可看具体时间。正在前台跟看最新输出时，新回复直接算已读。翻看历史时收到的新回复会保留提醒。只有能识别到本轮结束的会话才会显示完成时间。
+时间从最近一轮回复完成时算起，悬停可看具体时间。正在前台跟看最新输出时，新回复直接算已读。翻看历史时收到的新回复会保留提醒。只有能识别到本轮结束的会话才会显示完成时间。可查阅[各 CLI 的完成信号](sessions.md#signals)，或学习[如何整理和找回卡片](sessions.md#organize)。
 
 要边看结果边追问，可以[打开本地 HTML 报告](keys.md#reports)。给多个会话同步需求时，先看[共识怎样送达](settings.md#notes)。
 
@@ -209,6 +209,17 @@ Work Station 1.5.0、Codediff 1.1.0 和 1.1.0 版任务来源会跟随主程序�
 关闭再打开 Vimber，选中原卡片按 `i`。会话运行在 Vimber 的独立 tmux 服务中。只要系统和 tmux 仍在运行，退出应用后终端进程仍会继续。
 
 如果进程已经退出，支持恢复的 CLI 会先核对已保存的会话 ID、项目和本地记录。恢复对话无法重建进程里尚未保存的操作。可以先按 `Enter` 看预览，再决定是否接回。
+
+<a id="upgrade"></a>
+
+## 升级 Vimber 桌面端
+
+如果只收到一个 `.vimber` 文件，请直接[更新插件](updates.md#file)。当新版功能需要更新主程序时，先核对正在使用的安装包。
+
+1. **确认版本。** 在 Mac 的「访达」选中正在使用的 `Vimber.app`，按 `⌘I` 查看版本。安装 DEB 的 Linux 或 WSL 发行版用 `dpkg-query -W vimber`，RPM 用 `rpm -q vimber`。使用 tar 包时，核对原下载文件名和启动路径。
+2. **选择新版。** 对照 [GitHub Releases](https://github.com/newObjectccc/vimber/releases) 中的正式版，选相同平台、架构和版本类型。按对应安装章节核对同次发布的 `SHA256SUMS.txt`。仓库的最新提交可能还没有对应的安装包。
+3. **正常退出旧版**，保留数据目录（默认 `~/.vim-canvas/`，自定义时看 `VIM_CANVAS_HOME`）。重要数据可先在本机备份。用[新版 Mac 应用](#archives)替换原件，或按 [Linux](#linux)、[同一 WSL 发行版](#windows)的步骤安装。不要同时运行读写同一目录的两个版本。
+4. **打开新版再核对。** 确认项目和快捷键仍在，选一张卡[接回终端](#resume)。应用路径改变时，更新 [MCP 客户端](settings.md#mcp)中的启动路径。最后用 `:plugins` [检查实际启用的插件版本](updates.md#versions)，个人安装或锁定的副本可能仍在使用。
 
 <a id="linux-build"></a>
 

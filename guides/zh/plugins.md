@@ -6,6 +6,8 @@
 
 ## 先选扩展方式
 
+只想使用现成的插件？先看[安装和更新插件](updates.md)。这里介绍如何自己开发，安装签名包无需准备开发环境。
+
 | 我想做什么 | 从这里开始 | 交付文件 |
 | --- | --- | --- |
 | 添加自己的操作、界面和数据 | [面板 API v2](#panel) | `.vimber` |
@@ -35,7 +37,7 @@ node plugins/check.mjs my-counter.vimber
 
 ## 给插件添加中英文界面
 
-在 Vimber 0.2.2 的英文界面打开 `:my-counter`，确认按钮是 **Add one**。按 `Esc` 退出，执行 `:language zh-CN` 再打开，同一操作会显示「加一」。用 `:language en` 切回英文。
+在 Vimber 的英文界面打开 `:my-counter`，确认按钮是 **Add one**。按 `Esc` 退出，执行 `:language zh-CN` 再打开，同一操作会显示「加一」。用 `:language en` 切回英文。
 
 - 默认用英文，在清单的 `locales["zh-CN"]` 里同时提供 `title` 和 `description`，供插件列表显示。
 - 在 `render` 里读取 `ctx.language`，翻译界面文字，保留 ID、命令和用户内容。旧宿主没有传语言时回退到英文。
@@ -92,7 +94,7 @@ node plugins/check.mjs my-counter-1.0.1.vimber
 
 ## 把本地任务文件接进工作台
 
-先回到开发包根目录或 `app/`。来源接口需要 Vimber 0.2.1 和 Work Station 1.4.0 或兼容后续版本。以下菜单按 Vimber 0.2.2 与 Work Station 1.5.0 编写。可在 `sync` 中读取 `ctx.language` 切换诊断用语。导入的标题、账号 ID、任务编号和链接保留原值。
+先回到开发包根目录或 `app/`。来源接口需要 Vimber 0.2.1 和 Work Station 1.4.0 或兼容后续版本。以下步骤以 Vimber 0.2.7 和 Work Station 1.5.1 为例。可在 `sync` 中读取 `ctx.language` 切换诊断用语。导入的标题、账号 ID、任务编号和链接保留原值。
 
 ```sh
 node plugins/source-sdk/init.mjs my-company

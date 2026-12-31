@@ -1,8 +1,8 @@
 # 官方插件与发行包
 
-[English](DRIVERS.md)
+[English](DRIVERS.md) · [图解安装、升级与回退](../../guides/zh/updates.md)
 
-在 Vimber 0.2.2 的 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。Work Station 1.5.0 和 Codediff 1.1.0 跟随主程序切换。手动安装或锁定的旧版会优先加载，请在 `:plugins` 中核对版本。命令行工具设置 `VIMBER_LANGUAGE=zh-CN` 显示中文提示。
+在 Vimber 的 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。Work Station 从 1.5.0 起、Codediff 从 1.1.0 起跟随主程序切换。手动安装或锁定的旧版会优先加载，请在 `:plugins` 中核对版本。命令行工具设置 `VIMBER_LANGUAGE=zh-CN` 显示中文提示。
 
 用户可以单独安装和更新 Work Station、Codediff。主程序构建时无需这两个仓库、签名密钥或预先生成的包。官方插件在主窗口里运行，具备和 Vimber 相同的访问权限。写普通插件请从 [API v2 独立面板](PANELS.zh-CN.md) 开始。
 

@@ -90,8 +90,8 @@ You can explore the canvas and add a project right away. To run an agent, instal
 | [tmux](https://github.com/tmux/tmux/wiki/Installing#binary-packages) | **Required** | For terminal sessions. Full includes 3.7c. DEB and RPM pull in the system package. Install separately on standalone Macs. On Apple silicon, [download tmux 3.7c](https://github.com/tmux/tmux-builds/releases/download/v3.7c/tmux-3.7c-macos-arm64.tar.gz). |
 | [Neovim](https://neovim.io/doc/install/#macos--os-x) | Optional | Press `⌘E` to edit files, shared notes or settings with `nvim`. [Download Neovim](https://github.com/neovim/neovim/releases/latest/download/nvim-macos-arm64.tar.gz) |
 | [Yazi](https://yazi-rs.github.io/docs/installation/#homebrew) | Optional | Press `⌘Y` to browse files with `yazi`. [Download Yazi](https://github.com/sxyazi/yazi/releases/latest/download/yazi-aarch64-apple-darwin.zip) |
-| [Codediff 1.1.0](#install-and-update-plugins) | Optional | Review changes in a Git repository. Included in Full. |
-| [Work Station 1.5.0](#install-and-update-plugins) | Optional | View and assign tickets. Included in Full. For online tickets, connect to the service and grant access. |
+| [Codediff](#install-and-update-plugins) | Optional | Review changes in a Git repository. Included in Full. |
+| [Work Station](#install-and-update-plugins) | Optional | View and assign tickets. Included in Full. For online tickets, connect to the service and grant access. |
 | Git | Optional | Codediff reviews and automatic checks in Work Station use /usr/bin/git. On Mac, install [Apple’s Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) if needed. |
 | [Pocket](app/pocket/README.md#build) | Optional | For live mobile sessions, keep the Mac awake with Vimber running. The demo works offline. |
 | [WSS relay](relay/README.md) | Optional | Both devices must reach the same relay for live sessions. Use [Node.js 22.14+](https://nodejs.org/en/download) or the [Docker](https://docs.docker.com/get-docker/) image, which includes Node.js. |
@@ -111,7 +111,7 @@ Download the file and the same release’s `SHA256SUMS.txt`. Check the full dige
 - **[Windows](guides/en/start.md#windows)** Set up [WSL 2 and WSLg](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps), extract the entire ZIP and double-click `Install-Vimber.cmd`. Launch from Start or run `wsl --exec vimber` in PowerShell. Keep the project, CLI and tmux in the same Linux distribution.
 - **[Mac](guides/en/start.md#archives)** [Check your chip and macOS version](guides/en/start.md#requirements). On Apple silicon choose `-full-arm64.zip` for the bundled tools. Unzip the app and move `Vimber.app` to Applications. For either standalone version, install tmux separately with `brew install tmux`.
 
-On Linux and Windows read `⌘` as `Ctrl+Alt`. Use `Ctrl+Alt+;` to return to the canvas, `Ctrl+Alt+K` to search and `Ctrl+Shift+C/V` for terminal copy and paste. Outside the full Mac app, [install plugins separately](#install-and-update-plugins).
+On Linux and Windows read `⌘` as `Ctrl+Alt`. Use `Ctrl+Alt+;` to return to the canvas, `Ctrl+Alt+K` to search and `Ctrl+Shift+C/V` for terminal copy and paste. Outside the full Mac app, [install plugins separately](#install-and-update-plugins). Already running Vimber? [Check your version and upgrade the desktop app](guides/en/start.md#upgrade).
 
 ### First launch and setup help
 
@@ -148,11 +148,11 @@ Help me add a project with :add, start a session with o and check or install plu
 
 ### Install and update plugins
 
-On the canvas, type `:plugins` or press `Space` followed by uppercase `P`. Use `j` / `k` to move, `Enter` to open and `⌘Enter` to confirm.
+Type `:plugins` on the canvas or press `Space` followed by uppercase `P`. **The version beside the name is active.** You can upgrade Work Station and Codediff separately. See the [illustrated plugin guide](guides/en/updates.md).
 
-- **Install** · Full includes both official plugins. In the standalone app, choose **Get from GitHub** or use **Install plugin…** to open a local `.vimber` file. Review its version and access before confirming.
-- **Update** · Press `u` and choose **View update** to review and confirm. Checks cover bundled and local files by default. To check public releases, select **Update source → Use official GitHub → Save** for that plugin.
-- **Offline or no public release** · Use **Update from file…** for official plugins. You can also [install and update community panels and task sources from files](guides/en/workflows.md#drivers).
+- **Have a package?** On the plugin card, choose [Update from file…](guides/en/updates.md#file), open the signed `.vimber` file, review the version and permissions and choose **Update**. For a first installation, use **Install plugin…**.
+- **Looking for a new version?** In the manager, press `u` and choose **View update**. By default Vimber checks the bundled copy and [local update folder](guides/en/updates.md#folder). For public releases, enable [GitHub checks](guides/en/updates.md#github) per plugin. Automatic checks still require confirmation to install.
+- **Trouble upgrading?** [Check why an update is missing](guides/en/updates.md#problems), [roll back or restore the bundled copy](guides/en/updates.md#rollback).
 
 ### Your first session
 
@@ -163,6 +163,8 @@ On the canvas, type `:plugins` or press `Space` followed by uppercase `P`. Use `
 While tests run in one card, you can reply in another. Quit and reopen Vimber on the same running system, select the original card and press `i` to [reconnect to its tmux session](guides/en/start.md#resume).
 
 **Catch up on replies.** Choose [Unread](guides/en/start.md#unread) or use `]u` and `[u` to visit new replies across projects. Selecting a card keeps it unread. Press `Enter` to read it or `i` to interact.
+
+**Everyday tasks** · [Restore archived cards](guides/en/sessions.md#recover) · [Send drafts](guides/en/sessions.md#drafts) · [Fork a conversation](guides/en/sessions.md#fork) · [Set up on-call monitoring](guides/en/workflows.md#duty) · [Check progress with MCP](guides/en/settings.md#mcp)
 
 ## Review a result without leaving the terminal
 

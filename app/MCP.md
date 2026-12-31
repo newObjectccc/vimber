@@ -122,7 +122,8 @@ Each `--mcp` request is one line of UTF-8 JSON up to 256 KiB. Reading Markdown a
 
 Choose one visible project, connection, account and team or group for a reader or planner. Work Station access is opt-in. UI filters do not extend permissions. Disabling the driver, hiding the project or switching accounts affects availability. Existing clients do not gain new tools automatically.
 
-- `workstation_list_changes` returns a snapshot and then changes using `nextCursor`. Keep cursors separate per grant. Repeated changes can coalesce. Reset an expired baseline.
+- Start `workstation_list_changes` without a cursor. While `hasMore` is true, pass `nextCursor` back as `cursor` to read the rest of the snapshot. Keep the final cursor for incremental reads, separately for each authorized scope. Treat it as opaque. Multiple changes to one task can coalesce.
+- On `WORKSTATION_CHANGED` during pagination, discard the partial result and rebuild the baseline without a cursor. Do not treat the whole baseline as new notifications. If progress could not be saved, keep the last successful cursor and retry after storage is available.
 - `workstation_get_issue` accepts a version. Request `commentOffset:0` explicitly for discussion and continue with `nextOffset`.
 - `workstation_get_run` returns linked work and sessions in the selected project.
 - `workstation_propose` lets planners submit a reason, issue version and unique request ID. An identical replay returns the original suggestion. A user reviews it in Work Station. Proposals cannot dispatch automatically.

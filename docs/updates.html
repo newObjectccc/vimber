@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en" data-page="updates">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manage plugins · Vimber</title>
+  <meta name="description" content="Already have a new .vimber file? Type :plugins on the canvas, find the plugin, choose Update from file… , check the version and permissions, then select Update . You can upgrade Work Station and Codediff independently, usually without reinstalling Vimber.">
+  <link rel="alternate" hreflang="zh-CN" href="zh/updates.html">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <script defer src="assets/search-en.js"></script>
+
+  <script defer src="assets/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="wrap">
+      <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
+      <nav class="wide-nav"><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a><a href="sessions.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h13v11H3z M7 8l2 2-2 2 M11 12h2 M8 18v2h13V9h-2"/></svg>Sessions</a><a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a><a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a><a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a><a href="updates.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 0 1 14-3l2 3 M20 5v5h-5 M20 14a8 8 0 0 1-14 3l-2-3 M4 19v-5h5"/></svg>Manage plugins</a></nav>
+      <div class="tools">
+        <button type="button" class="search" aria-label="Search the docs"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><span>Search</span><kbd>⌘ K</kbd></button>
+        <a class="language" href="zh/updates.html" lang="zh-CN">中文</a>
+        <a class="repo" href="https://github.com/newObjectccc/vimber">GitHub <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+        <button type="button" class="nav-switch icon" aria-expanded="false" aria-label="Menu" aria-controls="nav-list"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h18"/></svg></button>
+      </div>
+    </div>
+    <nav id="nav-list" hidden><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="sessions.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h13v11H3z M7 8l2 2-2 2 M11 12h2 M8 18v2h13V9h-2"/></svg>Sessions</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="updates.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 0 1 14-3l2 3 M20 5v5h-5 M20 14a8 8 0 0 1-14 3l-2-3 M4 19v-5h5"/></svg>Manage plugins</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a><a href="https://github.com/newObjectccc/vimber"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg>GitHub</a></nav>
+  </header>
+  <noscript><nav class="wrap fallback"><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="sessions.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h13v11H3z M7 8l2 2-2 2 M11 12h2 M8 18v2h13V9h-2"/></svg>Sessions</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="updates.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 0 1 14-3l2 3 M20 5v5h-5 M20 14a8 8 0 0 1-14 3l-2-3 M4 19v-5h5"/></svg>Manage plugins</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a></nav></noscript>
+  <main class="reading wrap" id="main">
+      <aside class="side"><span class="nav-label">Handbook</span><nav><a href="start.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>Get started</a>
+<a href="sessions.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h13v11H3z M7 8l2 2-2 2 M11 12h2 M8 18v2h13V9h-2"/></svg>Sessions</a>
+<a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Configuration</a>
+<a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>Shortcuts</a>
+<a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>Themes</a>
+<a href="updates.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 0 1 14-3l2 3 M20 5v5h-5 M20 14a8 8 0 0 1-14 3l-2-3 M4 19v-5h5"/></svg>Manage plugins</a>
+<a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>Workflows</a>
+<a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>Build a plugin</a>
+<a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>Pocket</a>
+<a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a></nav></aside>
+      <article>
+        <div class="chapter-mark">06 &nbsp; / &nbsp; Manage plugins</div>
+        <h1>Install and update plugins</h1>
+        <div class="dek"><p><strong>Already have a new <code>.vimber</code> file?</strong> Type <code>:plugins</code> on the canvas, find the plugin, choose <strong>Update from file…</strong>, check the version and permissions, then select <strong>Update</strong>. You can upgrade Work Station and Codediff independently, usually without reinstalling Vimber.</p>
+</div>
+        <details class="toc-small"><summary>On this page</summary><a href="#versions">Install plugins and check versions in :plugins</a><a href="#file">Update plugins from a file</a><a href="#folder">Check the local update folder</a><a href="#github">GitHub releases and automatic checks</a><a href="#rollback">Defer, pin or roll back an update</a><a href="#problems">Troubleshoot plugin upgrades</a><a href="#sources">Update task sources and community panels</a></details>
+
+
+        <div class="prose"><section id="versions"><h2><a href="#versions">Install plugins and check versions in :plugins</a></h2>
+<p>From an agent terminal, press <code>⌘;</code> to return to the canvas. Type <code>:plugins</code> and press Enter, or press <code>Space</code> followed by uppercase <code>P</code>. On Linux and WSLg, use <code>Ctrl+Alt</code> for <code>⌘</code>.</p>
+<div class="table-scroll"><table class="actions-table"><thead>
+<tr>
+<th scope="col">Look for this name</th>
+<th scope="col">Open from the canvas</th>
+<th scope="col">Example signed package</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Work Station</td>
+<td><span class="cell-label" aria-hidden="true">Open from the canvas</span><code>:work</code> or <code>Space w</code></td>
+<td><span class="cell-label" aria-hidden="true">Example signed package</span><code>work-station-1.5.1.vimber</code></td>
+</tr>
+<tr>
+<td>Codediff</td>
+<td><span class="cell-label" aria-hidden="true">Open from the canvas</span><code>:diff</code> or <code>Space g</code></td>
+<td><span class="cell-label" aria-hidden="true">Example signed package</span><code>codediff-1.1.1.vimber</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Read the <strong>version next to the name</strong>. <strong>Bundled</strong> means that Vimber has selected the copy shipped with the desktop app. <strong>Update available</strong> and <strong>Queued for idle update</strong> show a target version. Two machines running the same Vimber version can have different plugins.</p>
+<ul>
+<li><strong>Installing for the first time?</strong> The full Mac build includes both plugins. If yours came without them, use <strong>Install plugin…</strong> to open a signed package or <strong>Get from GitHub</strong> for a public stable release. Choose <strong>Reinstall</strong> to bring back a bundled plugin you removed.</li>
+<li><strong>Missing an entry?</strong> If the card offers <strong>Enable</strong>, select it and try the command above. Updating a disabled plugin leaves it disabled.</li>
+<li><strong>Prefer the keyboard?</strong> Use <code>j</code> / <code>k</code> to move and <code>Enter</code> to open. In a dialog, use <code>Tab</code> to move, <code>⌘Enter</code> to confirm or <code>Esc</code> to cancel.</li>
+</ul>
+</section>
+<section id="file"><h2><a href="#file">Update plugins from a file</a></h2>
+<p>For private repositories, offline computers or plugins without a public release, get the signed package from the publisher. If you received a local distribution folder, look in <code>Extras/</code>. Authors can also use the signed file from their plugin’s <code>dist/</code> directory. Select the <code>.vimber</code> file and leave the desktop ZIP, source archive and Plugin Kit unopened.</p>
+<ol>
+<li>To upgrade Work Station from <code>1.5.0</code> to <code>1.5.1</code>, choose <strong>Update from file…</strong> on the <strong>Work Station</strong> card and select <code>work-station-1.5.1.vimber</code>.</li>
+<li>Check the name, <code>v1.5.0 → v1.5.1</code>, publisher signature and access. Both official plugins run in Vimber’s window with the same access as the app. If you see <strong>Reinstall</strong> or <strong>Roll back</strong>, cancel and check the file version.</li>
+<li>Select <strong>Update</strong>. In the manager, look for <code>v1.5.1</code> beside the name. Open <code>:work</code> to check the entry. Projects, sessions, preferences and custom shortcuts stay in place.</li>
+</ol>
+<figure><a href="media/plugin-review-en.png" data-zoom><img src="media/plugin-review-en.png" alt="Work Station file update in a demo profile. Review the versions, signature and permissions before confirming." loading="lazy"></a><figcaption>Work Station file update in a demo profile. Review the versions, signature and permissions before confirming.</figcaption></figure>
+</section>
+<section id="folder"><h2><a href="#folder">Check the local update folder</a></h2>
+<p>If you receive several packages at once, put them in the same folder, check once with <code>u</code> and review each update separately.</p>
+<ol>
+<li>In <code>:plugins</code>, select <strong>Local update folder</strong>. The default is <code>~/.vim-canvas/plugin-updates/</code>. If you use a separate profile, use the directory the button opens.</li>
+<li>Copy the signed packages there with the filenames shown above. Vimber also accepts <code>work-station.vimber</code> and <code>codediff.vimber</code>. A version in the filename must match the one inside.</li>
+<li>In the <strong>plugin manager</strong>, press <code>u</code> or select <strong>Check for updates</strong>. Select <strong>View update</strong> to review an offer and confirm it. To use a package in Downloads, choose <a href="#file">Update from file</a>.</li>
+</ol>
+<figure><a href="media/plugin-offer-en.png" data-zoom><img src="media/plugin-offer-en.png" alt="Work Station has been updated. Codediff is still on the bundled version until you review and confirm the local update." loading="lazy"></a><figcaption>Work Station has been updated. Codediff is still on the bundled version until you review and confirm the local update.</figcaption></figure>
+</section>
+<section id="github"><h2><a href="#github">GitHub releases and automatic checks</a></h2>
+<p>By default Vimber checks the bundled copy and the local update folder. To check public releases, choose <strong>Update source → Use official GitHub → Save</strong> separately for each plugin. Saving starts a check. Choose <strong>Local only</strong> and save to turn off network checks.</p>
+<ul>
+<li>Enable <strong>Check at startup and every 6 hours</strong> to discover new versions. You can still press <code>u</code> with automatic checks off. <strong>Every update needs your confirmation.</strong></li>
+<li>Online checks read the latest stable release of a public repository and its signed package without using personal Git credentials. A push to <code>main</code>, a tag alone or a prerelease will not offer an update. For a private repository, use <a href="#file">a local file</a>.</li>
+<li><strong>No local updates</strong> only covers local copies. Check the source shown on the card to see whether Vimber also checks a repository.</li>
+</ul>
+</section>
+<section id="rollback"><h2><a href="#rollback">Defer, pin or roll back an update</a></h2>
+<div class="table-scroll"><table class="actions-table"><thead>
+<tr>
+<th scope="col">Situation</th>
+<th scope="col">Action</th>
+<th scope="col">What to expect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A workflow is running</td>
+<td><span class="cell-label" aria-hidden="true">Action</span>Choose <strong>Update when idle</strong>, leave the plugin view and keep Vimber running</td>
+<td><span class="cell-label" aria-hidden="true">What to expect</span>Check the version after the work ends. Use <strong>Cancel pending update</strong> before it applies. Saving the update source again also cancels a queued package</td>
+</tr>
+<tr>
+<td>Keep the current version</td>
+<td><span class="cell-label" aria-hidden="true">Action</span>Select <strong>Pin</strong></td>
+<td><span class="cell-label" aria-hidden="true">What to expect</span>The card shows <strong>Pinned to v…</strong>. To check again, <strong>Unpin</strong> and press <code>u</code></td>
+</tr>
+<tr>
+<td>Return to the last installation</td>
+<td><span class="cell-label" aria-hidden="true">Action</span>If <strong>Roll back to v…</strong> appears, check the target and choose <strong>Roll back and pin</strong></td>
+<td><span class="cell-label" aria-hidden="true">What to expect</span>Vimber activates the previous version and pins it. Unpin before the next update</td>
+</tr>
+<tr>
+<td>Follow the desktop copy again</td>
+<td><span class="cell-label" aria-hidden="true">Action</span>Choose <strong>Restore bundled v…</strong> when available</td>
+<td><span class="cell-label" aria-hidden="true">What to expect</span>After confirmation the card says <strong>Bundled</strong>. Replacing the desktop app alone can leave a personal installation active</td>
+</tr>
+</tbody>
+</table></div>
+<p>If the rollback button is missing, use <strong>Update from file…</strong> with a saved, signed older package. Check the <strong>Roll back</strong> prompt. Select <strong>Pin</strong> afterwards if you want to keep that version. Rolling back a plugin leaves previously sent messages, completed tasks and Git commits in place.</p>
+</section>
+<section id="problems"><h2><a href="#problems">Troubleshoot plugin upgrades</a></h2>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>Symptom</th>
+<th>Next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Update from file…</strong> is missing</td>
+<td>For a new plugin, choose <strong>Install plugin…</strong>. Otherwise unpin it, or wait for a queued update to finish or cancel it</td>
+</tr>
+<tr>
+<td>No offer after <code>u</code></td>
+<td>Check that you are in the manager. Verify the folder, plugin ID, version and source. Checks skip pinned and queued plugins and ignore identical versions</td>
+</tr>
+<tr>
+<td>Signature, ID or key check fails</td>
+<td>Keep your current version. Select an original signed package for this plugin or resolve the <a href="settings.html#keymaps">shortcut conflict</a>. Leave the file contents intact</td>
+</tr>
+<tr>
+<td>A feature is still missing</td>
+<td>Check the plugin and desktop requirements. For example, staging a deletion without including files in a replacement directory requires Vimber 0.2.7 or later. If needed, <a href="start.html#upgrade">upgrade the desktop app</a> using your original installation method and keep its data directory</td>
+</tr>
+</tbody>
+</table></div>
+</section>
+<section id="sources"><h2><a href="#sources">Update task sources and community panels</a></h2>
+<p>The meaning of <code>u</code> depends on the current view. <strong>Check for updates</strong> in the plugin manager covers the two official plugins. For Outlook, Feishu or a custom task source, open <code>:work</code>, press <code>s</code>, select the source, press <code>m</code> to manage it and <code>u</code> to choose a newer file. See <a href="workflows.html#sources">Connect a service</a> for access and setup.</p>
+<p>To update a standalone panel or install a new source package, open <code>:plugins</code> and choose <strong>Install plugin…</strong>. For an update, select a newer <code>.vimber</code> file with the same ID and review any additional permissions. To make your own extension, see <a href="plugins.html">Build a plugin</a>.</p>
+</section></div>
+        <div class="pager">
+          <span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m6 6-6-6 6-6"/></svg><a href="themes.html">Themes</a></span>
+          <span><a href="workflows.html">Workflows</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
+        </div>
+      </article>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#versions">Install plugins and check versions in :plugins</a><a href="#file">Update plugins from a file</a><a href="#folder">Check the local update folder</a><a href="#github">GitHub releases and automatic checks</a><a href="#rollback">Defer, pin or roll back an update</a><a href="#problems">Troubleshoot plugin upgrades</a><a href="#sources">Update task sources and community panels</a></nav></aside>
+    </main>
+  <footer class="wrap">
+    <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
+    <span>Vimber &nbsp; · &nbsp; v0.2.7</span>
+    <a href="contribute.html">Contribute</a>
+    <a href="assets/license.txt">Apache 2.0</a>
+    <a href="assets/theme-licenses.txt">Theme credits</a>
+    <a href="https://github.com/newObjectccc/vimber">GitHub <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+  </footer>
+  <dialog class="finder" aria-label="Search the docs">
+    <div><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" autocomplete="off" autofocus placeholder="Search the docs" aria-label="Search the docs"><button class="close icon" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>
+    <nav></nav><small>↑ ↓ &nbsp; Move　 Enter &nbsp; Open　 Esc &nbsp; Close</small>
+  </dialog>
+  <dialog class="lightbox" aria-label="Full-size image"><button class="close icon" aria-label="Close"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M5 19 19 5"/></svg></button><a title="Open original"><img alt=""></a></dialog>
+  <div class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

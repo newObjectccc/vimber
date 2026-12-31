@@ -4,21 +4,17 @@ Follow one fictional release ticket through Work Station and Codediff. You can s
 
 <a id="drivers"></a>
 
-## Install and update plugins
+## Open the ticket and Git views
 
-[Vimber Full](start.md#archives) includes **Work Station** and **Codediff**. On the canvas, type `:plugins` or press `Space` followed by uppercase `P`. Use `j` / `k` to move, `Enter` to open, `Tab` to move in a dialog and `⌘Enter` to confirm. Both official plugins run in the main window with host privileges. Review publisher, version and access.
+Type `:plugins` on the canvas. The full Mac build includes **Work Station** and **Codediff**. Check that both are enabled. For a new installation, choose **Install plugin…** and open a signed `.vimber` file. For an installed plugin, choose **Update from file…** or press `u` to check for updates.
 
-1. **Install.** In the standalone build, choose **Get from GitHub** to preview the latest public stable release. Or choose **Install plugin…** and open a signed `work-station-<version>.vimber` or `codediff-<version>.vimber`. Use **Reinstall** for a removed bundled copy.
-2. **Update.** Press `u` to check bundled and local files by default. For public releases, choose **Update source → Use official GitHub → Save** for that plugin. You can enable checks at startup and every six hours. Choose **View update**, review and confirm. Unpin a pinned version first.
-3. **Offline updates.** If the repository is private, has no stable release or cannot be reached, use a local package. For an installed official plugin, choose **Update from file…**. For [community panels and task sources](plugins.md), use **Install plugin…** to open a `.vimber` file. To update, open the newer file with the same ID and review access.
+[Check versions and installation](updates.md#versions) · [Update from a local file](updates.md#file) · [Set up GitHub checks](updates.md#github) · [Pin or roll back](updates.md#rollback)
 
-Press `Space w` to pick up Linear issues in Work Station or `Space g` to review Git changes in Codediff. You can also use `:work` or `:diff`. If an entry is missing, check whether the plugin is enabled.
-
-For bilingual controls, use Vimber 0.2.2 with Work Station 1.5.0, Codediff 1.1.0 and the 1.1.0 sources. Switch [the desktop language](start.md#language) once. Your ticket text, diffs and drafts keep their original language.
+Use `Space w` or `:work` for Work Station and `Space g` or `:diff` for Codediff. Both follow the [desktop language](start.md#language). Your ticket text, diffs and drafts keep their original language.
 
 <a id="ticket"></a>
 
-## Try an offline ticket
+## Try an offline ticket in Work Station
 
 Use the [offline example repository](https://github.com/newObjectccc/vimber-source-example). If you already have its `source-company-<version>.vimber` file, skip the build. Otherwise run these commands from **that repository** using Node.js 22.
 
@@ -28,7 +24,7 @@ npm test
 npm run build
 ```
 
-1. In Work Station 1.5.0 press `s` then `a`. Choose Install from file and select the package in `dist/`. The local sample is a community source. Review the input type before installing.
+1. In Work Station press `s` then `a`. Choose Install from file and select the package in `dist/`. The local sample is a community source. Review the input type before installing.
 2. Select **Example Company** and press `Enter`. With no external file, `OPS-24` and `UX-12` appear. Open `OPS-24`. Press `d` to inspect the comment asking for acceptance evidence.
 3. Stop here to explore safely. Reading the sample needs no service account or CLI call. To build your own input, try the [source starter](plugins.md#source).
 
@@ -49,9 +45,19 @@ Press `v` to locate the linked cards. `1` and `2` reopen the original execution 
 
 ![The demo creates two linked cards, one for execution and one for review. CLI activity is simulated.](../../docs/media/pair.webp)
 
+<a id="duty"></a>
+
+## Monitor tickets with AI on call
+
+1. [Connect a source](#sources), then press `w` in the task list. Press `t` to test the rules, then `Enter` to choose a source scope, project, session and mode. Move with `Tab`. Press `⌘Enter` to start when ready.
+2. Start with **Notify only** and leave the immediate check off. Existing tasks form a baseline. Later changes trigger notifications without sending issues to a CLI. **Ask first** can send a summary to the selected session for analysis using its permissions and quota. You review the next action before dispatch.
+3. Keep Vimber running. In the on-call view, use `j` / `k` to select a suggestion, `Enter` to review it, `i` to open the session and `p` to pause or resume. Press `e` to edit the settings.
+
+**Missing a notification?** Refresh the task list with `r`, check the connection, account and selected scope, then check whether monitoring is paused. If delivery is uncertain, inspect the original terminal before using `:checked` to clear the warning. Avoid sending the same message twice. External clients need separate [MCP access](settings.md#mcp) to read issues.
+
 <a id="diff"></a>
 
-## Stage only the intended hunk
+## Stage a single hunk in Codediff
 
 Select a card for a Git project and press `Space g`. Start on a disposable branch with two separate edits to one tracked file. Use `1` for the working tree, `2` for the session, `3` for staged changes and `4` for a comparison with local main.
 
@@ -62,6 +68,10 @@ Select a card for a Git project and press `Space g`. Start on a disposable branc
 ![The same TypeScript file has staged and unstaged edits. Compare both sides before committing.](../../docs/media/partial-en.webp)
 
 A session filter helps you locate changes. Other processes can edit the same file. Check the branch and the staged diff before opening the commit dialog. Cross-worktree previews and branch comparisons are read-only.
+
+Use lowercase `s` for a **whole file or mode change**. In a partially staged file, use `[c` / `]c` to move between unstaged and staged changes. Even a change to the executable bit alone can be selected. Read the footer to check whether the action will stage or unstage.
+
+When a directory replaces a file named `notes`, select the old file’s deletion, press `s` and verify under `3`. The new `notes/draft.txt` still needs to be staged separately. If undoing the deletion reports a path conflict, review and unstage the conflicting child first. Press `c` to review the **entire index** and `Esc` to cancel. Use `⌘Enter` only when ready to create a local commit.
 
 <a id="sources"></a>
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>安装与入门 · Vimber</title>
-  <meta name="description" content="安装 Vimber 0.2.7 时，按系统选择 Linux、Windows 与 WSL 2 或 macOS。新电脑还要准备一个 Agent CLI 并登录。也可以复制 AI 安装提示词。 从同一次 GitHub 正式发布下载对应的安装包和 SHA256SUMS.txt 。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。">
+  <meta name="description" content="安装 Vimber 0.2.7 时，按系统选择 Linux、Windows 与 WSL 2 或 macOS。新电脑还要准备一个 Agent CLI 并登录。也可以复制 AI 安装提示词。从同一次 GitHub 正式发布下载对应的安装包和 SHA256SUMS.txt 。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。">
   <link rel="alternate" hreflang="en" href="../start.html">
   <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/site.css">
@@ -17,7 +17,7 @@
   <header class="mast">
     <div class="wrap">
       <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>
-      <nav class="wide-nav"><a href="start.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>安装与入门</a><a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>配置指南</a><a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>快捷键</a><a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>主题画廊</a><a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>开发插件</a></nav>
+      <nav class="wide-nav"><a href="start.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>安装与入门</a><a href="sessions.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h13v11H3z M7 8l2 2-2 2 M11 12h2 M8 18v2h13V9h-2"/></svg>会话管理</a><a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>配置指南</a><a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>快捷键</a><a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>主题画廊</a><a href="updates.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 0 1 14-3l2 3 M20 5v5h-5 M20 14a8 8 0 0 1-14 3l-2-3 M4 19v-5h5"/></svg>插件管理</a></nav>
       <div class="tools">
         <button type="button" class="search" aria-label="搜索文档"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><span>搜索</span><kbd>⌘ K</kbd></button>
         <a class="language" href="../start.html" lang="en">EN</a>
@@ -26,27 +26,33 @@
       </div>
     </div>
     <nav id="nav-list" hidden><a href="start.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>安装与入门</a>
+<a href="sessions.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h13v11H3z M7 8l2 2-2 2 M11 12h2 M8 18v2h13V9h-2"/></svg>会话管理</a>
 <a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>配置指南</a>
 <a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>快捷键</a>
 <a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>主题画廊</a>
+<a href="updates.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 0 1 14-3l2 3 M20 5v5h-5 M20 14a8 8 0 0 1-14 3l-2-3 M4 19v-5h5"/></svg>插件管理</a>
 <a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>工单与代码审阅</a>
 <a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>开发插件</a>
 <a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>手机与平板</a>
 <a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>参与贡献</a><a href="https://github.com/newObjectccc/vimber"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg>GitHub</a></nav>
   </header>
   <noscript><nav class="wrap fallback"><a href="start.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>安装与入门</a>
+<a href="sessions.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h13v11H3z M7 8l2 2-2 2 M11 12h2 M8 18v2h13V9h-2"/></svg>会话管理</a>
 <a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>配置指南</a>
 <a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>快捷键</a>
 <a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>主题画廊</a>
+<a href="updates.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 0 1 14-3l2 3 M20 5v5h-5 M20 14a8 8 0 0 1-14 3l-2-3 M4 19v-5h5"/></svg>插件管理</a>
 <a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>工单与代码审阅</a>
 <a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>开发插件</a>
 <a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>手机与平板</a>
 <a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>参与贡献</a></nav></noscript>
   <main class="reading wrap" id="main">
       <aside class="side"><span class="nav-label">使用手册</span><nav><a href="start.html" aria-current="page"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3"/></svg>安装与入门</a>
+<a href="sessions.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h13v11H3z M7 8l2 2-2 2 M11 12h2 M8 18v2h13V9h-2"/></svg>会话管理</a>
 <a href="settings.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>配置指南</a>
 <a href="keys.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8"/></svg>快捷键</a>
 <a href="themes.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z M9 5v14m6-14v14"/></svg>主题画廊</a>
+<a href="updates.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 0 1 14-3l2 3 M20 5v5h-5 M20 14a8 8 0 0 1-14 3l-2-3 M4 19v-5h5"/></svg>插件管理</a>
 <a href="workflows.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v6H3z M14 14h7v6h-7z M6 10v4q0 3 3 3h5 M10 7h5q3 0 3 3v4"/></svg>工单与代码审阅</a>
 <a href="plugins.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5v3a2 2 0 0 0 4 0V5h6v6h-2a2 2 0 0 0 0 4h2v5h-6v-2a2 2 0 0 0-4 0v2H4z"/></svg>开发插件</a>
 <a href="pocket.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1 M11 18h2"/></svg>手机与平板</a>
@@ -54,9 +60,9 @@
       <article>
         <div class="chapter-mark">01 &nbsp; / &nbsp; 安装与入门</div>
         <h1>安装 Vimber 并启动会话</h1>
-        <div class="dek"><p>安装 Vimber 0.2.7 时，按系统选择 <a href="#linux">Linux</a>、<a href="#windows">Windows 与 WSL 2</a> 或 <a href="#requirements">macOS</a>。新电脑还要准备一个 Agent CLI 并登录。也可以复制 <a href="#ai">AI 安装提示词</a>。 从同一次 <a href="https://github.com/newObjectccc/vimber/releases">GitHub 正式发布</a>下载对应的安装包和 <code>SHA256SUMS.txt</code>。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。</p>
+        <div class="dek"><p>安装 Vimber 0.2.7 时，按系统选择 <a href="#linux">Linux</a>、<a href="#windows">Windows 与 WSL 2</a> 或 <a href="#requirements">macOS</a>。新电脑还要准备一个 Agent CLI 并登录。也可以复制 <a href="#ai">AI 安装提示词</a>。从同一次 <a href="https://github.com/newObjectccc/vimber/releases">GitHub 正式发布</a>下载对应的安装包和 <code>SHA256SUMS.txt</code>。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。</p>
 </div>
-        <details class="toc-small"><summary>本页目录</summary><a href="#linux">Linux 桌面版</a><a href="#windows">Windows 与 WSL 2</a><a href="#requirements">检查 Mac 与必装软件</a><a href="#archives">在 Mac 下载并打开 Vimber</a><a href="#ai">让 AI 帮忙安装</a><a href="#tools">准备一个 Agent CLI</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#unread">跨项目查看未读回复</a><a href="#resume">接回原终端</a><a href="#linux-build">在 Linux 或 WSL 2 中构建</a><a href="#build">在 Mac 上从源码构建</a><a href="#help">遇到问题时</a></details>
+        <details class="toc-small"><summary>本页目录</summary><a href="#linux">Linux 桌面版</a><a href="#windows">Windows 与 WSL 2</a><a href="#requirements">检查 Mac 与必装软件</a><a href="#archives">在 Mac 下载并打开 Vimber</a><a href="#ai">让 AI 帮忙安装</a><a href="#tools">准备一个 Agent CLI</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#unread">跨项目查看未读回复</a><a href="#resume">接回原终端</a><a href="#upgrade">升级 Vimber 桌面端</a><a href="#linux-build">在 Linux 或 WSL 2 中构建</a><a href="#build">在 Mac 上从源码构建</a><a href="#help">遇到问题时</a></details>
 
 
         <div class="prose"><section id="linux"><h2><a href="#linux">Linux 桌面版</a></h2>
@@ -99,7 +105,7 @@ tar -xzf Vimber-0.2.7-linux-amd64.tar.gz
 </tr>
 <tr>
 <td>按需安装</td>
-<td>Neovim 用于编辑，Yazi 用于浏览，在 <code>:plugins</code> 中<a href="workflows.html#drivers">安装签名插件</a>。使用安装包无需编译工具。</td>
+<td>Neovim 用于编辑，Yazi 用于浏览，在 <code>:plugins</code> 中<a href="updates.html#versions">安装签名插件</a>。使用安装包无需编译工具。</td>
 </tr>
 </tbody>
 </table></div>
@@ -161,7 +167,7 @@ wsl -d Ubuntu-24.04 --exec vimber</code></pre></div>
 </tr>
 <tr>
 <td>安装插件或读取工单（可选）</td>
-<td>完整版含 Work Station 1.5.0 和 Codediff 1.1.0。精简版可离线安装签名的 <code>.vimber</code> 文件，无需 Node.js。从 GitHub 获取或更新需联网。<a href="workflows.html#sources">在线来源</a>各自授权，离线示例免登录。</td>
+<td>完整版含 Work Station 和 Codediff。在<a href="updates.html#versions">插件管理</a>查看各自的实际版本。精简版可离线安装签名的 <code>.vimber</code> 文件，无需 Node.js。从 GitHub 获取或更新需联网。<a href="workflows.html#sources">在线来源</a>各自授权，离线示例免登录。</td>
 </tr>
 <tr>
 <td>连接手机（可选）</td>
@@ -187,7 +193,7 @@ wsl -d Ubuntu-24.04 --exec vimber</code></pre></div>
 </tr>
 <tr>
 <td><code>Vimber-&lt;版本&gt;-arm64.zip</code></td>
-<td>已有 tmux，想自己<a href="workflows.html#drivers">选择插件</a></td>
+<td>已有 tmux，想自己<a href="updates.html#versions">选择插件</a></td>
 </tr>
 <tr>
 <td><code>Vimber-&lt;版本&gt;-x86_64.zip</code></td>
@@ -224,7 +230,7 @@ codex --version</code></pre></div>
 </section>
 <section id="language"><h2><a href="#language">先切换到中文</a></h2>
 <p>未保存过语言偏好的用户会看到英文界面。在首屏选择「简体中文」，在 <strong>Settings → Language</strong> 选择「简体中文」，或在画布输入 <code>:language zh-CN</code>。输入 <code>:language en</code> 切回英文。改动立即生效，重启后保留。项目名、草稿和终端输出保持原文。</p>
-<p>Work Station 1.5.0、Codediff 1.1.0 和 1.1.0 版任务来源会跟随主程序。如果插件仍显示旧语言，在 <code>:plugins</code> 核对个人安装和版本锁定。<a href="pocket.html#language">Pocket 在手机上单独设置语言</a>。</p>
+<p>Work Station 1.5.0 及以上、Codediff 1.1.0 及以上和 1.1.0 版任务来源会跟随主程序。如果插件仍显示旧语言，在 <code>:plugins</code> 核对个人安装和版本锁定。<a href="pocket.html#language">Pocket 在手机上单独设置语言</a>。</p>
 </section>
 <section id="session"><h2><a href="#session">第一个会话</a></h2>
 <ol>
@@ -243,15 +249,24 @@ codex --version</code></pre></div>
 <p>后台回复完成后，卡片会显示「未读 · 3 分钟前」。点顶部「未读」可查看所有项目的新回复。每个会话只计一次，重启后仍会保留已读状态。</p>
 <ul>
 <li><strong>保持卡片收起。</strong> 在会话列表中按 <code>Enter</code> 可以直接阅读，无需将卡片放回画布。若只想定位，可按 <code>⌘Enter</code>，未读提醒会保留。</li>
-<li><strong>逐个查看。</strong> 依次按 <code>]</code>、<code>u</code> 跳到下一个未读会话，<code>[u</code> 跳到上一个。跳转会展开卡组，并将已收起的卡片放回画布。仅选中卡片会保留未读，按 <code>Enter</code> 查看或按 <code>i</code> 成功接入后标为已读。</li>
+<li>要<strong>逐个查看</strong>，按 <code>]u</code>（先按 <code>]</code> 再按 <code>u</code>）跳到下一个未读会话，按 <code>[u</code> 跳到上一个。跳转会展开卡组，并将已收起的卡片放回画布。仅选中卡片会保留未读，按 <code>Enter</code> 查看或按 <code>i</code> 成功接入后标为已读。</li>
 <li><strong>找回看过的结果。</strong> 用 <code>]d</code> 和 <code>[d</code> 在本轮已结束的会话之间跳转，包括已读的回复。</li>
 </ul>
-<p>时间从最近一轮回复完成时算起，悬停可看具体时间。正在前台跟看最新输出时，新回复直接算已读。翻看历史时收到的新回复会保留提醒。只有能识别到本轮结束的会话才会显示完成时间。</p>
+<p>时间从最近一轮回复完成时算起，悬停可看具体时间。正在前台跟看最新输出时，新回复直接算已读。翻看历史时收到的新回复会保留提醒。只有能识别到本轮结束的会话才会显示完成时间。可查阅<a href="sessions.html#signals">各 CLI 的完成信号</a>，或学习<a href="sessions.html#organize">如何整理和找回卡片</a>。</p>
 <p>要边看结果边追问，可以<a href="keys.html#reports">打开本地 HTML 报告</a>。给多个会话同步需求时，先看<a href="settings.html#notes">共识怎样送达</a>。</p>
 </section>
 <section id="resume"><h2><a href="#resume">接回原终端</a></h2>
 <p>关闭再打开 Vimber，选中原卡片按 <code>i</code>。会话运行在 Vimber 的独立 tmux 服务中。只要系统和 tmux 仍在运行，退出应用后终端进程仍会继续。</p>
 <p>如果进程已经退出，支持恢复的 CLI 会先核对已保存的会话 ID、项目和本地记录。恢复对话无法重建进程里尚未保存的操作。可以先按 <code>Enter</code> 看预览，再决定是否接回。</p>
+</section>
+<section id="upgrade"><h2><a href="#upgrade">升级 Vimber 桌面端</a></h2>
+<p>如果只收到一个 <code>.vimber</code> 文件，请直接<a href="updates.html#file">更新插件</a>。当新版功能需要更新主程序时，先核对正在使用的安装包。</p>
+<ol>
+<li><strong>确认版本。</strong> 在 Mac 的「访达」选中正在使用的 <code>Vimber.app</code>，按 <code>⌘I</code> 查看版本。安装 DEB 的 Linux 或 WSL 发行版用 <code>dpkg-query -W vimber</code>，RPM 用 <code>rpm -q vimber</code>。使用 tar 包时，核对原下载文件名和启动路径。</li>
+<li><strong>选择新版。</strong> 对照 <a href="https://github.com/newObjectccc/vimber/releases">GitHub Releases</a> 中的正式版，选相同平台、架构和版本类型。按对应安装章节核对同次发布的 <code>SHA256SUMS.txt</code>。仓库的最新提交可能还没有对应的安装包。</li>
+<li><strong>正常退出旧版</strong>，保留数据目录（默认 <code>~/.vim-canvas/</code>，自定义时看 <code>VIM_CANVAS_HOME</code>）。重要数据可先在本机备份。用<a href="#archives">新版 Mac 应用</a>替换原件，或按 <a href="#linux">Linux</a>、<a href="#windows">同一 WSL 发行版</a>的步骤安装。不要同时运行读写同一目录的两个版本。</li>
+<li><strong>打开新版再核对。</strong> 确认项目和快捷键仍在，选一张卡<a href="#resume">接回终端</a>。应用路径改变时，更新 <a href="settings.html#mcp">MCP 客户端</a>中的启动路径。最后用 <code>:plugins</code> <a href="updates.html#versions">检查实际启用的插件版本</a>，个人安装或锁定的副本可能仍在使用。</li>
+</ol>
 </section>
 <section id="linux-build"><h2><a href="#linux-build">在 Linux 或 WSL 2 中构建</a></h2>
 <p>以 Debian 12 或 Ubuntu 24.04 为例，在 Linux 中进入仓库根目录。准备 Node.js 22.14 或更新的 22.x（含 npm）、稳定版 Rust 1.97+ 和 Cargo。首次构建会下载依赖。以下命令生成与当前架构匹配的 DEB。</p>
@@ -289,10 +304,10 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
 </section></div>
         <div class="pager">
           <span></span>
-          <span><a href="settings.html">配置指南</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
+          <span><a href="sessions.html">会话管理</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#linux">Linux 桌面版</a><a href="#windows">Windows 与 WSL 2</a><a href="#requirements">检查 Mac 与必装软件</a><a href="#archives">在 Mac 下载并打开 Vimber</a><a href="#ai">让 AI 帮忙安装</a><a href="#tools">准备一个 Agent CLI</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#unread">跨项目查看未读回复</a><a href="#resume">接回原终端</a><a href="#linux-build">在 Linux 或 WSL 2 中构建</a><a href="#build">在 Mac 上从源码构建</a><a href="#help">遇到问题时</a></nav></aside>
+      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#linux">Linux 桌面版</a><a href="#windows">Windows 与 WSL 2</a><a href="#requirements">检查 Mac 与必装软件</a><a href="#archives">在 Mac 下载并打开 Vimber</a><a href="#ai">让 AI 帮忙安装</a><a href="#tools">准备一个 Agent CLI</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#unread">跨项目查看未读回复</a><a href="#resume">接回原终端</a><a href="#upgrade">升级 Vimber 桌面端</a><a href="#linux-build">在 Linux 或 WSL 2 中构建</a><a href="#build">在 Mac 上从源码构建</a><a href="#help">遇到问题时</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>

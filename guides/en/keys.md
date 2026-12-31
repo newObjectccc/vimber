@@ -20,7 +20,10 @@ Check the mode in the lower left before pressing a key. `Space w` means Space, t
 | `Enter` | Read the selected card |
 | `i` | Interact with the terminal |
 | `Shift Z` | Zoom a card in place and interact |
-| `dd` / `u` | Put a card away or undo |
+| `dd` / `u` | [Archive a card or undo](sessions.md#recover) |
+| `cc` / `:drafts` | [Edit or recover drafts](sessions.md#drafts) |
+| `Space F` / `:fork` | [Choose a turn and fork](sessions.md#fork) |
+| `Ctrl h` / `Ctrl l` | Focus the sidebar or return to the canvas |
 | `Space d` / `Space l` | Create a Markdown note or manage its links |
 
 ![Two demo sessions. The card on the right needs an answer. The selected card returns to its place after the reply.](../../docs/media/canvas.gif)
@@ -92,7 +95,9 @@ To read a report away from your Mac, [enable HTML preview in Pocket](pocket.md#h
 | --- | --- |
 | `⌘,` / `Space ,` | Find a setting or edit configuration |
 | `Space C` / `Space t` | Choose a theme or cycle opacity |
-| `Space P` | Manage installed plugins and permissions |
+| `Space P` / `:plugins` | [Manage plugins and check versions](updates.md#versions) |
+| `u` in the plugin manager | [Check for updates](updates.md#folder). On the canvas `u` means undo |
+| `w` in the Work Station task list | [Open AI on call](workflows.md#duty), then `p` to pause or resume |
 | `Space w` | Work Station, when enabled |
 | `Space g` | Codediff, when enabled |
 | `:mobile` / `:mcp` | Pair a device or manage local clients |

@@ -8,13 +8,13 @@ Vimber is a canvas for agent sessions on macOS, Linux and Windows via WSL 2. The
 
 Vimber starts in English even on a Chinese-language Mac. Upgrading a profile without a language preference also starts in English. Press `⌘,` or click **Settings**, then select **Language → 简体中文** to switch. Use **设置 → 语言 → English** to switch back. You can also enter `:language` to find the setting, `:language en` for English or `:language zh-CN` for Chinese. Changes take effect immediately.
 
-The desktop stores the preference in its profile and updates the canvas, help, settings, Mac plugin menu and supported plugins. Work Station 1.5.0, Codediff 1.1.0 and the 1.1.0 source packages support it. Check manually installed or pinned versions in `:plugins`. Pocket remembers its own choice.
+The desktop stores the preference in its profile and updates the canvas, help, settings, Mac plugin menu and supported plugins. Work Station 1.5.0+, Codediff 1.1.0+ and the 1.1.0 source packages support it. Check manually installed or pinned versions in `:plugins`. Pocket remembers its own choice.
 
 Titles, drafts, documents, paths, commands, Git output, tickets and CLI messages retain the language in which they were created. Language changes never translate user data or restart a terminal. Unsupported preference values fall back to English. If saving fails, check access to the profile and available disk space.
 
 ## Install, build and upgrade
 
-[Choose a desktop package and set up your first session](../guides/en/start.md) · [Install and update plugins](../guides/en/workflows.md#drivers)
+[Choose a desktop package and set up your first session](../guides/en/start.md) · [Upgrade Vimber](../guides/en/start.md#upgrade) · [Install and update plugins](../guides/en/updates.md)
 
 Vimber and Pocket keep their existing application identifiers and pairing records. The Mac profile defaults to `~/.vim-canvas/`. After moving the app update any hard-coded executable paths in MCP client settings. Quit the running app normally before replacing it.
 
@@ -234,6 +234,8 @@ Open `Space g`, `:diff` or `Shift ⌘ G` in a session. Review the correct card, 
 | `r`, `?`, Esc, `q` | Refresh, help, back or close |
 
 ## Work Station and plugins
+
+[Update from a file](../guides/en/updates.md#file) · [Troubleshoot missing updates](../guides/en/updates.md#problems) · [Roll back or restore a bundled plugin](../guides/en/updates.md#rollback)
 
 Press `Space w` or `:work`. Press `s` for sources, then `a` to add Outlook, Feishu or a local package. Linear is included. Use the [source guide](plugins/SOURCES.md) for login, task scope and an offline example. Check the issue, destination, agent and instructions before dispatch. For paired work, prepare shared context and acceptance criteria, then review implementation and verification evidence independently. Keep the source and issue version visible when accepting changes.
 

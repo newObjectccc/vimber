@@ -193,14 +193,17 @@
     .replace(/(?:\b(?:cmd|command)|⌘)\s*\+\s*/g, '⌘')
     .replace(/\bshift\s*\+\s*(?:arrow)?left\b/g, 'shift ←')
     .replace(/\bshift\s*\+\s*/g, 'shift ')
+  const searchQuery = value => shortcutQuery(value)
+    .replace(/插件\s*(?:升级|更新)|(?:升级|更新)\s*插件/g, ' 插件 更新 ')
+    .replace(/\b(?:upgrade\s+plugins?|plugins?\s+upgrade)\b/g, 'plugin update')
   function filter() {
-    const terms = shortcutQuery(field.value).split(/\s+/).filter(Boolean)
+    const terms = searchQuery(field.value).split(/\s+/).filter(Boolean)
     results.replaceChildren()
     const hits = docs.map(([group, title, path, body]) => {
-      const heading = (group + ' ' + title + ' ' + path).toLowerCase()
-      const haystack = heading + ' ' + body.toLowerCase()
+      const heading = (group + ' ' + title).toLowerCase()
+      const haystack = heading + ' ' + path + ' ' + body.toLowerCase()
       if (!terms.every(q => haystack.includes(q))) return null
-      const score = terms.filter(q => heading.includes(q)).length
+      const score = terms.reduce((n, q) => n + (heading.includes(q) ? 2 : path.includes(q) ? 1 : 0), 0)
       return { group, title, path, score }
     }).filter(Boolean).sort((a, b) => b.score - a.score)
     for (const { group, title, path } of hits) {

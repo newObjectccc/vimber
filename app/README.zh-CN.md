@@ -1,8 +1,8 @@
 # Vimber
 
-[English](README.md) · [系统与依赖](../guides/zh/start.md) · [下载完整版与首次设置](../guides/zh/start.md#archives) · [安装和更新插件](../guides/zh/workflows.md#drivers)
+[English](README.md) · [系统与依赖](../guides/zh/start.md) · [下载完整版与首次设置](../guides/zh/start.md#archives) · [安装和更新插件](../guides/zh/updates.md)
 
-**切换语言**　Vimber 默认使用英文。在 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。输入 `:language en` 可切回英文。旧版没有保存过语言偏好时也会默认使用英文。Work Station 1.5.0、Codediff 1.1.0 和新版来源跟随桌面偏好。Pocket 在配对首页或「连接与权限」单独设置语言。切换不改动项目名、草稿和对话内容。
+**切换语言**　Vimber 默认使用英文。在 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。输入 `:language en` 可切回英文。旧版没有保存过语言偏好时也会默认使用英文。Work Station 1.5.0 及以上、Codediff 1.1.0 及以上和新版来源跟随桌面偏好。Pocket 在配对首页或「连接与权限」单独设置语言。切换不改动项目名、草稿和对话内容。
 
 个人用的 agent 会话画布（macOS、Linux 和 Windows 的 WSL 2 环境，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi / grok 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
 
@@ -16,7 +16,7 @@
 
 ## 从旧版升级
 
-Vimber 和 Vimber Pocket 继续使用原有的应用标识、配对记录和数据目录。Mac 端仍读取 `~/.vim-canvas/`。升级后无需迁移项目。替换应用前请先正常退出正在运行的 Vimber，会话留在 tmux 里继续运行，重新打开后即可接回。如果 MCP 客户端的启动命令写死了旧应用路径，请在 `:mcp` 重新复制配置，或只把可执行文件路径改为 `/Applications/Vimber.app/Contents/MacOS/Vimber`。
+Vimber 和 Vimber Pocket 继续使用原有的应用标识、配对记录和数据目录。Mac 端仍读取 `~/.vim-canvas/`。升级后无需迁移项目。替换应用前请先正常退出正在运行的 Vimber，会话留在 tmux 里继续运行，重新打开后即可接回。如果移动过应用，请将 MCP 客户端里的旧程序路径改为新位置，例如 `/Applications/Vimber.app/Contents/MacOS/Vimber`。详见[核对并升级桌面端](../guides/zh/start.md#upgrade)。
 
 ## 构建和运行
 
@@ -293,6 +293,8 @@ Codex 运行时也可能排队等你回答问题。这时同一会话会同时�
 
 ## 官方插件更新
 
+[图解如何从文件升级](../guides/zh/updates.md#file) · [没有检测到新版](../guides/zh/updates.md#problems) · [回退、锁定与恢复随附版](../guides/zh/updates.md#rollback)
+
 按 `Space P` 进入插件管理，按 `u` 检查，`j` / `k`、方向键或 `Tab` 移动，`Enter` 查看版本，`⌘Enter` 确认。Vimber 只在确认后安装经过签名验证的发行包。忙碌时可以选择空闲后更新。可锁定版本、回退到上一次通过管理页安装前的版本，或恢复应用随附版。
 
 默认检查随附版和 `~/.vim-canvas/plugin-updates/` 的签名包。可按插件指定一个公开 GitHub Release 仓库，或关闭自动检查。详见[官方插件更新说明](plugins/DRIVERS.zh-CN.md#检查锁定与回退)。
@@ -301,7 +303,7 @@ Codex 运行时也可能排队等你回答问题。这时同一会话会同时�
 
 需要安装并启用 Work Station。若入口缺失，请先到 `:plugins` 安装或恢复随附版本。
 
-Linear 随主程序提供。在 Work Station 1.5.0 中按 `s` 打开数据来源，再按 `a` 选择 Outlook、飞书或「从文件安装」。选择 Outlook 后按 `Enter` 查看读取范围，确认「安装并继续」后，提供 Microsoft Graph 用户访问令牌即可同步指定文件夹中的标旗邮件。也可以取消连接，稍后再试。
+Linear 随主程序提供。在 Work Station 中按 `s` 打开数据来源，再按 `a` 选择 Outlook、飞书或「从文件安装」。选择 Outlook 后按 `Enter` 查看读取范围，确认「安装并继续」后，提供 Microsoft Graph 用户访问令牌即可同步指定文件夹中的标旗邮件。也可以取消连接，稍后再试。
 
 本版主程序提供 Outlook 和飞书的离线签名包。若只更新插件，旧版主程序仍会提示选择相应的 `.vimber` 文件。选择「全部来源」即可跨来源搜索和派发。仅声明相应能力的任务显示项目、评论或附件。按 `⇧A` 查看附件文件名及目标站点，确认后才会打开链接。
 

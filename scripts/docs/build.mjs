@@ -51,7 +51,26 @@ function article(file, lang, tpl, index) {
   const title = head.slice(2)
   const sections = []
   md.renderer.rules.fence = (tokens, i) => tpl.code(escape(tokens[i].content.trimEnd()), escape(tokens[i].info)) + '\n'
-  md.renderer.rules.table_open = () => '<div class="table-scroll"><table>'
+  // Long action tables stack on narrow screens. Keep their labels in the
+  // translated Markdown so the GitHub and offline versions stay in sync.
+  md.renderer.rules.table_open = (tokens, i, options, env) => {
+    env.labels = []
+    env.cell = 0
+    return '<div class="table-scroll"><table' + (env.stack ? ' class="actions-table"' : '') + '>'
+  }
+  md.renderer.rules.th_open = (tokens, i, options, env, renderer) => {
+    if (env.stack) {
+      env.labels.push(escape(tokens[i + 1].content))
+      tokens[i].attrSet('scope', 'col')
+    }
+    return renderer.renderToken(tokens, i, options)
+  }
+  md.renderer.rules.td_open = (tokens, i, options, env, renderer) => {
+    const open = renderer.renderToken(tokens, i, options)
+    if (!env.stack) return open
+    const col = env.cell++ % env.labels.length
+    return col ? `${open}<span class="cell-label" aria-hidden="true">${env.labels[col]}</span>` : open
+  }
   md.renderer.rules.table_close = () => '</table></div>\n'
   const body = blocks.map(block => {
     const [heading, ...rest] = block.split('\n')
@@ -60,7 +79,8 @@ function article(file, lang, tpl, index) {
     sections.push(part)
     const text = rest.join('\n').trim()
     index.push([tpl.label(file), part.name, file + '.html#' + part.id, plain(text)])
-    const rendered = md.render(text).replace(/href="(assets|media)\//g, 'href="@/$1/').replace(/<p><img src="((?:media|assets)\/[^"]+)" alt="([^"]*)"><\/p>/g,
+    const stack = ['triage', 'recover', 'versions', 'rollback', 'mcp'].includes(part.id)
+    const rendered = md.render(text, { stack }).replace(/href="(assets|media)\//g, 'href="@/$1/').replace(/<p><img src="((?:media|assets)\/[^"]+)" alt="([^"]*)"><\/p>/g,
       (_, src, alt) => {
         const loop = src.endsWith('.gif')
         const still = loop ? src.replace('.gif', '-still.webp') : src
@@ -95,6 +115,27 @@ for (const lang of ['en', 'zh']) {
 }
 emit('assets/theme-licenses.txt', read(join(root, 'app/public/theme-licenses.txt')))
 emit('assets/license.txt', read(join(root, 'LICENSE')))
+
+// The GitHub entry points are not rendered into docs/. Check their links
+// against the same stable section IDs used by offline language switching.
+const markdown = new MarkdownIt()
+const entries = ['guides/README.md', ...['README', 'app/README', 'app/plugins/DRIVERS']
+  .flatMap(name => [name + '.md', name + '.zh-CN.md'])]
+for (const file of entries) {
+  const path = join(root, file)
+  for (const token of markdown.parse(read(path), {}).flatMap(block => block.children || [])) {
+    if (token.type !== 'link_open') continue
+    const href = token.attrGet('href')
+    if (href.includes('://')) continue
+    const [address, hash] = href.split('#')
+    const target = resolve(dirname(path), address)
+    const guide = relative(join(root, 'guides'), target).split(sep)
+    if (!['en', 'zh'].includes(guide[0]) || !target.endsWith('.md')) continue
+    const ids = signatures.get(guide[1].slice(0, -3))
+    if (!existsSync(target) || !ids || (hash && !ids.split(',').includes(hash)))
+      throw new Error('Bad handbook link ' + href + ' in ' + file)
+  }
+}
 
 // File URLs cannot rely on module loading. Bundle just the app's appearance parser.
 // Vite's source annotations use process.cwd(). Keep them stable for nested invocations.

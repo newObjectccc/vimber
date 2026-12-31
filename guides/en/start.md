@@ -39,7 +39,7 @@ tar -xzf Vimber-0.2.7-linux-amd64.tar.gz
 | Run or reconnect | Required for sessions — tmux 3.2+, a login shell, standard process tools (`procps`) and a configured agent CLI. Check `tmux -V` and the CLI from the same shell. |
 | Optional features | Git for reviews, `jq` for hook payloads, `nc` for local callbacks, `xdg-open` for external links. The packages install these helpers. |
 | Desktop integration | `wl-copy` (Wayland) or `xclip` (X11) for tmux copy mode. Saved tokens need `secret-tool` and a running, unlocked D-Bus Secret Service such as GNOME Keyring. Install CJK fonts if Chinese text shows boxes. |
-| Optional tools | Install Neovim for editing, Yazi for browsing and [signed plugins](workflows.md#drivers) from `:plugins`. No compiler is needed to use these packages. |
+| Optional tools | Install Neovim for editing, Yazi for browsing and [signed plugins](updates.md#versions) from `:plugins`. No compiler is needed to use these packages. |
 
 The Linux and Windows packages are standalone. Read `⌘` as `Ctrl+Alt` in this guide. Use `Ctrl+Alt+;` for the canvas, `Ctrl+Alt+K` for search and `Ctrl+Shift+C` / `Ctrl+Shift+V` for terminal copy and paste. Keep `Ctrl+C` for interrupting the CLI. [Start your first session](#session) or [build from source](#linux-build).
 
@@ -100,7 +100,7 @@ Allow at least 900 × 560 logical points for the main window. Your account needs
 | Run an agent | Bring one working CLI such as Codex, Claude Code, Droid, Pi or Grok Build. Configure its login, model and network access in Terminal. Vimber uses that tool’s permissions and quota. [Shared notes have per-CLI version requirements](settings.md#notes). |
 | Edit and browse (optional) | `⌘E` and editing shared notes or settings inside Vimber require Neovim (`nvim --version`). `⌘Y` requires Yazi (`yazi --version`). Both use tmux. LazyGit in the screenshot is optional. |
 | Review changes and verify work (optional) | Git operations in Codediff and Work Station use `/usr/bin/git`. Check `/usr/bin/git --version`. If needed, install Command Line Tools with `xcode-select --install`. Automatic verification also needs a clean, exclusive Git working tree with an initial commit. |
-| Install plugins or read tickets (optional) | Full includes Work Station 1.5.0 and Codediff 1.1.0. Standalone accepts signed `.vimber` files offline without Node.js. GitHub downloads and updates need network access. Authorize each [online source](workflows.md#sources) you use. The offline example needs no account. |
+| Install plugins or read tickets (optional) | Full includes Work Station and Codediff. Check their versions in the [plugin manager](updates.md#versions). Standalone accepts signed `.vimber` files offline without Node.js. GitHub downloads and updates need network access. Authorize each [online source](workflows.md#sources) you use. The offline example needs no account. |
 | Connect a phone (optional) | Live [Pocket sessions](pocket.md#requirements) need the Mac app running and a private relay. Desktop use alone needs no relay, Docker or phone. |
 
 SQLite ships with the app. Homebrew is one way to install additional tools. Follow your CLI’s own instructions for any runtime it needs.
@@ -116,7 +116,7 @@ Under **Assets** on a stable [GitHub Release](https://github.com/newObjectccc/vi
 | Download | When to choose it |
 | --- | --- |
 | `Vimber-<version>-full-arm64.zip` | **Recommended.** Includes tmux, Work Station and Codediff |
-| `Vimber-<version>-arm64.zip` | You have tmux and want to [choose your plugins](workflows.md#drivers) |
+| `Vimber-<version>-arm64.zip` | You have tmux and want to [choose your plugins](updates.md#versions) |
 | `Vimber-<version>-x86_64.zip` | Intel Mac preview. Provide your own tmux. Tested under Rosetta only. |
 | `Vimber-Plugin-Kit-<version>.zip` | Node.js tools and samples for [plugin authors](plugins.md), no desktop app |
 
@@ -167,7 +167,7 @@ Vimber uses the CLI’s account and usage limits. Neovim is optional for setting
 
 The desktop opens in English if you have no saved preference. Choose **简体中文** on the welcome screen, use **Settings → Language → 简体中文** or enter `:language zh-CN` on the canvas. Use `:language en` to switch back. Changes apply immediately and persist across launches. Project names, drafts and terminal output keep their original text.
 
-Work Station 1.5.0, Codediff 1.1.0 and the 1.1.0 source packages follow the desktop. If a plugin still uses the old language, check personal installs and version pins in `:plugins`. [Pocket has a separate preference](pocket.md#language).
+Work Station 1.5.0+, Codediff 1.1.0+ and the 1.1.0 source packages follow the desktop. If a plugin still uses the old language, check personal installs and version pins in `:plugins`. [Pocket has a separate preference](pocket.md#language).
 
 <a id="session"></a>
 
@@ -198,7 +198,7 @@ When a reply finishes in the background, its card shows **Unread · 3m ago**. Cl
 - **Move between cards.** Press `]u` for the next unread reply or `[u` for the previous one. These jumps expand groups and restore archived cards to the canvas. Selecting a card keeps it unread. `Enter` marks it read, as does a successful connection with `i`.
 - **Revisit a completed turn.** Use `]d` or `[d` to include replies you have already read.
 
-Hover over the time to see when the latest reply finished. Replies you follow live in the foreground count as read. New replies stay unread while you browse earlier output. The time appears only when Vimber can detect a completed turn.
+Hover over the time to see when the latest reply finished. Replies you follow live in the foreground count as read. New replies stay unread while you browse earlier output. The time appears only when Vimber can detect a completed turn. See [completion signals by CLI](sessions.md#signals) or [organize and restore cards](sessions.md#organize).
 
 To review a result alongside the terminal, [open a local HTML report](keys.md#reports). To share requirements across sessions, [link a saved note](settings.md#notes).
 
@@ -209,6 +209,17 @@ To review a result alongside the terminal, [open a local HTML report](keys.md#re
 Close and reopen Vimber. Select the same card and press `i`. Vimber keeps live sessions in its own tmux server. While the host and tmux are running, disconnecting the app leaves the terminal process running.
 
 An exited process is different. Vimber checks the saved session ID, project and available local history for supported CLIs. A resumed conversation cannot restore unsaved process state. Use `Enter` to inspect the preview before deciding to resume.
+
+<a id="upgrade"></a>
+
+## Upgrade the Vimber desktop app
+
+If you received a `.vimber` file, go straight to [updating a plugin](updates.md#file). When a feature requires a newer desktop version, start by identifying the copy you run.
+
+1. **Check the installed version.** On Mac select the active `Vimber.app` in Finder and press `⌘I`. In Linux or your WSL distribution use `dpkg-query -W vimber` for a DEB or `rpm -q vimber` for an RPM. For a tar archive, check its original filename and where you launch it from.
+2. **Choose a release.** Match the platform, architecture and edition on [GitHub Releases](https://github.com/newObjectccc/vimber/releases). Follow the platform instructions to check the package against `SHA256SUMS.txt` from the same release. The latest commit may have no corresponding installer yet.
+3. **Quit the old version normally.** Keep the data directory (`~/.vim-canvas/` by default, or `VIM_CANVAS_HOME` if set). Back up important data locally first. Replace the [Mac app](#archives) or repeat the installation steps for [Linux](#linux) or [the same WSL distribution](#windows). Run only one version against that directory at a time.
+4. **Open the new version and verify.** Check projects and shortcuts, then [reconnect a terminal](#resume). If you moved the app, update the executable path in your [MCP client](settings.md#mcp). Use `:plugins` to [check active plugin versions](updates.md#versions). A personal or pinned copy may still be active.
 
 <a id="linux-build"></a>
 

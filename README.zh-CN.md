@@ -2,7 +2,7 @@
 
 **用 Vim 键位在一张画布上管理多个 Agent 终端，支持 macOS、Linux 和 Windows（WSL 2）。**
 
-[English](README.md) · [系统要求](#系统要求与依赖) · [安装](#安装桌面版) · [插件](#安装和更新插件) · [截图](#桌面截图) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
+[English](README.md) · [系统要求](#系统要求与依赖) · [安装](#安装桌面版) · [插件](#安装和更新插件) · [截图](#桌面截图) · [使用手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
 
 <a name="demo"></a>**同名的两张照片** · 28 秒
 
@@ -90,8 +90,8 @@ Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的
 | [tmux](https://github.com/tmux/tmux/wiki/Installing#binary-packages) | **必需** | 启动或接回终端会话。完整版自带 3.7c。DEB 和 RPM 会安装系统版。Mac 精简版请另装，Apple 芯片可[下载 tmux 3.7c](https://github.com/tmux/tmux-builds/releases/download/v3.7c/tmux-3.7c-macos-arm64.tar.gz)。 |
 | [Neovim](https://neovim.io/doc/install/#macos--os-x) | 可选 | 按 `⌘E` 用 `nvim` 编辑文件、共识或配置。[下载 Neovim](https://github.com/neovim/neovim/releases/latest/download/nvim-macos-arm64.tar.gz) |
 | [Yazi](https://yazi-rs.github.io/docs/installation/#homebrew) | 可选 | 按 `⌘Y` 用 `yazi` 浏览文件。[下载 Yazi](https://github.com/sxyazi/yazi/releases/latest/download/yazi-aarch64-apple-darwin.zip) |
-| [Codediff 1.1.0](#安装和更新插件) | 可选 | 审阅 Git 仓库中的改动。完整版自带。 |
-| [Work Station 1.5.0](#安装和更新插件) | 可选 | 查看和委派工单。完整版自带。在线工单需要联网并授权对应服务。 |
+| [Codediff](#安装和更新插件) | 可选 | 审阅 Git 仓库中的改动。完整版自带。 |
+| [Work Station](#安装和更新插件) | 可选 | 查看和委派工单。完整版自带。在线工单需要联网并授权对应服务。 |
 | Git | 可选 | Codediff 审阅改动和 Work Station 自动验收都需要 /usr/bin/git。Mac 上缺少时可安装 [Apple 命令行工具](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)。 |
 | [Pocket](app/pocket/README.zh-CN.md#构建) | 可选 | 在手机或平板上继续会话时，Mac 需保持唤醒并运行 Vimber。离线示例无需连接。 |
 | [WSS 中继](relay/README.zh-CN.md) | 可选 | 连接真实会话时，两端需能访问同一中继。直接部署需要 [Node.js 22.14+](https://nodejs.org/zh-cn/download)，[Docker](https://docs.docker.com/get-docker/) 镜像已包含 Node.js。 |
@@ -111,7 +111,7 @@ Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的
 - **[Windows](guides/zh/start.md#windows)** 先装好 [WSL 2 与 WSLg](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps)，完整解压 ZIP，双击 `Install-Vimber.cmd`。从开始菜单启动，或在 PowerShell 运行 `wsl --exec vimber`。项目、CLI、tmux 都放在同一个 Linux 发行版中。
 - **[Mac](guides/zh/start.md#archives)** [检查芯片和系统版本](guides/zh/start.md#requirements)。Apple 芯片用户推荐 `-full-arm64.zip`。解压 ZIP，把 `Vimber.app` 移到「应用程序」。两种芯片的精简版都需要另装 tmux，例如 `brew install tmux`。
 
-Linux 和 Windows 上，文中的 `⌘` 对应 `Ctrl+Alt`，如 `Ctrl+Alt+;` 返回画布、`Ctrl+Alt+K` 搜索。终端复制、粘贴用 `Ctrl+Shift+C/V`。除 Mac 完整版外，插件都可[按需安装](#安装和更新插件)。
+Linux 和 Windows 上，文中的 `⌘` 对应 `Ctrl+Alt`，如 `Ctrl+Alt+;` 返回画布、`Ctrl+Alt+K` 搜索。终端复制、粘贴用 `Ctrl+Shift+C/V`。除 Mac 完整版外，插件都可[按需安装](#安装和更新插件)。已安装的用户可以[核对并升级桌面端](guides/zh/start.md#upgrade)。
 
 ### 首次启动与安装帮助
 
@@ -148,11 +148,11 @@ Windows 请检查 WSL 2、WSLg 和默认 Ubuntu 24.04+ 或 Debian 12+ 的架构�
 
 ### 安装和更新插件
 
-在画布输入 `:plugins`，或先按 `Space`，再按大写 `P`。用 `j` / `k` 选择操作，`Enter` 打开，`⌘Enter` 确认。
+在画布输入 `:plugins`，或先按 `Space` 再按大写 `P`。**插件名旁是当前版本**，Work Station 和 Codediff 可以单独升级。参阅[带截图的插件管理指南](guides/zh/updates.md)。
 
-- **安装**　完整版已含两个官方插件。精简版可选「从 GitHub 获取」，也可以用「安装插件…」打开本机的 `.vimber` 文件。核对版本和权限后再确认。
-- **更新**　按 `u` 检查，选「查看更新」后确认。默认只查随附版和本机文件。要查官方发行版，在对应插件上选「更新源」→「使用官方 GitHub」→「保存」。
-- **离线或没有公开发行版**　官方插件可以选「从文件更新…」。社区面板和任务来源包也可[从文件安装和更新](guides/zh/workflows.md#drivers)。
+- **已有新版文件时**，在对应卡片选[「从文件更新…」](guides/zh/updates.md#file)，打开签名的 `.vimber` 包，核对版本和权限后点「更新」。首次安装用「安装插件…」。
+- **想检查新版时**，在插件管理按 `u`，选「查看更新」。默认检查随附版和[本机更新目录](guides/zh/updates.md#folder)。有公开正式版时，可按插件开启 [GitHub 更新源](guides/zh/updates.md#github)。自动检查后仍需确认。
+- **升级遇到问题时**，先看[为什么没有更新](guides/zh/updates.md#problems)，或[回退到上一版、恢复随附版](guides/zh/updates.md#rollback)。
 
 ### 第一个会话
 
@@ -163,6 +163,8 @@ Windows 请检查 WSL 2、WSLg 和默认 Ubuntu 24.04+ 或 Debian 12+ 的架构�
 一张卡片跑测试时，你可以在另一张卡片里回消息。只要系统和 tmux 仍在运行，退出再打开 Vimber，选中原卡片按 `i` 就能[接回原来的 tmux 会话](guides/zh/start.md#resume)。
 
 **查看新回复。** 点顶部的[「未读」](guides/zh/start.md#unread)，或用 `]u` 和 `[u` 跨项目跳转。仅选中卡片会保留未读，按 `Enter` 查看或按 `i` 成功接入后标为已读。
+
+**日常操作**　[找回收起的会话](guides/zh/sessions.md#recover) · [发送多份草稿](guides/zh/sessions.md#drafts) · [分叉对话](guides/zh/sessions.md#fork) · [设置 AI 值班](guides/zh/workflows.md#duty) · [用 MCP 查进度](guides/zh/settings.md#mcp)
 
 ## 在终端旁验收结果
 

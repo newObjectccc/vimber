@@ -20,7 +20,10 @@
 | `Enter` | 只读浏览选中卡片 |
 | `i` | 接入终端 |
 | `Shift Z` | 原地放大并交互 |
-| `dd` / `u` | 收起卡片或撤销 |
+| `dd` / `u` | [收起卡片或撤销](sessions.md#recover) |
+| `cc` / `:drafts` | [编辑或找回草稿](sessions.md#drafts) |
+| `Space F` / `:fork` | [选择对话轮次并分叉](sessions.md#fork) |
+| `Ctrl h` / `Ctrl l` | 聚焦项目栏或返回画布 |
 | `Space d` / `Space l` | 新建 Markdown 共识或管理连线 |
 
 ![两张演示卡片。右侧等着答复，处理完收回原位，左侧的测试已有结果。](../../docs/media/canvas.gif)
@@ -92,7 +95,9 @@
 | --- | --- |
 | `⌘,` / `Space ,` | 查找设置或编辑配置 |
 | `Space C` / `Space t` | 选择主题或轮换透明度 |
-| `Space P` | 管理插件与权限 |
+| `Space P` / `:plugins` | [管理插件、查看版本](updates.md#versions) |
+| 插件管理里的 `u` | [检查更新](updates.md#folder)。画布上的 `u` 是撤销 |
+| 工作台任务列表里的 `w` | [打开 AI 值班](workflows.md#duty)，值班页按 `p` 暂停或恢复 |
 | `Space w` | 打开已启用的 Work Station |
 | `Space g` | 打开已启用的 Codediff |
 | `:mobile` / `:mcp` | 配对设备或管理本机客户端 |

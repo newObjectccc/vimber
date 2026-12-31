@@ -237,6 +237,12 @@ tr:last-child td { border: none }
 tbody tr:hover { background: #ffffff03 }
 td:first-child { width: 36% }
 td:last-child { min-width: 110px }
+.cell-label { display: none }
+@media (min-width: 681px) {
+  .actions-table td:first-child { width: 25% }
+  #triage td:nth-child(2) { width: 18% }
+  #versions td:nth-child(2) { width: 31% }
+}
 [data-page="settings"] td:first-child { width: 23% }
 #reference td:first-child { width: 34% }
 #reference td:first-child code { white-space: nowrap }
@@ -248,6 +254,18 @@ td:last-child { min-width: 110px }
   #reference td { padding: 5px; border: none; min-width: 0 }
   #reference td:first-child { grid-column: 1/-1; width: auto }
   #reference td:nth-child(2) { color: var(--aqua) }
+  .actions-table, .actions-table tbody { display: block }
+  .actions-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .actions-table tr { display: grid; gap: 10px; padding: 14px 15px 17px }
+  .actions-table tr + tr { border-top: 1px solid var(--rule) }
+  .prose .actions-table tr td {
+    width: auto; min-width: 0; padding: 0; border: 0; font-size: 15px; line-height: 1.6;
+  }
+  .prose .actions-table tr td:first-child { font-weight: 650; font-size: 16px; color: var(--text) }
+  .cell-label { display: block; font-size: 12px; font-weight: 570; color: var(--aqua); margin-bottom: 1px }
+  :is([data-page="updates"],[data-page="sessions"]) .prose :not(pre) > code {
+    display: inline-block; max-width: 100%; vertical-align: baseline; line-height: 1.35;
+  }
 }
 [data-page="keys"] td:first-child code { color: #d3f7a2 }
 .prose figure { margin-block: 25px }

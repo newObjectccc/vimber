@@ -139,6 +139,18 @@ If the link says **Not connected**, check the version in your login shell and st
 
 ## Connect a local MCP client
 
-Open `:mcp`. Choose read-only access to a single session first. Copy the generated client configuration privately, keep the desktop running, and check `get_capabilities` in the client. Project scope broadens what the client can read. Proposal access lets it propose changes for review in Vimber.
+Enter `:mcp` on the canvas or choose **MCP** in the bottom bar. Keep Vimber running. **To check project progress, choose Project · Read only**. You can leave conversation text access off.
 
-Inspect the action and target before approving. Check the access log and revoke unused clients. Never paste the generated configuration into an issue, screenshot or public repository.
+| Role | Try asking the client | Check in Vimber |
+| --- | --- | --- |
+| Single session · Read only | List the linked notes on this card and their delivery status | Only that card and its currently linked, saved notes are in scope |
+| Project · Read only | List unread replies and sessions needing attention separately. Include completion times or reasons | Compare with that project on the canvas. Queries preserve unread markers. A session can be on both lists |
+| Project · Proposals | Propose two pending cards for implementation and review. Do not start them | A review appears in the bottom bar. Inspect the directory, targets, drafts and actions before approving or rejecting |
+
+1. Name each client separately and check the project directory. For a single session, also choose the card. Select **Generate configuration**.
+2. Choose JSON, Codex TOML or a single stdio service. Select **Copy full configuration** and merge it only into the trusted client’s personal settings. You can retrieve the credential only in this dialog. Keep it out of repositories, chats, screenshots and logs.
+3. Reconnect the client. Call `get_capabilities` first, then try a prompt from the table. Check recent activity, allowed tools and call results in the client, tool and log views.
+
+**Unable to connect or see a project?** Check that Vimber is running, its executable path is current, access is active and the project is visible. If you lose the configuration, revoke the old grant and generate another. Multiple sessions can share access through one client configuration.
+
+Work Station issues require separate authorization. For an integration, see [MCP tools, pagination and receipts](https://github.com/newObjectccc/vimber/blob/main/app/MCP.md).

@@ -167,7 +167,8 @@ NODE_PATH="$sdk_dir/node_modules" python3 -B test/mcp/hosts.py \
 
 在 MCP 客户端面板新建只读或规划客户端，选择单个可见的本地项目，再选择一个已连接的来源和团队或分组。默认关闭。授权只覆盖该来源、账号、分组下的任务以及它们在指定本地项目中的流程。工作台的来源和项目筛选只影响页面显示。切换账号、隐藏项目或停用插件后工具不可用。已有授权不自动增加工具。
 
-- `workstation_list_changes` 首次返回当前快照，后续传回上次的 `nextCursor`。每个授权范围使用独立的游标，同一任务的多次变化会合并，游标过期需重新建立基线。
+- 首次调用 `workstation_list_changes` 不传游标。只要 `hasMore` 为真，就把 `nextCursor` 原样传入下次的 `cursor`，直到读完快照。各授权范围分别保留末页游标，用于后续增量读取。同一任务的多次变化会合并。
+- 翻页时遇到 `WORKSTATION_CHANGED`，丢弃本次未读完的结果，去掉游标重新建立基线，避免把所有存量任务当成新提醒。若同步进度保存失败，保留上次成功返回的游标，待存储恢复后再试。
 - `workstation_get_issue` 可按版本读取详情。显式传入 `commentOffset: 0` 才会读取讨论，按 `nextOffset` 续页。
 - `workstation_get_run` 只返回该项目中的关联流程和会话。
 - `workstation_propose` 仅限规划客户端。传入 Issue 版本、唯一 `requestId` 和建议理由。同一请求重放返回原建议，改变内容会拒绝。建议需要用户在 Work Station 处理，不能触发自动委派。

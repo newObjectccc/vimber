@@ -1,6 +1,8 @@
 /** Shared markup. All internal links must work from a folder or a Pages project path. */
 const paths = {
   start: 'M4 5h16v14H4z M8 9l3 3-3 3 M13 15h3',
+  sessions: 'M3 4h13v11H3z M7 8l2 2-2 2 M11 12h2 M8 18v2h13V9h-2',
+  updates: 'M4 10a8 8 0 0 1 14-3l2 3 M20 5v5h-5 M20 14a8 8 0 0 1-14 3l-2-3 M4 19v-5h5',
   settings: 'M4 7h4m4 0h8M4 17h10m4 0h2 M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   keys: 'M3 6h18v12H3z M7 10h.1m3.3 0h.1m3.2 0h.1m3.2 0h.1M8 14h8',
   themes: 'M4 5h16v14H4z M9 5v14m6-14v14',
@@ -26,9 +28,11 @@ const github = 'https://github.com/newObjectccc/vimber'
 const brand = `<a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="@/assets/mark.svg">Vimber</a>`
 const names = {
   start: ['Get started', '安装与入门'],
+  sessions: ['Sessions', '会话管理'],
   settings: ['Configuration', '配置指南'],
   keys: ['Shortcuts', '快捷键'],
   themes: ['Themes', '主题画廊'],
+  updates: ['Manage plugins', '插件管理'],
   workflows: ['Workflows', '工单与代码审阅'],
   plugins: ['Build a plugin', '开发插件'],
   pocket: ['Pocket', '手机与平板'],
@@ -115,7 +119,7 @@ export function templates(lang, themes, version) {
           <p>${t('See which terminal needs you, jump in with Vim keys, then pick up the same session later. Your CLIs keep running in tmux.', '哪个终端在等你，一眼就能看见。用 Vim 键位切进去，处理完再回来。离开画布时，会话仍在 tmux 里运行。')}</p>
           <div class="actions">
             <a class="btn primary" href="start.html">${label('start')} ${icon('next')}</a>
-            <a class="btn ghost" href="plugins.html">${label('plugins')} ${icon('contribute')}</a>
+            <a class="btn ghost" href="updates.html">${label('updates')} ${icon('updates')}</a>
           </div>
           <small class="meta">v${version} &nbsp; / &nbsp; Vim + tmux &nbsp; / &nbsp; Apache 2.0</small>
         </div>
@@ -157,6 +161,9 @@ export function templates(lang, themes, version) {
       <section class="wrap learn">
         <div class="chapter-mark">03 &nbsp; / &nbsp; ${t('Field guide','使用手册')}</div>
         <div class="topics">
+          ${topic('sessions', t('Catch up on unread replies, group cards and send drafts.', '找未读回复、整理卡片，给选中的会话发送草稿。'))}
+          ${topic('updates', t('Check versions, install a signed file or roll back an update.', '核对版本、从签名包更新，或回退到上一次安装。'))}
+          ${topic('workflows', t('Assign a ticket, set up on-call monitoring and review a diff.', '委派工单、设置 AI 值班，逐块核对代码改动。'))}
           ${topic('settings', t('Resize the sidebar, remap keys and share context across CLIs.', '调侧栏宽度、改键，了解各 CLI 如何接收共识。'))}
           ${topic('pocket', t('Pair a phone, queue a follow-up or read a report from your Mac.', '配对手机、排队追问，或查看 Mac 上的报告。'))}
           ${topic('contribute', t('Find the right repository for a change.', '看看七个仓库分别维护什么。'))}
@@ -248,7 +255,7 @@ export function templates(lang, themes, version) {
   <header class="mast">
     <div class="wrap">
       ${brand}
-      <nav class="wide-nav">${['start','settings','keys','themes','plugins'].map(k => nav(k, id)).join('')}</nav>
+      <nav class="wide-nav">${['start','sessions','settings','keys','themes','updates'].map(k => nav(k, id)).join('')}</nav>
       <div class="tools">
         <button type="button" class="search" aria-label="${search}">${icon('search')}<span>${t('Search','搜索')}</span><kbd>⌘ K</kbd></button>
         <a class="language" href="${other}" lang="${zh ? 'en' : 'zh-CN'}">${t('中文','EN')}</a>
