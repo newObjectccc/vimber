@@ -62,6 +62,8 @@ async function run() {
   await attached();
   await send('still-here');
   await until(() => term.text().includes('ack still-here'), 'restart guard leaves process untouched');
+  // No delay between a cancellation key and returning to the canvas.
+  terminalKey('Escape', 27);
   await back();
   await log('new-path');
   await wait(400);

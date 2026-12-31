@@ -22,6 +22,11 @@ printf '%s|%s|%s\n' "$VC_AGENT" "$*" "$PWD" >> "$HOME/launched"
 printf 'ready %s [%s] pid=%s\n' "$VC_AGENT" "$*" "$$"
 while IFS= read -r line; do
   [ "$line" != quit ] || exit 0
+  if [ "$line" = still-here ]; then
+    stty raw -echo
+    printf 'ack still-here\r\n'
+    exec cat > "$HOME/final-input"
+  fi
   printf 'ack %s\n' "$line"
 done""")
 
@@ -65,6 +70,8 @@ fi''')
             [("kimi", ""), ("zcode", ""), ("dsh", "tui"), ("devin", ""), ("mimo", ""), ("copilot", "")]
         ]
         assert (home / "versions").read_text().splitlines() == ["asked"]
+        assert (home / "final-input").read_bytes() == b"\x1b", "expected exactly one Escape before detach"
+        print("PASS immediate return to the canvas delivers a single Escape byte")
         print("PASS 6 exact launches in project cwd, one version check on open, no probes or implicit restarts")
     finally:
         app.cleanup()

@@ -20,6 +20,7 @@ struct Client {
     offers: Vec<Offer>,
     master: Box<dyn MasterPty + Send>,
     input: mpsc::Sender<Vec<u8>>,
+    last_escape: Option<Instant>,
     child: Box<dyn Child + Send + Sync>,
 }
 
@@ -118,7 +119,10 @@ impl Clients {
         });
 
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
-        self.map.lock().unwrap().insert(id, Client { target: target.into(), preview: None, offers: Vec::new(), master: pair.master, input, child });
+        self.map.lock().unwrap().insert(id, Client {
+            target: target.into(), preview: None, offers: Vec::new(),
+            master: pair.master, input, last_escape: None, child,
+        });
         Ok(id)
     }
 
@@ -161,8 +165,16 @@ impl Clients {
     }
 
     pub fn write(&self, id: u32, data: Vec<u8>) {
-        if let Some(c) = self.map.lock().unwrap().get(&id) {
-            let _ = c.input.send(data);
+        if let Some(c) = self.map.lock().unwrap().get_mut(&id) {
+            // tmux can hold a lone ESC for 500 ms while waiting for terminal
+            // replies. CSI u identifies the key without delaying it. Leave
+            // Alt, arrow, mouse and paste sequences intact.
+            if data == b"\x1b" {
+                c.last_escape = Some(Instant::now());
+                let _ = c.input.send(b"\x1b[27;1u".to_vec());
+            } else {
+                let _ = c.input.send(data);
+            }
         }
     }
 
@@ -176,6 +188,15 @@ impl Clients {
     pub fn detach(&self, id: u32) {
         let client = self.map.lock().unwrap().remove(&id);
         if let Some(mut c) = client {
+            // Detach produces a focus-out sequence. Qwen and Gemini can
+            // combine it with the preceding Escape as one input sequence.
+            // Give their 50 ms parser a margin, off the UI thread and only
+            // for a recent Escape. The client is already inaccessible.
+            if let Some(at) = c.last_escape {
+                if let Some(left) = Duration::from_millis(100).checked_sub(at.elapsed()) {
+                    thread::sleep(left);
+                }
+            }
             let _ = c.child.kill();
             let _ = c.child.wait();
         }
