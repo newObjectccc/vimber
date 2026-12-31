@@ -18,7 +18,7 @@ function aiderFrame(lines) {
 
 function crushFrame(lines, tail) {
   const footer = lines.at(-1);
-  if (/esc cancel [·•]/i.test(footer) && /ctrl\+p commands/i.test(footer)) return { active: true };
+  if (/esc (?:press again to )?cancel [·•]/i.test(footer) && /ctrl\+p commands/i.test(footer)) return { active: true };
   // The sidebar shows the model too. Only the reply footer includes a
   // duration and a rule. Ignore the changing tips in the input field.
   const completed = /^ *◇ +.{1,128}? +(?:[\d.]+(?:ms|[hms]) *){1,3}─{3}/;

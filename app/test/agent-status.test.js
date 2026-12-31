@@ -322,6 +322,17 @@ test('Crush can still show the reply footer while a tall sidebar covers its shor
   assert.notEqual(agentState(card, snap, now, body.replace('Charm™', 'Example') + sidebar, card, running).status, 'done');
 });
 
+test('the first Escape in a two-step cancellation leaves the current turn working', () => {
+  const history = 'Do you want to proceed?\n';
+  for (const [agent, footer] of [
+    ['crush', 'esc press again to cancel • tab focus chat • ctrl+p commands'],
+    ['opencode', 'esc again to interrupt   tab agents  ctrl+p commands'],
+    ['mimo', 'esc again to interrupt   tab 切换模式  ctrl+p 设置'],
+  ]) {
+    assert.equal(read(agent, null, history + footer, {}, { interruptedAt: now - 500 }).status, 'working', agent);
+  }
+});
+
 test('a keypress does not suppress a second approval or one still visible', () => {
   const answered = { answeredAt: now - 500 };
   for (const text of ['Would you like to run this command?', '是否允许执行命令？', '1. Yes\nenter select · esc back']) {
