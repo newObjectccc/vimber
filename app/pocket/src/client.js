@@ -4,6 +4,7 @@ import { endpoint, mobileRequest, newId, readInvitation, validHostKey } from '..
 import { NEW, filesIssue, uploadLimits, supportedLimits } from '../../src/mobile/attachments.js';
 import { sender } from './transfer.js';
 import { resolveSend, sendsMessage, uncertainSend } from './delivery.js';
+import { markVisibleReply, readMarkers, updateNotice } from './replies.js';
 import { liveMessages, turnActions } from '../../src/mobile/turn-actions.js';
 import { pageReader } from './pages.js';
 import { downloader } from './download.js';
@@ -13,7 +14,8 @@ import { downloadHint, draftIssue } from './view.js';
 export const blank = () => ({
   stage: 'start', network: 'closed', name: '', workspace: '', cards: [], total: 0,
   project: null, projects: [], projectRoot: '', switching: false,
-  id: null, messages: [], revision: null, turn: null, queue: null, request: null, partial: false, stream: '',
+  id: null, resuming: null, messages: [], revision: null, turn: null, queue: null, request: null, partial: false, stream: '',
+  historyCompletion: undefined, lastReply: undefined,
   pending: null, problem: '', notice: null, drafts: {}, issues: {}, previews: {}, outgoing: {},
   turnControls: false, permissions: {}, error: '', demo: false, agents: [], newAgent: null, features: 1,
   attachments: {}, uploadLimits, transfer: null, download: null, page: null, deleteReview: null, archivedTotal: 0,
@@ -27,8 +29,9 @@ let uncertain;
 localize(() => {
   uncertain = tr('No receipt from your Mac. This may already have been submitted. Check the latest messages before retrying.');
 });
-export function createClient({ vault, local = false, socket, deviceName, update, apkStorage }) {
+export function createClient({ vault, local = false, socket, deviceName, update, apkStorage, readStore }) {
   const parked = new Map();
+  const reads = readMarkers(readStore);
   // Older Macs and the first list after a reconnect can omit an editor.
   // Keep only unsent work, outside the actionable card list, until the Mac
   // supplies the same project and conversation tag again.
@@ -82,6 +85,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
   async function remove(revoked = false) {
     close();
     paired = null;
+    reads.clear();
     parked.clear();
     clipped.clear();
     submittedAt.clear();
@@ -215,7 +219,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       submittedAt = saved?.submittedAt || new Map();
       clipped = saved?.clipped || new Map();
       parked.delete(project);
-      state = { ...state, id: null, messages: [], revision: null, turn: null, queue: null, problem: '', stream: '', request: null, notice: null,
+      state = { ...state, id: null, resuming: null, messages: [], revision: null, turn: null, queue: null, problem: '', stream: '', request: null, notice: null,
         pending: null, transfer: null, download: null, page: null, partial: false, deleteReview: null, previews: {},
         cards: saved?.cards || [], newAgent: saved?.newAgent || null, issues: saved?.issues || {},
         drafts: saved?.drafts || {}, attachments: saved?.attachments || {}, outgoing: saved?.outgoing || {} };
@@ -256,7 +260,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     pages.close();
     apk.cancel();
     if (state.transfer && state.id !== id) failUpload(tr('Transfer canceled. Attachments and draft kept.'));
-    change({ id, messages: [], partial: false, problem: '', revision: null, turn: null, queue: null, request: null, notice: null, download: null,
+    change({ id, resuming: null, messages: [], partial: false, problem: '', revision: null, turn: null, queue: null, request: null, notice: null, download: null,
       stream: '', deleteReview: null });
     if (state.network === 'online') subscribe(id);
   }
@@ -266,6 +270,9 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     if (!permissions.reply) {
       clipped.clear();
       cleared.drafts = {};
+      cleared.attachments = {};
+      cleared.outgoing = {};
+      for (const [id, issue] of Object.entries(cleared.issues)) if (issue?.delivery) delete cleared.issues[id];
       return;
     }
     const current = new Map(cards.map(c => [c.id, c]));
@@ -302,6 +309,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       const cards = [...msg.cards, ...(permissions.manage ? msg.archived || [] : [])]
         .map(c => ({ ...c, title: mobileTitle(c.title), originalTitle: c.title }));
       const old = new Map(state.cards.map(c => [c.id, c]));
+      reads.sync(msg, cards, old);
       const binding = c => old.get(c.id)?.binding && !c.binding && old.get(c.id).agent === c.agent &&
         old.get(c.id).launch === c.launch;
       const live = new Set(cards.filter(c => old.get(c.id)?.tag === c.tag || binding(c)).map(c => c.id));
@@ -321,21 +329,35 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       if (!permissions.erase || state.deleteReview?.version !== cards.find(c => c.id === state.id)?.version)
         cleared.deleteReview = null;
       for (const id of submittedAt.keys()) if (!live.has(id)) submittedAt.delete(id);
-      if (state.pending && !live.has(state.pending.id)) {
+      if (state.pending && (!live.has(state.pending.id) || (!permissions.reply && sendsMessage(state.pending.type)))) {
         clearTimeout(timeout);
         cleared.pending = null;
       }
-      const changed = cards.find(c => !c.archived && c.id !== state.id && live.has(c.id) && old.get(c.id)?.status !== c.status &&
-        (c.status === 'waiting' || (old.get(c.id)?.status === 'working' && ['done', 'error'].includes(c.status))));
-      let notice = changed ? { id: changed.id, text: changed.title + (changed.status === 'waiting' ? ` ${tr('Waiting')}` :
-        changed.status === 'done' ? ` ${tr('Reply complete')}` : ` ${tr('Failed')}`) } : !state.notice?.id || live.has(state.notice?.id) ? state.notice : null;
+      // A fresh Mac sends a list before it sees our subscription. Hide
+      // unsynced content and let that select finish instead of cancelling it.
+      const suspended = msg.initial && clipped.get(state.id);
+      if (suspended && !old.get(state.id)?.binding) {
+        Object.assign(cleared, { id: null, resuming: { id: state.id, tag: suspended.tag },
+          messages: [], partial: false, problem: '', request: null, revision: null, turn: null, queue: null, stream: '' });
+      } else if (state.resuming) {
+        const target = cards.find(c => c.id === state.resuming.id && c.tag === state.resuming.tag);
+        if (target && permissions.reply) cleared.id = target.id;
+        if (target || !clipped.has(state.resuming.id)) cleared.resuming = null;
+      }
+      let notice = !state.notice?.id || live.has(state.notice.id) ? state.notice : null;
       if (notice?.undo && (!permissions.reply || (!permissions.upload && notice.undo.files))) notice = null;
+      if (!notice?.undo) notice = updateNotice(cards, old, state.id) || notice;
       if (cards.find(c => c.id === state.id)?.status !== 'working') cleared.stream = '';
       change({ cards, name, workspace, total, permissions, notice, agents, features, archivedTotal,
         project, projects, projectRoot, folderGrant: msg.folderGrant, moreProjects: msg.moreProjects, ...cleared });
-      if (bound) select(bound.id);
+      if (cleared.id) checkReceipt(cleared.id);
+      else if (bound) select(bound.id);
       else if (state.id && !live.has(state.id)) select(null);
       return;
+    }
+    if (msg?.type === 'removed' && state.resuming && state.resuming.id === msg.id && state.resuming.tag === msg.tag) {
+      clipped.delete(msg.id);
+      return change({ resuming: null });
     }
     if (!msg || !state.id || msg.id !== state.id) return;
     if (msg.tag && msg.tag !== state.cards.find(c => c.id === state.id)?.tag) return;
@@ -360,7 +382,8 @@ export function createClient({ vault, local = false, socket, deviceName, update,
         submittedAt.delete(msg.id);
       }
       const retry = state.issues[msg.id]?.needsStop;
-      change({ messages, revision, turn: msg.turn || null, partial, problem: '', previews, outgoing, stream: '',
+      change({ messages, revision, historyCompletion: msg.completedAt, lastReply: msg.lastReply,
+        turn: msg.turn || null, partial, problem: '', previews, outgoing, stream: '',
         ...(retry && retry !== msg.turn && { issues: { ...state.issues, [msg.id]: null } }) });
     } else if (msg.type === 'approval') change({ request: msg.request, stream: '' });
     else if (msg.type === 'unavailable') {
@@ -386,7 +409,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
           pages.close();
           apk.disconnect();
           lost();
-          change({ network: status, request: null, revision: null, turn: null, queue: null, stream: '', deleteReview: null });
+          change({ network: status, resuming: null, request: null, revision: null, turn: null, queue: null, stream: '', deleteReview: null });
         }
       },
       onMessage: msg => { if (gen === generation) message(msg); },
@@ -408,7 +431,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     try {
       const raw = await vault.load();
       if (gen !== generation) return;
-      if (!raw) return replace({});
+      if (!raw) { reads.clear(); return replace({}); }
       const info = JSON.parse(raw);
       if (!validHostKey(info.room) || !validHostKey(info.secret) || endpoint(info.relay, local) !== info.relay) throw Error();
       connect({ room: info.room, relay: info.relay, secret: info.secret });
@@ -440,6 +463,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
           change({ stage: 'saving' });
           try {
             await vault.save(JSON.stringify(result));
+            reads.clear();
             connect(result);
           } catch { cancel(tr('Can’t save this pairing. Revoke this device on your Mac and scan again.')); }
         },
@@ -481,6 +505,12 @@ export function createClient({ vault, local = false, socket, deviceName, update,
 
   return {
     get state() { return state; }, start, close, pair, cancel, remove, select,
+    readReply(card, revision, index) {
+      const cards = markVisibleReply(state, card, revision, index);
+      if (!cards) return;
+      reads.read(state.project, card);
+      change({ cards });
+    },
     async browse(folder, query = '', offset = 0) {
       return (await projectAction('folders', { folder, query, offset })).page;
     },
@@ -531,7 +561,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     saveDownload: apk.save,
     draft(text) {
       const { id, drafts, issues } = state;
-      if (id) change({ drafts: { ...drafts, [id]: text }, ...(state.notice?.undo && { notice: null }),
+      if (id && state.permissions.reply) change({ drafts: { ...drafts, [id]: text }, ...(state.notice?.undo && { notice: null }),
         ...(issues[id]?.needsStop && { issues: { ...issues, [id]: null } }) });
     },
     send() {

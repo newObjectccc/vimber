@@ -249,3 +249,25 @@ test('a truncated legacy list suspends an editor until its exact identity is off
   await recover({ ...original, tag: 'replacement' });
   assert.deepEqual(state().drafts, {});
 });
+
+test('revoking replies releases any uncertain draft and blocks stale editor events or undo after re-grant', async t => {
+  const { client, state, post, publish } = await setup(t);
+  client.draft('original');
+  assert(client.send());
+  const op = state().pending.op;
+  post('result', { op, uncertain: true });
+  await until(() => state().issues.card?.delivery);
+  publish('first', false);
+  await until(() => !state().permissions.reply);
+  assert.equal(state().drafts.card, undefined);
+  assert.equal(state().issues.card, undefined);
+  client.draft('stale event');
+  publish('first', true);
+  post('result', { op, ok: true });
+  post('history', { revision: 'after', messages: [] });
+  await until(() => state().revision === 'after');
+  client.undoDelivery();
+  assert.deepEqual(state().drafts, {});
+  assert.deepEqual(state().attachments, {});
+  assert(!state().notice?.undo);
+});

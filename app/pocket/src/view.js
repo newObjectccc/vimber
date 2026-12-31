@@ -15,9 +15,19 @@ export function statusText(card) {
   if (card.status === 'error' && card.connectionFailed) return tr('Connection failed');
   return labels[card.status] || tr('Syncing');
 }
+export const isPending = c => !!(c.approval || c.needsMac || c.status === 'waiting');
+export const hasIssue = (s, c) => !!(c.status === 'error' || c.status === 'blocked' || c.failedExit ||
+  c.queuePaused || s.issues?.[c.id]?.uncertain);
+export function actionLabel(card) {
+  if (card.approval) return tr('Approve on phone');
+  if (isPending(card)) return tr('Handle on Mac');
+  if (card.failedExit) return tr('Unexpected exit');
+  return statusText(card);
+}
 export let filters;
 localize(() => {
-  filters = { all: tr('All sessions'), waiting: tr('Pending'), working: tr('Running'), drafts: tr('Has draft'), archived: tr('Archived') };
+  filters = { all: tr('All sessions'), waiting: tr('Pending'), unread: tr('Unread'), issues: tr('Issues'),
+    working: tr('Running'), drafts: tr('Has draft'), archived: tr('Archived') };
 });
 export const hasDraft = (s, id) => !!(s.drafts[id]?.trim() || s.attachments?.[id]?.length);
 export const downloadHint = s => s.download?.stage === 'ready' ? tr('Save or discard the downloaded APK first.') :
@@ -55,10 +65,13 @@ export function filterCards(s, { query = '', status = 'all', branch = null, agen
     if (branch !== null && (c.branch || '') !== branch) return false;
     if (agent && c.agent !== agent) return false;
     if (status === 'drafts' && !hasDraft(s, c.id)) return false;
-    if (status === 'waiting' && c.status !== 'waiting' && !c.approval) return false;
+    if (status === 'waiting' && !isPending(c)) return false;
+    if (status === 'unread' && !c.unread) return false;
+    if (status === 'issues' && !hasIssue(s, c)) return false;
     if (status === 'working' && !['working', 'starting'].includes(c.status)) return false;
     if (!terms.length) return true;
-    const fields = [c.title, c.originalTitle, names[c.agent], c.branch, statusText(c), s.previews[c.id]].join(' ').toLowerCase();
+    const fields = [c.title, c.originalTitle, names[c.agent], c.branch, statusText(c), actionLabel(c),
+      c.unread ? filters.unread : '', s.previews[c.id]].join(' ').toLowerCase();
     return terms.every(term => fields.includes(term));
   });
 }

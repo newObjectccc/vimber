@@ -109,6 +109,9 @@ pub(super) fn source(core: &Core, item: &Item) -> Result<(File, String), String>
 #[derive(Serialize)]
 pub struct Messages {
     revision: String,
+    // Index in the visible history, never a stream delta or a progress update.
+    #[serde(rename = "lastReply")]
+    last_reply: Option<usize>,
     // Unlike revision this survives assistant deltas, but not another user
     // message (even an identical prompt), a new log or a changed session.
     turn: Option<String>,
@@ -130,6 +133,7 @@ fn messages(
     let (data, mut partial) = reader::read_tail(file).ok_or(crate::language::text("Conversation temporarily unavailable", "对话暂时不可用"))?;
     let mut remaining = 180 * 1024;
     let mut messages = vec![];
+    let mut last_reply = None;
     let mut packages = apks::Catalog::default();
     let mut updates = codex_updates::Updates::default();
     let mut page_budget = 32;
@@ -189,7 +193,8 @@ fn messages(
             message["text"] = text.into();
             message["attachments"] = files.into();
         }
-        if !user && !is_update && reader::final_answer(agent, &v) {
+        let final_reply = !user && !is_update && reader::final_answer(agent, &v);
+        if final_reply {
             if let Some(root) = apk_root {
                 let offers = packages.offers(root, &body);
                 if !offers.is_empty() {
@@ -213,11 +218,15 @@ fn messages(
             continue;
         }
         remaining -= len;
+        if final_reply && last_reply.is_none() {
+            last_reply = Some(messages.len());
+        }
         messages.push(message);
     }
     messages.reverse();
     Ok(Messages {
         revision,
+        last_reply: last_reply.map(|index| messages.len() - 1 - index),
         turn,
         messages,
         partial,
@@ -373,6 +382,24 @@ pub fn pocket_history(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn pocket_marks_only_the_last_visible_final_reply_not_a_followup_or_progress() {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let read = |data: &str| {
+            fs::write(&path, data).unwrap();
+            messages(File::open(&path).unwrap(), "pi", "one", "rev".into(), path.parent().unwrap(), None).unwrap()
+        };
+        let user = r#"{"type":"message","message":{"role":"user","content":"Next"}}"#;
+        let reply = r#"{"type":"message","message":{"role":"assistant","content":"Ready"}}"#;
+        let progress = r#"{"type":"message","message":{"role":"assistant","phase":"commentary","content":"Working"}}"#;
+        assert_eq!(read(&format!("{user}\n{progress}\n")).last_reply, None);
+        let history = read(&format!("{user}\n{reply}\n{user}\n{reply}\n{user}\n{progress}\n"));
+        assert_eq!(history.last_reply, Some(3));
+        assert_eq!(history.messages[3]["text"], "Ready");
+        assert_eq!(serde_json::to_value(history).unwrap()["lastReply"], 3);
+        fs::remove_file(path).unwrap();
+    }
     #[test]
     fn grok_mobile_time_uses_milliseconds_and_the_bound_session() {
         let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());

@@ -3,18 +3,21 @@ import { tr, localize } from './i18n.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   Archive, ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Clock3, FilePenLine, Folder, GitBranch, SquarePen,
-  Inbox, Laptop, ListFilter, LoaderCircle, MessageSquareText, Plus, Search, SearchX, ShieldCheck, X,
+  Inbox, Laptop, ListFilter, LoaderCircle, Mail, MessageSquareText, Plus, Search, SearchX, ShieldCheck, TriangleAlert, X,
 } from 'lucide-preact';
-import { filterCards, filters, hasDraft, names, relative, statusText } from './view.js';
+import { actionLabel, filterCards, filters, hasDraft, hasIssue, isPending, names, relative, statusText } from './view.js';
 import { NEW } from '../../src/mobile/attachments.js';
 import { Option, Sheet } from './sheet.jsx';
 import { ProjectOptions } from './projects.jsx';
 
-const filterIcons = { all: MessageSquareText, waiting: CircleAlert, working: Clock3, drafts: FilePenLine, archived: Archive };
+const filterIcons = { all: MessageSquareText, waiting: CircleAlert, unread: Mail, issues: TriangleAlert,
+  working: Clock3, drafts: FilePenLine, archived: Archive };
+const quick = ['all', 'waiting', 'unread', 'issues'];
 const branchName = key => key === null ? tr('All branches') : key || tr('No branch');
 let empty;
 localize(() => {
-  empty = { waiting: tr('Nothing pending'), working: tr('No sessions in progress'), drafts: tr('No drafts yet'), archived: tr('No archived sessions') };
+  empty = { waiting: tr('Nothing pending'), unread: tr('No unread replies'), issues: tr('No issues'),
+    working: tr('No sessions in progress'), drafts: tr('No drafts yet'), archived: tr('No archived sessions') };
 });
 
 function Filters({ s, client, value, change, close, project, query }) {
@@ -44,21 +47,25 @@ function Filters({ s, client, value, change, close, project, query }) {
   </Sheet>;
 }
 
-function Row({ card, selected, now, draft, duplicate, choose }) {
+function Row({ card, selected, now, draft, duplicate, choose, uncertain }) {
   const status = card.status;
-  const active = status === 'working' || status === 'starting';
-  const attention = card.approval || status === 'waiting';
-  const text = statusText(card);
-  const inactive = ['done', 'idle'].includes(status);
+  const attention = isPending(card);
+  const active = !attention && (status === 'working' || status === 'starting');
+  const text = actionLabel(card);
+  const inactive = !attention && ['done', 'idle'].includes(status);
+  const unread = card.unread && !card.archived;
   const mark = card.approval ? <ShieldCheck size={14}/> : active ? <LoaderCircle class="spin" size={13}/> : null;
-  return <button class={'sessionRow' + (selected ? ' chosen' : '')} onClick={() => choose(card.id)}
+  return <button class={'sessionRow' + (selected ? ' chosen' : '') + (unread ? ' unread' : '')} onClick={() => choose(card.id)}
     aria-current={selected ? 'true' : undefined}>
     <span class="rowMain">
       <span class="rowTop"><b dir="auto">{card.title || names[card.agent]}</b><time>{relative(card.at, now)}</time></span>
       <span class="meta">
         <span>{names[card.agent]}</span>
-        {!!card.queued && <span class="status">{card.queuePaused ? tr('Queue paused') : tr('{0} queued', card.queued)}</span>}
-        {!inactive && <span class={'status ' + (attention ? 'waiting' : status) + (mark ? ' marked' : '')}>{mark}{text}</span>}
+        {unread && <span class="status unread">{tr('Unread')}</span>}
+        {!inactive && <span class={'status ' + (attention ? 'waiting' : card.failedExit ? 'error' : status) + (mark ? ' marked' : '')}>{mark}{text}</span>}
+        {attention && ['error', 'blocked'].includes(status) && <span class="status error">{statusText(card)}</span>}
+        {uncertain && <span class="status error">{tr('Check delivery')}</span>}
+        {!!card.queued && <span class={card.queuePaused ? 'status error' : 'status'}>{card.queuePaused ? tr('Queue paused') : tr('{0} queued', card.queued)}</span>}
         {draft && <span class="draft">{tr('Draft')}</span>}
         {duplicate && card.branch && <span class="branch">{card.branch}</span>}
       </span>
@@ -72,8 +79,11 @@ export function Sidebar({ s, client, choose, search, setSearch, panel, setPanel 
   const [value, setValue] = useState(initial);
   const [now, setNow] = useState(Date.now);
   const query = search === null ? '' : search;
-  const list = useRef(), input = useRef();
+  const list = useRef(), input = useRef(), recent = useRef(), pinned = useRef(false);
   const cards = filterCards(s, { ...value, query });
+  const matches = value.status === 'all' ? cards : filterCards(s, { ...value, query, status: 'all' });
+  const counts = { waiting: matches.filter(isPending).length, unread: matches.filter(c => c.unread).length,
+    issues: matches.filter(c => hasIssue(s, c)).length };
   const titles = new Set(), duplicates = new Set();
   for (const card of s.cards) {
     if (titles.has(card.title)) duplicates.add(card.title);
@@ -97,7 +107,13 @@ export function Sidebar({ s, client, choose, search, setSearch, panel, setPanel 
     const timer = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(timer);
   }, []);
-  useLayoutEffect(() => { list.current.scrollTop = 0; }, [query, value]);
+  useLayoutEffect(() => {
+    const el = list.current;
+    // Keep a sticky filter under the user's finger while showing the first
+    // result. Searches and advanced filters still start at the very top.
+    el.scrollTop = pinned.current ? el.scrollTop + recent.current.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 0;
+    pinned.current = false;
+  }, [query, value]);
   useLayoutEffect(() => { if (search !== null) input.current?.focus(); }, [search === null]);
   function reset() { setSearch(null); setValue(initial); }
   const chip = (label, patch) =>
@@ -127,7 +143,7 @@ export function Sidebar({ s, client, choose, search, setSearch, panel, setPanel 
       {search === null && <>
         <div class="brandRow"><h1>Vimber Pocket</h1>
           <button class="newButton" aria-label={tr('Create session')} onClick={() => setPanel('new')}>
-            <SquarePen size={17}/>{hasNew ? tr('Draft') : tr('New session')}
+            <SquarePen size={17}/>{hasNew ? tr('Draft') : <><span class="fullNew">{tr('New session')}</span><span class="shortNew">{tr('New')}</span></>}
           </button>
         </div>
         <section class="projects">
@@ -142,7 +158,7 @@ export function Sidebar({ s, client, choose, search, setSearch, panel, setPanel 
           </button>
         </section>
       </>}
-      <div class="recent">
+      <div class="recent" ref={recent}>
         <h2>{search !== null ? tr('Search results') : filtering ? tr('Filtered results') : tr('Recent sessions')}
           {(filtering || search !== null) && <small>{cards.length}</small>}
         </h2>
@@ -152,13 +168,24 @@ export function Sidebar({ s, client, choose, search, setSearch, panel, setPanel 
         <button class="icon" aria-label={tr('Filter sessions')} aria-pressed={!!filtering}
           onClick={() => setPanel('filters')}><ListFilter size={20}/></button>
       </div>
-      {filtering && <div class="chips">
-        {value.status !== 'all' && chip(filters[value.status], { status: 'all' })}
+      <div class={'quickFilters' + (Math.max(...Object.values(counts)) > 9 ? ' multiDigit' : '')} role="group" aria-label={tr('Session status')}>
+        {quick.map(status => <button key={status} class={status} aria-pressed={status === value.status}
+          onClick={() => {
+            pinned.current = recent.current.getBoundingClientRect().bottom <= list.current.getBoundingClientRect().top + 1;
+            setValue({ ...value, status });
+          }}>
+          {status === 'all' ? tr('All') : filters[status]}
+          {status !== 'all' && <span class={counts[status] ? 'count' : ''}>{counts[status]}</span>}
+        </button>)}
+      </div>
+      {total > shown && <p class="faint syncCount">{tr('Showing {0} of {1} sessions. Counts cover synced sessions only.', shown, total)}</p>}
+      {(!quick.includes(value.status) || value.agent || value.branch !== null) && <div class="chips">
+        {!quick.includes(value.status) && chip(filters[value.status], { status: 'all' })}
         {value.agent && chip(names[value.agent], { agent: null })}
         {value.branch !== null && chip(branchName(value.branch), { branch: null })}
       </div>}
       {cards.map(c => <Row key={c.id} card={c} draft={hasDraft(s, c.id)} selected={c.id === s.id}
-        duplicate={duplicates.has(c.title)} now={now} choose={choose}/>)}
+        duplicate={duplicates.has(c.title)} uncertain={s.issues[c.id]?.uncertain} now={now} choose={choose}/>)}
       {!cards.length && <div class="placeholder">
         {s.cards.length ? <SearchX size={29}/> : <Inbox size={30}/>}
         <b>{!filtering && !query && !s.total ? (offline ? tr('Waiting for your Mac') : tr('No shared sessions yet')) :
@@ -167,7 +194,6 @@ export function Sidebar({ s, client, choose, search, setSearch, panel, setPanel 
           offline ? <p>{tr('Keep your Mac awake with Vimber open.')}</p> :
             <button class="textButton" onClick={() => setPanel('new')}>{hasNew ? tr('Continue new session draft') : tr('Start a new session')}</button>}
       </div>}
-      {total > shown && <p class="faint">{tr('Showing {0} of {1} sessions. Counts cover synced sessions only.', shown, total)}</p>}
     </div>
     {(panel === 'filters' || panel === 'project') &&
       <Filters s={s} client={client} query={query} value={value} change={setValue} project={panel === 'project'} close={() => setPanel(null)}/>}

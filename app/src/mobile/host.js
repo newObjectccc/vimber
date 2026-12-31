@@ -1,5 +1,6 @@
 import { tr } from './i18n.js';
 import { asItem, grokRetry } from '../agent-status.js';
+import { hasUnread, replyCompletedAt } from '../replies.js';
 import { link } from './link.js';
 import { conversationTag, newId, validHostKey } from './wire.js';
 import { streamingText, streamChange } from './live.js';
@@ -96,12 +97,12 @@ export function host(context, config, changed, dial = link) {
     s.lastList = '';
   }
 
-  function publish(session) {
+  function publish(session, initial = false) {
     if (!online(session)) return;
     const catalog = projectCatalog(state, session);
     if (session.device.scope !== session.grant.scope && !session.projectIds.has(session.device.scope)) {
       resetProject(session, session.grant.scope);
-      return publish(session);
+      return publish(session, initial);
     }
     const scope = session.device.scope;
     session.project = catalog.project;
@@ -114,9 +115,13 @@ export function host(context, config, changed, dial = link) {
       const snap = snaps.get(card.id);
       const request = permission(session, card);
       const status = request ? 'waiting' : statusOf(card);
+      const completedAt = replyCompletedAt(card);
       const retry = !archived && status === 'working' && grokBound(card, snap) && grokRetry(snap);
       return { id: card.id, tag: tag(card), title: String(card.title || card.agent).slice(0, 120), agent: card.agent,
         status, branch: String(card.branch || '').slice(0, 80),
+        ...(completedAt && { completedAt, unreadOnMac: hasUnread(card) }),
+        ...(!request && snap?.pendingQuestions > 0 && { needsMac: true }),
+        ...(status === 'exited' && snap?.exitCode ? { failedExit: true } : {}),
         ...(retry ? { networkRetry: retry } : {}),
         ...(!archived && status === 'error' && connectionFailed(card, snap) ? { connectionFailed: true } : {}),
         at: activity(card),
@@ -132,7 +137,11 @@ export function host(context, config, changed, dial = link) {
       cards: list, total: list.length, archived: archive, archivedTotal: archive.length };
     const view = sessionWindow(data, session, tag, describe);
     if (view !== session.lastList) {
-      post(session, JSON.parse(view));
+      // The first window after a restart can precede the phone's select.
+      // Only that window may suspend (rather than close) a displaced editor.
+      const packet = JSON.parse(view);
+      if (initial) packet.initial = true;
+      post(session, packet);
       session.lastList = view;
     }
   }
@@ -197,16 +206,20 @@ export function host(context, config, changed, dial = link) {
     }
     const snap = snaps.get(card.id);
     const { download } = access(s.device);
-    const fingerprint = [snap?.eventAt, snap?.activity, statusOf(card), download].join('/');
+    const completedAt = replyCompletedAt(card);
+    const fingerprint = [snap?.eventAt, snap?.activity, statusOf(card), completedAt, download].join('/');
     if (selection.fingerprint === fingerprint && selection.next > Date.now()) return;
     s.reading = true;
     try {
-      const known = selection.download === download ? selection.revision || null : null;
+      // A completion may arrive after the final line was first streamed.
+      // Associate only a fresh history read with that completion.
+      const known = selection.download === download && selection.completedAt === completedAt ? selection.revision || null : null;
       const data = await invoke('pocket_history', { item: asItem(card), known, download });
-      if (!selected(s, selection) || download !== access(s.device).download) return;
+      if (!selected(s, selection) || download !== access(s.device).download || completedAt !== replyCompletedAt(card)) return;
       selection.fingerprint = fingerprint;
       selection.next = Date.now() + (statusOf(card) === 'working' ? 950 : 4500);
       if (data) {
+        selection.completedAt = completedAt;
         selection.download = download;
         selection.pages = new Map();
         for (const msg of data.messages) {
@@ -222,7 +235,7 @@ export function host(context, config, changed, dial = link) {
         // actual turn fingerprint is rechecked natively just before a key.
         if (selection.nativeTurn !== data.turn) selection.turn = data.turn ? newId() : null;
         selection.nativeTurn = data.turn;
-        post(s, { type: 'history', id: card.id, ...data, turn: selection.turn, tag: tag(card) });
+        post(s, { type: 'history', id: card.id, ...data, completedAt, turn: selection.turn, tag: tag(card) });
         const tail = data.messages.at(-1);
         selection.lastAnswer = tail && !tail.user ? tail.text : '';
         selection.preview = '';
@@ -477,7 +490,7 @@ export function host(context, config, changed, dial = link) {
         s.review = null;
         s.selection = null;
         s.lastList = '';
-        if (status === 'online') publish(s);
+        if (status === 'online') publish(s, true);
         changed();
       },
       onMessage: message => dispatch(s, message).catch(() => s.conn.reconnect()),

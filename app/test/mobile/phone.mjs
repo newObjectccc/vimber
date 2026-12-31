@@ -11,6 +11,7 @@ import jsQR from 'jsqr';
 import { createRelay } from '../../../relay/server.mjs';
 import { newId } from '../../src/mobile/wire.js';
 import { createClient } from '../../pocket/src/client.js';
+import { replyIndex } from '../../pocket/src/replies.js';
 import { NEW } from '../../src/mobile/attachments.js';
 
 const hostKey = newId();
@@ -223,10 +224,19 @@ async function run(rect) {
     await until(() => current().messages.some(m=>m.user && m.text.includes('Desktop ' + agent)) && last()?.includes('LOCAL_REPLY_OK'), 'original conversation '+agent);
     assert(!JSON.stringify(current().messages).includes('PRIVATE-FIXTURE'));
     const n = current().messages.length;
+    const card = () => current().cards.find(c => c.id === id);
+    const previous = card().completedAt || 0;
     await act('Pocket ' + agent);
     await until(() => current().messages.length >= n+2 && last()?.includes('LOCAL_REPLY_OK'), 'continued '+agent);
     assert.equal(current().messages.filter(m => m.user && m.text.includes('Pocket ' + agent)).length, 1);
     console.error('PASS desktop → phone → original ' + agent + ' → phone, one reply');
+    await until(() => card().completedAt > previous && replyIndex(current(), card()) >= n,
+      'unread final answer for ' + agent);
+    const index = replyIndex(current(), card());
+    assert(current().messages[index].text.includes('LOCAL_REPLY_OK'));
+    client.readReply(card(), current().revision, index);
+    assert.equal(card().unread, false);
+    console.error('PASS', agent, 'unread maps to the new final answer');
   }
   client.retry();
   await until(() => current().network === 'online' && current().revision && last()?.includes('LOCAL_REPLY_OK'), 'reconnect');

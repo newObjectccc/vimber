@@ -322,3 +322,86 @@ test('reconnect queries a dropped receipt on the original device without another
   assert.equal(phone.state.drafts.card, '只运行一次');
   assert.equal(replies.length, 1);
 });
+
+test('two completions and a failure stay discoverable, with independent phone and tablet read positions', async t => {
+  const { clients: [phone, tablet], desktop, context } = await setup(t);
+  const first = context.state.cards[0];
+  const more = ['android', 'cache', 'query'].map((id, i) => ({
+    ...first, id, sid: id + '-private', title: id, status: 'working', agent: i === 2 ? 'grok' : 'codex',
+  }));
+  context.state.cards.push(...more);
+  for (const c of more) context.snaps.set(c.id, { exists: true, sid: c.sid, eventAt: 4 });
+  context.statusOf = c => c.status || 'done';
+  const invoke = context.invoke;
+  context.invoke = (name, args) => name === 'pocket_history' && args.item.id !== 'card' ?
+    { revision: 'same', lastReply: 1, messages: [{ user: true, text: 'request' }, { text: 'final' }] } : invoke(name, args);
+  await desktop.tick();
+  await until(() => [phone, tablet].every(d => d.state.cards.length === 4));
+  for (const c of more.slice(0, 2)) Object.assign(c, { status: 'done', completedAt: 5 });
+  more[2].status = 'error';
+  await desktop.tick();
+  const unread = d => d.state.cards.filter(c => c.unread).map(c => c.id);
+  await until(() => [phone, tablet].every(d => unread(d).length === 2));
+  assert.equal(phone.state.notice.batch, true);
+  assert.match(phone.state.notice.text, /3/);
+  assert.equal(phone.state.cards.find(c => c.status === 'error').id, 'query');
+  assert.equal(phone.state.id, 'card');
+  const target = phone.state.cards.find(c => c.id === 'android');
+  phone.select('android');
+  await until(() => phone.state.historyCompletion === 5);
+  assert.deepEqual(unread(phone), ['android', 'cache']);
+  phone.readReply(target, 'same', 1);
+  assert.deepEqual(unread(phone), ['cache']);
+  assert.deepEqual(unread(tablet), ['android', 'cache']);
+  assert.equal(more[0].readThrough, undefined);
+  // Mac reads both. A second completion on the phone must still be found
+  // even if the CLI history revision and status remain unchanged.
+  more[0].readThrough = more[1].readThrough = 9;
+  await desktop.tick();
+  await until(() => phone.state.cards.find(c => c.id === 'cache').unreadOnMac === false);
+  assert.deepEqual(unread(phone), ['cache']);
+  more[0].completedAt = 7;
+  await desktop.tick();
+  await until(() => phone.state.historyCompletion === 7);
+  phone.readReply(target, 'same', 1);
+  assert.deepEqual(unread(phone), ['android', 'cache']);
+  phone.retry();
+  await until(() => phone.state.revision === 'same' && phone.state.network === 'online');
+  assert.deepEqual(unread(phone), ['android', 'cache']);
+  assert.deepEqual(unread(tablet), ['android', 'cache']);
+});
+
+test('a cold Mac reconnect returns directly to the authorized editor even when the first list omits it', async t => {
+  const { clients: [, phone], desktop, context, devices: [, device] } = await setup(t, { manage: true, upload: true });
+  const card = context.state.cards[0];
+  const file = new File(['unsent'], 'pinned.txt');
+  phone.draft('原稿');
+  assert.equal(phone.attach([file], card.id), '');
+  for (let i = 0; i < 181; i++) context.state.cards.push({ ...card, id: 'n-' + i, startedAt: 50 + i });
+  await desktop.tick();
+  await until(() => phone.state.total === 182);
+  const restart = async () => {
+    desktop.connections.get(device.room).conn.stop();
+    desktop.connections.delete(device.room);
+    await until(() => phone.state.network !== 'online');
+    desktop.add(device);
+  };
+  await restart();
+  await until(() => phone.state.network === 'online' && phone.state.revision === '1');
+  assert.equal(phone.state.id, card.id);
+  assert.equal(phone.state.drafts.card, '原稿');
+  assert.equal(phone.state.attachments.card[0], file);
+  // A new binding can be hidden outside the window as well. A negative
+  // selection response must forget the editor, including its parked files.
+  card.sid = 'replacement';
+  await restart();
+  await until(() => phone.state.network === 'online' && phone.state.id === null && !phone.state.resuming);
+  assert.deepEqual(phone.state.drafts, {});
+  assert.deepEqual(phone.state.attachments, {});
+  card.sid = 'session';
+  card.startedAt = 500;
+  await desktop.tick();
+  await until(() => phone.state.cards[0].id === card.id);
+  assert.deepEqual(phone.state.drafts, {});
+  assert.deepEqual(phone.state.attachments, {});
+});

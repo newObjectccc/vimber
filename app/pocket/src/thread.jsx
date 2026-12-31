@@ -6,6 +6,7 @@ import {
   FileText, PanelLeft, PanelLeftClose, ShieldCheck,
 } from 'lucide-preact';
 import { names, timeOf } from './view.js';
+import { replyIndex } from './replies.js';
 import { QueueBar } from './turns.jsx';
 import { Composer, Issue } from './composer.jsx';
 import { renderReply, renderUser, replyPages } from './markdown.js';
@@ -14,7 +15,7 @@ import { openWebPage } from './native.js';
 import { Sheet } from './sheet.jsx';
 import { Files, PackageFile } from './files.jsx';
 
-function Message({ msg, live = false, preview, children }) {
+function Message({ msg, live = false, preview, readTarget, children }) {
   const { html, extra } = useMemo(() => msg.user || live
     ? { html: (msg.user ? renderUser : renderReply)(msg.text) }
     : replyPages(msg.text, msg.pages), [msg.user, msg.text, msg.pages, live]);
@@ -44,7 +45,7 @@ function Message({ msg, live = false, preview, children }) {
     <Files files={msg.attachments}/>
     {html && <div dir="auto" dangerouslySetInnerHTML={{ __html: html }}/>}
   </div>;
-  return <div class="replyLine" aria-label={live ? tr('Reply in progress') : undefined}>
+  return <div class="replyLine" data-read-target={readTarget || undefined} aria-label={live ? tr('Reply in progress') : undefined}>
     <div class="markdown" onClick={e => {
       const page = e.target.closest('button[data-page]');
       if (page) return preview(msg.pages?.[Number(page.dataset.page)]);
@@ -79,7 +80,50 @@ function Approval({ client, s, review }) {
   </section>;
 }
 
-export function Thread({ client, s, card, review, back, wide, collapsed, toggle, panel, setPanel }) {
+// Selecting a card only subscribes to history. A reply counts as seen after
+// its content is on screen, including when the reader scrolls back down.
+function useVisibleReply(log, client, card, revision, index) {
+  useEffect(() => {
+    if (index < 0) return;
+    const root = log.current;
+    const target = root.querySelector('[data-read-target]');
+    if (!target) return;
+    let timer;
+    function visible() {
+      if (document.hidden || !target.isConnected || !target.hasAttribute('data-read-target') || document.querySelector('dialog[open]')) return false;
+      // The copy button and timestamp alone are not a visible answer.
+      const body = target.querySelector('.markdown');
+      const rect = (body?.offsetHeight ? body : target).getBoundingClientRect();
+      const box = root.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const top = viewport?.offsetTop || 0;
+      const bottom = top + (viewport?.height || window.innerHeight);
+      return rect.width > 0 && Math.min(box.bottom, rect.bottom, bottom) - Math.max(box.top, rect.top, top) >= 16;
+    }
+    function check() {
+      clearTimeout(timer);
+      if (visible()) timer = setTimeout(() => {
+        if (visible()) client.readReply(card, revision, index);
+      }, 300);
+    }
+    const observer = new ResizeObserver(check);
+    observer.observe(root);
+    observer.observe(target);
+    root.addEventListener('scroll', check);
+    document.addEventListener('visibilitychange', check);
+    window.visualViewport?.addEventListener('resize', check);
+    check();
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      root.removeEventListener('scroll', check);
+      document.removeEventListener('visibilitychange', check);
+      window.visualViewport?.removeEventListener('resize', check);
+    };
+  }, [client, card.id, card.tag, card.completedAt, revision, index]);
+}
+
+export function Thread({ client, s, card, review, back, wide, collapsed, toggle, panel, setPanel, covered }) {
   const preview = file => {
     if (!file || !s.permissions.html || s.network !== 'online' || !s.revision ||
         (file.port != null && s.permissions.htmlPort !== file.port))
@@ -87,6 +131,8 @@ export function Thread({ client, s, card, review, back, wide, collapsed, toggle,
     client.preview(file);
   };
   const log = useRef(), pinned = useRef(true), start = useRef();
+  const index = covered ? -1 : replyIndex(s, card);
+  useVisibleReply(log, client, card, s.revision, index);
   const [away, setAway] = useState(false);
   const bottom = () => {
     const el = log.current;
@@ -147,7 +193,7 @@ export function Thread({ client, s, card, review, back, wide, collapsed, toggle,
           {!card.fresh && !s.messages.length && !s.problem && !s.stream && !s.outgoing[card.id] && <div class="placeholder"><MessageSquareText size={28}/>
             <b>{card.binding ? tr('Starting session…') : s.revision ? tr('No messages to show yet') : s.network === 'online' ? tr('Reading the original session…') : tr('Waiting for Mac connection')}</b>
           </div>}
-          {s.messages.map((m,i) => <Message key={i + '/' + m.user + '/' + (m.time || '')} msg={m} preview={preview}>
+          {s.messages.map((m,i) => <Message key={i + '/' + m.user + '/' + (m.time || '')} msg={m} preview={preview} readTarget={i === index}>
             {!m.user && s.permissions.download && m.apks?.map((file, j) =>
               <PackageFile key={file.key || j} file={file} s={s} client={client}/>)}
           </Message>)}
@@ -161,7 +207,10 @@ export function Thread({ client, s, card, review, back, wide, collapsed, toggle,
           {s.network === 'online' && s.request && <Approval client={client} s={s} review={review}/>}
         </div>
       </div>
-      {away && <button class="round toBottom" onClick={bottom} aria-label={s.request ? tr('View pending command') : tr('Latest messages')}>
+      {away && index >= 0 && !s.request ? <button class="round toBottom toReply" onClick={() => {
+        log.current.querySelector('[data-read-target]')?.scrollIntoView({ block: 'start' });
+      }}>{tr('New reply')}<ArrowDown size={16}/></button> :
+      away && <button class="round toBottom" onClick={bottom} aria-label={s.request ? tr('View pending command') : tr('Latest messages')}>
         {s.request ? <ShieldCheck size={18}/> : <ArrowDown size={18}/>}
       </button>}
     </div>

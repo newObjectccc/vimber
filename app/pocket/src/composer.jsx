@@ -109,13 +109,14 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
     client.draft(text);
   }
   const last = panel === 'insert' ? [...s.messages].reverse().find(m => !m.user)?.text : null;
+  const remove = i => setFileIssue(client.attach(files.filter((_, j) => j !== i), id));
   if (card.archived) return <div class="composer">
     {issue && <Issue issue={issue} client={client}/>}
     <p class="reason">{feedback(card.locked) || tr('Archived. Restore to continue replying.')}</p>
     <button class="soft block" disabled={!!(s.pending || card.locked || issue?.uncertain) || s.network !== 'online'}
       onClick={() => client.manage('restore')}><ArchiveRestore size={18}/>{tr('Restore to canvas')}</button>
   </div>;
-  return <div class="composer">
+  return <div class={'composer' + (issue?.delivery && s.network === 'online' ? ' checking' : '')}>
     {issue && <Issue issue={issue} client={client}/>}
     {fileIssue && <div class="issue" role="alert"><CircleAlert size={17}/><p>{fileIssue}</p>
       <button class="icon" aria-label={tr('Dismiss attachment notice')} onClick={() => setFileIssue('')}><X size={17}/></button>
@@ -134,7 +135,7 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
     {s.permissions.reply && <div class="inputBar">
       <input type="file" hidden multiple accept="image/*" ref={pictures} aria-label={tr('Choose images')} onChange={picked}/>
       <input type="file" hidden multiple ref={documents} aria-label={tr('Choose files')} onChange={picked}/>
-      {!transfer && <Files files={files} disabled={!!s.pending} remove={i => setFileIssue(client.attach(files.filter((_, j) => j !== i), id))}/>}
+      {!transfer && <Files files={files} disabled={!!s.pending} remove={remove} review={() => setPanel('files')}/>}
       <textarea ref={input} aria-label={tr('Reply')} autoCapitalize="sentences" autoComplete="off" enterKeyHint="enter"
         rows={1} value={draft} placeholder={working ? tr('Write your next message') : card.fresh ? tr('Describe your task') : tr('Continue the conversation')}
         onPaste={e => {
@@ -163,6 +164,9 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
         </>}
       </div>
     </div>}
+    {panel === 'files' && !!files.length && <Sheet className="draftFiles" title={tr('Unsent attachments')} close={() => setPanel(null)}>
+      <Files files={files} disabled={!!s.pending} remove={remove}/>
+    </Sheet>}
     {panel === 'insert' && <Sheet title={tr('Insert')} close={() => setPanel(null)}>
       <div class="optionGroup">
         <Option icon={Image} disabled={!s.permissions.upload || !!s.pending} onClick={() => pick(pictures)}>{tr('Image')}</Option>

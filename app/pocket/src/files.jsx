@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { tr, feedback } from './i18n.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Check, ChevronDown, ChevronUp, Download, FileText, Image, Package, X } from 'lucide-preact';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Download, FileText, Image, Package, Paperclip, X } from 'lucide-preact';
 import { fileSize, isImage } from '../../src/mobile/attachments.js';
 import { downloadHint } from './view.js';
 
@@ -36,7 +36,7 @@ function Thumbnail({ file }) {
   </>;
 }
 
-export function Files({ files, remove, disabled }) {
+export function Files({ files, remove, disabled, review }) {
   const strip = useRef();
   const [expanded, setExpanded] = useState(false);
   const count = useRef(0);
@@ -49,9 +49,13 @@ export function Files({ files, remove, disabled }) {
     if (expanded) strip.current?.scrollIntoView({ block: 'start' });
   }, [expanded]);
   if (!files?.length) return null;
-  const summary = files.length + ` ${tr('attachments ·')} ` + fileSize(files.reduce((n, f) => n + f.size, 0));
+  const size = fileSize(files.reduce((n, f) => n + f.size, 0));
+  const summary = files.length === 1 ? tr('1 attachment · {0}', size) : files.length + ` ${tr('attachments ·')} ` + size;
   const fold = !remove && files.length > 4;
   return <>
+    {review && <button class="compactFiles" aria-haspopup="dialog" onClick={review}>
+      <Paperclip size={16}/>{summary}<ChevronRight size={16}/>
+    </button>}
     {remove && files.length > 1 && <small class="fileCount">{summary}</small>}
     <section ref={strip} class={remove ? 'fileStrip' : fold ? 'sentFiles grouped' : 'sentFiles'}
       aria-label={remove ? tr('Unsent attachments') : tr('Sent attachments')}>

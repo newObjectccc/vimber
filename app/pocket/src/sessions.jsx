@@ -52,6 +52,7 @@ export function Sessions({ client, s }) {
   const [panel, setPanel] = useState(null);
   const pageBack = useRef();
   const [search, setSearch] = useState(null);
+  const [listReset, setListReset] = useState(0);
   const [review, setReview] = useState(null);
   const projectBack = useRef();
   const [wide, setWide] = useState(() => matchMedia('(min-width: 760px)').matches);
@@ -61,10 +62,15 @@ export function Sessions({ client, s }) {
   const close = () => setPanel(null);
   const unsaved = s.download?.stage === 'ready';
   const inFlight = !!s.transfer || !!downloadHint(s);
-  const choose = (id, confirmed = false) => {
-    if (id !== s.id && inFlight && !confirmed) return setPanel({ leave: id });
+  const choose = (id, confirmed = false, updates = false) => {
+    if (id !== s.id && inFlight && !confirmed) return setPanel({ leave: id, updates });
     close();
     setReview(null);
+    if (updates) {
+      setSearch(null);
+      setCollapsed(false);
+      setListReset(n => n + 1);
+    }
     if (s.id !== id) client.select(id);
   };
 
@@ -88,9 +94,9 @@ export function Sessions({ client, s }) {
     if (!card) {
       setCollapsed(false);
       const first = s.cards.find(c => !c.archived);
-      if (wide && first && online) client.select(first.id);
+      if (wide && first && !first.unread && online && !s.resuming) client.select(first.id);
     }
-  }, [wide, card?.id, s.cards.length, online]);
+  }, [wide, card?.id, s.cards.length, online, s.resuming]);
   useEffect(() => {
     if (!s.notice) return;
     const timer = setTimeout(client.dismiss, s.notice.undo ? 6500 : 4200);
@@ -101,11 +107,12 @@ export function Sessions({ client, s }) {
   }, [panel, inFlight]);
   useEffect(() => {
     if ((panel === 'queue' && !s.queue?.items.length) ||
+        (panel === 'files' && (s.request || !s.attachments[s.id]?.length || card?.archived)) ||
         (panel?.intent && (s.request || panel.id !== card?.id || !s.permissions.reply))) close();
     if (review && (review.token !== s.request?.token || !online)) setReview(null);
     if ((!card && (panel?.url || panel?.html || ['thread', 'insert', 'archive'].includes(panel))) ||
         (panel === 'insert' && (s.request || !s.permissions.reply))) close();
-  }, [s.request?.token, online, review, card?.id, panel, s.permissions.reply, s.queue]);
+  }, [s.request?.token, online, review, card?.id, card?.archived, panel, s.permissions.reply, s.queue, s.attachments]);
   useEffect(() => {
     if (!s.page && !review && !s.deleteReview && !panel && (wide || !card) && search === null) return;
     const back = () => {
@@ -134,13 +141,18 @@ export function Sessions({ client, s }) {
       <button onClick={client.retry}>{tr('Reconnect')}</button>
     </div>}
     {s.notice?.undo ? <div class="notice undo" role="status">
-      {feedback(s.notice.text)}<button onClick={client.undoDelivery}>{tr('Undo')}</button>
-    </div> : s.notice && !(s.notice.turnAction && s.notice.id === card?.id) && <button class="notice" onClick={() => { client.dismiss(); if (s.notice.id) choose(s.notice.id); }}>
-      {feedback(s.notice.text)}
+      {feedback(s.notice.text)}<button onClick={client.undoDelivery}>{tr('Restore draft')}</button>
+    </div> : s.notice && !(s.notice.turnAction && s.notice.id === card?.id) && <button class="notice" onClick={() => {
+      client.dismiss();
+      if (s.notice.batch) choose(wide ? s.id : null, false, true);
+      else if (s.notice.id) choose(s.notice.id);
+    }}>
+      {feedback(s.notice.text)}{s.notice.batch && <b>{tr('View list')}</b>}
     </button>}
     <div class="split">
-      <Sidebar key={s.project} s={s} client={client} choose={choose} search={search} setSearch={setSearch} panel={panel} setPanel={setPanel}/>
+      <Sidebar key={s.project + '/' + listReset} s={s} client={client} choose={choose} search={search} setSearch={setSearch} panel={panel} setPanel={setPanel}/>
       {card ? <Thread key={card.id} s={s} client={client} card={card} panel={panel} setPanel={setPanel}
+        covered={!!(s.page || review || s.deleteReview || panel)}
         review={setReview} back={() => choose(null)} wide={wide} collapsed={collapsed} toggle={() => setCollapsed(!collapsed)}/> :
         <div class="emptyDetail placeholder"><MessageSquareText size={34}/><b>{tr('Choose a session')}</b><p>{tr('Open a conversation from your Mac on the left.')}</p></div>}
     </div>
@@ -163,7 +175,7 @@ export function Sessions({ client, s }) {
         s.download?.stage === 'receiving' && <p>{tr('Leaving stops the download. You’ll have to start again.')}</p>}
       {s.download?.stage === 'saving' && <p>{tr('Finish saving first.')}</p>}
       <div class="buttons"><button class="soft" onClick={close}>{tr('Stay here')}</button>
-        <button class="danger" disabled={s.download?.stage === 'saving'} onClick={() => choose(panel.leave, true)}>
+        <button class="danger" disabled={s.download?.stage === 'saving'} onClick={() => choose(panel.leave, true, panel.updates)}>
           {unsaved ? tr('Discard and leave') : tr('Stop and leave')}
         </button>
       </div>

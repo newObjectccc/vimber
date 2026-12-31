@@ -1,6 +1,7 @@
 import { tr, localize } from './i18n.js';
 // Explicitly opt-in, offline example data. No WebSocket, permissions or storage.
 import { blank } from './client.js';
+import { markVisibleReply } from './replies.js';
 import { renderReply } from './markdown.js';
 import { NEW, filesIssue } from '../../src/mobile/attachments.js';
 import { mobileTitle } from '../../src/mobile/title.js';
@@ -27,6 +28,7 @@ localize(() => {
     ['droid', tr('Offline map cache strategy'), 'done', 'feat/offline', 23, tr('Added a fallback for expired cache entries.')],
     ['codex', tr('Keyboard shortcuts for search'), 'idle', 'main', 64, tr('We can continue discussing keyboard controls.')],
     ['claude', tr('Sync bookmark order'), 'saved', 'feat/sync', 142, tr('Turn saved. Resume on your Mac.')],
+    ['grok', tr('Check route export'), 'error', 'fix/routes', 165, tr('Check the network or proxy on your Mac, then retry in Grok.')],
   ];
   conversations = [
     [tr('My overnight flight from Tokyo to Shanghai appears a day early in the calendar. Can you check?'), tr('The calendar converted times to UTC before taking the date, so 1 am in Tokyo counted as the previous day.\n\nI now use the **destination time zone** and added two tests.\n\n- Arrival at local midnight\n- A trip between cities on the day daylight saving time changes'), tr('Run the calendar tests again.'), tr('I’ll run only the calendar module tests. Please confirm the command below.')],
@@ -35,12 +37,15 @@ localize(() => {
     [tr('Can I still see maps offline?'), tr('Downloaded areas are available offline. The cache works in three steps.\n\n1. Read local tiles first.\n2. Keep the last version after expiry.\n3. Refresh after reconnecting.\n\n```ts\nconst tile = await cache.read(id)\nreturn tile ?? placeholder\n```')],
     [tr('Can I search with an external keyboard?'), tr('Yes. Use `⌘ K` to search, `Esc` to go back and the arrow keys to choose a result.\n\nSee the [keyboard guide](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).')],
     [tr('How should we resolve conflicts when syncing bookmarks across devices?'), tr('I saved a proposal to merge the order by modification time. We can continue here.')],
+    [tr('Why is my exported route missing the last stop?')],
   ];
 });
 export function demoClient(update, exit) {
   const cards = sample.map(([agent, title, status, branch, age, preview], i) => ({
     id: 'demo-' + i, agent, title, status, branch, at: minutesAgo(age), approval: i === 0, steer: canSteer(agent),
-    reason: i === 0 ? tr('Waiting') : i === 1 ? tr('Waiting for this reply to finish') : i === 5 ? tr('Resume this session on your Mac') : '', preview,
+    unread: status === 'done', connectionFailed: status === 'error',
+    reason: i === 0 ? tr('Waiting') : i === 1 ? tr('Waiting for this reply to finish') :
+      i === 5 ? tr('Resume this session on your Mac') : status === 'error' ? preview : '', preview,
   }));
   const history = new Map(cards.map((card, i) => [card.id, conversations[i].map((text, j, a) =>
     ({ user: j % 2 === 0, text, time: new Date(card.at - (a.length - j - 1) * 60000).toISOString() }))]));
@@ -130,7 +135,7 @@ export function demoClient(update, exit) {
           if (active.get(id) !== token) return;
           active.delete(id);
           changeCard(id, view => ({ cards: view.cards.map(c => c.id !== id ? c :
-            { ...c, status: 'done', reason: '', eraseReason: '' }) }));
+            { ...c, status: 'done', unread: true, reason: '', eraseReason: '' }) }));
           next(id);
         }, 15000);
       }
@@ -149,7 +154,8 @@ export function demoClient(update, exit) {
     active.set(id, token);
     if (s.id === id) change({ turn: token });
     const status = (state, reason = '') => changeCard(id, view => ({ cards: view.cards.map(c => c.id !== id ? c :
-      { ...c, status: state, at: Date.now(), reason, approval: false, eraseReason: reason && tr('Wait for this turn to finish before deleting') }) }));
+      { ...c, status: state, unread: state === 'done' || c.unread, at: Date.now(), reason, approval: false,
+        eraseReason: reason && tr('Wait for this turn to finish before deleting') }) }));
     status('working', tr('Waiting for this reply to finish'));
     for (let n = 1; n < 9; n++) delay(() => {
       if (active.get(id) !== token) return;
@@ -181,7 +187,7 @@ export function demoClient(update, exit) {
         history.set(card.id, messages.map((m, j) => j < initial.length ? { ...m, text: initial[j] } : m));
         const preview = sample[i][5];
         if (messages.length === initial.length) view.previews[card.id] = preview;
-        return { ...card, preview, title: sample[i][1] };
+        return { ...card, preview, title: sample[i][1], ...(card.connectionFailed && { reason: preview }) };
       });
     }
     change({ workspace: demoFolder(s.project).name, projects: s.projects.map(p => demoFolder(p.id)),
@@ -190,6 +196,10 @@ export function demoClient(update, exit) {
   let unsubscribe;
   return {
     get state() { return s; }, control, start() { unsubscribe ??= localize(refreshExamples); }, select,
+    readReply(card, revision, index) {
+      const cards = markVisibleReply(s, card, revision, index);
+      if (cards) change({ cards });
+    },
     close() { unsubscribe?.(); unsubscribe = null; for (const id of timers) clearTimeout(id); },
     remove() { this.close(); exit(); },
     dismiss() { change({ notice: null }); }, refresh() { select(s.id); },

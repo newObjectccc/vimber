@@ -270,3 +270,55 @@ test('receipt lookups never submit, follow rebindings or cross projects, and exp
   assert(!(await lookup()));
   assert.equal(calls.filter(c => c.name === 'pocket_reply').length, 1);
 });
+
+test('late Mac history cannot satisfy a newer completion and a new finish forces a fresh read', async () => {
+  const { context, card, select, controller, messages, device } = setup();
+  device.approve = false;
+  card.completedAt = 11;
+  let release;
+  context.invoke = async name => {
+    assert.equal(name, 'pocket_history');
+    return new Promise(resolve => { release = resolve; });
+  };
+  const request = select();
+  assert.ok(release);
+  card.completedAt = 12;
+  release({ revision: 'old', messages: [{ text: 'old' }], lastReply: 0 });
+  await request;
+  assert.ok(!messages.some(m => m.type === 'history'));
+  const known = [];
+  context.invoke = async (name, args) => {
+    known.push(args.known);
+    return { revision: 'new', messages: [{ text: 'final' }], lastReply: 0 };
+  };
+  await controller.tick();
+  card.completedAt = 13;
+  await controller.tick();
+  const history = messages.filter(m => m.type === 'history');
+  assert.deepEqual(history.map(m => [m.completedAt, m.lastReply]), [[12, 0], [13, 0]]);
+  assert.deepEqual(known, [null, null]);
+});
+
+test('Pocket distinguishes an actionable approval, a Mac question, and a nonzero exit', async () => {
+  const { context, device, controller, messages } = setup();
+  context.statusOf = () => 'waiting';
+  const snap = context.snaps.get('aa');
+  snap.pendingQuestions = 1;
+  const current = () => messages.filter(m => m.type === 'list').at(-1).cards[0];
+  await controller.tick();
+  assert.equal(current().approval, true);
+  assert.equal(current().needsMac, undefined);
+  device.approve = false;
+  context.statusOf = () => 'working';
+  await controller.tick();
+  assert.equal(current().needsMac, true);
+  assert.equal(current().approval, false);
+  delete snap.pendingQuestions;
+  context.statusOf = () => 'exited';
+  snap.exitCode = 0;
+  await controller.tick();
+  assert.equal(current().failedExit, undefined);
+  snap.exitCode = 2;
+  await controller.tick();
+  assert.equal(current().failedExit, true);
+});
