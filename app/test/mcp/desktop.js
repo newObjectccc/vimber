@@ -191,6 +191,8 @@ async function run() {
       await loaded();
       await keys('g', 'j');
       assert(active(host('codex')+':checked'), 'existing grant reconnect screen');
+      assert(el(host('codex')).closest('.mc-host').innerText.includes('本次已调用'), 'successful calls attributed to this CLI');
+      await snapshot('keyboard-06-called');
       await keys(' ');
       await submit();
       await until(() => el(host('codex') + ':enabled:not(:checked)') && !el('[data-mcp-submit]'), 'single disconnect');
