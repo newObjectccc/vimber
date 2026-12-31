@@ -36,6 +36,7 @@ fi
 exec {shlex.quote(codex)} "$@" ''')
     (app.data / "config").write_text("background_opacity 0.76\nfont_size 15\n")
     received = []
+    issues = []
     followups = []
 
     def inspect(kind, stream, body):
@@ -52,6 +53,8 @@ exec {shlex.quote(codex)} "$@" ''')
                 reply = draft
             elif cap and data.get("tools"):
                 received.append(cap[1])
+                code = re.search(r"AT-\d+", msg)
+                issues.append(code[0] if code else "")
                 reply = ("VIMBER " + cap[1] +
                          " dispatch 建议新开一个会话独立跟进，先核对验收条件，再检查实际结果。")
         for frame in stream:
@@ -102,7 +105,9 @@ exec {shlex.quote(codex)} "$@" ''')
             db.execute("UPDATE changes SET n=n+1 WHERE id=1")
         before = app.panes()
         last = app.run("forward", source)
-        assert len(received) == len(set(received)) == 4, received
+        assert len(received) == len(set(received)), received
+        # The first dispatch's completion may also arrive during this shift.
+        assert sorted(issues[3:]) in (["AT-901"], ["AT-421", "AT-901"]), issues
         assert followups == ["AT-901"] and len(last) == 2, followups
         assert last[0]["sid"] == original[0]["sid"] and before == app.panes()
         assert not any(cwd.iterdir())

@@ -6,7 +6,7 @@
 
 ## 检查系统与必装软件
 
-桌面版 **Vimber 0.2.6 只支持 Apple 芯片 Mac（arm64）**。Intel Mac、Windows、WSL 和 Linux 暂不支持。点苹果菜单的「关于本机」查看芯片和 macOS 版本，再从「Safari 浏览器」菜单查看版本。也可以在终端运行下面三条只读命令。
+桌面版 **Vimber 0.2.7 只支持 Apple 芯片 Mac（arm64）**。Intel Mac、Windows、WSL 和 Linux 暂不支持。点苹果菜单的「关于本机」查看芯片和 macOS 版本，再从「Safari 浏览器」菜单查看版本。也可以在终端运行下面三条只读命令。
 
 ```sh
 sw_vers -productVersion
@@ -49,7 +49,7 @@ sw_vers -productVersion
 下载 ZIP 和同一发行页的 `SHA256SUMS.txt`。在下载目录把以下文件名换成实际名称，比较同名条目的完整摘要。
 
 ```sh
-shasum -a 256 Vimber-0.2.6-full-arm64.zip
+shasum -a 256 Vimber-0.2.7-full-arm64.zip
 ```
 
 核对一致后解压，把 `Vimber.app` 放入「应用程序」并打开。升级前先退出 Vimber，保留 `~/.vim-canvas/`。若摘要不符或 macOS 无法验证开发者，请停止安装并核对来源。带 `-local` 的测试包仅供本机构建者验证。

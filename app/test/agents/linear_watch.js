@@ -115,14 +115,20 @@ async function run() {
   } else if (config.phase==='forward') {
     const id=watch().card;
     const origin=byId(id).sid;
+    const issue=s.row.id;
+    const suggestion=()=>suggestions().find(t=>t.issueId===issue);
     await press('e'); await until(modal,'change mode');
     select('session',id);
     select('mode','ask');
     $('input[name=first]').click();
     await save();
     await waitFor(4);
+    // A previous dispatch can finish during this shift and add a newer
+    // workflow suggestion. Select the requested issue by ID, not recency.
+    await until(()=>suggestion() && !watch().queue.length,'AT-901 suggestion',36000);
     await press('1');
-    assert(s.duty.current.row.item.code==='AT-901','current suggestion');
+    for(let i=0;i<s.duty.list.length && s.duty.current?.s.id!==suggestion().id;i++) await press('j');
+    assert(s.duty.current?.row.id===issue,'current suggestion');
     const stop=$('[data-op="watch-stop"]');
     for(let i=0;i<12 && document.activeElement!==stop;i++) await press('Tab');
     assert(document.activeElement===stop,'keyboard can end duty');
@@ -136,9 +142,9 @@ async function run() {
     assert(!message.disabled && message.value.includes('AT-901'),'editable follow-up');
     message.value='请继续跟进 AT-901，只核对列顺序。';
     await snapshot('watch-forward');
-    assert(suggestions().at(-1).status==='suggested','not sent before submit');
+    assert(suggestion().status==='suggested','not sent before submit');
     await save();
-    await until(()=>suggestions().at(-1).status==='sent','sent to existing');
+    await until(()=>suggestion().status==='sent','sent to existing');
     assert(state.cards.length===2 && byId(id).sid===origin,'same session, no extra card');
     await until(()=>statusOf(byId(id))==='done','follow-up reply');
     await press('2');

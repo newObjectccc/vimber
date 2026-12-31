@@ -82,19 +82,87 @@ impl Fixture {
             .unwrap()
     }
     fn stage(&self, path: &str, undo: bool, hunk: Option<usize>) {
+        self.try_stage(path, undo, hunk).unwrap();
+    }
+    fn try_stage(&self, path: &str, undo: bool, hunk: Option<usize>) -> Result<Value, String> {
         let scope = if undo { "staged" } else { "work" };
         let p = self.patch(scope, path);
         self.run(
             json!({"kind":"stage","token":self.list()["token"],"scope":scope,"path":path,
                     "stamp":p["stamp"],"undo":undo,"hunk":hunk}),
         )
-        .unwrap();
     }
     fn sync(&self, direction: &str) -> Result<Value, String> {
         let token = self.list()["token"].clone();
         let plan = self.run(json!({"kind":"preview","token":token,"direction":direction}))?;
         self.run(json!({"kind":"sync","token":token,"direction":direction,"confirm":plan["confirm"]}))
     }
+}
+
+#[test]
+fn stage_and_unstage_a_replaced_file_never_recurse_into_the_directory() {
+    let f = Fixture::new();
+    f.seed();
+    let file = "lines.txt";
+    let child = "lines.txt/draft";
+    fs::remove_file(f.repo.join(file)).unwrap();
+    fs::create_dir(f.repo.join(file)).unwrap();
+    fs::write(f.repo.join(child), "draft").unwrap();
+    fs::write(f.repo.join("lines.txt/other"), "other").unwrap();
+    fs::write(f.repo.join("lines.txt.bak"), "unrelated").unwrap();
+    f.stage("lines.txt.bak", false, None);
+    let staged = || git(&f.repo, &["diff", "--cached", "--name-only"]);
+    assert!(f.try_stage(child, false, None).is_err());
+    assert_eq!(staged(), "lines.txt.bak");
+    f.stage(file, false, None);
+    assert_eq!(staged(), "lines.txt\nlines.txt.bak");
+    f.stage(child, false, None);
+    let before = staged();
+    assert_eq!(before, "lines.txt\nlines.txt.bak\nlines.txt/draft");
+    assert!(f.try_stage(file, true, None).is_err());
+    assert_eq!(staged(), before);
+    f.stage(child, true, None);
+    f.stage(file, true, None);
+    assert_eq!(staged(), "lines.txt.bak");
+    assert_eq!(fs::read_to_string(f.repo.join(child)).unwrap(), "draft");
+}
+
+#[test]
+fn replacing_a_directory_cannot_drop_or_restore_its_children_implicitly() {
+    let f = Fixture::new();
+    fs::create_dir(f.repo.join("notes")).unwrap();
+    fs::write(f.repo.join("notes/one"), "one").unwrap();
+    git(&f.repo, &["add", "notes/one"]);
+    git(&f.repo, &["commit", "-qm", "base"]);
+    fs::remove_dir_all(f.repo.join("notes")).unwrap();
+    fs::write(f.repo.join("notes"), "new").unwrap();
+    assert!(f.try_stage("notes", false, None).is_err());
+    assert!(git(&f.repo, &["diff", "--cached"]).is_empty());
+    f.stage("notes/one", false, None);
+    f.stage("notes", false, None);
+    assert!(f.try_stage("notes/one", true, None).is_err());
+    assert_eq!(git(&f.repo, &["show", ":notes"]), "new");
+    f.stage("notes", true, None);
+    assert_eq!(git(&f.repo, &["diff", "--cached", "--name-only"]), "notes/one");
+    f.stage("notes/one", true, None);
+    assert!(git(&f.repo, &["diff", "--cached"]).is_empty());
+    assert_eq!(fs::read_to_string(f.repo.join("notes")).unwrap(), "new");
+}
+
+#[test]
+fn unstaging_a_rename_checks_the_old_path_for_staged_children() {
+    let f = Fixture::new();
+    f.seed();
+    git(&f.repo, &["mv", "lines.txt", "moved"]);
+    fs::create_dir(f.repo.join("lines.txt")).unwrap();
+    fs::write(f.repo.join("lines.txt/pending"), "other").unwrap();
+    git(&f.repo, &["add", "lines.txt/pending"]);
+    let before = git(&f.repo, &["write-tree"]);
+    assert!(f.try_stage("moved", true, None).is_err());
+    assert_eq!(git(&f.repo, &["write-tree"]), before);
+    f.stage("lines.txt/pending", true, None);
+    f.stage("moved", true, None);
+    assert!(git(&f.repo, &["diff", "--cached"]).is_empty());
 }
 
 #[test]

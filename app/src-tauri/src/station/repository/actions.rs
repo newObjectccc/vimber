@@ -7,6 +7,7 @@ use super::{
     Direction, Scope, Target, msg_stale,
 };
 use serde_json::{json, Value};
+use std::path::Path;
 
 fn selected_hunk(patch: &str, index: usize) -> Result<String, String> {
     let mut starts = patch.match_indices("\n@@ ").map(|(n, _)| n + 1).peekable();
@@ -17,6 +18,20 @@ fn selected_hunk(patch: &str, index: usize) -> Result<String, String> {
 }
 
 impl Status {
+    // Even literal pathspecs match whole subtrees. Resetting either end of a
+    // rename must not restore or drop another staged file across a file/dir swap.
+    fn reset_overlaps(&self, path: &str, old: Option<&str>) -> bool {
+        self.files.iter().any(|(other, f)| {
+            if other == path || f.index.is_empty() {
+                return false;
+            }
+            let overlaps = |a: &str, b: &str| Path::new(a).starts_with(b) || Path::new(b).starts_with(a);
+            std::iter::once(other.as_str()).chain(f.old.as_deref()).any(|b| {
+                overlaps(path, b) || old.is_some_and(|a| overlaps(a, b))
+            })
+        })
+    }
+
     pub fn stage(
         &self,
         target: &Target,
@@ -50,7 +65,14 @@ impl Status {
             }
             args.push("-");
             write(&target.root, &args, &part).map_err(|_| crate::language::text("Hunk changed or can’t be staged separately. Press r to refresh.", "这个改块已变化或无法单独暂存，请按 r 刷新"))?;
+        } else if (undo && file.index == "A" && file.old.is_none()) || (!undo && file.work == "D") {
+            // Remove exactly this index entry, including when the file on disk
+            // has become a directory. Never recurse into its new contents.
+            write(&target.root, &["update-index", "--force-remove", "--", path], "")?;
         } else if undo {
+            if self.reset_overlaps(path, file.old.as_deref()) {
+                return Err(crate::language::text("Unstage the conflicting file or folder contents first. Other staged files were kept.", "请先取消暂存与此路径冲突的文件或目录内的改动。其他暂存项已保留。").into());
+            }
             // Path-limited mixed reset, including in an unborn branch. No
             // checkout or worktree restoration. Undo both ends of a rename.
             let mut args = vec!["reset", "-q", "--", path];
@@ -59,7 +81,9 @@ impl Status {
             }
             write(&target.root, &args, "")?;
         } else {
-            write(&target.root, &["add", "--", path], "")?;
+            // Unlike add, update-index without --replace rejects file/directory
+            // conflicts instead of implicitly removing an ancestor or children.
+            write(&target.root, &["update-index", "--add", "--", path], "")?;
         }
         Ok(json!({"message": if undo { crate::language::text("Unstaged. Working tree kept intact.", "已取消暂存，工作区内容保留") } else { crate::language::text("Staged", "已加入暂存区") }}))
     }

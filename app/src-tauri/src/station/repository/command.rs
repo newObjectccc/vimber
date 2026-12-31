@@ -65,6 +65,8 @@ fn failure(bytes: &[u8]) -> String {
     let has = |list: &[&str]| list.iter().any(|x| err.contains(x));
     if has(&["not a git repository", "not a git work tree"]) {
         crate::language::text("This session’s folder is outside a Git worktree", "这个会话的目录不在 Git 工作树中")
+    } else if has(&["appears as both a file and as a directory"]) {
+        crate::language::text("Stage the conflicting deletion first, then stage this file.", "请先暂存与此路径冲突的删除项，再暂存此文件。")
     } else if has(&["index.lock", "another git process"]) {
         crate::language::text("Index in use. Wait for other Git operations to finish, then refresh.", "暂存区正在使用，请等其他 Git 操作结束后刷新")
     } else if has(&["would be overwritten by checkout", "would be overwritten by switch"]) {
