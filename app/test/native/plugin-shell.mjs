@@ -86,11 +86,16 @@ async function drive() {
     const rect = (row, selector) => row.querySelector(selector).getBoundingClientRect();
     const titleLeft = rect(manager,'.t').left, iconLeft = rect(manager,'.vc-icon').left;
     const trailingRight = rect(manager,'.a').right;
+    let previousBottom = manager.getBoundingClientRect().top;
     for (const row of [manager,...document.querySelectorAll('#side .vc-entry')]) {
+      const button = row.getBoundingClientRect();
       const glyph = rect(row,'.vc-icon'), label = rect(row,'.t'), end = rect(row,'.a,.vc-count');
       const center = box => box.top + box.height / 2;
+      // At the default scale, keep a full hit target and budget at most 35px per plugin including its gap.
+      ok(button.height >= 28 && button.top >= previousBottom && button.bottom - previousBottom <= 35,'plugin spacing '+row.title);
+      previousBottom = button.bottom;
       ok(glyph.left === iconLeft && label.left === titleLeft && end.right === trailingRight,'plugin columns '+row.title);
-      ok([glyph,label,end].every(box => Math.abs(center(box)-center(row.getBoundingClientRect())) < .51),'plugin alignment '+row.title);
+      ok([glyph,label,end].every(box => Math.abs(center(box)-center(button)) < .51),'plugin alignment '+row.title);
     }
     const side = css('#side').backgroundColor;
     await choose('Work Station');

@@ -9,12 +9,12 @@
   line-height:round(up,1.4em,2px);
 }
 #win .vc-manage {
-  width:100%; font-size:var(--ui-label); color:var(--vc-muted); padding:10px 20px;
+  width:100%; font-size:var(--ui-label); color:var(--vc-muted); padding:6px 20px;
 }
 #win .vc-manage .t { flex:1; overflow:hidden; text-overflow:ellipsis; }
 #win .vc-manage:hover,#win .vc-manage.on { color:var(--blue); }
 #win .vc-entry {
-  margin:0 8px 4px; padding:9px 11px; width:calc(100% - 16px); border:1px solid transparent;
+  margin:0 8px 2px; padding:5px 11px; width:calc(100% - 16px); border:1px solid transparent;
   border-radius:7px; font-weight:700;
 }
 /* WebKit draws the bold mono glyphs about 1px above the SVG center.
