@@ -37,6 +37,8 @@ node scripts/linux-release.mjs "../linux/$arch"
 
 Each directory contains the DEB, RPM, tar archive, Windows WSL 2 ZIP with the same DEB, and checksums. The script checks architecture, metadata, runtime linkage and license files. Linux packages come without bundled drivers. Test the package manager on a clean distribution. Keep each release directory intact.
 
+Before testing, compare `dpkg-query -W vimber` or `rpm -q vimber` with the package version and run `dpkg -V vimber` or `rpm -V vimber`. When upgrading from an older Fedora build, use `dnf install` with the new RPM path. A successful `dnf reinstall` can leave the previous version in place.
+
 Use an ordinary test account with Bash, Xvfb, xauth, xdotool, D-Bus and ImageMagick on a disposable test system. After installing the DEB, run the commands below. The GUI test creates a private display, profile, tmux socket and local test CLI. It leaves screenshots and the printed profile for inspection. It can also exercise an installed RPM or the path to the extracted `vimber` binary.
 
 ```sh

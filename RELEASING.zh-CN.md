@@ -41,6 +41,8 @@ node scripts/linux-release.mjs "../linux/$arch"
 
 每个目录含 DEB、RPM、tar 压缩包、内含同一份 DEB 的 Windows WSL 2 ZIP，以及校验清单。脚本检查架构、元数据、动态库和许可文件。Linux 包不预装驱动。请在干净发行版用系统包管理器试装，并完整保留每个架构的目录。
 
+测试前用 `dpkg-query -W vimber` 或 `rpm -q vimber` 核对安装版本，再用 `dpkg -V vimber` 或 `rpm -V vimber` 核验已安装文件。Fedora 跨版本升级时，对新版 RPM 路径执行 `dnf install`。使用 `dnf reinstall` 即使返回成功，也可能仍然保留旧版。
+
 在隔离测试机上准备 Bash、Xvfb、xauth、xdotool、D-Bus 和 ImageMagick。安装 DEB 后用普通用户运行以下命令。图形测试会使用独立显示器、配置、tmux 套接字和模拟 CLI，保留截图和打印出的临时主目录供检查。也可用它验证安装后的 RPM 或解压得到的 `vimber` 程序。
 
 ```sh

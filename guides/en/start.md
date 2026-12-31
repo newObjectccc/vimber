@@ -222,7 +222,8 @@ sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-app
 cd app
 npm ci --ignore-scripts
 npm run tauri -- build --bundles deb -- --locked
-sudo apt install ./src-tauri/target/release/bundle/deb/Vimber_0.2.6_$(dpkg --print-architecture).deb
+version=$(node -p "require('./package.json').version")
+sudo apt install "./src-tauri/target/release/bundle/deb/Vimber_${version}_$(dpkg --print-architecture).deb"
 vimber
 ```
 

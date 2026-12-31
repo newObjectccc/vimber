@@ -260,7 +260,8 @@ sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-app
 cd app
 npm ci --ignore-scripts
 npm run tauri -- build --bundles deb -- --locked
-sudo apt install ./src-tauri/target/release/bundle/deb/Vimber_0.2.6_$(dpkg --print-architecture).deb
+version=$(node -p &quot;require('./package.json').version&quot;)
+sudo apt install &quot;./src-tauri/target/release/bundle/deb/Vimber_${version}_$(dpkg --print-architecture).deb&quot;
 vimber</code></pre></div>
 <p>装好开发库后也可用 <code>npm run tauri -- dev</code> 打开开发窗口。<a href="https://github.com/newObjectccc/vimber/blob/main/RELEASING.zh-CN.md">发布说明</a>另列 RPM、tar 和 Windows ZIP 打包方式。</p>
 </section>

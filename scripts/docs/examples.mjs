@@ -45,6 +45,14 @@ const archives = start('sh')
 const linux = desktopFiles(version, 'amd64')
 for (const file of [linux.deb, linux.rpm, linux.tar])
   assert.ok(archives.some(block => block.includes(file)), 'missing Linux installation example for ' + file)
+for (const name of ['README.md', 'README.zh-CN.md']) {
+  const readme = read(join(app, '..', name))
+  for (const file of [linux.deb, linux.rpm])
+    assert.ok(readme.includes(file), name + ' has no install command for ' + file)
+}
+const linuxBuild = archives.find(block => block.includes('npm run tauri -- build --bundles deb'))
+assert.ok(linuxBuild?.includes("require('./package.json').version") &&
+  linuxBuild.includes('Vimber_${version}_$(dpkg --print-architecture).deb'), 'Use the checkout version for the Debian build')
 assert.ok(start('powershell').some(block => block.includes(linux.windows)), 'missing Windows checksum example')
 const build = archives.find(block => block.includes('npm run tauri -- build --bundles app'))
 assert.ok(build, 'missing desktop build instructions')
