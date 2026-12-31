@@ -3935,6 +3935,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "time",
+ "toml",
  "unicode-width",
  "ureq",
  "url",

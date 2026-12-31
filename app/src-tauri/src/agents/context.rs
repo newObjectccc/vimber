@@ -21,6 +21,8 @@ pub fn context_version(agent: &str, attached: bool) -> u8 {
     match attached {
         false => 0,
         true if BUILTIN.iter().any(|(id, _)| *id == agent) => 1,
+        // Version 2 checked for a filename, even in comments and disabled hooks.
+        true if matches!(agent, "kimi" | "gemini" | "zcode") => 3,
         true => 2,
     }
 }
@@ -55,12 +57,48 @@ fn minimum(agent: &str) -> Option<Release> {
     }
 }
 
+// Recognize the documented command, never evaluate the user's shell syntax.
+// An arbitrary wrapper may work too, but only a receipt can prove delivery.
+fn context_command(agent: &str, command: &str) -> bool {
+    let guard = format!(r#"[ "$VC_AGENT" != {agent} ] || "#);
+    let command = command.trim();
+    let command = command.strip_prefix(&guard).unwrap_or(command).trim_start();
+    let command = command.strip_prefix("exec ").unwrap_or(command).trim_start();
+    matches!(command, r#""$VC_STATUS_DIR/../hooks/vc-consensus.sh""# | r#""${VC_STATUS_DIR}/../hooks/vc-consensus.sh""#)
+}
+
+fn configured_hook(agent: &str, path: &Path) -> Option<Attached> {
+    let text = fs::read_to_string(path).ok()?;
+    let config: Value = if agent == "kimi" {
+        toml::from_str(&text).ok()?
+    } else {
+        serde_json::from_str(&text).ok()?
+    };
+    let enabled = |entry: &Value| entry.get("enabled").is_none_or(|v| v == true)
+        && entry.get("async").is_none_or(|v| v == false);
+    let valid = |hook: &Value| enabled(hook) && hook["command"].as_str().is_some_and(|s| context_command(agent, s));
+    let hooks = &config["hooks"];
+    if agent == "kimi" {
+        return hooks.as_array()?.iter().any(|h| h["event"] == "UserPromptSubmit" && valid(h))
+            .then(Attached::default);
+    }
+    let groups = match agent {
+        "gemini" if enabled(&config["hooksConfig"]) => &hooks["BeforeAgent"],
+        "zcode" if hooks["enabled"] == true => &hooks["events"]["UserPromptSubmit"],
+        _ => return None,
+    };
+    let disabled = config["hooksConfig"]["disabled"].as_array();
+    groups.as_array()?.iter().filter(|group| enabled(group))
+        .filter_map(|group| group["hooks"].as_array()).flatten()
+        .any(|hook| hook["type"] == "command" && valid(hook)
+            && !disabled.is_some_and(|ids| ids.contains(&hook["name"]) || ids.contains(&hook["command"])))
+        .then(Attached::default)
+}
+
 fn prepare(agent: &str, home: &Path, card: &str, user: &Path, vars: &HashMap<String, String>) -> Option<Attached> {
     let var = |name: &str| vars.get(name).map(|s| s.trim()).filter(|s| !s.is_empty());
     let dir = |name: &str, default: PathBuf| var(name).map_or(default, PathBuf::from);
-    let hooked = |config: PathBuf| {
-        fs::read_to_string(config).is_ok_and(|text| text.contains("vc-consensus.sh")).then(Attached::default)
-    };
+    let hooked = |config: PathBuf| configured_hook(agent, &config);
     match agent {
         "copilot" => Some(Attached {
             args: vec!["--plugin-dir".into(), home.join("hooks/copilot").display().to_string()],
@@ -180,7 +218,8 @@ mod tests {
     #[test]
     fn marks_from_earlier_releases_are_not_evidence_for_newly_supported_clis() {
         assert_eq!(["claude", "codex", "droid", "pi"].map(|id| context_version(id, true)), [1; 4]);
-        assert_eq!(["qwen", "copilot", "opencode", "kimi"].map(|id| context_version(id, true)), [2; 4]);
+        assert_eq!(["qwen", "copilot", "opencode", "mimo"].map(|id| context_version(id, true)), [2; 4]);
+        assert_eq!(["kimi", "gemini", "zcode"].map(|id| context_version(id, true)), [3; 3]);
         assert_eq!(["claude", "qwen", "custom"].map(|id| context_version(id, false)), [0; 3]);
     }
 
@@ -255,12 +294,66 @@ mod tests {
             assert_eq!(t.prepare(agent, &[]), None);
             let path = t.write(config, "some other hook");
             assert_eq!(t.prepare(agent, &[]), None);
-            fs::write(&path, r#"exec "$VC_STATUS_DIR/../hooks/vc-consensus.sh""#).unwrap();
+            let readme = include_str!("../../../README.md").split("#### Add the hook once").nth(1).unwrap();
+            let config = readme.split(config).nth(1).unwrap().split("```").nth(1).unwrap().split_once('\n').unwrap().1;
+            fs::write(&path, config).unwrap();
             assert_eq!(t.prepare(agent, &[]), Some(Attached::default()));
             assert_eq!(t.prepare(agent, &[(var, &moved)]), None);
+            for bad in [
+                config.replace("vc-consensus.sh", "vc-consensus.sh.old"),
+                config.replace("exec ", "echo "),
+                config.replace(&format!("!= {agent}"), "!= other"),
+                config.replace(if agent == "gemini" { "BeforeAgent" } else { "UserPromptSubmit" }, "Stop"),
+            ] {
+                fs::write(&path, bad).unwrap();
+                assert_eq!(t.prepare(agent, &[]), None, "{agent}");
+            }
         }
         for agent in ["grok", "aider", "dsh", "devin", "cursor-agent", "crush", "custom"] {
             assert_eq!(t.prepare(agent, &[]), None);
+        }
+    }
+
+    #[test]
+    fn an_inactive_hook_or_a_mention_of_the_script_is_not_an_attachment() {
+        let t = Temp::new();
+        let command = r#"exec "$VC_STATUS_DIR/../hooks/vc-consensus.sh""#;
+        let kimi = ".kimi-code/config.toml";
+        let entry = format!("[[hooks]]\nevent = 'UserPromptSubmit'\ncommand = '{command}'\n");
+        for text in [format!("# {command}"), format!("description = '{command}'"), format!("{entry}enabled = false"), format!("{entry}[invalid")] {
+            t.write(kimi, &text);
+            assert_eq!(t.prepare("kimi", &[]), None);
+        }
+        t.write(kimi, &format!("[[hooks]]\nevent = 'Stop'\ncommand = 'true'\n{entry}"));
+        assert!(t.prepare("kimi", &[]).is_some());
+        let group = json!([{"hooks":[{"type":"command", "name":"test", "command":command}]}]);
+        for (agent, file) in [("gemini", ".gemini/settings.json"), ("zcode", ".zcode/cli/config.json")] {
+            let (config, pointer) = if agent == "gemini" {
+                (json!({"hooks":{"BeforeAgent":group}}), "/hooks/BeforeAgent/0/hooks/0")
+            } else {
+                (json!({"hooks":{"enabled":true, "events":{"UserPromptSubmit":group}}}), "/hooks/events/UserPromptSubmit/0/hooks/0")
+            };
+            let check = |cfg: &Value, expected| {
+                t.write(file, &cfg.to_string());
+                assert_eq!(t.prepare(agent, &[]).is_some(), expected, "{cfg}");
+            };
+            check(&config, true);
+            for (key, value) in [("enabled", json!(false)), ("type", json!("other")), ("async", json!(true)), ("command", json!("true"))] {
+                let mut bad = config.clone();
+                let hook = bad.pointer_mut(pointer).unwrap();
+                hook["description"] = json!(command);
+                hook[key] = value;
+                check(&bad, false);
+            }
+            let mut disabled = config;
+            if agent == "gemini" {
+                disabled["hooksConfig"] = json!({"disabled":["other", "test"]});
+                check(&disabled, false);
+                disabled["hooksConfig"] = json!({"enabled":false});
+            } else {
+                disabled["hooks"]["enabled"] = json!(false);
+            }
+            check(&disabled, false);
         }
     }
 
