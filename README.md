@@ -31,7 +31,7 @@ There is no desktop support for Intel Macs, Windows, WSL or Linux distributions 
 
 | Component | System and version |
 | --- | --- |
-| Vimber 0.2.5 | The native deployment target is **macOS 11.0**. Update system WebKit to [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) or later for briefings and Vim searches. Tested on macOS 26.5.2. Earlier versions have not been tested individually. |
+| Vimber 0.2.6 | The native deployment target is **macOS 11.0**. Update system WebKit to [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) or later for briefings and Vim searches. Tested on macOS 26.5.2. Earlier versions have not been tested individually. |
 | Pocket 0.2.9 · iPhone / iPad | Requires iOS 16.0+ or iPadOS 16.0+ and a separately installed, signed mobile app. |
 | Pocket 0.2.9 · Android | Requires [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK targets arm64-v8a. Update Android System WebView. The interface targets Chromium 105. |
 

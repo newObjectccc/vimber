@@ -60,7 +60,7 @@
 
 
         <div class="prose"><section id="requirements"><h2><a href="#requirements">Check your Mac and required tools</a></h2>
-<p><strong>Vimber 0.2.5 for desktop supports Apple silicon Macs (arm64) only.</strong> Intel Macs, Windows, WSL and Linux are unsupported. Check the chip and macOS version in About This Mac, then choose About Safari in the Safari menu. These read-only commands show the same information in Terminal.</p>
+<p><strong>Vimber 0.2.6 for desktop supports Apple silicon Macs (arm64) only.</strong> Intel Macs, Windows, WSL and Linux are unsupported. Check the chip and macOS version in About This Mac, then choose About Safari in the Safari menu. These read-only commands show the same information in Terminal.</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sw_vers -productVersion
 /usr/sbin/sysctl -n hw.optional.arm64
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Safari.app/Contents/Info.plist</code></pre></div>
@@ -134,7 +134,7 @@
 </tbody>
 </table></div>
 <p>Download the ZIP and <code>SHA256SUMS.txt</code> from the same release. In the download directory, substitute the actual filename and compare the full digest with the entry for that exact file.</p>
-<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.5-full-arm64.zip</code></pre></div>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.6-full-arm64.zip</code></pre></div>
 <p>If the digest matches, unzip the archive, move <code>Vimber.app</code> into Applications and open it. To upgrade, quit Vimber first and keep <code>~/.vim-canvas/</code>. Stop if the digest differs or macOS cannot verify the developer. Files marked <code>-local</code> are for testing on the build machine only.</p>
 </section>
 <section id="ai"><h2><a href="#ai">Ask your AI assistant to install Vimber</a></h2>
@@ -219,7 +219,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
-    <span>macOS &nbsp; · &nbsp; v0.2.5</span>
+    <span>macOS &nbsp; · &nbsp; v0.2.6</span>
     <a href="contribute.html">Contribute</a>
     <a href="assets/license.txt">Apache 2.0</a>
     <a href="assets/theme-licenses.txt">Theme credits</a>

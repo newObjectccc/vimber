@@ -6,7 +6,7 @@ On an Apple silicon Mac, start with Vimber Full and one agent CLI you are signed
 
 ## Check your Mac and required tools
 
-**Vimber 0.2.5 for desktop supports Apple silicon Macs (arm64) only.** Intel Macs, Windows, WSL and Linux are unsupported. Check the chip and macOS version in About This Mac, then choose About Safari in the Safari menu. These read-only commands show the same information in Terminal.
+**Vimber 0.2.6 for desktop supports Apple silicon Macs (arm64) only.** Intel Macs, Windows, WSL and Linux are unsupported. Check the chip and macOS version in About This Mac, then choose About Safari in the Safari menu. These read-only commands show the same information in Terminal.
 
 ```sh
 sw_vers -productVersion
@@ -49,7 +49,7 @@ Under **Assets** on a stable [GitHub Release](https://github.com/newObjectccc/vi
 Download the ZIP and `SHA256SUMS.txt` from the same release. In the download directory, substitute the actual filename and compare the full digest with the entry for that exact file.
 
 ```sh
-shasum -a 256 Vimber-0.2.5-full-arm64.zip
+shasum -a 256 Vimber-0.2.6-full-arm64.zip
 ```
 
 If the digest matches, unzip the archive, move `Vimber.app` into Applications and open it. To upgrade, quit Vimber first and keep `~/.vim-canvas/`. Stop if the digest differs or macOS cannot verify the developer. Files marked `-local` are for testing on the build machine only.

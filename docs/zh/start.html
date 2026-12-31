@@ -60,7 +60,7 @@
 
 
         <div class="prose"><section id="requirements"><h2><a href="#requirements">检查系统与必装软件</a></h2>
-<p>桌面版 <strong>Vimber 0.2.5 只支持 Apple 芯片 Mac（arm64）</strong>。Intel Mac、Windows、WSL 和 Linux 暂不支持。点苹果菜单的「关于本机」查看芯片和 macOS 版本，再从「Safari 浏览器」菜单查看版本。也可以在终端运行下面三条只读命令。</p>
+<p>桌面版 <strong>Vimber 0.2.6 只支持 Apple 芯片 Mac（arm64）</strong>。Intel Mac、Windows、WSL 和 Linux 暂不支持。点苹果菜单的「关于本机」查看芯片和 macOS 版本，再从「Safari 浏览器」菜单查看版本。也可以在终端运行下面三条只读命令。</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sw_vers -productVersion
 /usr/sbin/sysctl -n hw.optional.arm64
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Safari.app/Contents/Info.plist</code></pre></div>
@@ -134,7 +134,7 @@
 </tbody>
 </table></div>
 <p>下载 ZIP 和同一发行页的 <code>SHA256SUMS.txt</code>。在下载目录把以下文件名换成实际名称，比较同名条目的完整摘要。</p>
-<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.5-full-arm64.zip</code></pre></div>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.6-full-arm64.zip</code></pre></div>
 <p>核对一致后解压，把 <code>Vimber.app</code> 放入「应用程序」并打开。升级前先退出 Vimber，保留 <code>~/.vim-canvas/</code>。若摘要不符或 macOS 无法验证开发者，请停止安装并核对来源。带 <code>-local</code> 的测试包仅供本机构建者验证。</p>
 </section>
 <section id="ai"><h2><a href="#ai">让 AI 帮忙安装</a></h2>
@@ -219,7 +219,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>
-    <span>macOS &nbsp; · &nbsp; v0.2.5</span>
+    <span>macOS &nbsp; · &nbsp; v0.2.6</span>
     <a href="contribute.html">参与贡献</a>
     <a href="../assets/license.txt">Apache 2.0</a>
     <a href="../assets/theme-licenses.txt">主题许可</a>
