@@ -181,7 +181,7 @@ export default {
   "Language": "语言",
   "Can’t save this language. It applies until you close the app.": "无法保存语言设置，仅在本次使用时生效。",
   "Send your first message to {0}": "给 {0} 发送第一条消息",
-  "Showing {0} of {1} sessions. Counts cover synced sessions only.": "已同步 {0} 个会话，共 {1} 个。计数仅含已同步会话。",
+  "Showing {0} of {1} sessions. Counts cover synced sessions only.": "仅统计已同步的会话（{0} / {1}）",
   "Ask {0} for an APK": "请 {0} 提供安装包",
   "Open “{0}”": "打开“{0}”",
   "Add “{0}”": "添加“{0}”",
