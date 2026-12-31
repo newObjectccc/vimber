@@ -65,7 +65,7 @@ export VIMBER_LINUX_DIR="$PWD/../linux"
 
 在同一 Shell 执行下面的演练或正式打包命令。脚本先核对各架构的 Linux 清单，再生成统一的 `SHA256SUMS.txt`。验证全部摘要，并与可信构建机上的原文件比对。Apple 签名和公证只覆盖 Mac 应用。完整版和随附的 tmux 仅供 Apple 芯片使用。标注 Intel 真机验证前需在 Intel 设备上运行。
 
-## 仅发布 Linux 与 Windows WSL 2 安装包
+## 单独发布 Linux 与 Windows WSL 2 安装包
 
 在干净的 Apple 芯片 Mac 发布检出中，使用上面的 `VIMBER_LINUX_DIR` 汇总已测试的产物。每种架构都需要完整的 DEB、RPM、tar 包和 WSL 2 ZIP。脚本同时生成插件开发包、许可文件和校验清单。
 
@@ -76,6 +76,17 @@ node scripts/macos-release.mjs verify-linux release "$tag"
 ```
 
 进入下方 GitHub 发布步骤，把两处 `verify` 都改为 `verify-linux`。这个模式会逐字节核对 WSL 内的 DEB 与安装脚本，拒绝任何 Mac 包。只要发行包含 Mac 应用，就必须使用下方签名、公证和 `verify` 流程。
+
+### 私有仓库可选的 Pocket 测试包
+
+确认 GitHub 目标仓库仍为私有。若要随 Linux 和 WSL 包附上 Android 测试版，请先按 [Pocket 指南](app/pocket/README.zh-CN.md)构建 ARM64 发布包，构建前导出 `RUSTFLAGS="--remap-path-prefix=$HOME=/builder"` 隐去本机目录，用现有的测试密钥在仓库外签名，在测试设备上从旧版覆盖安装并检查偏好设置。准备 JDK 17 和 Android SDK Build Tools，设置 `ANDROID_HOME`。在上面的 `linux` 命令前为本次发布设置以下两项。
+
+```sh
+export VIMBER_PRIVATE_RELEASE=true
+export VIMBER_POCKET_TEST_APK=/path/to/signed-pocket.apk
+```
+
+`verify-linux` 也要保留 `VIMBER_PRIVATE_RELEASE=true`。Actions 从 GitHub 读取仓库可见性。校验包含 Pocket 独立版本、包名、ARM64 架构、签名证书和文件摘要。发行说明要标明 `-test.apk` 是 Android 测试包。发布完清除这两项环境变量，转为公开前移除测试包并重新生成、复核清单。请勿上传私钥或密码。
 
 ## 2. 本机演练
 

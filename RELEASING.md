@@ -61,7 +61,7 @@ export VIMBER_LINUX_DIR="$PWD/../linux"
 
 Use the local or public Mac commands below in the same shell. The packager checks each Linux manifest before producing one combined `SHA256SUMS.txt`. Verify all checksums and compare the Linux files against the trusted build output. Apple signing and notarization apply only to the Mac apps. Full and its bundled tmux are Apple silicon only. Test an Intel build on Intel hardware before claiming native hardware coverage.
 
-## Publish only Linux and Windows WSL 2 packages
+## Publish Linux and Windows WSL 2 packages without Mac archives
 
 On a clean Apple silicon checkout, use `VIMBER_LINUX_DIR` from the previous step to collect the tested builds. Each architecture needs a complete set of DEB, RPM, tar and WSL 2 ZIP files. The script also prepares the plugin kit, notices and checksum manifest.
 
@@ -72,6 +72,17 @@ node scripts/macos-release.mjs verify-linux release "$tag"
 ```
 
 Continue to the GitHub steps below and use `verify-linux` in place of `verify` for both checks. This mode compares the embedded DEB and installer scripts byte for byte and rejects all Mac archives. A release containing a Mac app always requires the signing, notarization and `verify` steps below.
+
+### Optional Pocket test APK for private repositories
+
+Confirm the GitHub repository is private. To include an Android test build alongside Linux and WSL, follow the [Pocket guide](app/pocket/README.md) to build an ARM64 release APK. Before building, export `RUSTFLAGS="--remap-path-prefix=$HOME=/builder"` to keep local paths out of the native library. Sign outside the checkout with the existing test key. Install over the previous version on a test device and check that preferences survive. With JDK 17, Android SDK Build Tools and `ANDROID_HOME` configured, set both variables before running the `linux` command above.
+
+```sh
+export VIMBER_PRIVATE_RELEASE=true
+export VIMBER_POCKET_TEST_APK=/path/to/signed-pocket.apk
+```
+
+Keep `VIMBER_PRIVATE_RELEASE=true` for `verify-linux`. Actions reads repository visibility from GitHub. Verification checks the independent Pocket version, package ID, ARM64 ABI, signing certificate and checksum. Label `-test.apk` as an Android test build in the release notes. Unset the two variables after publishing. Before making the repository public, remove test APKs, regenerate checksums and verify the assets again. Never upload signing keys or passwords.
 
 ## Rehearse locally
 

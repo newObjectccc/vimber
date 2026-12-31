@@ -62,7 +62,7 @@
         <h1>Vimber Pocket</h1>
         <div class="dek"><p>Read an agent’s reply on a phone or tablet. The Mac still runs the terminal. Try the offline example before setting up a relay or sharing a real project.</p>
 </div>
-        <details class="toc-small"><summary>On this page</summary><a href="#requirements">Device and connection requirements</a><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></details>
+        <details class="toc-small"><summary>On this page</summary><a href="#requirements">Device and connection requirements</a><a href="#install">Install the Android test build</a><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#media">Mix attachments, preview images and open links</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></details>
 
 
         <div class="prose"><section id="requirements"><h2><a href="#requirements">Device and connection requirements</a></h2>
@@ -74,11 +74,11 @@
 </thead>
 <tbody>
 <tr>
-<td>Install Pocket 0.2.9 on iPhone or iPad</td>
+<td>Install Pocket 0.2.10 on iPhone or iPad</td>
 <td>iOS 16.0+ or iPadOS 16.0+ and a signed build for your device. The interface targets Safari 16.</td>
 </tr>
 <tr>
-<td>Install Pocket 0.2.9 on Android</td>
+<td>Install Pocket 0.2.10 on Android</td>
 <td><a href="https://developer.android.com/tools/releases/platforms">Android 8.0 (API 26)</a> or later. The current APK contains arm64-v8a only. Update Android System WebView. The interface targets Chromium 105.</td>
 </tr>
 <tr>
@@ -96,6 +96,13 @@
 </tbody>
 </table></div>
 <p>The OS versions are declared installation minimums. Device testing has not covered every version. Only native builds need the mobile developer tools. For iPhone and iPad, use full Xcode, the iOS SDK, CocoaPods and a signing configuration. See <a href="#android">Android build steps</a> for the other toolchain.</p>
+</section>
+<section id="install"><h2><a href="#install">Install the Android test build</a></h2>
+<ol>
+<li>Sign in with an account that can access the <a href="https://github.com/newObjectccc/vimber/releases/tag/v0.2.8">v0.2.8 release</a>. Under <strong>Assets</strong>, download <code>Vimber-Pocket-0.2.10-arm64-test.apk</code> and <code>SHA256SUMS.txt</code>. This APK is for ARM64 Android devices. Its version code is <code>2010</code>.</li>
+<li>Compare the APK’s SHA-256 with the entry for that filename. If you have Android SDK Build Tools, run <code>apksigner verify --print-certs Vimber-Pocket-0.2.10-arm64-test.apk</code>. The test certificate SHA-256 is <code>f7f79dd2e1f224848b49df5d20e5c852791147cc79fa326dbf9e798dac284f13</code>.</li>
+<li>Open the file on your phone. Select <strong>Update</strong> over a matching test-signed 0.2.9 install. If Android reports a signature mismatch, keep the existing app and check with the person who supplied the APK. On a first install, start with <strong>Try demo</strong>.</li>
+</ol>
 </section>
 <section id="language"><h2><a href="#language">Choose the phone language</a></h2>
 <p>Pocket starts in English. Choose <strong>English → 简体中文</strong> on the pairing screen, or tap the Mac name in the session list and open <strong>Connection and permissions → Language</strong>. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.</p>
@@ -136,6 +143,14 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <p><strong>Stop</strong> and <strong>Send now</strong> also need <strong>Mobile → Permissions → Stop replies and send immediately</strong> on the Mac. This permission is off by default. Save it for the device you already paired.</p>
 <p>One device can queue up to five messages per session. Once the Mac confirms them, the phone may disconnect. Keep Vimber open. Each message expires after six hours. If delivery is uncertain, check the conversation before retrying. <a href="https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.md#while-an-agent-is-running">Queue recovery and attachments</a></p>
 </section>
+<section id="media"><h2><a href="#media">Mix attachments, preview images and open links</a></h2>
+<p>Open <strong>Try demo → Prepare release notes</strong> and use <strong>+ → File</strong> to select a picture and a document. Tap the picture to enlarge it. Close the preview to resume editing. Demo attachments stay on the device.</p>
+<ul>
+<li><strong>Send to the Mac.</strong> Pair Vimber 0.2.8 with Pocket 0.2.10. In <strong>Mobile</strong> on the Mac, enable replies and uploads for the device. A message accepts up to 20 nonempty files and 256 MiB total. Earlier versions of Vimber on the Mac limit uploads to 6 files and 24 MiB total. Tap the attachment count to review or remove items.</li>
+<li><strong>View sent images.</strong> Turn on <strong>Preview conversation images</strong> in the device permissions on your Mac and save. Existing pairings work, including read-only devices. Tap a picture or an image link in a final reply, then pinch or double-tap to zoom. Preview limits are 16 MiB and 24 megapixels.</li>
+<li><strong>Check delivery.</strong> Pocket looks up the receipt after reconnecting. If delivery is uncertain, check the original thread and queue before clearing the draft or editing it again. Unsent drafts last only while Pocket is running. <a href="https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.md#check-pictures-and-follow-links">Image permissions and link handling</a></li>
+</ul>
+</section>
 <section id="projects"><h2><a href="#projects">Add an existing Mac project</a></h2>
 <p>On the Mac, open <code>:mobile</code> and grant <strong>Allow adding projects</strong> for this device. Choose a parent folder that you are comfortable sharing, including existing and future projects under it. In Pocket tap <strong>Add project</strong>, browse to the folder, check its name and confirm. In the demo try <strong>Trip Photos</strong>. <a href="media/pocket-confirm-en.webp">Check the confirmation screen</a>.</p>
 <p>Only existing folders can be added from Pocket. To create a folder, use <a href="start.html#session"><code>:add</code> on the desktop</a>. Removing this permission returns the device to its paired project and keeps projects on the Mac.</p>
@@ -168,7 +183,7 @@ npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
           <span><a href="contribute.html">Contribute</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#requirements">Device and connection requirements</a><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></nav></aside>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#requirements">Device and connection requirements</a><a href="#install">Install the Android test build</a><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#media">Mix attachments, preview images and open links</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>

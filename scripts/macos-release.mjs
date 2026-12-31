@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { notices } from './notices.mjs';
 import { desktopFiles, linuxArch, wslInstallers } from './desktop-files.mjs';
+import { pocketTestName, verifyPocketTest } from './pocket-test.mjs';
 import { buildTmux, runtime, verifyTmux } from './macos-tmux.mjs';
 import { verifyDriver } from '../app/src/plugins/official/catalog.js';
 
@@ -23,6 +24,9 @@ const check = ['verify','verify-local','verify-linux'].includes(mode);
 const linuxOnly = mode === 'linux' || mode === 'verify-linux';
 const local = mode === 'local' || mode === 'verify-local';
 const env = process.env;
+const pocketInput = !check && env.VIMBER_POCKET_TEST_APK;
+const privatePreview = linuxOnly && env.VIMBER_PRIVATE_RELEASE === 'true';
+if (pocketInput) assert.ok(privatePreview,'Pocket test APK requires a private Linux/WSL release');
 const team = env.VIMBER_TEAM_ID;
 const identity = env.VIMBER_DEVELOPER_ID;
 const profile = env.VIMBER_NOTARY_PROFILE;
@@ -140,6 +144,10 @@ function build() {
     }
     assert.ok(Object.keys(linuxArch).some(arch=>existsSync(join(dir,arch))), 'No Linux packages found');
   }
+  if (pocketInput) {
+    assert.ok(lstatSync(pocketInput).isFile(),'Supply a regular Pocket test APK');
+    copyFileSync(pocketInput,join(base,pocketTestName));
+  }
   const kit = join(temp,kitName);
   run(process.execPath,['plugins/kit.mjs',kit],{cwd:app});
   zip(kit,join(base,kitZip));
@@ -228,6 +236,8 @@ with zipfile.ZipFile(windows) as z:
 }
 function verify(dir) {
   const files = [kitZip,...licenses];
+  const hasPocket = privatePreview && existsSync(join(dir,pocketTestName));
+  if (hasPocket) files.push(pocketTestName);
   // A Linux-only release has a closed inventory. Never admit a Mac ZIP
   // without the normal Developer ID, notarization and metadata checks.
   if (!linuxOnly) {
@@ -246,6 +256,7 @@ function verify(dir) {
   }
   assert.equal(read(join(dir,sums)),checksum(dir,files),tr('Downloaded checksums do not match', '下载校验值不匹配'));
   for (const f of licenses) assert.equal(read(join(dir,f)),read(join(root,f)));
+  if (hasPocket) verifyPocketTest(join(dir,pocketTestName));
   for (const arch of arches) verifyLinux(dir,arch);
   const kit = unpack(join(dir,kitZip),kitName);
   const expectedKit = join(temp,'expected');

@@ -94,7 +94,7 @@ For installation errors, check the version and command in `plugin.json`, then re
 
 ## Map a local task file
 
-Return to the kit root or `app/`. The source interface needs Vimber 0.2.1 and Work Station 1.4.0 or compatible later versions. The following steps use Vimber 0.2.7 and Work Station 1.5.1. Read `ctx.language` in `sync` to localize your diagnostics. Keep imported titles, account IDs, codes and links unchanged.
+Return to the kit root or `app/`. The source interface needs Vimber 0.2.1 and Work Station 1.4.0 or compatible later versions. The following steps use Vimber 0.2.8 and Work Station 1.6.0. Read `ctx.language` in `sync` to localize your diagnostics. Keep imported titles, account IDs, codes and links unchanged.
 
 ```sh
 node plugins/source-sdk/init.mjs my-company

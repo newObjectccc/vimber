@@ -28,8 +28,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/download"
-      - name: Verify packages, plugin kit and any signed Mac apps
+      - name: Verify packages, plugin kit, signed Mac apps and optional Pocket test APK
         env:
+          VIMBER_PRIVATE_RELEASE: ${{ github.event.repository.private }}
           VIMBER_TEAM_ID: ${{ vars.VIMBER_TEAM_ID }}
         run: |
           dir="$RUNNER_TEMP/download"

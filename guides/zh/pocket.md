@@ -8,13 +8,21 @@
 
 | 你要做的事 | 需要准备什么 |
 | --- | --- |
-| 在 iPhone 或 iPad 安装 Pocket 0.2.9 | 最低 iOS 16.0 或 iPadOS 16.0。界面以 Safari 16 为构建目标。使用适合设备的签名版本。 |
-| 在 Android 安装 Pocket 0.2.9 | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 只含 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
+| 在 iPhone 或 iPad 安装 Pocket 0.2.10 | 最低 iOS 16.0 或 iPadOS 16.0。界面以 Safari 16 为构建目标。使用适合设备的签名版本。 |
+| 在 Android 安装 Pocket 0.2.10 | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 只含 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
 | 试用离线示例 | 打开 Pocket 即可，无需账号、Mac、CLI 或中继。 |
 | 连接真实项目 | 保持 [Mac 桌面端](start.md#requirements)运行并唤醒，双方都能访问带可信证书的 `wss://` 中继。CLI 和模型账号留在 Mac 上。使用本版的排队和即时发送功能，请搭配 Vimber 0.2.5+ 与 Pocket 0.2.9+。 |
 | 自建中继 | [Relay 1.0.0](https://github.com/newObjectccc/vimber/blob/main/relay/README.zh-CN.md) 直接运行需要 Node.js 22.14+ 和 npm 安装的依赖。使用 Docker Compose 时镜像已含 Node.js。两种方式都需要配置接入密钥和 TLS。 |
 
 系统版本是应用声明的安装下限，未逐版完成真机测试。只有自己构建原生应用才需要移动开发工具。iPhone 和 iPad 需要完整 Xcode、iOS SDK、CocoaPods 和签名配置，Android 见[构建步骤](#android)。
+
+<a id="install"></a>
+
+## 安装 Android 测试包
+
+1. 用有仓库访问权限的账号打开 [v0.2.8 发布页](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8)，在 **Assets** 下载 `Vimber-Pocket-0.2.10-arm64-test.apk` 和 `SHA256SUMS.txt`。安装包仅适用于 ARM64 安卓设备，版本码为 `2010`。
+2. 核对 APK 的 SHA-256 与清单中同名条目一致。若电脑已安装 Android SDK Build Tools，还可以执行 `apksigner verify --print-certs Vimber-Pocket-0.2.10-arm64-test.apk`。测试证书的 SHA-256 应为 `f7f79dd2e1f224848b49df5d20e5c852791147cc79fa326dbf9e798dac284f13`。
+3. 在手机上打开文件。相同测试签名的 0.2.9 选「更新」，无需先卸载。若提示签名不一致，请保留原应用并向提供安装包的人核对。首次安装可先点「体验示例」。
 
 <a id="language"></a>
 
@@ -73,6 +81,16 @@ Codex 确认发出的进度通知会显示在原会话的回复之间。重新�
 「暂停」和「立即发送」还需要在 Mac 的「移动端 → 权限」为这台设备开启「中断回复与立即发送」。此权限默认关闭，保存后无需重新配对。
 
 每个会话只允许一台设备排队，最多五条。Mac 确认排队后，手机可以离线，请保持 Mac 上的 Vimber 运行。每条消息六小时后过期。若无法确认送达，重试前先核对会话，避免重复发送。[队列恢复和附件处理](https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.zh-CN.md#在-agent-工作时发送消息)
+
+<a id="media"></a>
+
+## 混选附件、查看图片和打开链接
+
+在「体验示例 → 整理发布说明」里点「+ → 文件」，同时选一张图片和一份文档。点图片放大，关闭预览后仍可修改草稿。示例文件只留在设备上。
+
+- **发送到 Mac。** 搭配 Vimber 0.2.8 与 Pocket 0.2.10，在 Mac 的「移动端」里为设备开启回复和上传权限。一条消息最多 20 个非空附件，合计 256 MiB。旧版 Mac 仍限制为 6 个、合计 24 MiB。点附件数量可逐个检查或移除。
+- **查看已发图片。** 在 Mac 的设备权限里单独开启「预览会话图片」并保存，无需重新配对。点图片或最终回复里的图片链接，双击或双指缩放。只读设备也可以授权。预览上限为 16 MiB 和 2400 万像素。
+- **断线后核对。** 重连时 Pocket 查询发送回执。若送达情况不明，先看原会话与队列，再选择收起原稿或继续编辑。未发送的草稿仅在本次运行期间保留。[图片权限与链接范围](https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.zh-CN.md#查看图片与打开链接)
 
 <a id="projects"></a>
 

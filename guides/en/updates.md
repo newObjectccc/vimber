@@ -10,7 +10,7 @@ From an agent terminal, press `⌘;` to return to the canvas. Type `:plugins` an
 
 | Look for this name | Open from the canvas | Example signed package |
 | --- | --- | --- |
-| Work Station | `:work` or `Space w` | `work-station-1.5.1.vimber` |
+| Work Station | `:work` or `Space w` | `work-station-1.6.0.vimber` |
 | Codediff | `:diff` or `Space g` | `codediff-1.1.1.vimber` |
 
 Read the **version next to the name**. **Bundled** means that Vimber has selected the copy shipped with the desktop app. **Update available** and **Queued for idle update** show a target version. Two machines running the same Vimber version can have different plugins.
@@ -25,9 +25,9 @@ Read the **version next to the name**. **Bundled** means that Vimber has selecte
 
 For private repositories, offline computers or plugins without a public release, get the signed package from the publisher. If you received a local distribution folder, look in `Extras/`. Authors can also use the signed file from their plugin’s `dist/` directory. Select the `.vimber` file and leave the desktop ZIP, source archive and Plugin Kit unopened.
 
-1. To upgrade Work Station from `1.5.0` to `1.5.1`, choose **Update from file…** on the **Work Station** card and select `work-station-1.5.1.vimber`.
-2. Check the name, `v1.5.0 → v1.5.1`, publisher signature and access. Both official plugins run in Vimber’s window with the same access as the app. If you see **Reinstall** or **Roll back**, cancel and check the file version.
-3. Select **Update**. In the manager, look for `v1.5.1` beside the name. Open `:work` to check the entry. Projects, sessions, preferences and custom shortcuts stay in place.
+1. To upgrade Work Station from `1.5.1` to `1.6.0`, choose **Update from file…** on the **Work Station** card and select `work-station-1.6.0.vimber`.
+2. Check the name, `v1.5.1 → v1.6.0`, publisher signature and access. Both official plugins run in Vimber’s window with the same access as the app. If you see **Reinstall** or **Roll back**, cancel and check the file version.
+3. Select **Update**. In the manager, look for `v1.6.0` beside the name. Open `:work` to check the entry. Projects, sessions, preferences and custom shortcuts stay in place.
 
 ![Work Station file update in a demo profile. Review the versions, signature and permissions before confirming.](../../docs/media/plugin-review-en.png)
 

@@ -1,6 +1,6 @@
 # 安装 Vimber 并启动会话
 
-安装 Vimber 0.2.7 时，按系统选择 [Linux](#linux)、[Windows 与 WSL 2](#windows) 或 [macOS](#requirements)。新电脑还要准备一个 Agent CLI 并登录。也可以复制 [AI 安装提示词](#ai)。从同一次 [GitHub 正式发布](https://github.com/newObjectccc/vimber/releases)下载对应的安装包和 `SHA256SUMS.txt`。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。
+安装 Vimber 0.2.8 时，按系统选择 [Linux](#linux)、[Windows 与 WSL 2](#windows) 或 [macOS](#requirements)。新电脑还要准备一个 Agent CLI 并登录。也可以复制 [AI 安装提示词](#ai)。从同一次 [GitHub 正式发布](https://github.com/newObjectccc/vimber/releases)下载对应的安装包和 `SHA256SUMS.txt`。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。
 
 <a id="linux"></a>
 
@@ -12,7 +12,7 @@
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo apt install ./Vimber-0.2.7-linux-amd64.deb
+sudo apt install ./Vimber-0.2.8-linux-amd64.deb
 vimber
 ```
 
@@ -20,7 +20,7 @@ vimber
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo dnf install ./Vimber-0.2.7-linux-amd64.rpm
+sudo dnf install ./Vimber-0.2.8-linux-amd64.rpm
 vimber
 ```
 
@@ -29,7 +29,7 @@ vimber
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
 sudo pacman -S --needed webkit2gtk-4.1 gtk3 openssl-3 ca-certificates tmux procps-ng git jq xdg-utils libsecret openbsd-netcat xclip wl-clipboard
-tar -xzf Vimber-0.2.7-linux-amd64.tar.gz
+tar -xzf Vimber-0.2.8-linux-amd64.tar.gz
 ./Vimber/vimber
 ```
 
@@ -61,7 +61,7 @@ wsl --install -d Ubuntu-24.04
 回到普通 PowerShell 窗口，运行 `wsl --exec dpkg --print-architecture`。按输出下载 `-windows-wsl2-amd64.zip` 或 `-windows-wsl2-arm64.zip`。对照 `SHA256SUMS.txt` 中同名文件，逐位核对下列命令的输出。
 
 ```powershell
-Get-FileHash .\Vimber-0.2.7-windows-wsl2-amd64.zip -Algorithm SHA256
+Get-FileHash .\Vimber-0.2.8-windows-wsl2-amd64.zip -Algorithm SHA256
 ```
 
 把**整个 ZIP** 解压到本地磁盘，双击 `Install-Vimber.cmd`。安装程序检查 WSLg 图形环境、发行版、架构和内含 DEB 的摘要，然后调用 APT。sudo 提示时输入 **Linux 用户密码**。完成后从开始菜单启动或运行 `wsl --exec vimber`。
@@ -111,7 +111,7 @@ sw_vers -productVersion
 
 ## 在 Mac 下载并打开 Vimber
 
-打开 [GitHub Releases](https://github.com/newObjectccc/vimber/releases)，在正式版的 **Assets** 下按芯片选择 ZIP。如果只有 **Source code**，请等桌面包发布，或[从源码构建](#build)。
+0.2.8 暂无经 Apple 公证的 Mac 包，请[从源码构建](#build)。后续版本如在 [GitHub Releases](https://github.com/newObjectccc/vimber/releases) 的 **Assets** 提供签名 ZIP，可按下表选择。
 
 | 下载项 | 适用场景 |
 | --- | --- |
@@ -120,10 +120,10 @@ sw_vers -productVersion
 | `Vimber-<版本>-x86_64.zip` | Intel Mac 精简试用版，另装 tmux。目前仅在 Rosetta 下测试。 |
 | `Vimber-Plugin-Kit-<版本>.zip` | [开发插件](plugins.md)用的 Node.js 工具与示例，不含桌面程序 |
 
-下载 ZIP 和同一发行页的 `SHA256SUMS.txt`。在下载目录把以下文件名换成实际名称，比较同名条目的完整摘要。
+下载 ZIP 和同一发行页的 `SHA256SUMS.txt`。下面仅示例文件名格式。请在下载目录换成实际文件名，比较同名条目的完整摘要。
 
 ```sh
-shasum -a 256 Vimber-0.2.7-full-arm64.zip
+shasum -a 256 Vimber-0.2.8-full-arm64.zip
 ```
 
 核对一致后解压，把 `Vimber.app` 放入「应用程序」并打开。升级前先退出 Vimber，保留 `~/.vim-canvas/`。若摘要不符或 macOS 无法验证开发者，请停止安装并核对来源。带 `-local` 的测试包仅供本机构建者验证。
@@ -137,10 +137,10 @@ shasum -a 256 Vimber-0.2.7-full-arm64.zip
 ```text
 请帮我安装 Vimber。先只读检查系统、架构、已装版本和下列条件。
 只使用 https://github.com/newObjectccc/vimber/releases 最新稳定版的完整安装包和同版 SHA256SUMS.txt。
-Apple 芯片 Mac 选 -full-arm64.zip，Intel 选 -x86_64.zip。检查 macOS 11+、Safari 16.4+、Developer ID 和 Gatekeeper。
+如有签名 Mac 包，Apple 芯片选 -full-arm64.zip，Intel 选 -x86_64.zip。检查 macOS 11+、Safari 16.4+、Developer ID 和 Gatekeeper。
 Linux 选对应架构的 .deb、.rpm 或 .tar.gz，确认有图形桌面、WebKitGTK 4.1、OpenSSL 3 和 tmux 3.2+。
 Windows 请检查 WSL 2、WSLg 和默认 Ubuntu 24.04+ 或 Debian 12+ 的架构，选择对应 -windows-wsl2- 架构的 ZIP。
-下载后核对文件名和 SHA-256。缺包、私有、条件不满足或校验失败就停下，说明原因。保留系统安全设置。
+下载后核对文件名和 SHA-256。缺包、无访问权限、条件不满足或校验失败就停下，说明原因。保留系统安全设置。
 安装、替换、提权或改变 WSL 配置前先问我。保留 ~/.vim-canvas/，跳过开发工具和可选项。
 优先使用已有 Agent CLI。没有时让我选择，登录由我自己完成。Windows 上所有工具装在同一个 WSL 发行版里。
 带我用 :add 添加项目，按 o 新建会话，打开 :plugins 检查或安装插件。

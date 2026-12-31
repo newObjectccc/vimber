@@ -62,7 +62,7 @@
         <h1>Vimber Pocket</h1>
         <div class="dek"><p>用手机或平板查看 Agent 回复，终端继续在 Mac 上运行。先试用离线示例，再决定是否设置中继和共享真实项目。</p>
 </div>
-        <details class="toc-small"><summary>本页目录</summary><a href="#requirements">设备和连接要求</a><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#working">在 Agent 工作时发送消息</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#html">在手机上看 Mac 里的 HTML 报告</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></details>
+        <details class="toc-small"><summary>本页目录</summary><a href="#requirements">设备和连接要求</a><a href="#install">安装 Android 测试包</a><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#working">在 Agent 工作时发送消息</a><a href="#media">混选附件、查看图片和打开链接</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#html">在手机上看 Mac 里的 HTML 报告</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></details>
 
 
         <div class="prose"><section id="requirements"><h2><a href="#requirements">设备和连接要求</a></h2>
@@ -74,11 +74,11 @@
 </thead>
 <tbody>
 <tr>
-<td>在 iPhone 或 iPad 安装 Pocket 0.2.9</td>
+<td>在 iPhone 或 iPad 安装 Pocket 0.2.10</td>
 <td>最低 iOS 16.0 或 iPadOS 16.0。界面以 Safari 16 为构建目标。使用适合设备的签名版本。</td>
 </tr>
 <tr>
-<td>在 Android 安装 Pocket 0.2.9</td>
+<td>在 Android 安装 Pocket 0.2.10</td>
 <td>最低 <a href="https://developer.android.com/tools/releases/platforms">Android 8.0（API 26）</a>。当前 APK 只含 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。</td>
 </tr>
 <tr>
@@ -96,6 +96,13 @@
 </tbody>
 </table></div>
 <p>系统版本是应用声明的安装下限，未逐版完成真机测试。只有自己构建原生应用才需要移动开发工具。iPhone 和 iPad 需要完整 Xcode、iOS SDK、CocoaPods 和签名配置，Android 见<a href="#android">构建步骤</a>。</p>
+</section>
+<section id="install"><h2><a href="#install">安装 Android 测试包</a></h2>
+<ol>
+<li>用有仓库访问权限的账号打开 <a href="https://github.com/newObjectccc/vimber/releases/tag/v0.2.8">v0.2.8 发布页</a>，在 <strong>Assets</strong> 下载 <code>Vimber-Pocket-0.2.10-arm64-test.apk</code> 和 <code>SHA256SUMS.txt</code>。安装包仅适用于 ARM64 安卓设备，版本码为 <code>2010</code>。</li>
+<li>核对 APK 的 SHA-256 与清单中同名条目一致。若电脑已安装 Android SDK Build Tools，还可以执行 <code>apksigner verify --print-certs Vimber-Pocket-0.2.10-arm64-test.apk</code>。测试证书的 SHA-256 应为 <code>f7f79dd2e1f224848b49df5d20e5c852791147cc79fa326dbf9e798dac284f13</code>。</li>
+<li>在手机上打开文件。相同测试签名的 0.2.9 选「更新」，无需先卸载。若提示签名不一致，请保留原应用并向提供安装包的人核对。首次安装可先点「体验示例」。</li>
+</ol>
 </section>
 <section id="language"><h2><a href="#language">在手机上切换语言</a></h2>
 <p>Pocket 默认使用英文。首次配对时点 <strong>English</strong> 选择「简体中文」。已连接时，在会话列表点 Mac 名称，打开 <strong>Connection and permissions → Language</strong>。每台设备独立保存，切换桌面语言不会改变手机界面或消息原文。</p>
@@ -136,6 +143,14 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <p>「暂停」和「立即发送」还需要在 Mac 的「移动端 → 权限」为这台设备开启「中断回复与立即发送」。此权限默认关闭，保存后无需重新配对。</p>
 <p>每个会话只允许一台设备排队，最多五条。Mac 确认排队后，手机可以离线，请保持 Mac 上的 Vimber 运行。每条消息六小时后过期。若无法确认送达，重试前先核对会话，避免重复发送。<a href="https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.zh-CN.md#%E5%9C%A8-agent-%E5%B7%A5%E4%BD%9C%E6%97%B6%E5%8F%91%E9%80%81%E6%B6%88%E6%81%AF">队列恢复和附件处理</a></p>
 </section>
+<section id="media"><h2><a href="#media">混选附件、查看图片和打开链接</a></h2>
+<p>在「体验示例 → 整理发布说明」里点「+ → 文件」，同时选一张图片和一份文档。点图片放大，关闭预览后仍可修改草稿。示例文件只留在设备上。</p>
+<ul>
+<li><strong>发送到 Mac。</strong> 搭配 Vimber 0.2.8 与 Pocket 0.2.10，在 Mac 的「移动端」里为设备开启回复和上传权限。一条消息最多 20 个非空附件，合计 256 MiB。旧版 Mac 仍限制为 6 个、合计 24 MiB。点附件数量可逐个检查或移除。</li>
+<li><strong>查看已发图片。</strong> 在 Mac 的设备权限里单独开启「预览会话图片」并保存，无需重新配对。点图片或最终回复里的图片链接，双击或双指缩放。只读设备也可以授权。预览上限为 16 MiB 和 2400 万像素。</li>
+<li><strong>断线后核对。</strong> 重连时 Pocket 查询发送回执。若送达情况不明，先看原会话与队列，再选择收起原稿或继续编辑。未发送的草稿仅在本次运行期间保留。<a href="https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.zh-CN.md#%E6%9F%A5%E7%9C%8B%E5%9B%BE%E7%89%87%E4%B8%8E%E6%89%93%E5%BC%80%E9%93%BE%E6%8E%A5">图片权限与链接范围</a></li>
+</ul>
+</section>
 <section id="projects"><h2><a href="#projects">从手机添加已有的 Mac 项目</a></h2>
 <p>在 Mac 的 <code>:mobile</code> 里给这台设备开启「允许添加项目」。只授权愿意共享的父目录，范围包括其中已有和将来的项目。在手机上点「添加项目」，逐级进入文件夹，核对名称再确认。离线示例可以试试「实验室」里的「山野天气」。<a href="../media/pocket-confirm-zh.webp">查看确认页</a>。</p>
 <p>手机只能选择已有的目录。新建目录请在<a href="start.html#session">桌面画布使用 <code>:add</code></a>。关闭此权限后，设备回到原配对项目，已添加的项目仍保留在 Mac 上。</p>
@@ -168,7 +183,7 @@ npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
           <span><a href="contribute.html">参与贡献</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#requirements">设备和连接要求</a><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#working">在 Agent 工作时发送消息</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#html">在手机上看 Mac 里的 HTML 报告</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></nav></aside>
+      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#requirements">设备和连接要求</a><a href="#install">安装 Android 测试包</a><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#working">在 Agent 工作时发送消息</a><a href="#media">混选附件、查看图片和打开链接</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#html">在手机上看 Mac 里的 HTML 报告</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>

@@ -67,7 +67,7 @@ Vimber has been reliable in my daily work and does what I need, so I decided to 
 
 ## System requirements
 
-Under **Assets** on the [stable release](https://github.com/newObjectccc/vimber/releases), match your system and processor. New platforms are in preview. Assets vary by release. If yours is missing, [build from source](#build-from-source).
+[Vimber 0.2.8](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8) includes Linux and Windows (WSL 2) previews, plus a [Pocket 0.2.10 Android test build](#continue-on-a-phone-or-tablet) for invited testers. On macOS, [build this version from source](#build-from-source). The Mac filenames below apply when signed builds are available.
 
 | Desktop system | Choose a file | Requirements |
 | --- | --- | --- |
@@ -80,9 +80,9 @@ You can explore the canvas and add a project right away. To run an agent, instal
 
 | Component | System and version |
 | --- | --- |
-| Vimber 0.2.7 · Mac | The native deployment target is **macOS 11.0**. Update system WebKit to [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) or later for briefings and Vim searches. Tested on macOS 26.5.2. Earlier versions have not been tested individually. |
-| Pocket 0.2.9 · iPhone / iPad | Requires iOS 16.0+ or iPadOS 16.0+ and a separately installed, signed mobile app. |
-| Pocket 0.2.9 · Android | Requires [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK targets arm64-v8a. Update Android System WebView. The interface targets Chromium 105. |
+| Vimber 0.2.8 · Mac | The native deployment target is **macOS 11.0**. Update system WebKit to [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) or later for briefings and Vim searches. Tested on macOS 26.5.2. Earlier versions have not been tested individually. |
+| Pocket 0.2.10 · iPhone / iPad | Requires iOS 16.0+ or iPadOS 16.0+ and a separately installed, signed mobile app. |
+| Pocket 0.2.10 · Android | Requires [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK targets arm64-v8a. Update Android System WebView. The interface targets Chromium 105. |
 
 | Tool | Status | Use and setup |
 | --- | :---: | --- |
@@ -106,10 +106,10 @@ The packaged desktop app runs without Homebrew, Node.js, Rust, the full Xcode ap
 
 Download the file and the same release’s `SHA256SUMS.txt`. Check the full digest as shown in the guide. Replace the example version and amd64 with your actual download.
 
-- **[Ubuntu / Debian](guides/en/start.md#linux)** Run `sudo apt install ./Vimber-0.2.7-linux-amd64.deb` from Downloads, then `vimber`.
-- **[Fedora / Arch](guides/en/start.md#linux)** On Fedora run `sudo dnf install ./Vimber-0.2.7-linux-amd64.rpm`. On Arch install the listed dependencies, extract the archive and run `./Vimber/vimber`.
+- **[Ubuntu / Debian](guides/en/start.md#linux)** Run `sudo apt install ./Vimber-0.2.8-linux-amd64.deb` from Downloads, then `vimber`.
+- **[Fedora / Arch](guides/en/start.md#linux)** On Fedora run `sudo dnf install ./Vimber-0.2.8-linux-amd64.rpm`. On Arch install the listed dependencies, extract the archive and run `./Vimber/vimber`.
 - **[Windows](guides/en/start.md#windows)** Set up [WSL 2 and WSLg](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps), extract the entire ZIP and double-click `Install-Vimber.cmd`. Launch from Start or run `wsl --exec vimber` in PowerShell. Keep the project, CLI and tmux in the same Linux distribution.
-- **[Mac](guides/en/start.md#archives)** [Check your chip and macOS version](guides/en/start.md#requirements). On Apple silicon choose `-full-arm64.zip` for the bundled tools. Unzip the app and move `Vimber.app` to Applications. For either standalone version, install tmux separately with `brew install tmux`.
+- **Mac** Check the [Mac requirements](guides/en/start.md#requirements) and [build from source](#build-from-source). This release has no notarized Mac archive.
 
 On Linux and Windows read `⌘` as `Ctrl+Alt`. Use `Ctrl+Alt+;` to return to the canvas, `Ctrl+Alt+K` to search and `Ctrl+Shift+C/V` for terminal copy and paste. Outside the full Mac app, [install plugins separately](#install-and-update-plugins). Already running Vimber? [Check your version and upgrade the desktop app](guides/en/start.md#upgrade).
 
@@ -117,7 +117,7 @@ On Linux and Windows read `⌘` as `Ctrl+Alt`. Use `Ctrl+Alt+;` to return to the
 
 On the welcome screen, use `Tab` and `Enter` to choose a language and open a project. Vimber checks for tmux and local agent CLIs. If it finds none, install one CLI and sign in from a terminal on the same system. Choose **Rescan** or **Copy setup prompt for AI**.
 
-If you see only **Source code** on the [release page](https://github.com/newObjectccc/vimber/releases), wait for an installer or [build from source](#build-from-source).
+If your platform has no installer, [build from source](#build-from-source). The Plugin Kit is for plugin developers.
 
 <details>
 <summary><strong>Copy this prompt to have your AI assistant help install Vimber</strong></summary>
@@ -125,10 +125,10 @@ If you see only **Source code** on the [release page](https://github.com/newObje
 ```text
 Help me install Vimber. First check the OS, architecture, installed version and prerequisites without changing anything.
 Use only matching assets and SHA256SUMS.txt from the latest stable release at https://github.com/newObjectccc/vimber/releases
-On Apple silicon choose -full-arm64.zip, on Intel Mac -x86_64.zip. Check macOS 11+, Safari 16.4+, Developer ID and Gatekeeper.
+If signed Mac builds are available, use -full-arm64.zip for Apple silicon or -x86_64.zip for Intel. Check macOS 11+, Safari 16.4+, Developer ID and Gatekeeper.
 On Linux choose the matching .deb, .rpm or .tar.gz. Check for a GUI, WebKitGTK 4.1, OpenSSL 3 and tmux 3.2+.
 On Windows check WSL 2, WSLg and the architecture of the default Ubuntu 24.04+ or Debian 12+ distro. Use its -windows-wsl2- ZIP.
-Verify the exact filename and SHA-256. Stop and explain if private, unavailable, incompatible or unverified. Keep system protections on.
+Verify the exact filename and SHA-256. Stop and explain if access is denied or the package is unavailable, incompatible or unverified. Keep system protections on.
 Ask before installing, replacing, elevating or changing WSL. Preserve ~/.vim-canvas/. Skip developer and optional tools.
 Use an existing agent CLI or ask which one I want. Leave sign-in to me. On Windows use the same WSL distro throughout.
 Help me add a project with :add, start a session with o and check or install plugins in :plugins.
@@ -165,6 +165,8 @@ While tests run in one card, you can reply in another. Quit and reopen Vimber on
 **Catch up on replies.** Choose [Unread](guides/en/start.md#unread) or use `]u` and `[u` to visit new replies across projects. Selecting a card keeps it unread. Press `Enter` to read it or `i` to interact.
 
 **Everyday tasks** · [Restore archived cards](guides/en/sessions.md#recover) · [Send drafts](guides/en/sessions.md#drafts) · [Fork a conversation](guides/en/sessions.md#fork) · [Set up on-call monitoring](guides/en/workflows.md#duty) · [Check progress with MCP](guides/en/settings.md#mcp)
+
+**Connect a CLI with the keyboard.** Press `Space M` (uppercase M) on the canvas, then `1` for clients and `n` for a new MCP grant. Check the scope and press `Ctrl Enter` to create it. Select trusted CLIs with `Space` and apply with `Ctrl Enter`. Reconnect, call `get_capabilities` and press `4` to check activity. Lowercase `Space m` toggles the minimap. [Connect or revoke access](app/MCP.md)
 
 ## Review a result without leaving the terminal
 
@@ -253,8 +255,12 @@ Press `s` then `a` in Work Station to manage sources. Linear is included. Instal
 
 ## Continue on a phone or tablet
 
+**[Pocket 0.2.10 · Android test build](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8)** requires Android 8.0+ on ARM64. Invited testers can select `Vimber-Pocket-0.2.10-arm64-test.apk` under **Assets**. Update in place over 0.2.9 signed with the same test key. Keep the previous app if Android reports a signature mismatch. [Install and verify](guides/en/pocket.md#install)
+
 Choose **Try demo** in [Vimber Pocket](app/pocket/README.md) to [review an approval](docs/media/pocket.gif) offline. Pair Android, iPhone or iPad through a [private relay](relay/README.md). Each device keeps its own language and permissions.
 
+- Use **Pending**, **Unread** and **Issues** to find conversations that need you. If the connection drops during a send, check the delivery status after reconnecting before retrying.
+- Use **+ → File** to [mix images and documents](guides/en/pocket.md#media), up to 20 attachments and 256 MiB total. To view sent images, enable **Preview conversation images** for that device on the Mac.
 - [Queue a follow-up](guides/en/pocket.md#working) for the next turn or use **Send now** to add it to the current task. If the agent needs to stop first, Pocket asks for confirmation. **Stop** and **Send now** require an extra permission on the Mac.
 - [Read an HTML report](guides/en/pocket.md#html) from a shared project without publishing it. Enable HTML preview for that device, even if replies are off.
 - [Add an existing Mac folder](guides/en/pocket.md#projects) under the root you authorized.
