@@ -1,8 +1,8 @@
 # <img src="docs/assets/mark.svg" width="40" align="absmiddle" alt="Four session cards on the Vimber canvas"> Vimber
 
-**Manage agent terminals on a single macOS canvas with Vim keys.**
+**Manage agent terminals on one canvas with Vim keys on macOS, Linux and Windows via WSL 2.**
 
-[简体中文](README.zh-CN.md) · [Requirements](#system-requirements) · [Install](#start-on-a-mac) · [Plugins](#install-and-update-plugins) · [Screenshots](#desktop-screenshots) · [Handbook](guides/README.md) · [Themes](#twelve-themes) · [Pocket](#continue-on-a-phone-or-tablet) · [Build a plugin](#build-a-plugin)
+[简体中文](README.zh-CN.md) · [Requirements](#system-requirements) · [Install](#install-the-desktop-app) · [Plugins](#install-and-update-plugins) · [Screenshots](#desktop-screenshots) · [Handbook](guides/README.md) · [Themes](#twelve-themes) · [Pocket](#continue-on-a-phone-or-tablet) · [Build a plugin](#build-a-plugin)
 
 <a name="demo"></a>**36-second demo** · Watch four Codex sessions fix a receipt that rounds 9¢ up to 10¢.
 
@@ -25,57 +25,71 @@ Vimber has been reliable in my daily work and does what I need, so I decided to 
 
 ## System requirements
 
-**The desktop app currently supports Apple silicon Macs (arm64) only.** Start with [Full](#start-on-a-mac) and one agent CLI that works in Terminal, such as Codex or Claude Code. You can explore the canvas and add projects before setting up a CLI.
+Under **Assets** on the [stable release](https://github.com/newObjectccc/vimber/releases), match your system and processor. New platforms are in preview. Assets vary by release. If yours is missing, [build from source](#build-from-source).
 
-There is no desktop support for Intel Macs, Windows, WSL or Linux distributions such as Ubuntu, Debian, Fedora and Arch.
+| Desktop system | Choose a file | Requirements |
+| --- | --- | --- |
+| [Mac](guides/en/start.md#archives) · Apple silicon | `-full-arm64.zip` (recommended) or `-arm64.zip` | Full includes tmux, Work Station and Codediff |
+| [Mac](guides/en/start.md#archives) · Intel | `-x86_64.zip` | Standalone, bring tmux. Tested under Rosetta, pending an Intel hardware test |
+| [Linux desktop](guides/en/start.md#linux) | `.deb` for Ubuntu 24.04+ or Debian 12+, `.rpm` for Fedora 44, `.tar.gz` for Arch | `amd64` or `arm64`, GTK 3, WebKitGTK 4.1, OpenSSL 3, tmux 3.2+ |
+| [Windows](guides/en/start.md#windows) · 11 or 10 (build 19044+) | `-windows-wsl2-amd64.zip` or `-windows-wsl2-arm64.zip` | WSL 2 and WSLg run the Linux GUI in Ubuntu 24.04+ or Debian 12+. No native EXE |
+
+You can explore the canvas and add a project right away. To run an agent, install one CLI and sign in from the same system or WSL distribution.
 
 | Component | System and version |
 | --- | --- |
-| Vimber 0.2.7 | The native deployment target is **macOS 11.0**. Update system WebKit to [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) or later for briefings and Vim searches. Tested on macOS 26.5.2. Earlier versions have not been tested individually. |
+| Vimber 0.2.7 · Mac | The native deployment target is **macOS 11.0**. Update system WebKit to [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) or later for briefings and Vim searches. Tested on macOS 26.5.2. Earlier versions have not been tested individually. |
 | Pocket 0.2.9 · iPhone / iPad | Requires iOS 16.0+ or iPadOS 16.0+ and a separately installed, signed mobile app. |
 | Pocket 0.2.9 · Android | Requires [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK targets arm64-v8a. Update Android System WebView. The interface targets Chromium 105. |
 
 | Tool | Status | Use and setup |
 | --- | :---: | --- |
 | Agent CLI | **Required** | To run an agent, install one CLI such as [Codex CLI](https://github.com/openai/codex#installing-and-running-codex-cli) or [Claude Code](https://code.claude.com/docs/en/setup#install-claude-code). Sign in and check network access in Terminal. |
-| [tmux](https://github.com/tmux/tmux/wiki/Installing#binary-packages) | **Required** | For terminal sessions. Full includes 3.7c. For Standalone or the default source build, [download tmux 3.7c](https://github.com/tmux/tmux-builds/releases/download/v3.7c/tmux-3.7c-macos-arm64.tar.gz). |
+| [tmux](https://github.com/tmux/tmux/wiki/Installing#binary-packages) | **Required** | For terminal sessions. Full includes 3.7c. DEB and RPM pull in the system package. Install separately on standalone Macs. On Apple silicon, [download tmux 3.7c](https://github.com/tmux/tmux-builds/releases/download/v3.7c/tmux-3.7c-macos-arm64.tar.gz). |
 | [Neovim](https://neovim.io/doc/install/#macos--os-x) | Optional | Press `⌘E` to edit files, shared notes or settings with `nvim`. [Download Neovim](https://github.com/neovim/neovim/releases/latest/download/nvim-macos-arm64.tar.gz) |
 | [Yazi](https://yazi-rs.github.io/docs/installation/#homebrew) | Optional | Press `⌘Y` to browse files with `yazi`. [Download Yazi](https://github.com/sxyazi/yazi/releases/latest/download/yazi-aarch64-apple-darwin.zip) |
 | [Codediff 1.1.0](#install-and-update-plugins) | Optional | Review changes in a Git repository. Included in Full. |
 | [Work Station 1.5.0](#install-and-update-plugins) | Optional | View and assign tickets. Included in Full. For online tickets, connect to the service and grant access. |
-| Git | Optional | Codediff reviews and automatic checks in Work Station use /usr/bin/git. Install [Apple’s Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) if needed. |
+| Git | Optional | Codediff reviews and automatic checks in Work Station use /usr/bin/git. On Mac, install [Apple’s Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) if needed. |
 | [Pocket](app/pocket/README.md#build) | Optional | For live mobile sessions, keep the Mac awake with Vimber running. The demo works offline. |
 | [WSS relay](relay/README.md) | Optional | Both devices must reach the same relay for live sessions. Use [Node.js 22.14+](https://nodejs.org/en/download) or the [Docker](https://docs.docker.com/get-docker/) image, which includes Node.js. |
 
-Linked tool names open setup guides. The download links provide archives for Apple silicon Macs. Vimber was tested with tmux 3.7c.
+Linked tool names open setup guides. The download links provide archives for Apple silicon Macs. The Mac tests used tmux 3.7c.
 
-The packaged Mac app runs without Homebrew, Node.js, Rust, the full Xcode app, Vim or LazyGit. Your CLI may have its own dependencies.
+The packaged desktop app runs without Homebrew, Node.js, Rust, the full Xcode app, Vim or LazyGit. Your CLI may have its own dependencies.
 
 [Check your environment and optional tools](guides/en/start.md#requirements) · [Build from source](#build-from-source)
 
-## Start on a Mac
+## Install the desktop app
 
-**[Get Vimber Full from Releases](https://github.com/newObjectccc/vimber/releases).** Choose the ready-to-run ZIP ending in `-full-arm64.zip`. You can [check your chip and software versions](guides/en/start.md#requirements) with three commands before installing.
+Download the file and the same release’s `SHA256SUMS.txt`. Check the full digest as shown in the guide. Replace the example version and amd64 with your actual download.
 
-1. Under **Assets** on the stable release, download the full ZIP and `SHA256SUMS.txt`. [Verify the ZIP](guides/en/start.md#archives), unzip it, move `Vimber.app` to Applications and open it.
-2. Use `Tab` and `Enter` on the welcome screen. Vimber checks for tmux and local CLIs. If no CLI is found, install one, sign in from Terminal and choose **Rescan**. For help, choose **Copy setup prompt for AI**.
+- **[Ubuntu / Debian](guides/en/start.md#linux)** Run `sudo apt install ./Vimber-0.2.7-linux-amd64.deb` from Downloads, then `vimber`.
+- **[Fedora / Arch](guides/en/start.md#linux)** On Fedora run `sudo dnf install ./Vimber-0.2.7-linux-amd64.rpm`. On Arch install the listed dependencies, extract the archive and run `./Vimber/vimber`.
+- **[Windows](guides/en/start.md#windows)** Set up [WSL 2 and WSLg](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps), extract the entire ZIP and double-click `Install-Vimber.cmd`. Launch from Start or run `wsl --exec vimber` in PowerShell. Keep the project, CLI and tmux in the same Linux distribution.
+- **[Mac](guides/en/start.md#archives)** [Check your chip and macOS version](guides/en/start.md#requirements). On Apple silicon choose `-full-arm64.zip` for the bundled tools. Unzip the app and move `Vimber.app` to Applications. For either standalone version, install tmux separately with `brew install tmux`.
 
-If you see only **Source code**, that page has no ready-to-install desktop app. Wait for a release or [build from source](#build-from-source).
+On Linux and Windows read `⌘` as `Ctrl+Alt`. Use `Ctrl+Alt+;` to return to the canvas, `Ctrl+Alt+K` to search and `Ctrl+Shift+C/V` for terminal copy and paste. Outside the full Mac app, [install plugins separately](#install-and-update-plugins).
+
+### First launch and setup help
+
+On the welcome screen, use `Tab` and `Enter` to choose a language and open a project. Vimber checks for tmux and local agent CLIs. If it finds none, install one CLI and sign in from a terminal on the same system. Choose **Rescan** or **Copy setup prompt for AI**.
+
+If you see only **Source code** on the [release page](https://github.com/newObjectccc/vimber/releases), wait for an installer or [build from source](#build-from-source).
 
 <details>
 <summary><strong>Copy this prompt to have your AI assistant help install Vimber</strong></summary>
 
 ```text
-Help me install Vimber on my Mac. Check the chip, macOS and Safari versions and any existing copy.
-Only proceed on Apple silicon. Check the release requirements. Recommend updating Safari if below 16.4.
-Skip developer and optional tools.
-Use only the latest stable release at https://github.com/newObjectccc/vimber/releases
-and its Vimber-<version>-full-arm64.zip and SHA256SUMS.txt.
-Check the digest, then verify the extracted app’s Developer ID and Gatekeeper assessment.
-Stop if the release is unavailable, private or fails verification. Keep Mac security on.
-Ask before installing or replacing anything. Preserve ~/.vim-canvas/. Full includes tmux.
-Use my existing agent CLI. If missing, ask which I want. Leave sign-in to me.
-Guide me through :add, starting a session with o, and checking both plugins in :plugins.
+Help me install Vimber. First check the OS, architecture, installed version and prerequisites without changing anything.
+Use only matching assets and SHA256SUMS.txt from the latest stable release at https://github.com/newObjectccc/vimber/releases
+On Apple silicon choose -full-arm64.zip, on Intel Mac -x86_64.zip. Check macOS 11+, Safari 16.4+, Developer ID and Gatekeeper.
+On Linux choose the matching .deb, .rpm or .tar.gz. Check for a GUI, WebKitGTK 4.1, OpenSSL 3 and tmux 3.2+.
+On Windows check WSL 2, WSLg and the architecture of the default Ubuntu 24.04+ or Debian 12+ distro. Use its -windows-wsl2- ZIP.
+Verify the exact filename and SHA-256. Stop and explain if private, unavailable, incompatible or unverified. Keep system protections on.
+Ask before installing, replacing, elevating or changing WSL. Preserve ~/.vim-canvas/. Skip developer and optional tools.
+Use an existing agent CLI or ask which one I want. Leave sign-in to me. On Windows use the same WSL distro throughout.
+Help me add a project with :add, start a session with o and check or install plugins in :plugins.
 ```
 
 </details>
@@ -83,9 +97,9 @@ Guide me through :add, starting a session with o, and checking both plugins in :
 <details>
 <summary>Standalone app, developer tools and upgrades</summary>
 
-- Choose `Vimber-<version>-arm64.zip` if you have tmux and want to pick your plugins.
+- On a Mac, choose `-arm64.zip` for Apple silicon or `-x86_64.zip` for Intel if you have tmux and want to pick your plugins.
 - `Vimber-Plugin-Kit-<version>.zip` contains Node.js 22 tools for plugin authors. It has no desktop app.
-- To upgrade, quit Vimber, replace the app and keep `~/.vim-canvas/`. Personal installations and pinned versions take priority.
+- To upgrade, quit Vimber and keep `~/.vim-canvas/`. Reinstall the newer DEB, RPM or WSL package, or replace the app for a Mac ZIP or Linux tar archive. Personal installations and pinned versions take priority.
 - Use `:language zh-CN` to switch to Simplified Chinese or `:language en` to return to English. [Language settings](guides/en/start.md#language) also apply to recent plugins.
 
 </details>
@@ -104,13 +118,13 @@ On the canvas, type `:plugins` or press `Space` followed by uppercase `P`. Use `
 2. Return with `⌘;`. Move with `h j k l`, press `Enter` to read, `i` to type or `Shift Z` to zoom in place. Press `?` on the canvas for help.
 3. Press `⌘K` to search across projects or `]a` to jump to the next session needing attention. A Codex session can be **Pending** and **Running** at once. Press `Shift ←` in its terminal to answer queued questions.
 
-While tests run in one card, you can reply in another. Quit and reopen Vimber on the same running Mac, select the original card and press `i` to [reconnect to its tmux session](guides/en/start.md#resume).
+While tests run in one card, you can reply in another. Quit and reopen Vimber on the same running system, select the original card and press `i` to [reconnect to its tmux session](guides/en/start.md#resume).
 
 **Catch up on replies.** Choose [Unread](guides/en/start.md#unread) or use `]u` and `[u` to visit new replies across projects. Selecting a card keeps it unread. Press `Enter` to read it or `i` to interact.
 
 ## Review a result without leaving the terminal
 
-Press **`⌘P` in any desktop agent** to open a local HTML report. Pick a recent page or choose a file on your Mac. Press `⌘Enter` to expand it, or `⌘I` to keep typing beside it. Scripts start off. [Preview controls and file limits](guides/en/keys.md#reports)
+Press **`⌘P` in any desktop agent** to open a local HTML report. Pick a recent page or choose a local file. Press `⌘Enter` to expand it, or `⌘I` to keep typing beside it. Scripts start off. [Preview controls and file limits](guides/en/keys.md#reports)
 
 [![A local release report beside a custom CLI in Vimber. The report and terminal both show three sample checks.](docs/media/report-en.webp)](guides/en/keys.md#reports)
 
@@ -219,7 +233,7 @@ Install `my-counter.vimber` in `:plugins`. Open `:my-counter` and press `a`. The
 
 ## Build from source
 
-On an Apple silicon Mac, install Xcode Command Line Tools, Node.js 22.14 or a newer 22.x with npm, and stable Rust with Cargo (the locked dependencies require Rust 1.97 or later). The first build downloads dependencies, including the project’s Tauri CLI. Running sessions also needs tmux and one agent CLI. Run from the repository root.
+[Build on Linux or in WSL 2](guides/en/start.md#linux-build). On a Mac, install Xcode Command Line Tools, Node.js 22.14 or a newer 22.x with npm, and stable Rust with Cargo (the locked dependencies require Rust 1.97 or later). The first build downloads dependencies, including the project’s Tauri CLI. Running sessions also needs tmux and one agent CLI. Run from the repository root.
 
 ```sh
 cd app

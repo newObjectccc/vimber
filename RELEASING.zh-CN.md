@@ -27,6 +27,42 @@ git log --all --format='%an <%ae> | %cn <%ce>' | sort -u
 
 涉及官方来源更新时，按各自仓库的说明重建并核验 `.vimber`，用 `cmp` 对照 `app/plugins/sources/` 中同 ID 的文件。检查主题、图标、运行时依赖与[第三方声明](THIRD_PARTY_NOTICES.md)。本机临时文件、真实账号、钥匙串导出和发布密钥均留在仓库外。
 
+## Linux 和 Windows 安装包
+
+两种架构的构建机使用同一份干净提交和版本。在 Debian 12 的 x86_64 和 ARM64 环境中按[Linux 构建要求](guides/zh/start.md#linux-build)安装开发包，另装 `rpm`、`zip` 和 `unzip`。从仓库根目录开始，每种架构使用新的输出目录。Node、Rust 和系统库都使用构建机本身的架构。
+
+```sh
+(cd app && npm ci --ignore-scripts)
+arch=$(dpkg --print-architecture)
+mkdir -p ../linux
+node scripts/linux-release.mjs "../linux/$arch"
+(cd "../linux/$arch" && sha256sum -c SHA256SUMS.txt)
+```
+
+每个目录含 DEB、RPM、tar 压缩包、内含同一份 DEB 的 Windows WSL 2 ZIP，以及校验清单。脚本检查架构、元数据、动态库和许可文件。Linux 包不预装驱动。请在干净发行版用系统包管理器试装，并完整保留每个架构的目录。
+
+在隔离测试机上准备 Bash、Xvfb、xauth、xdotool、D-Bus 和 ImageMagick。安装 DEB 后用普通用户运行以下命令。图形测试会使用独立显示器、配置、tmux 套接字和模拟 CLI，保留截图和打印出的临时主目录供检查。也可用它验证安装后的 RPM 或解压得到的 `vimber` 程序。
+
+```sh
+qa=$(mktemp -d)
+bash scripts/test-linux-package.sh /usr/bin/vimber "$qa/screens"
+bash scripts/test-wsl-package.sh "../linux/$(dpkg --print-architecture)"
+```
+
+第二项检查会模拟 APT，全程不提权。对外标注 Windows 已验证前，还要在装有 WSLg 的 Windows 上把整个 ZIP 解压到带空格的目录，双击 `Install-Vimber.cmd`，从开始菜单启动，再接回原来的终端。也要检查 WSL 1 或架构不匹配时的提示。
+
+## 加入 Intel Mac 或 Linux 产物
+
+Mac 发行脚本在 Apple 芯片 Mac 上运行。要增加 Intel 精简版，安装 Rust 目标并设置 `VIMBER_WITH_INTEL=1`。要加入 Linux 和 WSL 安装包，将完整的 `amd64` 和/或 `arm64` 目录复制到可信的本地文件夹，传入它们的父目录路径。不需要某个平台时可省略对应的环境变量。
+
+```sh
+rustup target add x86_64-apple-darwin
+export VIMBER_WITH_INTEL=1
+export VIMBER_LINUX_DIR="$PWD/../linux"
+```
+
+在同一 Shell 执行下面的演练或正式打包命令。脚本先核对各架构的 Linux 清单，再生成统一的 `SHA256SUMS.txt`。验证全部摘要，并与可信构建机上的原文件比对。Apple 签名和公证只覆盖 Mac 应用。完整版和随附的 tmux 仅供 Apple 芯片使用。标注 Intel 真机验证前需在 Intel 设备上运行。
+
 ## 2. 本机演练
 
 在仓库根目录运行，输出目录必须不存在。脚本重新构建发行二进制，复制到新目录，核对驱动，附上声明，签名后压缩并解压复核。不要用测试构建替代这一步。

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "mainBinaryName": "vimber",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Vimber",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 900,
+        "minHeight": 560
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["deb", "rpm"],
+    "category": "DeveloperTool",
+    "publisher": "newObjectccc",
+    "shortDescription": "Keyboard-first canvas for terminal agents",
+    "linux": {
+      "deb": {
+        "depends": ["libssl3 | libssl3t64", "ca-certificates", "tmux (>= 3.2)", "procps", "git", "jq", "xdg-utils", "libsecret-tools", "netcat-openbsd", "xclip", "wl-clipboard"]
+      },
+      "rpm": {
+        "depends": ["webkit2gtk4.1", "gtk3", "openssl-libs", "ca-certificates", "tmux", "procps-ng", "git", "jq", "xdg-utils", "libsecret", "nmap-ncat", "xclip", "wl-clipboard"]
+      }
+    }
+  }
+}

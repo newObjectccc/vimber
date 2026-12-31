@@ -23,6 +23,42 @@ git log --all --format='%an <%ae> | %cn <%ce>' | sort -u
 
 Rebuild and verify updated official sources in their own repositories. Use `cmp` against the matching files in `app/plugins/sources/`. Review themes, icons, runtime dependencies and [notices](THIRD_PARTY_NOTICES.md). Keep private profiles, keychain exports and signing keys outside the repository.
 
+## Linux and Windows packages
+
+Use the same clean commit and version on each build host. On Debian 12 x86_64 and ARM64, follow the [Linux build prerequisites](guides/en/start.md#linux-build) and add `rpm`, `zip` and `unzip`. Start at the repository root. Supply a new output directory per architecture. Use native Rust, Node and system libraries on each machine.
+
+```sh
+(cd app && npm ci --ignore-scripts)
+arch=$(dpkg --print-architecture)
+mkdir -p ../linux
+node scripts/linux-release.mjs "../linux/$arch"
+(cd "../linux/$arch" && sha256sum -c SHA256SUMS.txt)
+```
+
+Each directory contains the DEB, RPM, tar archive, Windows WSL 2 ZIP with the same DEB, and checksums. The script checks architecture, metadata, runtime linkage and license files. Linux packages come without bundled drivers. Test the package manager on a clean distribution. Keep each release directory intact.
+
+Use an ordinary test account with Bash, Xvfb, xauth, xdotool, D-Bus and ImageMagick on a disposable test system. After installing the DEB, run the commands below. The GUI test creates a private display, profile, tmux socket and local test CLI. It leaves screenshots and the printed profile for inspection. It can also exercise an installed RPM or the path to the extracted `vimber` binary.
+
+```sh
+qa=$(mktemp -d)
+bash scripts/test-linux-package.sh /usr/bin/vimber "$qa/screens"
+bash scripts/test-wsl-package.sh "../linux/$(dpkg --print-architecture)"
+```
+
+The second check simulates APT without elevating privileges. Before claiming Windows validation, also test extracting the full ZIP to a folder with spaces, launching `Install-Vimber.cmd`, starting the app from Start and reconnecting to a live terminal on Windows with WSLg. Check the failure path on WSL 1 or a mismatched architecture.
+
+## Include Intel Mac or Linux assets
+
+The Mac packaging host is Apple silicon. To add a standalone Intel app, install the Rust target and set `VIMBER_WITH_INTEL=1`. For Linux and WSL assets, copy the intact `amd64` and/or `arm64` release directories to a trusted local folder and pass its parent path as below. Omit either setting to leave that platform out.
+
+```sh
+rustup target add x86_64-apple-darwin
+export VIMBER_WITH_INTEL=1
+export VIMBER_LINUX_DIR="$PWD/../linux"
+```
+
+Use the local or public Mac commands below in the same shell. The packager checks each Linux manifest before producing one combined `SHA256SUMS.txt`. Verify all checksums and compare the Linux files against the trusted build output. Apple signing and notarization apply only to the Mac apps. Full and its bundled tmux are Apple silicon only. Test an Intel build on Intel hardware before claiming native hardware coverage.
+
 ## Rehearse locally
 
 At the repository root choose a new output directory. The script rebuilds, copies, checks optional drivers, adds notices, signs locally, compresses and verifies the extracted result.

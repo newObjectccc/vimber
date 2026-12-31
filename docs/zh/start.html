@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>安装与入门 · Vimber</title>
-  <meta name="description" content="第一次使用，建议在 Apple 芯片 Mac 上安装完整版。准备一个已登录的 Agent CLI，就可以用键盘打开项目、启动会话，再接回同一个终端。">
+  <meta name="description" content="安装 Vimber 0.2.7 时，按系统选择 Linux、Windows 与 WSL 2 或 macOS。新电脑还要准备一个 Agent CLI 并登录。也可以复制 AI 安装提示词。 从同一次 GitHub 正式发布下载对应的安装包和 SHA256SUMS.txt 。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。">
   <link rel="alternate" hreflang="en" href="../start.html">
   <link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/site.css">
@@ -53,19 +53,81 @@
 <a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>参与贡献</a></nav></aside>
       <article>
         <div class="chapter-mark">01 &nbsp; / &nbsp; 安装与入门</div>
-        <h1>在 Mac 上开始</h1>
-        <div class="dek"><p>第一次使用，建议在 Apple 芯片 Mac 上安装完整版。准备一个已登录的 Agent CLI，就可以用键盘打开项目、启动会话，再接回同一个终端。</p>
+        <h1>安装 Vimber 并启动会话</h1>
+        <div class="dek"><p>安装 Vimber 0.2.7 时，按系统选择 <a href="#linux">Linux</a>、<a href="#windows">Windows 与 WSL 2</a> 或 <a href="#requirements">macOS</a>。新电脑还要准备一个 Agent CLI 并登录。也可以复制 <a href="#ai">AI 安装提示词</a>。 从同一次 <a href="https://github.com/newObjectccc/vimber/releases">GitHub 正式发布</a>下载对应的安装包和 <code>SHA256SUMS.txt</code>。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。</p>
 </div>
-        <details class="toc-small"><summary>本页目录</summary><a href="#requirements">检查系统与必装软件</a><a href="#archives">下载并打开 Vimber</a><a href="#ai">让 AI 帮忙安装</a><a href="#tools">准备一个 Agent CLI</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#unread">跨项目查看未读回复</a><a href="#resume">接回原终端</a><a href="#build">从源码构建</a><a href="#help">遇到问题时</a></details>
+        <details class="toc-small"><summary>本页目录</summary><a href="#linux">Linux 桌面版</a><a href="#windows">Windows 与 WSL 2</a><a href="#requirements">检查 Mac 与必装软件</a><a href="#archives">在 Mac 下载并打开 Vimber</a><a href="#ai">让 AI 帮忙安装</a><a href="#tools">准备一个 Agent CLI</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#unread">跨项目查看未读回复</a><a href="#resume">接回原终端</a><a href="#linux-build">在 Linux 或 WSL 2 中构建</a><a href="#build">在 Mac 上从源码构建</a><a href="#help">遇到问题时</a></details>
 
 
-        <div class="prose"><section id="requirements"><h2><a href="#requirements">检查系统与必装软件</a></h2>
-<p>桌面版 <strong>Vimber 0.2.7 只支持 Apple 芯片 Mac（arm64）</strong>。Intel Mac、Windows、WSL 和 Linux 暂不支持。点苹果菜单的「关于本机」查看芯片和 macOS 版本，再从「Safari 浏览器」菜单查看版本。也可以在终端运行下面三条只读命令。</p>
+        <div class="prose"><section id="linux"><h2><a href="#linux">Linux 桌面版</a></h2>
+<p>需要有图形界面（X11 或 Wayland）的 64 位 glibc 发行版。试用包面向 Debian 12+、Ubuntu 24.04+、Fedora 44 和滚动更新的 Arch。先运行 <code>uname -m</code>，<code>x86_64</code> 选 <code>amd64</code> 包，<code>aarch64</code> 选 <code>arm64</code> 包。暂无 32 位或 musl 安装包。</p>
+<p><strong>Ubuntu 或 Debian</strong> 在下载目录执行以下命令。确认目标 DEB 显示 <code>OK</code> 再安装。摘要不一致或没有匹配的文件时请停止。包管理器会自动安装运行库和 tmux。</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo apt install ./Vimber-0.2.7-linux-amd64.deb
+vimber</code></pre></div>
+<p><strong>Fedora 44</strong> 确认 RPM 的摘要检查通过，再安装并启动。</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo dnf install ./Vimber-0.2.7-linux-amd64.rpm
+vimber</code></pre></div>
+<p><strong>Arch Linux</strong> 确认压缩包摘要后，在空目录解压，用普通用户启动。系统的 <code>openssl</code> 如果已提供 <code>libssl.so.3</code>，可以省略 <code>openssl-3</code>。OpenSSL 4 环境按下例安装兼容包。</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo pacman -S --needed webkit2gtk-4.1 gtk3 openssl-3 ca-certificates tmux procps-ng git jq xdg-utils libsecret openbsd-netcat xclip wl-clipboard
+tar -xzf Vimber-0.2.7-linux-amd64.tar.gz
+./Vimber/vimber</code></pre></div>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>操作</th>
+<th>Linux 与 WSL 所需软件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>启动应用</td>
+<td>GTK 3、WebKitGTK 4.1、OpenSSL 3、系统 CA 证书和可写的主目录。安装包使用 glibc 2.34+ 的符号。本地预览需要支持 <code>openat2</code> 的内核（Linux 5.6+）。</td>
+</tr>
+<tr>
+<td>启动或接回会话</td>
+<td>必需 tmux 3.2+、登录 Shell、进程工具（<code>procps</code>）和已配置的 Agent CLI。用同一个 Shell 检查 <code>tmux -V</code> 和 CLI。</td>
+</tr>
+<tr>
+<td>可选功能</td>
+<td>Git 用于审阅改动，<code>jq</code> 解析钩子消息，<code>nc</code> 用于本地回调，<code>xdg-open</code> 打开外部链接。安装包会一起安装这些工具。</td>
+</tr>
+<tr>
+<td>桌面集成</td>
+<td>tmux 复制模式用 <code>wl-copy</code>（Wayland）或 <code>xclip</code>（X11）。保存令牌需要 <code>secret-tool</code> 和已解锁的 D-Bus Secret Service 服务，如 GNOME Keyring。中文显示方框时请安装中文字体。</td>
+</tr>
+<tr>
+<td>按需安装</td>
+<td>Neovim 用于编辑，Yazi 用于浏览，在 <code>:plugins</code> 中<a href="workflows.html#drivers">安装签名插件</a>。使用安装包无需编译工具。</td>
+</tr>
+</tbody>
+</table></div>
+<p>Linux 与 Windows 提供精简版。手册中出现 <code>⌘</code> 时按 <code>Ctrl+Alt</code>。用 <code>Ctrl+Alt+;</code> 返回画布、<code>Ctrl+Alt+K</code> 搜索、<code>Ctrl+Shift+C</code> 和 <code>Ctrl+Shift+V</code> 复制粘贴终端内容。<code>Ctrl+C</code> 仍用于中断 CLI。<a href="#session">开始第一个会话</a>或<a href="#linux-build">从源码构建</a>。</p>
+<p><strong>验证范围</strong> 在隔离的 X11 环境中验证了 Debian 12 的 x86_64 和 ARM64，以及 Ubuntu 24.04、Fedora 44 和 Arch 的 x86_64。Debian 12 ARM64 还在嵌套的 Weston Wayland 桌面上跑通了会话输入与重连。不同实体桌面、其他系统版本和 Linux 端的 Pocket 配对仍需验证。</p>
+</section>
+<section id="windows"><h2><a href="#windows">Windows 与 WSL 2</a></h2>
+<p>Vimber 通过 <a href="https://learn.microsoft.com/zh-cn/windows/wsl/tutorials/gui-apps">WSL 2 与 WSLg</a> 打开 Linux 图形应用。需要 Windows 11 或 Windows 10 内部版本 19044+ 和更新的显卡驱动。不支持 WSL 1，暂无原生 Windows EXE。Windows 桌面集成仍待真机验证。</p>
+<ol>
+<li>已安装 WSL 时，在 PowerShell 用 <code>wsl --list --verbose</code> 检查带 <code>*</code> 的默认发行版。需要 Ubuntu 24.04+ 或 Debian 12+，且 VERSION 列为 2。需要时用 <code>wsl --update</code> 更新。</li>
+<li>全新环境用管理员权限打开 PowerShell，执行下列命令。按提示重启，创建有 sudo 权限的普通 Linux 用户。</li>
+</ol>
+<div class="snippet"><div class="code-kind"><small>POWERSHELL</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>wsl --install -d Ubuntu-24.04</code></pre></div>
+<p>回到普通 PowerShell 窗口，运行 <code>wsl --exec dpkg --print-architecture</code>。按输出下载 <code>-windows-wsl2-amd64.zip</code> 或 <code>-windows-wsl2-arm64.zip</code>。对照 <code>SHA256SUMS.txt</code> 中同名文件，逐位核对下列命令的输出。</p>
+<div class="snippet"><div class="code-kind"><small>POWERSHELL</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>Get-FileHash .\Vimber-0.2.7-windows-wsl2-amd64.zip -Algorithm SHA256</code></pre></div>
+<p>把<strong>整个 ZIP</strong> 解压到本地磁盘，双击 <code>Install-Vimber.cmd</code>。安装程序检查 WSLg 图形环境、发行版、架构和内含 DEB 的摘要，然后调用 APT。sudo 提示时输入 <strong>Linux 用户密码</strong>。完成后从开始菜单启动或运行 <code>wsl --exec vimber</code>。</p>
+<p>如果目标发行版不是默认项，在解压目录打开 PowerShell，把下面两行中的名称改为 <code>wsl --list --verbose</code> 列出的名称。无需修改默认发行版。</p>
+<div class="snippet"><div class="code-kind"><small>POWERSHELL</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>wsl -d Ubuntu-24.04 --exec bash ./Install-Vimber.sh
+wsl -d Ubuntu-24.04 --exec vimber</code></pre></div>
+<p>请在同一发行版里配置 CLI 登录、Git、tmux 和项目目录，例如 <code>~/projects</code>。<code>:add</code> 使用 Linux 路径。WSLg 可能没有可用于保存令牌的已解锁 Secret Service。退出 Vimber 后 tmux 仍在运行就能接回会话。关闭 WSL 或重启 Windows 会终止这些进程。<a href="#linux">依赖和快捷键</a></p>
+</section>
+<section id="requirements"><h2><a href="#requirements">检查 Mac 与必装软件</a></h2>
+<p>Apple 芯片 Mac 可选完整版或精简版，Intel Mac 请用精简版。点苹果菜单的「关于本机」查看芯片和 macOS 版本，再从「Safari 浏览器」菜单查看版本。也可以在终端运行下面三条只读命令。</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sw_vers -productVersion
 /usr/sbin/sysctl -n hw.optional.arm64
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Safari.app/Contents/Info.plist</code></pre></div>
 <ol>
-<li>第一行是系统版本。两个安装包的 arm64 程序都以 <strong>macOS 11.0</strong> 为编译下限。这个数字仅描述原生程序，无法保证旧系统上的全部功能。</li>
+<li>第一行是系统版本。两种架构的原生程序都以 <strong>macOS 11.0</strong> 为编译下限。这个数字仅描述原生程序，无法保证旧系统上的全部功能。</li>
 <li>第二行在 Apple 芯片 Mac 上应为 <code>1</code>。若输出不同或命令找不到这个属性，请先在「关于本机」核对芯片。</li>
 <li>第三行是 Safari 版本。界面使用系统 WKWebView，构建目标为 Safari 16。简报识别工单号和部分 Vim 搜索还需要 <a href="https://webkit.org/blog/13966/webkit-features-in-safari-16-4/">Safari 16.4 引入的正则表达式后行断言</a>。建议通过「软件更新」将 Safari 更新到 16.4 或更高版本。实测环境为 macOS 26.5.2、Safari 26.5.2，旧版本未逐版验证。</li>
 </ol>
@@ -110,8 +172,8 @@
 <p>安装包已包含 SQLite。Homebrew 只是安装其他工具的一种方式。所选 CLI 自己需要的运行时请按该 CLI 的说明安装。</p>
 <p><strong>版本排查参考。</strong> 本机用 <code>--version</code> 查到 Codex CLI 0.180.0、Git 2.50.1、Neovim 0.12.5、Yazi 26.9.1。这些版本仅供对照。使用以下 CLI 自动读取共识时才有对应的最低版本要求，分别为 GitHub Copilot 1.0.111、Qwen Code 0.14.0 和 OpenCode 1.2.9。</p>
 </section>
-<section id="archives"><h2><a href="#archives">下载并打开 Vimber</a></h2>
-<p>打开 <a href="https://github.com/newObjectccc/vimber/releases">GitHub Releases</a>，在正式版的 <strong>Assets</strong> 下找以 <code>-full-arm64.zip</code> 结尾的文件。如果只有 <strong>Source code</strong>，请等桌面包发布，或<a href="#build">从源码构建</a>。</p>
+<section id="archives"><h2><a href="#archives">在 Mac 下载并打开 Vimber</a></h2>
+<p>打开 <a href="https://github.com/newObjectccc/vimber/releases">GitHub Releases</a>，在正式版的 <strong>Assets</strong> 下按芯片选择 ZIP。如果只有 <strong>Source code</strong>，请等桌面包发布，或<a href="#build">从源码构建</a>。</p>
 <div class="table-scroll"><table><thead>
 <tr>
 <th>下载项</th>
@@ -128,6 +190,10 @@
 <td>已有 tmux，想自己<a href="workflows.html#drivers">选择插件</a></td>
 </tr>
 <tr>
+<td><code>Vimber-&lt;版本&gt;-x86_64.zip</code></td>
+<td>Intel Mac 精简试用版，另装 tmux。目前仅在 Rosetta 下测试。</td>
+</tr>
+<tr>
 <td><code>Vimber-Plugin-Kit-&lt;版本&gt;.zip</code></td>
 <td><a href="plugins.html">开发插件</a>用的 Node.js 工具与示例，不含桌面程序</td>
 </tr>
@@ -139,19 +205,18 @@
 </section>
 <section id="ai"><h2><a href="#ai">让 AI 帮忙安装</a></h2>
 <p>复制下面这段话给自己的 AI 助手。账号登录由你完成。</p>
-<div class="snippet"><div class="code-kind"><small>TEXT</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>请帮我在 Mac 上安装 Vimber。先检查芯片、macOS 和 Safari 版本，以及是否已安装。
-仅在 Apple 芯片 Mac 上继续，核对发行说明的系统要求。Safari 低于 16.4 时提示更新。
-不要预装开发工具或可选软件。
-只从 https://github.com/newObjectccc/vimber/releases 选最新正式版的
-Vimber-&lt;版本&gt;-full-arm64.zip 和同版 SHA256SUMS.txt。
-核对摘要，解压后检查 Developer ID 签名和 macOS 安全评估。
-没有公开包、无权访问或校验失败就停下告诉我。不要绕过系统安全检查。
-安装或替换前问我，保留 ~/.vim-canvas/。完整版随附 tmux。
-优先用我已有的 Agent CLI。缺少时先问我用哪个，由我自己登录。
-最后带我用 :add 添加项目、按 o 创建会话、用 :plugins 核对两个插件。</code></pre></div>
+<div class="snippet"><div class="code-kind"><small>TEXT</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>请帮我安装 Vimber。先只读检查系统、架构、已装版本和下列条件。
+只使用 https://github.com/newObjectccc/vimber/releases 最新稳定版的完整安装包和同版 SHA256SUMS.txt。
+Apple 芯片 Mac 选 -full-arm64.zip，Intel 选 -x86_64.zip。检查 macOS 11+、Safari 16.4+、Developer ID 和 Gatekeeper。
+Linux 选对应架构的 .deb、.rpm 或 .tar.gz，确认有图形桌面、WebKitGTK 4.1、OpenSSL 3 和 tmux 3.2+。
+Windows 请检查 WSL 2、WSLg 和默认 Ubuntu 24.04+ 或 Debian 12+ 的架构，选择对应 -windows-wsl2- 架构的 ZIP。
+下载后核对文件名和 SHA-256。缺包、私有、条件不满足或校验失败就停下，说明原因。保留系统安全设置。
+安装、替换、提权或改变 WSL 配置前先问我。保留 ~/.vim-canvas/，跳过开发工具和可选项。
+优先使用已有 Agent CLI。没有时让我选择，登录由我自己完成。Windows 上所有工具装在同一个 WSL 发行版里。
+带我用 :add 添加项目，按 o 新建会话，打开 :plugins 检查或安装插件。</code></pre></div>
 </section>
 <section id="tools"><h2><a href="#tools">准备一个 Agent CLI</a></h2>
-<p>首屏用 <code>Tab</code> 选择操作，<code>Enter</code> 确认。已找到 tmux 和 CLI 时，直接<a href="#session">添加项目</a>。完整版优先使用本机的 tmux，找不到时使用随附版。只有精简版和源码构建需要自己准备 tmux，例如 <code>brew install tmux</code>。</p>
+<p>首屏用 <code>Tab</code> 选择操作，<code>Enter</code> 确认。已找到 tmux 和 CLI 时，直接<a href="#session">添加项目</a>。完整版优先使用本机的 tmux，找不到时使用随附版。Mac 精简版和源码构建需要自己准备 tmux，例如 <code>brew install tmux</code>。</p>
 <p>未检测到 CLI 时，可选「复制 AI 配置提示词」。也可以在日常终端里安装一个 CLI 并完成登录，再回 Vimber 选「重新检测」。以 Codex 为例，确认以下命令可用。</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>command -v codex
 codex --version</code></pre></div>
@@ -185,11 +250,22 @@ codex --version</code></pre></div>
 <p>要边看结果边追问，可以<a href="keys.html#reports">打开本地 HTML 报告</a>。给多个会话同步需求时，先看<a href="settings.html#notes">共识怎样送达</a>。</p>
 </section>
 <section id="resume"><h2><a href="#resume">接回原终端</a></h2>
-<p>关闭再打开 Vimber，选中原卡片按 <code>i</code>。会话运行在 Vimber 的独立 tmux 服务中。只要 Mac 保持运行，退出应用后终端进程仍会继续。</p>
+<p>关闭再打开 Vimber，选中原卡片按 <code>i</code>。会话运行在 Vimber 的独立 tmux 服务中。只要系统和 tmux 仍在运行，退出应用后终端进程仍会继续。</p>
 <p>如果进程已经退出，支持恢复的 CLI 会先核对已保存的会话 ID、项目和本地记录。恢复对话无法重建进程里尚未保存的操作。可以先按 <code>Enter</code> 看预览，再决定是否接回。</p>
 </section>
-<section id="build"><h2><a href="#build">从源码构建</a></h2>
-<p>在 Apple 芯片 Mac 上准备以下构建工具。使用下载的应用可以跳过本节。</p>
+<section id="linux-build"><h2><a href="#linux-build">在 Linux 或 WSL 2 中构建</a></h2>
+<p>以 Debian 12 或 Ubuntu 24.04 为例，在 Linux 中进入仓库根目录。准备 Node.js 22.14 或更新的 22.x（含 npm）、稳定版 Rust 1.97+ 和 Cargo。首次构建会下载依赖。以下命令生成与当前架构匹配的 DEB。</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sudo apt update
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev git
+cd app
+npm ci --ignore-scripts
+npm run tauri -- build --bundles deb -- --locked
+sudo apt install ./src-tauri/target/release/bundle/deb/Vimber_0.2.6_$(dpkg --print-architecture).deb
+vimber</code></pre></div>
+<p>装好开发库后也可用 <code>npm run tauri -- dev</code> 打开开发窗口。<a href="https://github.com/newObjectccc/vimber/blob/main/RELEASING.zh-CN.md">发布说明</a>另列 RPM、tar 和 Windows ZIP 打包方式。</p>
+</section>
+<section id="build"><h2><a href="#build">在 Mac 上从源码构建</a></h2>
+<p>在 Mac 上准备以下构建工具。使用下载的应用可以跳过本节。</p>
 <ul>
 <li><strong>前端和打包命令</strong>需要 Node.js 22.14 或更新的 22.x 和 npm。<code>npm ci</code> 按锁文件安装 Vite 和 Tauri CLI，无需全局安装。首次构建通常需要联网下载 npm 包和 Rust 依赖。</li>
 <li><strong>原生程序</strong>需要 Xcode 命令行工具及稳定版 Rust 和 Cargo。当前锁定的 <code>cargo-platform</code> 0.3.5 要求 Rust 1.97+。本次构建使用 Node.js 22.20.0、npm 10.9.3 和 Rust 1.101.0。</li>
@@ -215,11 +291,11 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
           <span><a href="settings.html">配置指南</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#requirements">检查系统与必装软件</a><a href="#archives">下载并打开 Vimber</a><a href="#ai">让 AI 帮忙安装</a><a href="#tools">准备一个 Agent CLI</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#unread">跨项目查看未读回复</a><a href="#resume">接回原终端</a><a href="#build">从源码构建</a><a href="#help">遇到问题时</a></nav></aside>
+      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#linux">Linux 桌面版</a><a href="#windows">Windows 与 WSL 2</a><a href="#requirements">检查 Mac 与必装软件</a><a href="#archives">在 Mac 下载并打开 Vimber</a><a href="#ai">让 AI 帮忙安装</a><a href="#tools">准备一个 Agent CLI</a><a href="#language">先切换到中文</a><a href="#session">第一个会话</a><a href="#pending">找到正在等你的会话</a><a href="#unread">跨项目查看未读回复</a><a href="#resume">接回原终端</a><a href="#linux-build">在 Linux 或 WSL 2 中构建</a><a href="#build">在 Mac 上从源码构建</a><a href="#help">遇到问题时</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>
-    <span>macOS &nbsp; · &nbsp; v0.2.7</span>
+    <span>Vimber &nbsp; · &nbsp; v0.2.7</span>
     <a href="contribute.html">参与贡献</a>
     <a href="../assets/license.txt">Apache 2.0</a>
     <a href="../assets/theme-licenses.txt">主题许可</a>

@@ -110,14 +110,14 @@ export function templates(lang, themes, version) {
     return `<main id="main">
       <section class="hero wrap">
         <div class="intro">
-          <div class="eyebrow"><i></i>macOS &nbsp; / &nbsp; tmux &nbsp; / &nbsp; Vim</div>
+          <div class="eyebrow"><i></i>macOS &nbsp; / &nbsp; Linux &nbsp; / &nbsp; WSLg</div>
           <h1>${t('Your agents.', '所有 Agent，')}<br><em>${t('One canvas.', '一张画布。')}</em></h1>
           <p>${t('See which terminal needs you, jump in with Vim keys, then pick up the same session later. Your CLIs keep running in tmux.', '哪个终端在等你，一眼就能看见。用 Vim 键位切进去，处理完再回来。离开画布时，会话仍在 tmux 里运行。')}</p>
           <div class="actions">
             <a class="btn primary" href="start.html">${label('start')} ${icon('next')}</a>
             <a class="btn ghost" href="plugins.html">${label('plugins')} ${icon('contribute')}</a>
           </div>
-          <small class="meta">v${version} &nbsp; / &nbsp; Apple silicon &nbsp; / &nbsp; Apache 2.0</small>
+          <small class="meta">v${version} &nbsp; / &nbsp; Vim + tmux &nbsp; / &nbsp; Apache 2.0</small>
         </div>
         ${viewer(false)}
       </section>
@@ -182,7 +182,7 @@ export function templates(lang, themes, version) {
         ${range('window_padding_width', 0, 200, 1, t('Padding','四边留白'))}
         ${range('sidebar_width', 200, 480, 1, t('Sidebar width','侧栏宽度'))}
         <label>${t('Motion','动效')}
-          <select name="motion"><option value="auto">${t('Follow macOS','跟随 macOS')}</option><option value="off">${t('Off','关闭')}</option></select>
+          <select name="motion"><option value="auto">${t('Follow system','跟随系统')}</option><option value="off">${t('Off','关闭')}</option></select>
         </label>
       </form>
     </template>
@@ -235,7 +235,7 @@ export function templates(lang, themes, version) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${title}</title>
-  <meta name="description" content="${data.description || t('Manage agent terminals with Vim keys on macOS. Browse themes, configure your tools and build independent plugins.', '在 macOS 上用 Vim 键位管理多个 Agent 终端。预览主题，设置快捷键，开发独立插件。')}">
+  <meta name="description" content="${data.description || t('Manage agent terminals with Vim keys on macOS, Linux and Windows with WSL 2. Browse themes, configure your tools and build independent plugins.', '在 macOS、Linux 和 Windows 的 WSL 2 环境中用 Vim 键位管理多个 Agent 终端。预览主题，设置快捷键，开发独立插件。')}">
   <link rel="alternate" hreflang="${zh ? 'en' : 'zh-CN'}" href="${other}">
   <link rel="icon" href="@/assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="@/assets/site.css">
@@ -262,7 +262,7 @@ export function templates(lang, themes, version) {
   ${id === 'index' ? home() : article(id, data)}
   <footer class="wrap">
     ${brand}
-    <span>macOS &nbsp; · &nbsp; v${version}</span>
+    <span>Vimber &nbsp; · &nbsp; v${version}</span>
     <a href="contribute.html">${label('contribute')}</a>
     <a href="@/assets/license.txt">Apache 2.0</a>
     <a href="@/assets/theme-licenses.txt">${t('Theme credits', '主题许可')}</a>

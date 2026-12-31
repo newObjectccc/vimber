@@ -2,7 +2,7 @@
 
 [简体中文](CONTRIBUTING.zh-CN.md) · [Security](SECURITY.md)
 
-Use this repository for the Mac and Pocket apps, relay, native services, bundled source verification and shared contracts. Change driver behavior in [Work Station](https://github.com/newObjectccc/vimber-workstation) or [Codediff](https://github.com/newObjectccc/vimber-codediff). Each [source](README.md#from-ticket-to-commit) has its own mapping, fixtures and tests. Prefer [panels or source adapters](app/plugins/README.md) for extensions within the public contracts.
+Use this repository for the desktop and Pocket apps, relay, native services, bundled source verification and shared contracts. Change driver behavior in [Work Station](https://github.com/newObjectccc/vimber-workstation) or [Codediff](https://github.com/newObjectccc/vimber-codediff). Each [source](README.md#from-ticket-to-commit) has its own mapping, fixtures and tests. Prefer [panels or source adapters](app/plugins/README.md) for extensions within the public contracts.
 
 ## Interface languages
 
@@ -12,7 +12,9 @@ Check an empty profile and a previous layout with no preference. Both should ope
 
 ## Run locally
 
-Use an Apple silicon Mac, Node.js 22.14+ in the 22.x series with npm, stable Rust 1.97+ with Cargo, Xcode Command Line Tools and tmux for terminal tests. See the [environment checks](guides/en/start.md#requirements). Run the following from the root without production credentials. For development run `npm run tauri -- dev` in `app/`.
+On Linux and Windows with WSL 2, follow the [Linux prerequisites](guides/en/start.md#linux-build). Run `npm test` and `npm run build` from `app`, then `cargo test --locked --lib` from `app/src-tauri`. For an installed build see [package checks](RELEASING.md#linux-and-windows-packages). The app bundle, Apple signing and Pocket tests below need a Mac.
+
+On a Mac, use Node.js 22.14+ in the 22.x series with npm, stable Rust 1.97+ with Cargo, Xcode Command Line Tools and tmux for terminal tests. See the [environment checks](guides/en/start.md#requirements). Run the following from the root without production credentials. For development run `npm run tauri -- dev` in `app/`.
 
 ```sh
 (cd app && npm ci --ignore-scripts && npm test && npm run build)

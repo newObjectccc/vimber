@@ -1,3 +1,4 @@
+import { onlyCommand } from './platform.js';
 // A terminal cell index is not a string offset. Preserve the column map for
 // CJK, emoji, combining characters and soft wraps. This is only a UI hint.
 // The host independently resolves and authorizes every file on activation.
@@ -74,7 +75,7 @@ export function mountHtmlLinks(term, codex, open, resolveLabel) {
     host.classList.remove('over-html');
   }
   function point(e) {
-    if (e.altKey || e.ctrlKey || e.shiftKey || (codex && !e.metaKey) ||
+    if (e.shiftKey || (!onlyCommand(e) && (e.altKey || e.ctrlKey || codex)) ||
         e.target.closest?.('.html-page,.codex-preview')) return;
     const rect = screen.getBoundingClientRect();
     const width = rect.width / term.cols, height = rect.height / term.rows;

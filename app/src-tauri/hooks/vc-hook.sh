@@ -25,11 +25,18 @@ trap 'rm -f "$tmp"' EXIT
 # Child agents inherit this environment. Check top-level JSON fields before
 # replacing the parent's last event. A tool body may contain the same keys.
 if LC_ALL=C /usr/bin/grep -Eq '"(agent_id|calling_session_id)"' "$tmp"; then
-  for key in agent_id calling_session_id; do
-    if /usr/bin/tail -n +2 "$tmp" | /usr/bin/plutil -extract "$key" raw -expect string -o - - >/dev/null 2>&1; then
+  if [ -x /usr/bin/plutil ]; then
+    for key in agent_id calling_session_id; do
+      if /usr/bin/tail -n +2 "$tmp" | /usr/bin/plutil -extract "$key" raw -expect string -o - - >/dev/null 2>&1; then
+        done_without_context
+      fi
+    done
+  else
+    [ -x /usr/bin/jq ] || hook_error
+    if /usr/bin/tail -n +2 "$tmp" | /usr/bin/jq -e '(.agent_id | type == "string") or (.calling_session_id | type == "string")' >/dev/null 2>&1; then
       done_without_context
     fi
-  done
+  fi
 fi
 if [ "$1" = UserPromptSubmit ] && [ ! -e "$f.prompt" ]; then
   ln "$tmp" "$f.prompt" 2>/dev/null || :

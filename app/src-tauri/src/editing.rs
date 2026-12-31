@@ -4,6 +4,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
 use std::process::{Command, Stdio};
 
 use tauri::State;
@@ -129,6 +130,23 @@ pub fn project_paths(root: String, input: String) -> Result<Vec<String>, String>
     Ok(items.into_iter().take(100).map(|(_, _, _, path)| path).collect())
 }
 
+#[cfg(target_os = "linux")]
+#[tauri::command(async)]
+pub fn clipboard_read(prefer_image: Option<bool>) -> Result<Option<String>, String> {
+    let text = crate::linux::clipboard_value(None, prefer_image.unwrap_or(false))?;
+    if text.as_ref().is_some_and(|s| s.len() > MAX_TEXT) {
+        return Err(crate::language::text("Text unreadable or over 2 MiB", "无法读取文本或超过 2 MiB").into());
+    }
+    Ok(text)
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command(async)]
+pub fn clipboard_write(text: String) -> Result<(), String> {
+    crate::linux::clipboard(Some(text)).map(|_| ())
+}
+
+#[cfg(target_os = "macos")]
 #[tauri::command(async)]
 pub fn clipboard_read() -> Result<String, String> {
     let out = Command::new("/usr/bin/pbpaste")
@@ -141,6 +159,7 @@ pub fn clipboard_read() -> Result<String, String> {
     String::from_utf8(out.stdout).map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "macos")]
 #[tauri::command(async)]
 pub fn clipboard_write(text: String) -> Result<(), String> {
     let mut child = Command::new("/usr/bin/pbcopy")

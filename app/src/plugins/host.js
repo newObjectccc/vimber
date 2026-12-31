@@ -1,3 +1,4 @@
+import { commandKey, onlyCommand } from '../platform.js';
 import { tr, language } from '../i18n.js';
 import { esc } from '../ansi.js';
 import { tabWithin } from '../focus.js';
@@ -683,18 +684,18 @@ export class PluginHost {
     if (e.isComposing || e.keyCode === 229) return;
     if (this.dialog.open) {
       if (this.driver?.dialogKey) return this.driver.dialogKey(e);
-      if (e.metaKey && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) this.dialog.querySelector('form')?.requestSubmit(); }
+      if (commandKey(e) && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) this.dialog.querySelector('form')?.requestSubmit(); }
       return;
     }
     if (!this.pendingKey && this.driver?.key?.(e)) return;
     const input = e.target.closest?.('input,textarea,select');
     if (this.panel === 'today' && !this.demo && !input && !e.target.isContentEditable &&
-        e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && (e.code === 'KeyV' || e.key === 'v')) {
+        onlyCommand(e) && !e.shiftKey && (e.code === 'KeyV' || e.key === 'v')) {
       e.preventDefault(); this.cancelLeader();
       if (!e.repeat) this.act('paste-task');
       return;
     }
-    if (e.metaKey && e.key === 'Enter' && ['inbox','handoff'].includes(this.panel)) {
+    if (commandKey(e) && e.key === 'Enter' && ['inbox','handoff'].includes(this.panel)) {
       e.preventDefault();
       if (e.repeat) return;
       if (this.panel === 'handoff' && this.form.adjusting) this.page.querySelector('[data-op="adjust"]')?.click();

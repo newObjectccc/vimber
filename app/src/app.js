@@ -15,7 +15,8 @@ import './welcome.css';
 import './agent-picker.css';
 import { TerminalView } from './term.js';
 import { htmlButton } from './agent-html.js';
-import { agentPasteKey } from './agent-paste.js';
+import { agentPasteKey, supportsImagePaste } from './agent-paste.js';
+import { linuxDesktop, keyLabel, commandKey as hasCommand, commandAlias } from './platform.js';
 import { positionZoom, zoomButton, zoomHeader } from './card-zoom.js';
 import './card-zoom.css';
 import { ReadView, canReadLog, wrap } from './reader.js';
@@ -336,6 +337,9 @@ const motion = createMotion(document, motionPicker.availability);
 let paintedBackground;
 function renderBackground() {
   const v = look(), alpha = opacity(v), color = windowColor(v, alpha);
+  // WebKitGTK has an opaque backing surface. Avoid blending a dark theme
+  // with WebKit's white default when opacity is below 100%.
+  if (linuxDesktop) document.body.style.background = 'rgb(var(--panel))';
   if (paintedBackground === color) return;
   const { style } = $('win');
   style.setProperty('--window-opacity', alpha);
@@ -2218,7 +2222,7 @@ addEventListener('keydown', e => {
     heldOpener = null;
   }
   if (!initialized || mobilePanel.open || mcpPanel.open) return;
-  if (rt.mobileBusy && (rt.mode === 'normal' || e.metaKey)) return take(e);
+  if (rt.mobileBusy && (rt.mode === 'normal' || hasCommand(e))) return take(e);
   if (rt.savingLinks || rt.creatingNote || rt.mode === 'busy' || rt.links?.composing || rt.help?.composing) return;
   if (dragLink) { if (e.key === 'Escape') { take(e); finishDrag(); render(); } return; }
   const scope = keyScope(e.target);
@@ -2266,7 +2270,33 @@ addEventListener('keydown', e => {
     result = result.result;
     if (!result) return;
   }
-  if (result.unbound) return unmapped(scope,result.unbound,e);
+  if (result.unbound) {
+    if (linuxDesktop && e.isTrusted && ['agent','tool','external','config'].includes(scope) &&
+        term.client !== null && !rt.copying.includes(term.target) &&
+        ((e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey) || (commandAlias(e) && !e.shiftKey)) &&
+        ['KeyC','KeyV'].includes(e.code)) {
+      take(e);
+      if (e.repeat) return;
+      const target = term.term;
+      const fail = err => { rt.msg = String(err); renderGuide(); };
+      if (e.code === 'KeyC') {
+        const text = target?.getSelection();
+        if (text) invoke('clipboard_write',{text}).catch(fail);
+      } else {
+        const id = rt.view?.id;
+        const image = () => scope === 'agent' && supportsImagePaste(byId(id)?.agent, snaps.get(id)?.inputMode);
+        invoke('clipboard_read',{preferImage:image()}).then(text => {
+          // Do not send a delayed paste to another pane or a newly opened dialog.
+          if (!target || term.term !== target || keyScope(document.activeElement) !== scope ||
+              !document.hasFocus() || rt.copying.includes(term.target)) return;
+          if (typeof text === 'string') target.paste(text);
+          else if (image()) term.send('\x16');
+        }).catch(fail);
+      }
+      return;
+    }
+    return unmapped(scope,result.unbound,e);
+  }
   if (result.wait) { take(e); waitForKey(scope,result); return; }
   resetKeys();
   if (result.cancel) {
@@ -2945,7 +2975,11 @@ function render(reason) {
     pop.innerHTML = html; pop.html = html; pop.scrollTop = 0;
     pop.querySelector('.agent-option.sel')?.scrollIntoView({ block: 'nearest' });
   }
-  if (rt.help) rt.help.paint(helpGroups());
+  if (rt.help) {
+    const groups = helpGroups();
+    rt.help.paint(linuxDesktop ? groups.map(([title, rows]) =>
+      [title, rows.map(row => row.map(keyLabel))]) : groups);
+  }
   else if (rt.links) linkPicker.paint();
   showFps(!!state.fps);
   if (!navigating && !state.sideHidden) sidebar.measure();

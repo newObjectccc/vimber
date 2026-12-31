@@ -1,8 +1,8 @@
 # <img src="docs/assets/mark.svg" width="40" align="absmiddle" alt="Vimber 四张会话卡片"> Vimber
 
-**用 Vim 键位在一张 macOS 画布上管理多个 Agent 终端。**
+**用 Vim 键位在一张画布上管理多个 Agent 终端，支持 macOS、Linux 和 Windows（WSL 2）。**
 
-[English](README.md) · [系统要求](#系统要求与依赖) · [安装](#在-mac-上开始) · [插件](#安装和更新插件) · [截图](#桌面截图) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
+[English](README.md) · [系统要求](#系统要求与依赖) · [安装](#安装桌面版) · [插件](#安装和更新插件) · [截图](#桌面截图) · [手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
 
 <a name="demo"></a>**36 秒演示** · 小票上，9 美分怎么变成了 10 美分？看四个 Codex 会话如何分工修复。
 
@@ -25,57 +25,71 @@ Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的
 
 ## 系统要求与依赖
 
-**桌面版目前只支持 Apple 芯片 Mac（arm64）。** 初次使用，选[完整版](#在-mac-上开始)，再准备一个能在终端里运行的 Agent CLI（如 Codex 或 Claude Code）。只看画布、添加项目可以先跳过 CLI。
+先看[正式版下载页](https://github.com/newObjectccc/vimber/releases)的 **Assets**。按系统和架构选包。新平台处于试用阶段，具体可下载的文件以当次发布为准。没有对应包时可[从源码构建](#从源码构建)。
 
-Intel Mac、Windows、WSL 和 Linux 各发行版（包括 Ubuntu、Debian、Fedora、Arch）暂不支持桌面端。
+| 桌面系统 | 选择哪个文件 | 使用条件 |
+| --- | --- | --- |
+| [Mac](guides/zh/start.md#archives) · Apple 芯片 | `-full-arm64.zip`（推荐）或 `-arm64.zip` | 完整版含 tmux、Work Station 和 Codediff |
+| [Mac](guides/zh/start.md#archives) · Intel | `-x86_64.zip` | 精简版，自备 tmux。已通过 Rosetta 测试，未在 Intel 真机验证 |
+| [Linux](guides/zh/start.md#linux) · 桌面版 | Ubuntu 24.04+、Debian 12+ 选 `.deb`，Fedora 44 选 `.rpm`，Arch 选 `.tar.gz` | `amd64` 或 `arm64`，GTK 3、WebKitGTK 4.1、OpenSSL 3、tmux 3.2+ |
+| [Windows](guides/zh/start.md#windows) · 11 或 10（内部版本 19044+） | `-windows-wsl2-amd64.zip` 或 `-windows-wsl2-arm64.zip` | 通过 WSL 2 与 WSLg 打开 Linux 桌面应用。默认发行版用 Ubuntu 24.04+ 或 Debian 12+，无原生 EXE |
+
+可以直接打开画布、添加项目。要跑 Agent，请先在本机终端或所选 WSL 发行版中装好一个 CLI 并登录。
 
 | 组件 | 系统与版本 |
 | --- | --- |
-| Vimber 0.2.7 | **macOS 11.0** 是原生程序的编译下限。建议将系统 WebKit 更新到 [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) 或更新版本，以支持简报和 Vim 搜索。实测 macOS 26.5.2，旧系统未逐版验证。 |
+| Vimber 0.2.7 · Mac | **macOS 11.0** 是原生程序的编译下限。建议将系统 WebKit 更新到 [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) 或更新版本，以支持简报和 Vim 搜索。实测 macOS 26.5.2，旧系统未逐版验证。 |
 | Pocket 0.2.9 · iPhone / iPad | 最低 iOS 16.0 或 iPadOS 16.0。需要单独安装签名的移动端应用。 |
 | Pocket 0.2.9 · Android | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 为 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
 
 | 软件 | 要&nbsp;求 | 用途与安装 |
 | --- | :---: | --- |
 | Agent CLI | **必需** | 运行 Agent 需自备一个 CLI，如 [Codex CLI](https://github.com/openai/codex#installing-and-running-codex-cli) 或 [Claude Code](https://code.claude.com/docs/zh-CN/setup#install-claude-code)。先在终端登录并按需配置网络。 |
-| [tmux](https://github.com/tmux/tmux/wiki/Installing#binary-packages) | **必需** | 启动或接回终端会话。完整版自带 3.7c。精简版和默认源码版需另装，可[下载 tmux 3.7c](https://github.com/tmux/tmux-builds/releases/download/v3.7c/tmux-3.7c-macos-arm64.tar.gz)。 |
+| [tmux](https://github.com/tmux/tmux/wiki/Installing#binary-packages) | **必需** | 启动或接回终端会话。完整版自带 3.7c。DEB 和 RPM 会安装系统版。Mac 精简版请另装，Apple 芯片可[下载 tmux 3.7c](https://github.com/tmux/tmux-builds/releases/download/v3.7c/tmux-3.7c-macos-arm64.tar.gz)。 |
 | [Neovim](https://neovim.io/doc/install/#macos--os-x) | 可选 | 按 `⌘E` 用 `nvim` 编辑文件、共识或配置。[下载 Neovim](https://github.com/neovim/neovim/releases/latest/download/nvim-macos-arm64.tar.gz) |
 | [Yazi](https://yazi-rs.github.io/docs/installation/#homebrew) | 可选 | 按 `⌘Y` 用 `yazi` 浏览文件。[下载 Yazi](https://github.com/sxyazi/yazi/releases/latest/download/yazi-aarch64-apple-darwin.zip) |
 | [Codediff 1.1.0](#安装和更新插件) | 可选 | 审阅 Git 仓库中的改动。完整版自带。 |
 | [Work Station 1.5.0](#安装和更新插件) | 可选 | 查看和委派工单。完整版自带。在线工单需要联网并授权对应服务。 |
-| Git | 可选 | Codediff 审阅改动和 Work Station 自动验收都需要 /usr/bin/git。缺少时可安装 [Apple 命令行工具](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)。 |
+| Git | 可选 | Codediff 审阅改动和 Work Station 自动验收都需要 /usr/bin/git。Mac 上缺少时可安装 [Apple 命令行工具](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)。 |
 | [Pocket](app/pocket/README.zh-CN.md#构建) | 可选 | 在手机或平板上继续会话时，Mac 需保持唤醒并运行 Vimber。离线示例无需连接。 |
 | [WSS 中继](relay/README.zh-CN.md) | 可选 | 连接真实会话时，两端需能访问同一中继。直接部署需要 [Node.js 22.14+](https://nodejs.org/zh-cn/download)，[Docker](https://docs.docker.com/get-docker/) 镜像已包含 Node.js。 |
 
-点击带链接的软件名查看安装说明。点击「下载」可直接获取适用于 Apple 芯片 Mac 的压缩包。tmux 实测版本为 3.7c。
+点击带链接的软件名查看安装说明。点击「下载」可直接获取适用于 Apple 芯片 Mac 的压缩包。Mac 上实测 tmux 3.7c。
 
 桌面安装包无需 Homebrew、Node.js、Rust、完整 Xcode、Vim 或 LazyGit。所选 CLI 可能有自己的依赖。
 
 [检查本机环境与各功能依赖](guides/zh/start.md#requirements) · [从源码构建](#从源码构建)
 
-## 在 Mac 上开始
+## 安装桌面版
 
-**[在 Releases 下载完整版](https://github.com/newObjectccc/vimber/releases)**，文件名以 `-full-arm64.zip` 结尾，无需编译。安装前可用[三条命令检查芯片和系统版本](guides/zh/start.md#requirements)。
+下载所选文件和同版 `SHA256SUMS.txt`，按指南核对完整摘要。以下以 0.2.7 和 amd64 为例，实际安装时请改用下载的文件名。
 
-1. 展开正式版的 **Assets**，下载完整版和 `SHA256SUMS.txt`。[核对后](guides/zh/start.md#archives)解压，把 `Vimber.app` 放进「应用程序」并打开。
-2. 首屏用 `Tab` 选「简体中文」，按 `Enter` 切换。Vimber 会检测 tmux 和本机 CLI。若没找到 CLI，在终端里安装并登录一个，再选「重新检测」。也可以选「复制 AI 配置提示词」。
+- **[Ubuntu / Debian](guides/zh/start.md#linux)** 在下载目录执行 `sudo apt install ./Vimber-0.2.7-linux-amd64.deb`，然后运行 `vimber`。
+- **[Fedora / Arch](guides/zh/start.md#linux)** Fedora 执行 `sudo dnf install ./Vimber-0.2.7-linux-amd64.rpm`。Arch 按指南装依赖，解压后运行 `./Vimber/vimber`。
+- **[Windows](guides/zh/start.md#windows)** 先装好 [WSL 2 与 WSLg](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps)，完整解压 ZIP，双击 `Install-Vimber.cmd`。从开始菜单启动，或在 PowerShell 运行 `wsl --exec vimber`。项目、CLI、tmux 都放在同一个 Linux 发行版中。
+- **[Mac](guides/zh/start.md#archives)** [检查芯片和系统版本](guides/zh/start.md#requirements)。Apple 芯片用户推荐 `-full-arm64.zip`。解压 ZIP，把 `Vimber.app` 移到「应用程序」。两种芯片的精简版都需要另装 tmux，例如 `brew install tmux`。
 
-如果只有 **Source code**，说明该页没有可直接安装的桌面包。可以等正式版，或[从源码构建](#从源码构建)。
+Linux 和 Windows 上，文中的 `⌘` 对应 `Ctrl+Alt`，如 `Ctrl+Alt+;` 返回画布、`Ctrl+Alt+K` 搜索。终端复制、粘贴用 `Ctrl+Shift+C/V`。除 Mac 完整版外，插件都可[按需安装](#安装和更新插件)。
+
+### 首次启动与安装帮助
+
+在欢迎页用 `Tab` 和 `Enter` 选择「简体中文」并打开项目。Vimber 会检测 tmux 和本机 Agent CLI。若没找到 CLI，在同一系统的终端里安装并登录一个，再选「重新检测」。也可以选「复制 AI 配置提示词」。
+
+如果[下载页](https://github.com/newObjectccc/vimber/releases)只有 **Source code**，可以等安装包发布，或[从源码构建](#从源码构建)。
 
 <details>
 <summary><strong>让自己的 AI 帮忙安装，复制这段提示词</strong></summary>
 
 ```text
-请帮我在 Mac 上安装 Vimber。先检查芯片、macOS 和 Safari 版本，以及是否已安装。
-仅在 Apple 芯片 Mac 上继续，核对发行说明的系统要求。Safari 低于 16.4 时提示更新。
-不要预装开发工具或可选软件。
-只从 https://github.com/newObjectccc/vimber/releases 选最新正式版的
-Vimber-<版本>-full-arm64.zip 和同版 SHA256SUMS.txt。
-核对摘要，解压后检查 Developer ID 签名和 macOS 安全评估。
-没有公开包、无权访问或校验失败就停下告诉我。不要绕过系统安全检查。
-安装或替换前问我，保留 ~/.vim-canvas/。完整版随附 tmux。
-优先用我已有的 Agent CLI。缺少时先问我用哪个，由我自己登录。
-最后带我用 :add 添加项目、按 o 创建会话、用 :plugins 核对两个插件。
+请帮我安装 Vimber。先只读检查系统、架构、已装版本和下列条件。
+只使用 https://github.com/newObjectccc/vimber/releases 最新稳定版的完整安装包和同版 SHA256SUMS.txt。
+Apple 芯片 Mac 选 -full-arm64.zip，Intel 选 -x86_64.zip。检查 macOS 11+、Safari 16.4+、Developer ID 和 Gatekeeper。
+Linux 选对应架构的 .deb、.rpm 或 .tar.gz，确认有图形桌面、WebKitGTK 4.1、OpenSSL 3 和 tmux 3.2+。
+Windows 请检查 WSL 2、WSLg 和默认 Ubuntu 24.04+ 或 Debian 12+ 的架构，选择对应 -windows-wsl2- 架构的 ZIP。
+下载后核对文件名和 SHA-256。缺包、私有、条件不满足或校验失败就停下，说明原因。保留系统安全设置。
+安装、替换、提权或改变 WSL 配置前先问我。保留 ~/.vim-canvas/，跳过开发工具和可选项。
+优先使用已有 Agent CLI。没有时让我选择，登录由我自己完成。Windows 上所有工具装在同一个 WSL 发行版里。
+带我用 :add 添加项目，按 o 新建会话，打开 :plugins 检查或安装插件。
 ```
 
 </details>
@@ -83,9 +97,9 @@ Vimber-<版本>-full-arm64.zip 和同版 SHA256SUMS.txt。
 <details>
 <summary>精简版、开发工具与升级</summary>
 
-- `Vimber-<版本>-arm64.zip` 适合已有 tmux、想自己挑插件的用户。
+- Mac 上已有 tmux、想自己挑插件时，Apple 芯片选 `-arm64.zip`，Intel 选 `-x86_64.zip`。
 - `Vimber-Plugin-Kit-<版本>.zip` 是插件开发工具，使用 Node.js 22，不含桌面应用。
-- 升级时先退出 Vimber，再替换应用，保留 `~/.vim-canvas/`。自己安装的插件和锁定的版本优先。
+- 升级时先退出 Vimber，保留 `~/.vim-canvas/`。DEB、RPM 和 WSL 用户按原步骤安装新版，Mac 和 Linux 压缩包用户替换应用。自己安装的插件和锁定的版本优先。
 - 输入 `:language zh-CN` 切换中文，`:language en` 切回英文。新版插件跟随[桌面语言](guides/zh/start.md#language)。
 
 </details>
@@ -104,13 +118,13 @@ Vimber-<版本>-full-arm64.zip 和同版 SHA256SUMS.txt。
 2. 按 `⌘;` 回画布，用 `h j k l` 选卡，`Enter` 只读浏览，`i` 进入终端，`Shift Z` 原地放大。按 `?` 查看当前键位。
 3. 用 `⌘K` 跨项目搜索，或用 `]a` 跳到下一个待处理的会话。Codex 可以边运行边等你回答，同时出现在「待处理」和「进行中」。进入终端后按 `Shift ←` 回答排队的问题。
 
-一张卡片跑测试时，你可以在另一张卡片里回消息。只要 Mac 保持运行，退出再打开 Vimber，选中原卡片按 `i` 就能[接回原来的 tmux 会话](guides/zh/start.md#resume)。
+一张卡片跑测试时，你可以在另一张卡片里回消息。只要系统和 tmux 仍在运行，退出再打开 Vimber，选中原卡片按 `i` 就能[接回原来的 tmux 会话](guides/zh/start.md#resume)。
 
 **查看新回复。** 点顶部的[「未读」](guides/zh/start.md#unread)，或用 `]u` 和 `[u` 跨项目跳转。仅选中卡片会保留未读，按 `Enter` 查看或按 `i` 成功接入后标为已读。
 
 ## 在终端旁验收结果
 
-在桌面端**任意 Agent 里按 `⌘P`**，选中最近的本地 HTML 报告，或从 Mac 选择文件。按 `⌘Enter` 展开，`⌘I` 回终端边看边追问。预览默认关闭脚本。[查看操作与文件限制](guides/zh/keys.md#reports)
+在桌面端**任意 Agent 里按 `⌘P`**，选中最近的本地 HTML 报告，或从本地选择文件。按 `⌘Enter` 展开，`⌘I` 回终端边看边追问。预览默认关闭脚本。[查看操作与文件限制](guides/zh/keys.md#reports)
 
 [![同一个窗口里，左边是自定义 CLI 的检查结果，右边是对应的本地 HTML 报告。](docs/media/report-zh-CN.webp)](guides/zh/keys.md#reports)
 
@@ -219,7 +233,7 @@ node plugins/check.mjs my-counter.vimber
 
 ## 从源码构建
 
-在 Apple 芯片 Mac 上准备 Xcode 命令行工具、Node.js 22.14 或更新的 22.x（含 npm）、稳定版 Rust 和 Cargo（当前锁定依赖要求 Rust 至少 1.97）。首次构建需要下载依赖，Tauri CLI 随项目安装。运行会话时另需 tmux 和一个 Agent CLI。在仓库根目录执行以下命令。
+Linux 和 Windows 请看[在 Linux 或 WSL 2 中构建](guides/zh/start.md#linux-build)。在 Mac 上准备 Xcode 命令行工具、Node.js 22.14 或更新的 22.x（含 npm）、稳定版 Rust 和 Cargo（当前锁定依赖要求 Rust 至少 1.97）。首次构建需要下载依赖，Tauri CLI 随项目安装。运行会话时另需 tmux 和一个 Agent CLI。在仓库根目录执行以下命令。
 
 ```sh
 cd app

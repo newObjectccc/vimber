@@ -1,12 +1,85 @@
-# Start on a Mac
+# Install Vimber and start a session
 
-On an Apple silicon Mac, start with Vimber Full and one agent CLI you are signed in to. Open a project, start your first session and reconnect to the same terminal using the keyboard.
+For Vimber 0.2.7, choose [Linux](#linux), [Windows with WSL 2](#windows) or [macOS](#requirements). On a new machine, prepare one agent CLI and sign in. You can also copy the [AI setup prompt](#ai). Get the file for your platform and `SHA256SUMS.txt` from the same stable [GitHub release](https://github.com/newObjectccc/vimber/releases). If an asset is missing, use the source instructions or wait for a release. Use the filename you downloaded in place of the examples below.
+
+<a id="linux"></a>
+
+## Linux desktop
+
+Use a graphical session (X11 or Wayland) and a 64-bit glibc distribution. The preview packages target Debian 12+, Ubuntu 24.04+, Fedora 44 and current Arch. Check `uname -m`. Choose `amd64` for `x86_64` and `arm64` for `aarch64`. There is no 32-bit or musl package.
+
+**Ubuntu or Debian.** In the download folder, check that the exact DEB shows `OK` before installing it. Stop if verification fails or no matching file was checked. The package manager installs the runtime and tmux.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo apt install ./Vimber-0.2.7-linux-amd64.deb
+vimber
+```
+
+**Fedora 44.** Check that the RPM shows `OK`, then install and launch.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo dnf install ./Vimber-0.2.7-linux-amd64.rpm
+vimber
+```
+
+**Arch Linux.** Confirm the archive digest before extracting into an empty directory. Run the program as your normal user. If `openssl` already supplies `libssl.so.3`, omit `openssl-3`. With OpenSSL 4, install the compatibility package as shown.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo pacman -S --needed webkit2gtk-4.1 gtk3 openssl-3 ca-certificates tmux procps-ng git jq xdg-utils libsecret openbsd-netcat xclip wl-clipboard
+tar -xzf Vimber-0.2.7-linux-amd64.tar.gz
+./Vimber/vimber
+```
+
+| Task | Linux and WSL dependencies |
+| --- | --- |
+| Start the app | GTK 3, WebKitGTK 4.1, OpenSSL 3, system CA certificates and a writable home directory. The packages use glibc 2.34+ symbols. Use a current kernel with `openat2` (Linux 5.6+) for local previews. |
+| Run or reconnect | Required for sessions — tmux 3.2+, a login shell, standard process tools (`procps`) and a configured agent CLI. Check `tmux -V` and the CLI from the same shell. |
+| Optional features | Git for reviews, `jq` for hook payloads, `nc` for local callbacks, `xdg-open` for external links. The packages install these helpers. |
+| Desktop integration | `wl-copy` (Wayland) or `xclip` (X11) for tmux copy mode. Saved tokens need `secret-tool` and a running, unlocked D-Bus Secret Service such as GNOME Keyring. Install CJK fonts if Chinese text shows boxes. |
+| Optional tools | Install Neovim for editing, Yazi for browsing and [signed plugins](workflows.md#drivers) from `:plugins`. No compiler is needed to use these packages. |
+
+The Linux and Windows packages are standalone. Read `⌘` as `Ctrl+Alt` in this guide. Use `Ctrl+Alt+;` for the canvas, `Ctrl+Alt+K` for search and `Ctrl+Shift+C` / `Ctrl+Shift+V` for terminal copy and paste. Keep `Ctrl+C` for interrupting the CLI. [Start your first session](#session) or [build from source](#linux-build).
+
+**Test coverage.** Debian 12 on x86_64 and ARM64, plus x86_64 Ubuntu 24.04, Fedora 44 and Arch, were exercised in isolated Linux environments with X11. Debian 12 ARM64 also passed a session and reconnect test under a nested Weston Wayland compositor. Physical desktops, other versions and Pocket pairing on Linux still need testing.
+
+<a id="windows"></a>
+
+## Windows with WSL 2
+
+Vimber runs as a Linux GUI app in [WSL 2 with WSLg](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps). Use Windows 11 or Windows 10 build 19044+ and an updated graphics driver. WSL 1 and a native Windows EXE are unsupported. Windows GUI integration is still awaiting a real-device test.
+
+1. If you already use WSL, check `wsl --list --verbose` in PowerShell. The default distribution marked `*` must be Ubuntu 24.04+ or Debian 12+, on version 2. Run `wsl --update` if needed.
+2. On a fresh PC, open PowerShell as administrator, run the command below, restart if asked and create a normal Linux user with sudo access.
+
+```powershell
+wsl --install -d Ubuntu-24.04
+```
+
+Back in a regular PowerShell window, run `wsl --exec dpkg --print-architecture`. Download the corresponding `-windows-wsl2-amd64.zip` or `-windows-wsl2-arm64.zip`. Compare the following output with the exact entry in `SHA256SUMS.txt`.
+
+```powershell
+Get-FileHash .\Vimber-0.2.7-windows-wsl2-amd64.zip -Algorithm SHA256
+```
+
+Extract **all** files to a local drive. Double-click `Install-Vimber.cmd`. It checks the WSLg display, distribution, architecture and bundled DEB checksum, then uses APT. Enter your **Linux** password at the sudo prompt. On success open Vimber from Start or run `wsl --exec vimber`.
+
+To use a different installed distribution without changing the default, open PowerShell in the extracted folder. Substitute the name shown by `wsl --list --verbose` in both commands.
+
+```powershell
+wsl -d Ubuntu-24.04 --exec bash ./Install-Vimber.sh
+wsl -d Ubuntu-24.04 --exec vimber
+```
+
+Keep CLI logins, Git, tmux and project files together in that distribution, for example in `~/projects`. Use Linux paths in `:add`. WSLg may lack an unlocked Secret Service for saved tokens. Closing Vimber keeps live sessions while tmux runs. Shutting down WSL or rebooting Windows ends those processes. [See dependencies and keys](#linux).
 
 <a id="requirements"></a>
 
 ## Check your Mac and required tools
 
-**Vimber 0.2.7 for desktop supports Apple silicon Macs (arm64) only.** Intel Macs, Windows, WSL and Linux are unsupported. Check the chip and macOS version in About This Mac, then choose About Safari in the Safari menu. These read-only commands show the same information in Terminal.
+Apple silicon Macs can use Full or Standalone. Intel Macs use Standalone. Check the chip and macOS version in About This Mac, then choose About Safari in the Safari menu. These read-only commands show the same information in Terminal.
 
 ```sh
 sw_vers -productVersion
@@ -14,7 +87,7 @@ sw_vers -productVersion
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Safari.app/Contents/Info.plist
 ```
 
-1. The first line shows macOS. Both arm64 packages have a native deployment target of **macOS 11.0**. That number alone cannot guarantee every feature works on older systems.
+1. The first line shows macOS. Both Mac architectures have a native deployment target of **macOS 11.0**. That number alone cannot guarantee every feature works on older systems.
 2. The second line should be `1` on Apple silicon. If it differs or the property is missing, double-check the chip in About This Mac.
 3. The third line shows Safari. Vimber uses the system WKWebView and targets Safari 16. Recognizing issue IDs in briefings and some Vim searches also need [regular expression lookbehind introduced in Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/). Use Software Update to get Safari 16.4 or later. Testing used macOS 26.5.2 and Safari 26.5.2. Earlier versions have not been verified individually.
 
@@ -36,14 +109,15 @@ SQLite ships with the app. Homebrew is one way to install additional tools. Foll
 
 <a id="archives"></a>
 
-## Download and open Vimber
+## Download and open Vimber on a Mac
 
-Under **Assets** on a stable [GitHub Release](https://github.com/newObjectccc/vimber/releases), look for the file ending in `-full-arm64.zip`. If you see only **Source code**, wait for a desktop package or [build from source](#build).
+Under **Assets** on a stable [GitHub Release](https://github.com/newObjectccc/vimber/releases), match the ZIP to your Mac. If you see only **Source code**, wait for a desktop package or [build from source](#build).
 
 | Download | When to choose it |
 | --- | --- |
 | `Vimber-<version>-full-arm64.zip` | **Recommended.** Includes tmux, Work Station and Codediff |
 | `Vimber-<version>-arm64.zip` | You have tmux and want to [choose your plugins](workflows.md#drivers) |
+| `Vimber-<version>-x86_64.zip` | Intel Mac preview. Provide your own tmux. Tested under Rosetta only. |
 | `Vimber-Plugin-Kit-<version>.zip` | Node.js tools and samples for [plugin authors](plugins.md), no desktop app |
 
 Download the ZIP and `SHA256SUMS.txt` from the same release. In the download directory, substitute the actual filename and compare the full digest with the entry for that exact file.
@@ -61,23 +135,22 @@ If the digest matches, unzip the archive, move `Vimber.app` into Applications an
 Copy this prompt to your assistant. Sign in yourself when prompted.
 
 ```text
-Help me install Vimber on my Mac. Check the chip, macOS and Safari versions and any existing copy.
-Only proceed on Apple silicon. Check the release requirements. Recommend updating Safari if below 16.4.
-Skip developer and optional tools.
-Use only the latest stable release at https://github.com/newObjectccc/vimber/releases
-and its Vimber-<version>-full-arm64.zip and SHA256SUMS.txt.
-Check the digest, then verify the extracted app’s Developer ID and Gatekeeper assessment.
-Stop if the release is unavailable, private or fails verification. Keep Mac security on.
-Ask before installing or replacing anything. Preserve ~/.vim-canvas/. Full includes tmux.
-Use my existing agent CLI. If missing, ask which I want. Leave sign-in to me.
-Guide me through :add, starting a session with o, and checking both plugins in :plugins.
+Help me install Vimber. First check the OS, architecture, installed version and prerequisites without changing anything.
+Use only matching assets and SHA256SUMS.txt from the latest stable release at https://github.com/newObjectccc/vimber/releases
+On Apple silicon choose -full-arm64.zip, on Intel Mac -x86_64.zip. Check macOS 11+, Safari 16.4+, Developer ID and Gatekeeper.
+On Linux choose the matching .deb, .rpm or .tar.gz. Check for a GUI, WebKitGTK 4.1, OpenSSL 3 and tmux 3.2+.
+On Windows check WSL 2, WSLg and the architecture of the default Ubuntu 24.04+ or Debian 12+ distro. Use its -windows-wsl2- ZIP.
+Verify the exact filename and SHA-256. Stop and explain if private, unavailable, incompatible or unverified. Keep system protections on.
+Ask before installing, replacing, elevating or changing WSL. Preserve ~/.vim-canvas/. Skip developer and optional tools.
+Use an existing agent CLI or ask which one I want. Leave sign-in to me. On Windows use the same WSL distro throughout.
+Help me add a project with :add, start a session with o and check or install plugins in :plugins.
 ```
 
 <a id="tools"></a>
 
 ## Prepare one agent CLI
 
-Use `Tab` to move and `Enter` to select on the welcome screen. If both tmux and an agent CLI are detected, [add a project](#session). Full uses your existing tmux when available and falls back to its bundled copy. For a standalone or source build, install tmux yourself, for example with `brew install tmux`.
+Use `Tab` to move and `Enter` to select on the welcome screen. If both tmux and an agent CLI are detected, [add a project](#session). Full uses your existing tmux when available and falls back to its bundled copy. On a Mac with a standalone or source build, install tmux yourself, for example with `brew install tmux`.
 
 If no CLI is found, choose **Copy setup prompt for AI** for help. Or install one CLI and sign in from your usual terminal, then choose **Rescan** in Vimber. To check for Codex, for example, run the following commands.
 
@@ -133,15 +206,33 @@ To review a result alongside the terminal, [open a local HTML report](keys.md#re
 
 ## Pick up where you left off
 
-Close and reopen Vimber. Select the same card and press `i`. Vimber keeps live sessions in its own tmux server. While the Mac is running, disconnecting the app leaves the terminal process running.
+Close and reopen Vimber. Select the same card and press `i`. Vimber keeps live sessions in its own tmux server. While the host and tmux are running, disconnecting the app leaves the terminal process running.
 
 An exited process is different. Vimber checks the saved session ID, project and available local history for supported CLIs. A resumed conversation cannot restore unsaved process state. Use `Enter` to inspect the preview before deciding to resume.
 
+<a id="linux-build"></a>
+
+## Build on Linux or in WSL 2
+
+For Debian 12 or Ubuntu 24.04, start in the repository root inside Linux. Use Node.js 22.14 or a later 22.x with npm, stable Rust 1.97+ and Cargo. The first build downloads dependencies. These commands create a DEB for the machine running the build.
+
+```sh
+sudo apt update
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev git
+cd app
+npm ci --ignore-scripts
+npm run tauri -- build --bundles deb -- --locked
+sudo apt install ./src-tauri/target/release/bundle/deb/Vimber_0.2.6_$(dpkg --print-architecture).deb
+vimber
+```
+
+With the development libraries installed, `npm run tauri -- dev` also starts a development window. [Packaging instructions](https://github.com/newObjectccc/vimber/blob/main/RELEASING.md) cover RPM, tar archives and Windows ZIPs.
+
 <a id="build"></a>
 
-## Build from source
+## Build from source on a Mac
 
-Build on an Apple silicon Mac. Skip this section if you downloaded the app.
+Build on a Mac. Skip this section if you downloaded the app.
 
 - **Frontend and build commands** need Node.js 22.14 or a newer 22.x with npm. `npm ci` installs Vite and the Tauri CLI from the lockfile. You can skip global installs. A first build normally downloads npm packages and Rust dependencies.
 - **Native builds** need Xcode Command Line Tools and stable Rust with Cargo. The locked `cargo-platform` 0.3.5 requires Rust 1.97+. This build used Node.js 22.20.0, npm 10.9.3 and Rust 1.101.0.

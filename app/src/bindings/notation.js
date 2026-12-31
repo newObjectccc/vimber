@@ -1,4 +1,5 @@
 import { tr } from '../i18n.js';
+import { linuxDesktop } from '../platform.js';
 // A stroke is a printable character, a DOM key name or a canonical chord.
 // Keep these independent of display glyphs, KeyboardEvent.code and user text.
 const names = {
@@ -126,7 +127,7 @@ export function display(keys) {
 export function ariaKeys(keys) {
   if (!keys || keys.length !== 1) return null;
   const { mods, key } = parts(keys[0]);
-  const mod = { C:'Control', D:'Meta', A:'Alt', S:'Shift' };
+  const mod = { C:'Control', D: linuxDesktop ? 'Control+Alt' : 'Meta', A:'Alt', S:'Shift' };
   const rows = mods.map(m => mod[m]);
   if (/^[A-Z]$/.test(key)) rows.push('Shift');
   return [...rows, key === ' ' ? 'Space' : key].join('+');

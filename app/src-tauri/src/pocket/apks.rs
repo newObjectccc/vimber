@@ -10,8 +10,8 @@ use regex::Regex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::fs::{File, Metadata, OpenOptions};
-use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
+use std::fs::{File, Metadata};
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -93,14 +93,9 @@ fn project_file(root: &Path, value: &str) -> Option<PathBuf> {
     Some(root.join(relative))
 }
 
-// macOS checks every path component in the same open. O_NONBLOCK also keeps
-// a named pipe posing as an APK from blocking the history reader.
+// Enforce the same atomic no-symlink, regular-file check as HTML previews.
 fn open(path: &Path) -> Option<(File, Metadata)> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
-        .open(path)
-        .ok()?;
+    let file = crate::preview::open_local(path)?;
     let meta = file.metadata().ok()?;
     (meta.is_file() && meta.nlink() == 1).then_some((file, meta))
 }

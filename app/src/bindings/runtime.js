@@ -2,18 +2,19 @@ import { tr, language } from '../i18n.js';
 import { catalog } from './catalog.js';
 import { compile, defaultMap, isMap, keyFile, mapTemplate, parseMaps, resolve, suggestions } from './map.js';
 import { display, displayStroke, eventStroke } from './notation.js';
+import { commandAlias, keyLabel, linuxDesktop } from '../platform.js';
 
 // Live ES binding shared by host-owned labels. Replacing the whole map keeps
 // help, prefix suggestions and event dispatch on the same successful revision.
 export let keymap = defaultMap();
-export const shortcut = (id, all = false, empty = tr('Unbound')) => keymap.label(id,all,empty);
+export const shortcut = (id, all = false, empty = tr('Unbound')) => keyLabel(keymap.label(id,all,empty));
 export function keyHint(id, fallback, all = false) {
   const row = keymap.byId.get(id);
-  return row && (row.input || keymap.inputs.has('mapleader') && row.value.includes('<Leader>')) ? shortcut(id,all) : fallback;
+  return row && (row.input || keymap.inputs.has('mapleader') && row.value.includes('<Leader>')) ? shortcut(id,all) : keyLabel(fallback);
 }
 export const originalLabel = (scope, label) => {
   const row = keymap.original(scope,label);
-  return row ? keyHint(row.id, label) : label;
+  return row ? keyHint(row.id, label) : keyLabel(label);
 };
 
 export function createBindings() {
@@ -67,6 +68,14 @@ export function createBindings() {
     if (before.length && token === 'Escape') return { cancel:true };
     const buffer = [...before,token];
     let result = resolve(keymap,scope,buffer,recording);
+    // Explicit Ctrl+Alt maps win. Unhandled keys still reach the terminal
+    // as their original DOM events, without injecting synthetic text.
+    const alias = !result && commandAlias(e) && token.startsWith('C-A-')
+      ? token.replace(/^C-A-/, 'D-') : null;
+    if (alias) {
+      result = resolve(keymap,scope,[...before,alias],recording);
+      if (result) buffer[buffer.length - 1] = token = alias;
+    }
     // Some Chinese layouts report a full-width comma or space even outside
     // text fields. An explicit binding for that character still wins.
     if (!result && navigation && (token === tr(', ') || token === '　')) {
@@ -77,7 +86,7 @@ export function createBindings() {
     if (!result && before.length) {
       // A global chord can interrupt a partial motion. An unmatched ordinary
       // suffix must not turn into a different (possibly destructive) command.
-      const solo = resolve(keymap,scope,[token]);
+      const solo = resolve(keymap,scope,[token]) || (alias && resolve(keymap,scope,[alias]));
       if (solo?.row?.id.startsWith('app.')) result = solo;
       else if (scope === 'agent' && before.length === 1 && before[0] === 'C-\\')
         return { replay:true, token, result:solo?.row ? solo : null };
@@ -99,6 +108,11 @@ export function createBindings() {
 // These are display groups, not keys like "hjkl" in the user's configuration.
 // Preserve untouched guides (including external programs' native bindings).
 export function guideLabels(scope, hints) {
+  const labels = customizedLabels(scope, hints);
+  return linuxDesktop ? labels.map(([key, title]) => [keyLabel(key), keyLabel(title)]) : labels;
+}
+
+function customizedLabels(scope, hints) {
   if (!keymap.inputs.size) return hints;
   const one = part => {
     if (part === 'Space' && ['canvas','side','today','inbox','handoff','plugin'].includes(scope))
@@ -120,4 +134,4 @@ export function guideLabels(scope, hints) {
 }
 
 export const bindingText = (row, factory = false) =>
-  (factory ? row.defaults : row.keys).map(display).join(' / ') || tr('Unbound');
+  keyLabel((factory ? row.defaults : row.keys).map(display).join(' / ')) || tr('Unbound');

@@ -1,8 +1,8 @@
 # Vimber desktop guide
 
-[简体中文](README.zh-CN.md) · [System requirements](../guides/en/start.md#requirements) · [Pocket](pocket/README.md) · [Themes](THEMES.md) · [MCP](MCP.md) · [Plugins](plugins/README.md)
+[简体中文](README.zh-CN.md) · [System requirements](../guides/en/start.md) · [Pocket](pocket/README.md) · [Themes](THEMES.md) · [MCP](MCP.md) · [Plugins](plugins/README.md)
 
-Vimber is a macOS canvas for agent sessions. The sidebar lists projects. Each canvas can hold active terminals, pending tasks, personal notes and shared Markdown. Sessions use tmux so you can work on one card while others continue running.
+Vimber is a canvas for agent sessions on macOS, Linux and Windows via WSL 2. The sidebar lists projects. Each canvas can hold active terminals, pending tasks, personal notes and shared Markdown. Sessions use tmux so you can work on one card while others continue running.
 
 ## Choose your language
 
@@ -14,13 +14,13 @@ Titles, drafts, documents, paths, commands, Git output, tickets and CLI messages
 
 ## Install, build and upgrade
 
-[Download Vimber Full and set up your first session](../guides/en/start.md) · [Install and update plugins](../guides/en/workflows.md#drivers)
+[Choose a desktop package and set up your first session](../guides/en/start.md) · [Install and update plugins](../guides/en/workflows.md#drivers)
 
 Vimber and Pocket keep their existing application identifiers and pairing records. The Mac profile defaults to `~/.vim-canvas/`. After moving the app update any hard-coded executable paths in MCP client settings. Quit the running app normally before replacing it.
 
-The desktop app supports Apple silicon Macs only. Full includes tmux. Install tmux separately for Standalone or the default source build. To run an agent, put one CLI on your login shell’s `PATH` and complete its login and initial workspace confirmation in Terminal.
+On Apple silicon, Full includes tmux. Install tmux separately for a standalone Mac build (Intel or Apple silicon). [Linux](../guides/en/start.md#linux) and [WSL 2 with WSLg](../guides/en/start.md#windows) use tmux 3.2+ in the same distribution. Replace `⌘` below with `Ctrl+Alt` on those platforms. To run an agent, put one CLI on your login shell’s `PATH` and complete its login and initial workspace confirmation in Terminal.
 
-For a source build, install Xcode Command Line Tools, Node.js 22.14 or a newer 22.x with npm, and stable Rust with Cargo (the locked dependencies require Rust 1.97+).
+For Linux or WSL see [Build on Linux](../guides/en/start.md#linux-build). For a Mac source build, install Xcode Command Line Tools, Node.js 22.14 or a newer 22.x with npm, and stable Rust with Cargo (the locked dependencies require Rust 1.97+).
 
 ```sh
 cd app

@@ -1,3 +1,4 @@
+import { commandKey } from './platform.js';
 import { tr } from './i18n.js';
 import { invoke } from '@tauri-apps/api/core';
 import { esc } from './ansi.js';
@@ -77,9 +78,9 @@ export function reviewSender({
           index = Math.max(0, index - 1);
           paint();
         } else if (e.key === ' ') toggle(index);
-        else if (e.metaKey && e.code === 'KeyY') copy();
-        else if (e.metaKey && e.code === 'KeyC') return false;
-        else if (e.key === 'Enter' && e.metaKey && !e.repeat) submit();
+        else if (commandKey(e) && e.code === 'KeyY') copy();
+        else if (commandKey(e) && e.code === 'KeyC') return false;
+        else if (e.key === 'Enter' && commandKey(e) && !e.repeat) submit();
         else if (e.key === 'Enter' && done) cancel();
         else if (['PageUp', 'PageDown'].includes(e.key))
           body.scrollBy(0, (e.key === 'PageUp' ? -1 : 1) * body.clientHeight * 0.8);

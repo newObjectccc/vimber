@@ -39,9 +39,12 @@ pub fn pocket_load(app: State<'_, App>) -> Result<Option<String>, String> {
     #[cfg(feature = "e2e")]
     return Ok(TEST_STORE.lock().unwrap().clone());
     #[cfg(not(feature = "e2e"))]
-    match security_framework::passwords::get_generic_password(&service(_core), "paired-devices") {
+    match crate::credentials::read(&service(_core), "paired-devices") {
         Ok(v) => Ok(Some(String::from_utf8(v).map_err(|_| crate::language::text("Unreadable pairing record", "配对记录不可读"))?)),
-        Err(e) if e.code() == -25300 => Ok(None),
+        Err(crate::credentials::Error::Missing) => Ok(None),
+        #[cfg(target_os = "linux")]
+        Err(_) => Err(crate::credentials::locked().into()),
+        #[cfg(target_os = "macos")]
         Err(_) => Err(crate::language::text("Can’t read pairing details. Unlock Mac Keychain and retry.", "无法读取配对信息，请解锁 Mac 钥匙串后重试").into()),
     }
 }
@@ -58,12 +61,17 @@ pub fn pocket_save(app: State<'_, App>, value: String) -> Result<(), String> {
         Ok(())
     }
     #[cfg(not(feature = "e2e"))]
-    security_framework::passwords::set_generic_password(
+    crate::credentials::write(
         &service(_core),
         "paired-devices",
         value.as_bytes(),
     )
-    .map_err(|_| crate::language::text("Couldn’t write to Keychain. Unlock Mac Keychain first.", "钥匙串写入失败，请先解锁 Mac 钥匙串").into())
+    .map_err(|_| {
+        #[cfg(target_os = "linux")]
+        return crate::credentials::locked().into();
+        #[cfg(target_os = "macos")]
+        crate::language::text("Couldn’t write to Keychain. Unlock Mac Keychain first.", "钥匙串写入失败，请先解锁 Mac 钥匙串").into()
+    })
 }
 
 pub(super) fn binding(core: &Core, item: &Item) -> Result<Run, String> {

@@ -29,11 +29,12 @@ set -g "update-environment[105]" HTTPS_PROXY
 set -g "update-environment[106]" ALL_PROXY
 set -g "update-environment[107]" NO_PROXY
 set -g extended-keys on
-set -g extended-keys-format csi-u
+# tmux 3.2–3.4 use their default extended-key format.
+set -gq extended-keys-format csi-u
 set -g escape-time 10
 set -g history-limit 20000
 set -g focus-events on
-set -g allow-passthrough on
+set -gq allow-passthrough on
 set -g remain-on-exit on
 set -g window-size latest
 set -g set-clipboard on
@@ -43,6 +44,17 @@ bind -T copy-mode-vi y send -X copy-pipe-and-cancel pbcopy
 bind -T copy-mode-vi MouseDragEnd1Pane send -X copy-pipe-and-cancel pbcopy
 bind -T copy-mode-vi Escape send -X cancel
 "#;
+
+fn config() -> String {
+    #[cfg(target_os = "linux")]
+    {
+        // tmux starts the pipe inside the session. Resolve the display there
+        // so reconnecting a Wayland or X11 desktop keeps copy mode useful.
+        CONFIG.replace("pbcopy", r#"'if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null; then wl-copy; else xclip -selection clipboard -in >/dev/null; fi'"#)
+    }
+    #[cfg(target_os = "macos")]
+    { CONFIG.to_owned() }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum PaneState {
@@ -58,6 +70,7 @@ pub struct Tmux {
 
 // Only look for an embedded executable inside the running app. Never run a
 // file from a neighboring checkout, the data directory or a plugin package.
+#[cfg(any(target_os = "macos", test))]
 fn bundled_tmux(exe: &Path) -> Option<PathBuf> {
     let macos = exe.parent()?;
     if !macos.ends_with("Contents/MacOS") {
@@ -74,7 +87,7 @@ fn bundled_tmux(exe: &Path) -> Option<PathBuf> {
 impl Tmux {
     pub fn new(home: &Path) -> Self {
         let conf = home.join("tmux.conf");
-        let _ = fs::write(&conf, CONFIG);
+        let _ = fs::write(&conf, config());
         let socket = std::env::var("VIM_CANVAS_SOCKET").unwrap_or_else(|_| "vimcanvas".into());
         let tmux = Tmux { socket, conf };
         // A server left over from an earlier launch only read the file it started
@@ -84,10 +97,31 @@ impl Tmux {
     }
 
     pub fn bin() -> Result<PathBuf, String> {
+        #[cfg(target_os = "linux")]
+        return env::which("tmux").ok_or_else(|| crate::language::text(
+            "Install tmux 3.2 or newer with your Linux package manager, then reopen Vimber.",
+            "请先用 Linux 软件包管理器安装 tmux 3.2 或更新版本，再重新打开 Vimber。",
+        ).into());
         // Keep using the user's client for existing private tmux servers.
+        #[cfg(target_os = "macos")]
         env::which("tmux")
             .or_else(|| bundled_tmux(&std::env::current_exe().ok()?))
             .ok_or_else(|| crate::language::text("Install Vimber Full or run brew install tmux", "请使用 Vimber 完整版，或执行 brew install tmux").into())
+    }
+
+    // Probe on startup and explicit rescans, never for each polling command.
+    pub fn check() -> Result<(), String> {
+        let _path = Self::bin()?;
+        #[cfg(target_os = "linux")]
+        if !env::output(Command::new(&_path).arg("-V"), 2)
+            .is_some_and(|out| compatible(&String::from_utf8_lossy(&out)))
+        {
+            return Err(crate::language::text(
+                "Vimber requires tmux 3.2 or newer. Update tmux, then rescan.",
+                "Vimber 需要 tmux 3.2 或更新版本。请更新 tmux 后重新检测。",
+            ).into());
+        }
+        Ok(())
     }
 
     pub fn base_args(&self) -> Vec<String> {
@@ -218,6 +252,14 @@ impl Tmux {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn compatible(output: &str) -> bool {
+    let Some(version) = output.trim().strip_prefix("tmux ") else { return false };
+    let Some((major, minor)) = version.trim_start_matches("next-").split_once('.') else { return false };
+    let minor = minor.split(|c: char| !c.is_ascii_digit()).next().unwrap_or("");
+    matches!((major.parse::<u32>(), minor.parse::<u32>()), (Ok(a), Ok(b)) if (a, b) >= (3, 2))
+}
+
 /// The start time tells a process apart from a later one that reuses its pid.
 #[derive(Clone)]
 struct Process {
@@ -227,16 +269,21 @@ struct Process {
 }
 
 fn processes() -> Vec<Process> {
-    let Ok(out) = Command::new("/bin/ps").args(["-A", "-o", "pid=,ppid=,lstart="]).env("LC_ALL", "C").output() else {
+    let Ok(out) = Command::new("/bin/ps").args(["-A", "-o", "pid=,ppid=,stat=,lstart="]).env("LC_ALL", "C").output() else {
         return Vec::new();
     };
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
+            let pid = fields.next()?.parse().ok()?;
+            let parent = fields.next()?.parse().ok()?;
+            // A minimal Linux init may not reap a terminated orphan right
+            // away. It has already exited and cannot receive any signals.
+            if fields.next()?.starts_with('Z') { return None; }
             Some(Process {
-                pid: fields.next()?.parse().ok()?,
-                parent: fields.next()?.parse().ok()?,
+                pid,
+                parent,
                 started: fields.collect::<Vec<_>>().join(" "),
             })
         })
@@ -285,6 +332,16 @@ fn reap(started: Vec<Process>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tmux_version_recognizes_distribution_releases() {
+        for v in ["tmux 3.2", "tmux 3.3a\n", "tmux next-3.8", "tmux 4.0"] {
+            assert!(compatible(v));
+        }
+        for v in ["", "tmux 2.9", "tmux 3.1c", "tmux 3.x", "other 3.5"] {
+            assert!(!compatible(v));
+        }
+    }
 
     #[test]
     fn embedded_client_is_only_a_regular_executable_in_the_app() {
@@ -342,7 +399,7 @@ mod tests {
                 .success()
         };
         assert!(launch("old", &[("HTTPS_PROXY", "old")]));
-        fs::write(&tmux.conf, CONFIG).unwrap();
+        fs::write(&tmux.conf, config()).unwrap();
         for _ in 0..2 {
             tmux.run(&["source-file", tmux.conf.to_str().unwrap()]).unwrap();
         }
@@ -389,7 +446,7 @@ mod tests {
         let home = std::env::temp_dir().join(format!("vc-tmux-test-{id}"));
         fs::create_dir_all(&home).unwrap();
         let tmux = Tmux { socket: format!("vc-test-{id}"), conf: home.join("tmux.conf") };
-        fs::write(&tmux.conf, CONFIG).unwrap();
+        fs::write(&tmux.conf, config()).unwrap();
 
         // Stands in for an editor whose language server forked a worker.
         let worker = |name: &str| {

@@ -7,6 +7,7 @@ import { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { PALETTE } from './ansi.js';
 import { mountAgentPreview } from './agent-html.js';
+import { linuxDesktop } from './platform.js';
 import '@xterm/xterm/css/xterm.css';
 import './codex-preview.css';
 import './agent-html.css';
@@ -128,6 +129,19 @@ export class TerminalView {
     term.onBinary(data => this.client !== null && invoke('pty_write_binary', { client: this.client, data: [...data].map(c => c.charCodeAt(0) & 255) }));
     term.onResize(() => this.client !== null && invoke('pty_resize', { client: this.client, ...this.size() }));
 
+    // WebKitGTK can present an empty WebGL frame while the new view opens,
+    // even after xterm has parsed the pane. Repaint once after the first
+    // visible output, ignoring tmux's initial capability queries.
+    if (linuxDesktop && this.stopGpu) {
+      const first = term.onWriteParsed(() => {
+        if (this.term !== term || !this.text().trim()) return;
+        first.dispose();
+        setTimeout(() => {
+          if (this.term === term) term.refresh(0, term.rows - 1);
+        }, 350);
+      });
+    }
+
     const channel = new Channel();
     channel.onmessage = message => {
       if (generation !== this.generation) return;
@@ -184,7 +198,7 @@ export class TerminalView {
     this.host.replaceChildren();
   }
 
-  /** The visible buffer as text, for tests. */
+  /** The visible buffer as text. */
   text() {
     if (!this.term) return '';
     const buffer = this.term.buffer.active;

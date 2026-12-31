@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Check the mode in the lower left before pressing a key. `Space w` means Space, then a lowercase w. Uppercase letters use Shift. `⌘` means Command and `⌃` means Control.
+Check the mode in the lower left before pressing a key. `Space w` means Space, then a lowercase w. Uppercase letters use Shift. `⌃` means Control. For `⌘` press Command on a Mac or `Ctrl+Alt` on Linux and Windows with WSLg. In a terminal use `Ctrl+Shift+C` to copy, `Ctrl+Shift+V` to paste and `Ctrl+C` to interrupt.
 
 <a id="canvas"></a>
 

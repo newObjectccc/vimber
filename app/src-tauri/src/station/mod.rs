@@ -142,7 +142,11 @@ enum Operation {
 }
 
 fn open(path: &str) -> Result<(), String> {
-    let status = std::process::Command::new("/usr/bin/open")
+    #[cfg(target_os = "macos")]
+    const OPEN: &str = "/usr/bin/open";
+    #[cfg(target_os = "linux")]
+    const OPEN: &str = "/usr/bin/xdg-open";
+    let status = std::process::Command::new(OPEN)
         .arg(path)
         .status()
         .map_err(|_| crate::language::text("Couldn’t open automatically. Open manually.", "无法打开，请手动打开"))?;
@@ -317,19 +321,9 @@ pub(crate) fn handle(core: &crate::Core, request: Request) -> Result<Value, Stri
         Action { action } => return Ok(json!(workflow::action(home, action)?)),
         Prompt { id, review } => return Ok(json!(workflow::prompt(&conn, &id, review)?)),
         CopyPrompt { id, review } => {
-            use std::io::Write;
-            use std::process::{Command, Stdio};
             let text = workflow::prompt(&conn, &id, review)?;
             let err = crate::language::text("Couldn’t copy. Open the draft and copy it manually.", "无法复制，请查看草稿并手动复制");
-            let mut child = Command::new("/usr/bin/pbcopy")
-                .env("LC_CTYPE", "UTF-8")
-                .stdin(Stdio::piped())
-                .spawn()
-                .map_err(|_| err)?;
-            let wrote = child.stdin.take().ok_or(err)?.write_all(text.as_bytes());
-            if !child.wait().map_err(|_| err)?.success() || wrote.is_err() {
-                return Err(err.into());
-            }
+            crate::editing::clipboard_write(text).map_err(|_| err)?;
         }
         Preflight {
             workspace,

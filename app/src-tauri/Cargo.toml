@@ -29,6 +29,14 @@ dom_query = { version = "0.30", default-features = false }
 imagesize = { version = "0.15", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 url = "2.5"
 ureq = { version = "3.6", default-features = false, features = ["native-tls", "json"] }
+ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std"] }
+unicode-width = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder"] }
@@ -36,8 +44,6 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 # Test builds only: screenshots of the web view.
 block2 = { version = "0.6", optional = true }
 objc2-web-kit = { version = "0.3", optional = true, features = ["WKSnapshotConfiguration", "WKWebView", "block2", "objc2-app-kit"] }
-ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std"] }
-unicode-width = "0.2"
 
 [features]
 # Lets a test script drive the running app. Never enabled in the shipped build.

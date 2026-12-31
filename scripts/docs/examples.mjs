@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { runInNewContext } from 'node:vm'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { desktopFiles } from '../desktop-files.mjs'
 import { runtime } from '../macos-tmux.mjs'
 import { catalog } from '../../app/src/bindings/catalog.js'
 import { compile, keyFile, parseMaps, resolve } from '../../app/src/bindings/map.js'
@@ -28,7 +29,7 @@ function examples(name) {
     const readme = read(join(app, '..', lang === 'en' ? 'README.md' : 'README.zh-CN.md'))
     const prompt = prompts[0].text
     assert.ok(readme.includes('```text\n' + prompt + '```'), lang + ' setup prompt differs from README')
-    for (const term of ['https://github.com/newObjectccc/vimber/releases', '-full-arm64.zip', 'SHA256SUMS.txt', ':plugins'])
+    for (const term of ['https://github.com/newObjectccc/vimber/releases', '-full-arm64.zip', '-x86_64.zip', '.deb', '.rpm', '.tar.gz', '-windows-wsl2-', 'WSLg', 'SHA256SUMS.txt', ':plugins'])
       assert.ok(prompt.includes(term), 'missing ' + term)
     return all.filter(b => b.kind !== 'text')
   }
@@ -39,8 +40,13 @@ function examples(name) {
 
 // Keep copyable install examples aligned with the desktop release and both READMEs.
 const version = JSON.parse(read(join(app, 'package.json'))).version
-const archives = examples('start')('sh')
-const build = archives.find(block => block.includes('npm run tauri'))
+const start = examples('start')
+const archives = start('sh')
+const linux = desktopFiles(version, 'amd64')
+for (const file of [linux.deb, linux.rpm, linux.tar])
+  assert.ok(archives.some(block => block.includes(file)), 'missing Linux installation example for ' + file)
+assert.ok(start('powershell').some(block => block.includes(linux.windows)), 'missing Windows checksum example')
+const build = archives.find(block => block.includes('npm run tauri -- build --bundles app'))
 assert.ok(build, 'missing desktop build instructions')
 assert.ok(archives.some(block => block.includes('shasum -a 256 Vimber-' + version + '-full-arm64.zip')))
 const settings = examples('settings')
@@ -115,7 +121,8 @@ const mobile = [
   'Pocket ' + pocket.version, 'iOS ' + pocket.bundle.iOS.minimumSystemVersion,
   'iPadOS ' + pocket.bundle.iOS.minimumSystemVersion, 'API ' + pocket.bundle.android.minSdkVersion
 ]
-const desktop = ['Vimber ' + version, 'tmux', tmux.slice('tmux-'.length)]
+const desktop = ['Vimber ' + version, 'tmux', tmux.slice('tmux-'.length), 'WebKitGTK 4.1', 'Ubuntu 24.04',
+  'Debian 12', 'Fedora 44', 'Arch', 'WSL 2', 'WSLg', 'Ctrl+Alt+;', 'Ctrl+Alt+K', 'Install-Vimber.cmd']
 const relayNode = 'Node.js ' + relay.engines.node.replace(/^>=/, '') + '+'
 function checkRequirements(file, terms) {
   const text = read(join(app, '..', file))

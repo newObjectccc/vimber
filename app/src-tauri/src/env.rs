@@ -96,9 +96,17 @@ pub fn output(cmd: &mut Command, timeout_secs: u64) -> Option<Vec<u8>> {
 
 fn shell_env() -> HashMap<String, String> {
     const MARK: &[u8] = b"__VC_ENV__\0";
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| {
+        if cfg!(target_os = "macos") { "/bin/zsh" } else { "/bin/bash" }.into()
+    });
     let mut cmd = Command::new(&shell);
     cmd.env_clear();
+    #[cfg(target_os = "linux")]
+    for key in ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
+                "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS",
+                "DBUS_SESSION_BUS_ADDRESS", "WSL_DISTRO_NAME", "WSL_INTEROP", "WSLENV"] {
+        if let Some(value) = std::env::var_os(key) { cmd.env(key, value); }
+    }
     for key in ["HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "SSH_AUTH_SOCK"] {
         if let Ok(value) = std::env::var(key) {
             cmd.env(key, value);
@@ -120,6 +128,17 @@ fn shell_env() -> HashMap<String, String> {
             }
         }
     }
+    #[cfg(target_os = "linux")]
+    if let Some(path) = map.get_mut("PATH") {
+        // /etc/profile may reset PATH even when launched from a terminal.
+        // Preserve absolute entries without adding the current directory.
+        for dir in std::env::var("PATH").unwrap_or_default().split(':') {
+            if dir.starts_with('/') && !path.split(':').any(|p| p == dir) {
+                path.push(':');
+                path.push_str(dir);
+            }
+        }
+    }
     map
 }
 
@@ -127,13 +146,15 @@ fn capture() -> HashMap<String, String> {
     let mut map = shell_env();
     if !map.contains_key("PATH") {
         map = std::env::vars().collect();
-        let path = map.get("PATH").cloned().unwrap_or_default();
-        map.insert("PATH".into(), format!("{path}:/opt/homebrew/bin:/usr/local/bin"));
+        #[cfg(target_os = "macos")]
+        map.entry("PATH".into()).or_default().push_str(":/opt/homebrew/bin:/usr/local/bin");
     }
     for key in ["TMUX", "TMUX_PANE", "SHLVL", "_", "OLDPWD", "PWD"] {
         map.remove(key);
     }
-    map.entry("LANG".into()).or_insert_with(|| "en_US.UTF-8".into());
+    map.entry("LANG".into()).or_insert_with(|| {
+        if cfg!(target_os = "linux") { "C.UTF-8" } else { "en_US.UTF-8" }.into()
+    });
     map.insert("TERM".into(), "xterm-256color".into());
     map.insert("COLORTERM".into(), "truecolor".into());
     map

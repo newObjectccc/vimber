@@ -60,7 +60,7 @@ function terminalPrompt(agent, screen, tail) {
 }
 
 function failure(reason) {
-  if (reason === 'network_error') return result('error', tr('Connection failed. Check your Mac’s network or proxy.'));
+  if (reason === 'network_error') return result('error', tr('Connection failed. Check your network or proxy.'));
   if (/authenticat|unauthorized|invalid api key|401|403|登录/i.test(reason)) return result('error', tr('Check your sign-in or API key'));
   if (/rate_limit|quota|429|limit reached/i.test(reason)) return result('error', tr('Rate limited'));
   if (/billing|credit|account_on_hold/i.test(reason)) return result('error', tr('Check your account or quota'));

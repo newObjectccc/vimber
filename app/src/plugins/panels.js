@@ -1,3 +1,4 @@
+import { linuxDesktop } from '../platform.js';
 import { tr, localize } from '../i18n.js';
 import { driverActions, updateStrip, availableDrivers } from './official/manager.js';
 import { packageCard, sampleCards } from './packages/manager.js';
@@ -170,7 +171,7 @@ export function sources(h) {
         </div>
         <p class="vc-text">${esc(subtitle)}${feed?.folder ? ' · ' + esc(feed.folder) : ''}</p>
         ${feed ? `<div class="vc-row vc-wrap vc-sub">
-          ${tr('{0} {1} · {2} items\n          {3}', icon('clock', 14), time(feed.at), h.real.items.filter(i => i.source === source).length, !local ? ` ${tr('· Account …')}` + esc(feed.account.slice(-7)) + (feed.remembered ? ` ${tr('· Keychain')}` : ` ${tr('· This run only')}`) : '')}
+          ${tr('{0} {1} · {2} items\n          {3}', icon('clock', 14), time(feed.at), h.real.items.filter(i => i.source === source).length, !local ? ` ${tr('· Account …')}` + esc(feed.account.slice(-7)) + (feed.remembered ? ` ${(linuxDesktop ? tr('· Keyring') : tr('· Keychain'))}` : ` ${tr('· This run only')}`) : '')}
           <span class="vc-spacer"></span>
           ${source === 'outlook.flagged' ? ad('sync-full', tr('Full sync'), '', 'quiet tight') : ''}
           ${ad('disconnect', local ? tr('Remove cache') : tr('Disconnect'), '', 'quiet tight danger')}
@@ -178,7 +179,7 @@ export function sources(h) {
         ${error ? errorBox(error) : ''}
       </section>`;
     }).join('') || `<p class="vc-text">${tr('This plugin currently accepts manual entries only. Add sources in configuration.')}</p>`}
-    <p class="vc-sub">${tr('By default tokens last until you quit. Save to macOS Keychain for future launches. Renew expired tokens. Disconnecting clears the source cache and keeps assignment snapshots.')}</p>
+    <p class="vc-sub">${linuxDesktop ? tr('Tokens last until you quit. Remembering a token requires an unlocked Secret Service keyring. Disconnecting clears the source cache and keeps assignment snapshots.') : tr('By default tokens last until you quit. Save to macOS Keychain for future launches. Renew expired tokens. Disconnecting clears the source cache and keeps assignment snapshots.')}</p>
   </div></main>`;
 }
 
@@ -190,7 +191,7 @@ export function connectionFields(source, feed) {
       <input type="password" name="token" placeholder="${tr('Enter on this device only')}" autocomplete="off" spellcheck="false" required maxlength="32768">
     </label>
     ${source === 'outlook.flagged' ? `<label>${tr('Mail folder ID or well-known name')}<input name="folder" value="${esc(feed?.folder || 'inbox')}" required maxlength="512"></label>` : ''}
-    <label class="vc-check"><input name="remember" type="checkbox"${check(feed?.remembered)}>${tr('Save to macOS Keychain')}</label>
+    <label class="vc-check"><input name="remember" type="checkbox"${check(feed?.remembered)}>${linuxDesktop ? tr('Save to the desktop keyring') : tr('Save to macOS Keychain')}</label>
     <p class="vc-sub">${tr('Read-only requests go only to the official {0} API. Sync starts after connecting.', esc(sourceName(source)))}</p>`;
 }
 

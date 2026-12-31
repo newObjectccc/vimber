@@ -1,3 +1,4 @@
+import { commandKey, keyLabel } from './platform.js';
 import { localize, tr } from './i18n.js';
 
 function control(action) {
@@ -61,14 +62,14 @@ export function htmlPage({ ticket, focus, failed, close, resize, readSource, com
     scripts.hidden = !ticket.interactive || showingSource;
     pane.setAttribute('aria-label', tr('HTML preview'));
     source.textContent = showingSource ? tr('HTML preview') : tr('View source');
-    source.title = showingSource ? tr('HTML preview') + (readSource ? '' : ' · ⌘Enter') : tr('View source');
+    source.title = showingSource ? tr('HTML preview') + (readSource ? '' : keyLabel(' · ⌘Enter')) : tr('View source');
     scripts.textContent = interactive ? tr('Stop scripts') : tr('Enable interaction');
     scripts.title = interactive ? tr('Stop scripts') : tr('Run JavaScript only if you trust this page');
     scripts.setAttribute('aria-pressed', String(interactive));
     zoom.textContent = expanded ? tr('Collapse') : tr('Expand');
-    hint.textContent = expanded ? 'Esc' : '⌘↵';
+    hint.textContent = expanded ? 'Esc' : keyLabel('⌘↵');
     zoom.append(hint);
-    zoom.title = (expanded ? tr('Collapse') + ' · Esc' : tr('Expand') + ' · ⌘Enter');
+    zoom.title = (expanded ? tr('Collapse') + ' · Esc' : tr('Expand') + keyLabel(' · ⌘Enter'));
     zoom.setAttribute('aria-expanded', String(expanded));
     status.textContent = pane.classList.contains('ready')
       ? tr('Only local images and links within this page can open in preview') : tr('Reading…');
@@ -136,15 +137,15 @@ export function htmlPage({ ticket, focus, failed, close, resize, readSource, com
   function keydown(e) {
     if (!frame || !port || e.defaultPrevented || e.isComposing || e.keyCode === 229 ||
         e.altKey || e.shiftKey || e.ctrlKey) return;
-    if (!e.metaKey && code.hidden && !pane.classList.contains('source') &&
+    if (!commandKey(e) && code.hidden && !pane.classList.contains('source') &&
         ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) {
       e.preventDefault();
       e.stopPropagation();
       port.postMessage(e.key);
       return;
     }
-    const toggle = e.metaKey && e.key === 'Enter';
-    if (!toggle && !((expanded || close) && !e.metaKey && e.key === 'Escape')) return;
+    const toggle = commandKey(e) && e.key === 'Enter';
+    if (!toggle && !((expanded || close) && !commandKey(e) && e.key === 'Escape')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat) return;

@@ -1,3 +1,4 @@
+import { commandKey, onlyCommand } from './platform.js';
 import { tr, localize } from './i18n.js';
 import { esc } from './ansi.js';
 import { keymap, shortcut, keyHint } from './bindings/runtime.js';
@@ -275,7 +276,7 @@ export function createSessionSwitcher(strip, dialog, host) {
       return;
     }
     const row = e.target.closest('[data-session]');
-    if (row) return accept(results.find(r => r.id === row.dataset.session), e.metaKey);
+    if (row) return accept(results.find(r => r.id === row.dataset.session), commandKey(e));
     const button = e.target.closest('button');
     if (!button) return;
     if (button.dataset.filter) return filter(button.dataset.filter);
@@ -294,7 +295,7 @@ export function createSessionSwitcher(strip, dialog, host) {
   // browser edit the input normally, especially during IME composition.
   function keydown(e) {
     const composing = e.isComposing || e.keyCode === 229;
-    const shortcut = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && (e.code === 'KeyK' || e.key === 'k');
+    const shortcut = onlyCommand(e) && !e.shiftKey && (e.code === 'KeyK' || e.key === 'k');
     if (!dialog.open) {
       if (!shortcut || composing || !canOpen() ||
           e.target.closest?.('input,textarea:not(.xterm-helper-textarea),select,[contenteditable=true]')) return false;
@@ -318,7 +319,7 @@ export function createSessionSwitcher(strip, dialog, host) {
       }
     } else if (e.key === 'Enter' && e.target === input) {
       e.preventDefault();
-      if (!e.repeat) accept(selected, e.metaKey);
+      if (!e.repeat) accept(selected, commandKey(e));
     }
     return true;
   }

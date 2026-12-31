@@ -5,9 +5,11 @@ use imagesize::ImageType;
 use regex::Regex;
 use serde::Deserialize;
 use std::collections::HashSet;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::Read;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
+#[cfg(target_os = "macos")]
+use std::{fs::OpenOptions, os::unix::fs::OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 use tauri::{ipc::Response, State};
@@ -153,11 +155,19 @@ fn answer_links(log: File, mut visit: impl FnMut(&str) -> Option<()>) -> Option<
 pub(crate) fn open_local(path: &Path) -> Option<File> {
     // Check the entire path on open. A swapped symlink or FIFO must never
     // turn the preview into an arbitrary read or a blocked IPC worker.
+    #[cfg(target_os = "macos")]
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
         .open(path)
         .ok()?;
+    #[cfg(target_os = "linux")]
+    let file = {
+        use rustix::fs::{openat2, Mode, OFlags, ResolveFlags, CWD};
+        // No fallback to a check-then-open sequence on older kernels.
+        let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK;
+        File::from(openat2(CWD, path, flags, Mode::empty(), ResolveFlags::NO_SYMLINKS).ok()?)
+    };
     let meta = file.metadata().ok()?;
     (meta.is_file() && meta.nlink() == 1).then_some(file)
 }

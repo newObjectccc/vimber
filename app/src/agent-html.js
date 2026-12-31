@@ -95,7 +95,7 @@ export function mountAgentPreview(term, parent, agent, client, updateGuide) {
     }
     const message = typeof error === 'string' ? esc(error) :
       error ? tr('Can’t open this page. Choose a local UTF-8 HTML file up to 2 MiB.') :
-      !options.length ? tr('No local HTML links found in this session. You can choose a file from your Mac.') : '';
+      !options.length ? tr('No local HTML links found in this session. You can choose a local file.') : '';
     content.innerHTML = (message ? `<p role="status" class="${error ? 'html-error' : ''}">${message}</p>` : '') +
       `<div class="html-options">${options.map((item, i) => {
         const title = item.label || fileName(item);

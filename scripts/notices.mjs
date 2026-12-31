@@ -18,6 +18,11 @@ function licenses(dir) {
 function rustNotices(pkg) {
   const docs = licenses(dirname(pkg.manifest_path));
   if (docs.length) return docs;
+  // Both crates omit their workspace license. The two .cargo_vcs_info.json
+  // files point to OpenByteDev/dlopen2@cc80e4a0a90d499b677fdf7743699b4b3a43a989.
+  if (pkg.repository === 'https://github.com/OpenByteDev/dlopen2' && pkg.license === 'MIT' &&
+      ['dlopen2 0.8.2','dlopen2_derive 0.4.3'].includes(pkg.name+' '+pkg.version))
+    return [fallback('dlopen2-MIT.txt')];
   if (pkg.name === 'alloc-stdlib' && pkg.version === '0.3.0') return [fallback('alloc-stdlib.txt')];
   if (pkg.name === 'selectors' && pkg.license === 'MPL-2.0') return [fallback('MPL-2.0.txt')];
   if (pkg.repository === 'https://github.com/madsmtm/objc2' && pkg.license.split(' OR ').includes('MIT'))
@@ -25,7 +30,7 @@ function rustNotices(pkg) {
   throw Error('Review missing license for ' + pkg.name + ' ' + pkg.version);
 }
 
-export function notices() {
+export function notices(target) {
   const entries = [], documents = new Map();
   const add = (name,spdx,url,docs) => {
     if (!spdx || !docs.length) throw Error('Missing license for ' + name);
@@ -50,7 +55,7 @@ export function notices() {
   const cwd = join(app,'src-tauri');
   const cargo = (...args) => execFileSync('cargo',[...args,'--locked','--features','tauri/custom-protocol'],
     {cwd,encoding:'utf8',maxBuffer:64*1024*1024});
-  const triple = execFileSync('rustc',['-vV'],{encoding:'utf8'}).match(/^host: (.+)$/m)[1];
+  const triple = target || execFileSync('rustc',['-vV'],{encoding:'utf8'}).match(/^host: (.+)$/m)[1];
   const { packages } = JSON.parse(cargo('metadata','--format-version','1','--filter-platform',triple));
   const resolved = new Map(packages.map(p => [p.name+' v'+p.version,p]));
   const tree = cargo('tree','--target',triple,'-e','normal','--prefix','none','--format','{p}');

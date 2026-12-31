@@ -1,10 +1,10 @@
 # Vimber
 
-[English](README.md) · [系统与依赖](../guides/zh/start.md#requirements) · [下载完整版与首次设置](../guides/zh/start.md#archives) · [安装和更新插件](../guides/zh/workflows.md#drivers)
+[English](README.md) · [系统与依赖](../guides/zh/start.md) · [下载完整版与首次设置](../guides/zh/start.md#archives) · [安装和更新插件](../guides/zh/workflows.md#drivers)
 
 **切换语言**　Vimber 默认使用英文。在 **Settings → Language** 选择「简体中文」，或输入 `:language zh-CN`。输入 `:language en` 可切回英文。旧版没有保存过语言偏好时也会默认使用英文。Work Station 1.5.0、Codediff 1.1.0 和新版来源跟随桌面偏好。Pocket 在配对首页或「连接与权限」单独设置语言。切换不改动项目名、草稿和对话内容。
 
-个人用的 agent 会话画布（macOS，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi / grok 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
+个人用的 agent 会话画布（macOS、Linux 和 Windows 的 WSL 2 环境，Tauri v2）。左侧是项目目录，右侧是可自由摆放卡片的画布，卡片可以是 claude / codex / droid / pi / grok 会话、待启动的任务、个人 Markdown 便签或与会话连线的共识 Markdown，全程键盘按 Vim 习惯操作。
 
 在项目中按 `o` 可以[自动发现本机 CLI](#自动发现本机-cli)，包括 Kimi Code、ZCode、DeepSeek Harness、MiMo Code 和 Devin。
 
@@ -20,9 +20,11 @@ Vimber 和 Vimber Pocket 继续使用原有的应用标识、配对记录和数�
 
 ## 构建和运行
 
-桌面版只支持 Apple 芯片 Mac。使用完整版时，tmux 已随附，准备一个已配置的 Agent CLI 就可以开会话。精简版和默认源码版自行安装 tmux。请将 CLI 加入登录 Shell 的 `PATH`。Grok Build 还会依次查找 `$GROK_HOME/bin/grok` 和 `~/.grok/bin/grok`。
+[Linux](../guides/zh/start.md#linux) 与 [Windows 的 WSL 2 和 WSLg 环境](../guides/zh/start.md#windows)请在同一发行版中使用 tmux 3.2+，下文 `⌘` 换成 `Ctrl+Alt`。[Linux 和 WSL 构建步骤](../guides/zh/start.md#linux-build)另列。
 
-只有从源码构建才需要以下工具。请安装 Xcode 命令行工具、Node.js 22.14 或更新的 22.x（含 npm）、稳定版 Rust 和 Cargo（当前锁定依赖要求 Rust 1.97+）。
+Mac 支持 Apple 芯片和 Intel，完整版仅适用于 Apple 芯片。使用完整版时，tmux 已随附，准备一个已配置的 Agent CLI 就可以开会话。精简版和默认源码版自行安装 tmux。请将 CLI 加入登录 Shell 的 `PATH`。Grok Build 还会依次查找 `$GROK_HOME/bin/grok` 和 `~/.grok/bin/grok`。
+
+在 Mac 上从源码构建时，请安装 Xcode 命令行工具、Node.js 22.14 或更新的 22.x（含 npm）、稳定版 Rust 和 Cargo（当前锁定依赖要求 Rust 1.97+）。
 
 ```sh
 cd app

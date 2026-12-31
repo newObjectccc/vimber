@@ -2,12 +2,9 @@
 
 Read any chapter here on GitHub. To try search, theme comparison and the configuration editor, open the static site from a local checkout. No web server, install or external font is required.
 
-这些章节可以直接在 GitHub 阅读。要体验搜索、主题对比与配置生成器，在主仓根目录执行下列命令。本地打开无需服务器、安装依赖或加载网络字体。
+这些章节可以直接在 GitHub 阅读。要体验搜索、主题对比与配置生成器，请从下载的仓库打开静态手册。无需服务器、安装依赖或加载网络字体。
 
-```sh
-open docs/index.html
-open docs/zh/index.html
-```
+English · `docs/index.html`　简体中文 · `docs/zh/index.html`
 
 | English | 简体中文 |
 | --- | --- |
@@ -24,6 +21,7 @@ open docs/zh/index.html
 
 | English | 简体中文 |
 | --- | --- |
+| [Linux](en/start.md#linux) · [Windows / WSL 2](en/start.md#windows) · [Mac](en/start.md#archives) | [Linux](zh/start.md#linux) · [Windows / WSL 2](zh/start.md#windows) · [Mac](zh/start.md#archives) |
 | [System and tools](en/start.md#requirements) · [Mobile requirements](en/pocket.md#requirements) | [系统与软件依赖](zh/start.md#requirements) · [移动端要求](zh/pocket.md#requirements) |
 | [Download Vimber Full](en/start.md#archives) · [AI setup prompt](en/start.md#ai) | [下载完整版](zh/start.md#archives) · [AI 安装提示词](zh/start.md#ai) |
 | [Install and update plugins](en/workflows.md#drivers) | [安装和更新插件](zh/workflows.md#drivers) |

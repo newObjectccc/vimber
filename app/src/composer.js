@@ -1,3 +1,4 @@
+import { commandKey, onlyCommand } from './platform.js';
 import { tr } from './i18n.js';
 import { EditorState, EditorSelection } from '@codemirror/state';
 import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
@@ -125,9 +126,9 @@ export function markdownField(parent, { title, value, changed, modeChanged, writ
   ex.set(cm, { write, close, save: close });
   cm.on('vim-mode-change', update);
   const key = e => {
-    if (e.isComposing || e.keyCode === 229 || e.altKey) return;
+    if (e.isComposing || e.keyCode === 229 || (e.altKey && !onlyCommand(e))) return;
     let action;
-    if (e.metaKey && !e.shiftKey && !e.ctrlKey) {
+    if (onlyCommand(e) && !e.shiftKey) {
       if (e.key === 'Enter') action = next;
       if (e.code === 'KeyI' || e.key === 'i') action = reference;
       if (e.code === 'KeyS' || e.key === 's') action = close;
@@ -261,12 +262,12 @@ export function createDialog(renderGuide) {
     };
     const key = (e) => {
       if (e.metaKey || e.ctrlKey) {
-        if (inCard && e.metaKey && e.code === 'Semicolon') {
+        if (inCard && commandKey(e) && e.code === 'Semicolon') {
           finish(editor.state.doc.toString(), true);
           return true;
         }
         if (e.repeat && e.key === 'Enter') return true;
-        if (e.metaKey && e.key === 'Enter') {
+        if (commandKey(e) && e.key === 'Enter') {
           if (note) checkLine();
           else actions.send();
           return true;
@@ -275,15 +276,15 @@ export function createDialog(renderGuide) {
           actions.save();
           return true;
         }
-        if (e.metaKey && e.code === 'KeyE') {
+        if (commandKey(e) && e.code === 'KeyE') {
           actions.external();
           return true;
         }
-        if (e.metaKey && e.code === 'KeyT') {
+        if (commandKey(e) && e.code === 'KeyT') {
           (e.shiftKey ? actions.saveTemplate : actions.template)();
           return true;
         }
-        if (e.metaKey && e.code === 'KeyP') {
+        if (commandKey(e) && e.code === 'KeyP') {
           actions.file();
           return true;
         }

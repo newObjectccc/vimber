@@ -2,13 +2,14 @@
 import { tr } from '../app/plugins/driver-sdk/i18n.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
   renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { notices } from './notices.mjs';
+import { desktopFiles, linuxArch } from './desktop-files.mjs';
 import { buildTmux, runtime, verifyTmux } from './macos-tmux.mjs';
 import { verifyDriver } from '../app/src/plugins/official/catalog.js';
 
@@ -56,7 +57,7 @@ const stamp = 'build.json';
 const sums = 'SHA256SUMS.txt';
 const kitName = 'Vimber-Plugin-Kit';
 const kitZip = kitName+'-'+version+'.zip';
-const appZip = full => 'Vimber-'+version+(full ? '-full' : '')+'-arm64'+(local ? '-local' : '')+'.zip';
+const appZip = (full,arch='arm64') => 'Vimber-'+version+(full ? '-full' : '')+'-'+arch+(local ? '-local' : '')+'.zip';
 const licenses = ['LICENSE','NOTICE','THIRD_PARTY_NOTICES.md'];
 const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
 const ids = ['codediff','work-station'];
@@ -65,8 +66,8 @@ const drivers = paths => paths.map(path => verifyDriver(read(path))).sort((a,b) 
 function checksum(dir,files) {
   return [...files].sort().map(file => digest(join(dir,file))+'  '+file+'\n').join('');
 }
-function metadata(full,packages) {
-  return {version,architecture:'arm64',channel:local ? 'local' : 'public',
+function metadata(full,packages,architecture) {
+  return {version,architecture,channel:local ? 'local' : 'public',
     commit:local ? null : get('git',['rev-parse','HEAD']),
     ...(full ? {runtime} : {}),
     drivers:full ? packages.map(({id,version})=>({id,version})) : []};
@@ -116,36 +117,60 @@ function build() {
       '--remap-path-prefix='+resolve(root)+'=/vimber'].join('\x1f')};
   // Tauri's automatic signing would run before our drivers and notices are sealed.
   for (const k of Object.keys(buildEnv)) if (k.startsWith('APPLE_')) delete buildEnv[k];
-  run('npm',['run','tauri','--','build','--bundles','app','--','--locked'],{cwd:app,env:buildEnv});
-  const built = join(targetDir,'release/bundle/macos/Vimber.app');
-  const binary = readFileSync(join(built,'Contents/MacOS/Vimber'));
-  assert.ok(!binary.includes(Buffer.from('VIM_CANVAS_E2E')),tr('Cannot sign a test binary', '禁止签发测试二进制'));
-  assert.ok(!binary.includes(Buffer.from(homedir()+'/')),tr('The build contains local user paths', '构建中包含本机用户路径'));
-  const deps = notices();
   mkdirSync(base);
-  for (const full of packs.length ? [false,true] : [false]) {
-    const folder = join(temp,full ? 'full' : 'bare');
-    mkdirSync(folder);
-    const copy = join(folder,'Vimber.app');
-    run('ditto',['--norsrc','--noextattr',built,copy]);
-    const resources = join(copy,'Contents/Resources');
-    assert.ok(!existsSync(join(resources,'Plugins')),tr('Build already contains bundled plugins', '构建目录已有预装插件'));
-    if (full) run(process.execPath,['plugins/seed.mjs',join(resources,'Plugins'),...paths],{cwd:app});
-    const dir = join(resources,'Licenses');
-    mkdirSync(dir);
-    if (full) buildTmux(join(copy,'Contents'),signCode);
-    for (const [name,value] of Object.entries(licenseFiles(full ? packs : [])))
-      writeFileSync(join(dir,name),value);
-    writeFileSync(join(dir,'dependencies.txt'),deps);
-    writeFileSync(join(resources,stamp),JSON.stringify(metadata(full,full ? packs : []),null,2)+'\n');
-    sign(copy);
-    zip(copy,join(base,appZip(full)));
+  bundle('arm64',packs);
+  if (env.VIMBER_WITH_INTEL === '1') bundle('x86_64',[]);
+  if (env.VIMBER_LINUX_DIR) {
+    const dir = resolve(env.VIMBER_LINUX_DIR);
+    for (const arch of Object.keys(linuxArch)) {
+      const source = join(dir,arch);
+      if (!existsSync(source)) continue;
+      const files = Object.values(desktopFiles(version,arch));
+      assert.deepEqual(readdirSync(source).sort(),[...files,sums].sort());
+      for (const file of [...files,sums]) {
+        const stat = lstatSync(join(source,file));
+        assert.ok(stat.isFile() && stat.size > 0 && stat.size <= 100*1024*1024);
+      }
+      assert.equal(read(join(source,sums)),checksum(source,files));
+      for (const name of files) copyFileSync(join(source,name),join(base,name));
+    }
+    assert.ok(Object.keys(linuxArch).some(arch=>existsSync(join(dir,arch))), 'No Linux packages found');
   }
   const kit = join(temp,kitName);
   run(process.execPath,['plugins/kit.mjs',kit],{cwd:app});
   zip(kit,join(base,kitZip));
   for (const name of licenses) writeFileSync(join(base,name),readFileSync(join(root,name)));
   writeFileSync(join(base,sums),checksum(base,readdirSync(base)));
+
+  function bundle(arch,packs) {
+    const intel = arch === 'x86_64';
+    const triple = (intel ? arch : 'aarch64')+'-apple-darwin';
+    const args = intel ? ['--target',triple,'--config','{"bundle":{"macOS":{"minimumSystemVersion":"11.0"}}}'] : [];
+    run('npm',['run','tauri','--','build','--bundles','app',...args,'--','--locked'],{cwd:app,env:buildEnv});
+    const built = join(targetDir,intel ? triple : '','release/bundle/macos/Vimber.app');
+    const binary = readFileSync(join(built,'Contents/MacOS/Vimber'));
+    assert.ok(!binary.includes(Buffer.from('VIM_CANVAS_E2E')),tr('Cannot sign a test binary', '禁止签发测试二进制'));
+    assert.ok(!binary.includes(Buffer.from(homedir()+'/')),tr('The build contains local user paths', '构建中包含本机用户路径'));
+    const deps = notices(triple);
+    for (const full of packs.length ? [false,true] : [false]) {
+      const folder = join(temp,arch+(full ? '-full' : '-bare'));
+      mkdirSync(folder);
+      const copy = join(folder,'Vimber.app');
+      run('ditto',['--norsrc','--noextattr',built,copy]);
+      const resources = join(copy,'Contents/Resources');
+      assert.ok(!existsSync(join(resources,'Plugins')),tr('Build already contains bundled plugins', '构建目录已有预装插件'));
+      if (full) run(process.execPath,['plugins/seed.mjs',join(resources,'Plugins'),...paths],{cwd:app});
+      const dir = join(resources,'Licenses');
+      mkdirSync(dir);
+      if (full) buildTmux(join(copy,'Contents'),signCode);
+      for (const [name,value] of Object.entries(licenseFiles(full ? packs : [])))
+        writeFileSync(join(dir,name),value);
+      writeFileSync(join(dir,'dependencies.txt'),deps);
+      writeFileSync(join(resources,stamp),JSON.stringify(metadata(full,full ? packs : [],arch),null,2)+'\n');
+      sign(copy);
+      zip(copy,join(base,appZip(full,arch)));
+    }
+  }
 }
 
 // The verification path consumes downloaded archives. Allow only ordinary files
@@ -174,6 +199,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 function verify(dir) {
   const files = [appZip(false),kitZip,...licenses];
   if (existsSync(join(dir,appZip(true)))) files.push(appZip(true));
+  if (existsSync(join(dir,appZip(false,'x86_64')))) files.push(appZip(false,'x86_64'));
+  for (const arch of Object.keys(linuxArch)) {
+    const group = Object.values(desktopFiles(version,arch));
+    if (group.some(name=>existsSync(join(dir,name)))) files.push(...group);
+  }
   assert.deepEqual(readdirSync(dir).sort(),[...files,sums].sort(),tr('Missing or extra release files', '发行文件不完整或存在额外文件'));
   for (const f of [...files,sums]) {
     const info = lstatSync(join(dir,f));
@@ -185,9 +215,9 @@ function verify(dir) {
   const expectedKit = join(temp,'expected');
   run(process.execPath,['plugins/kit.mjs',expectedKit],{cwd:app});
   run('diff',['-qr',expectedKit,kit]);
-  for (const full of [false,true]) {
-    if (!files.includes(appZip(full))) continue;
-    const copy = unpack(join(dir,appZip(full)),'Vimber.app');
+  for (const [arch,full] of [['arm64',false],['arm64',true],['x86_64',false]]) {
+    if (!files.includes(appZip(full,arch))) continue;
+    const copy = unpack(join(dir,appZip(full,arch)),'Vimber.app');
     const contents = join(copy,'Contents');
     const plist = join(contents,'Info.plist');
     const exe = join(contents,'MacOS/Vimber');
@@ -195,7 +225,7 @@ function verify(dir) {
     const plugins = join(resources,'Plugins');
     assert.equal(get('plutil',['-extract','CFBundleShortVersionString','raw',plist]),version);
     assert.equal(get('plutil',['-extract','CFBundleIdentifier','raw',plist]),config.identifier);
-    assert.equal(get('lipo',['-archs',exe]),'arm64');
+    assert.equal(get('lipo',['-archs',exe]),arch);
     assert.ok(!readFileSync(exe).includes(Buffer.from('VIM_CANVAS_E2E')),tr('Cannot publish a test binary', '禁止发布测试二进制'));
     verifyCode(copy);
     verifyTmux(contents,full,verifyCode);
@@ -208,12 +238,13 @@ function verify(dir) {
       assert.deepEqual(readdirSync(plugins).sort(),ids.map(id => id+'.vimber'));
       packs = ids.map(id => verifyDriver(read(join(plugins,id+'.vimber')),id));
     } else assert.ok(!existsSync(plugins));
-    assert.deepEqual(JSON.parse(read(join(resources,stamp))),metadata(full,packs));
+    assert.deepEqual(JSON.parse(read(join(resources,stamp))),metadata(full,packs,arch));
     const licensesDir = join(resources,'Licenses');
     for (const [file,text] of Object.entries(licenseFiles(packs)))
       assert.ok(read(join(licensesDir,file)) === text,tr('License notices do not match · ', '声明不符 ')+file);
-    assert.match(read(join(licensesDir,'dependencies.txt')),/^Vimber desktop dependencies • aarch64-apple-darwin/);
-    console.log('✓',appZip(full),packs.map(p => p.id+'@'+p.version).join(', '));
+    const triple = (arch === 'arm64' ? 'aarch64' : 'x86_64')+'-apple-darwin';
+    assert.ok(read(join(licensesDir,'dependencies.txt')).startsWith('Vimber desktop dependencies • '+triple+'\n'));
+    console.log('✓',appZip(full,arch),packs.map(p => p.id+'@'+p.version).join(', '));
   }
 }
 

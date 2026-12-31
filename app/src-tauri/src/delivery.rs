@@ -148,7 +148,7 @@ fn observe(core: &Core, r: &Recipient, check: impl FnOnce(&str, &str) -> Result<
     let command = identity.split('|').next_back().unwrap_or("").to_ascii_lowercase();
     let program = match r.agent.as_str() {
         "pi" => matches!(command.as_str(), "pi" | "node" | "bun"),
-        "codex" => matches!(command.as_str(), "codex" | "codex-aarch64-apple-darwin" | "node"),
+        "codex" => crate::codex::executable_name(&command) || command == "node",
         "claude" => command.starts_with("claude") || command == "node",
         "droid" => command == "droid",
         "grok" => matches!(command.as_str(), "grok" | "grok-native") || command.strip_prefix("grok-").is_some_and(|s| {

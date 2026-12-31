@@ -106,7 +106,9 @@ fn prepare(agent: &str, home: &Path, card: &str, user: &Path, vars: &HashMap<Str
         }),
         "qwen" => {
             let base = dir("QWEN_CODE_SYSTEM_DEFAULTS_PATH", {
-                let system = dir("QWEN_CODE_SYSTEM_SETTINGS_PATH", "/Library/Application Support/QwenCode/settings.json".into());
+                let default = if cfg!(target_os = "linux") { "/etc/qwen-code/settings.json" }
+                    else { "/Library/Application Support/QwenCode/settings.json" };
+                let system = dir("QWEN_CODE_SYSTEM_SETTINGS_PATH", default.into());
                 system.with_file_name("system-defaults.json")
             });
             let path = qwen_defaults(home, &base)?;

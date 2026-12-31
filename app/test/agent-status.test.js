@@ -114,7 +114,7 @@ test('Grok shows transport retries without obscuring approvals, cancellation or 
   assert.equal(read('grok', 'task_started', 'Enter:approve', retry).status, 'waiting');
   assert.equal(read('grok', 'task_started', 'Enter:send', retry, { interruptedAt: now }).status, 'interrupted');
   assert.equal(read('grok', 'task_complete', '', retry).status, 'done');
-  assert.equal(read('grok', 'StopFailure', '', { error: 'network_error' }).detail, '连接失败，请检查 Mac 网络或代理');
+  assert.equal(read('grok', 'StopFailure', '', { error: 'network_error' }).detail, '连接失败，请检查网络或代理');
   assert.equal(read('grok', 'StopFailure', '', { error: 'authentication_failed' }).detail, '请检查登录或密钥');
   assert.equal(read('grok', 'StopFailure', '', { error: 'rate_limit' }).detail, '已限流');
   assert.equal(read('codex', 'task_started', '', retry).detail, '');

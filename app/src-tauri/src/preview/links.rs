@@ -259,6 +259,19 @@ pub fn list_html_previews(
 
 // The native panel is the only way to authorize a file outside this session.
 // Never accept a path from a webview, an iframe or the CLI as a chooser result.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub fn choose_html_file(window: tauri::WebviewWindow, app: State<'_, App>, client: u32) -> Result<Option<Offer>, &'static str> {
+    let (_, run) = session(&app, client)?;
+    let Some(path) = crate::linux::choose(&window, crate::linux::Picker::Html, Some(Path::new(&run.cwd)))? else {
+        return Ok(None);
+    };
+    let item = offer(path, "", "");
+    app.clients.offer_pages(client, vec![item.clone()]).ok_or(UNAVAILABLE)?;
+    Ok(Some(item))
+}
+
+#[cfg(target_os = "macos")]
 #[tauri::command]
 pub fn choose_html_file(app: State<'_, App>, client: u32) -> Result<Option<Offer>, &'static str> {
     use objc2::MainThreadMarker;

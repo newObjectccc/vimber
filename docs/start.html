@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Get started · Vimber</title>
-  <meta name="description" content="On an Apple silicon Mac, start with Vimber Full and one agent CLI you are signed in to. Open a project, start your first session and reconnect to the same terminal using the keyboard.">
+  <meta name="description" content="For Vimber 0.2.7, choose Linux, Windows with WSL 2 or macOS. On a new machine, prepare one agent CLI and sign in. You can also copy the AI setup prompt. Get the file for your platform and SHA256SUMS.txt from the same stable GitHub release. If an asset is missing, use the source instructions or wait for a release. Use the filename you downloaded in place of the examples below.">
   <link rel="alternate" hreflang="zh-CN" href="zh/start.html">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
@@ -53,19 +53,81 @@
 <a href="contribute.html"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6m8-12 6 6-6 6 M14 4l-4 16"/></svg>Contribute</a></nav></aside>
       <article>
         <div class="chapter-mark">01 &nbsp; / &nbsp; Get started</div>
-        <h1>Start on a Mac</h1>
-        <div class="dek"><p>On an Apple silicon Mac, start with Vimber Full and one agent CLI you are signed in to. Open a project, start your first session and reconnect to the same terminal using the keyboard.</p>
+        <h1>Install Vimber and start a session</h1>
+        <div class="dek"><p>For Vimber 0.2.7, choose <a href="#linux">Linux</a>, <a href="#windows">Windows with WSL 2</a> or <a href="#requirements">macOS</a>. On a new machine, prepare one agent CLI and sign in. You can also copy the <a href="#ai">AI setup prompt</a>. Get the file for your platform and <code>SHA256SUMS.txt</code> from the same stable <a href="https://github.com/newObjectccc/vimber/releases">GitHub release</a>. If an asset is missing, use the source instructions or wait for a release. Use the filename you downloaded in place of the examples below.</p>
 </div>
-        <details class="toc-small"><summary>On this page</summary><a href="#requirements">Check your Mac and required tools</a><a href="#archives">Download and open Vimber</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#build">Build from source</a><a href="#help">If something is missing</a></details>
+        <details class="toc-small"><summary>On this page</summary><a href="#linux">Linux desktop</a><a href="#windows">Windows with WSL 2</a><a href="#requirements">Check your Mac and required tools</a><a href="#archives">Download and open Vimber on a Mac</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#linux-build">Build on Linux or in WSL 2</a><a href="#build">Build from source on a Mac</a><a href="#help">If something is missing</a></details>
 
 
-        <div class="prose"><section id="requirements"><h2><a href="#requirements">Check your Mac and required tools</a></h2>
-<p><strong>Vimber 0.2.7 for desktop supports Apple silicon Macs (arm64) only.</strong> Intel Macs, Windows, WSL and Linux are unsupported. Check the chip and macOS version in About This Mac, then choose About Safari in the Safari menu. These read-only commands show the same information in Terminal.</p>
+        <div class="prose"><section id="linux"><h2><a href="#linux">Linux desktop</a></h2>
+<p>Use a graphical session (X11 or Wayland) and a 64-bit glibc distribution. The preview packages target Debian 12+, Ubuntu 24.04+, Fedora 44 and current Arch. Check <code>uname -m</code>. Choose <code>amd64</code> for <code>x86_64</code> and <code>arm64</code> for <code>aarch64</code>. There is no 32-bit or musl package.</p>
+<p><strong>Ubuntu or Debian.</strong> In the download folder, check that the exact DEB shows <code>OK</code> before installing it. Stop if verification fails or no matching file was checked. The package manager installs the runtime and tmux.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo apt install ./Vimber-0.2.7-linux-amd64.deb
+vimber</code></pre></div>
+<p><strong>Fedora 44.</strong> Check that the RPM shows <code>OK</code>, then install and launch.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo dnf install ./Vimber-0.2.7-linux-amd64.rpm
+vimber</code></pre></div>
+<p><strong>Arch Linux.</strong> Confirm the archive digest before extracting into an empty directory. Run the program as your normal user. If <code>openssl</code> already supplies <code>libssl.so.3</code>, omit <code>openssl-3</code>. With OpenSSL 4, install the compatibility package as shown.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo pacman -S --needed webkit2gtk-4.1 gtk3 openssl-3 ca-certificates tmux procps-ng git jq xdg-utils libsecret openbsd-netcat xclip wl-clipboard
+tar -xzf Vimber-0.2.7-linux-amd64.tar.gz
+./Vimber/vimber</code></pre></div>
+<div class="table-scroll"><table><thead>
+<tr>
+<th>Task</th>
+<th>Linux and WSL dependencies</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start the app</td>
+<td>GTK 3, WebKitGTK 4.1, OpenSSL 3, system CA certificates and a writable home directory. The packages use glibc 2.34+ symbols. Use a current kernel with <code>openat2</code> (Linux 5.6+) for local previews.</td>
+</tr>
+<tr>
+<td>Run or reconnect</td>
+<td>Required for sessions — tmux 3.2+, a login shell, standard process tools (<code>procps</code>) and a configured agent CLI. Check <code>tmux -V</code> and the CLI from the same shell.</td>
+</tr>
+<tr>
+<td>Optional features</td>
+<td>Git for reviews, <code>jq</code> for hook payloads, <code>nc</code> for local callbacks, <code>xdg-open</code> for external links. The packages install these helpers.</td>
+</tr>
+<tr>
+<td>Desktop integration</td>
+<td><code>wl-copy</code> (Wayland) or <code>xclip</code> (X11) for tmux copy mode. Saved tokens need <code>secret-tool</code> and a running, unlocked D-Bus Secret Service such as GNOME Keyring. Install CJK fonts if Chinese text shows boxes.</td>
+</tr>
+<tr>
+<td>Optional tools</td>
+<td>Install Neovim for editing, Yazi for browsing and <a href="workflows.html#drivers">signed plugins</a> from <code>:plugins</code>. No compiler is needed to use these packages.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The Linux and Windows packages are standalone. Read <code>⌘</code> as <code>Ctrl+Alt</code> in this guide. Use <code>Ctrl+Alt+;</code> for the canvas, <code>Ctrl+Alt+K</code> for search and <code>Ctrl+Shift+C</code> / <code>Ctrl+Shift+V</code> for terminal copy and paste. Keep <code>Ctrl+C</code> for interrupting the CLI. <a href="#session">Start your first session</a> or <a href="#linux-build">build from source</a>.</p>
+<p><strong>Test coverage.</strong> Debian 12 on x86_64 and ARM64, plus x86_64 Ubuntu 24.04, Fedora 44 and Arch, were exercised in isolated Linux environments with X11. Debian 12 ARM64 also passed a session and reconnect test under a nested Weston Wayland compositor. Physical desktops, other versions and Pocket pairing on Linux still need testing.</p>
+</section>
+<section id="windows"><h2><a href="#windows">Windows with WSL 2</a></h2>
+<p>Vimber runs as a Linux GUI app in <a href="https://learn.microsoft.com/windows/wsl/tutorials/gui-apps">WSL 2 with WSLg</a>. Use Windows 11 or Windows 10 build 19044+ and an updated graphics driver. WSL 1 and a native Windows EXE are unsupported. Windows GUI integration is still awaiting a real-device test.</p>
+<ol>
+<li>If you already use WSL, check <code>wsl --list --verbose</code> in PowerShell. The default distribution marked <code>*</code> must be Ubuntu 24.04+ or Debian 12+, on version 2. Run <code>wsl --update</code> if needed.</li>
+<li>On a fresh PC, open PowerShell as administrator, run the command below, restart if asked and create a normal Linux user with sudo access.</li>
+</ol>
+<div class="snippet"><div class="code-kind"><small>POWERSHELL</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>wsl --install -d Ubuntu-24.04</code></pre></div>
+<p>Back in a regular PowerShell window, run <code>wsl --exec dpkg --print-architecture</code>. Download the corresponding <code>-windows-wsl2-amd64.zip</code> or <code>-windows-wsl2-arm64.zip</code>. Compare the following output with the exact entry in <code>SHA256SUMS.txt</code>.</p>
+<div class="snippet"><div class="code-kind"><small>POWERSHELL</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>Get-FileHash .\Vimber-0.2.7-windows-wsl2-amd64.zip -Algorithm SHA256</code></pre></div>
+<p>Extract <strong>all</strong> files to a local drive. Double-click <code>Install-Vimber.cmd</code>. It checks the WSLg display, distribution, architecture and bundled DEB checksum, then uses APT. Enter your <strong>Linux</strong> password at the sudo prompt. On success open Vimber from Start or run <code>wsl --exec vimber</code>.</p>
+<p>To use a different installed distribution without changing the default, open PowerShell in the extracted folder. Substitute the name shown by <code>wsl --list --verbose</code> in both commands.</p>
+<div class="snippet"><div class="code-kind"><small>POWERSHELL</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>wsl -d Ubuntu-24.04 --exec bash ./Install-Vimber.sh
+wsl -d Ubuntu-24.04 --exec vimber</code></pre></div>
+<p>Keep CLI logins, Git, tmux and project files together in that distribution, for example in <code>~/projects</code>. Use Linux paths in <code>:add</code>. WSLg may lack an unlocked Secret Service for saved tokens. Closing Vimber keeps live sessions while tmux runs. Shutting down WSL or rebooting Windows ends those processes. <a href="#linux">See dependencies and keys</a>.</p>
+</section>
+<section id="requirements"><h2><a href="#requirements">Check your Mac and required tools</a></h2>
+<p>Apple silicon Macs can use Full or Standalone. Intel Macs use Standalone. Check the chip and macOS version in About This Mac, then choose About Safari in the Safari menu. These read-only commands show the same information in Terminal.</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sw_vers -productVersion
 /usr/sbin/sysctl -n hw.optional.arm64
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Safari.app/Contents/Info.plist</code></pre></div>
 <ol>
-<li>The first line shows macOS. Both arm64 packages have a native deployment target of <strong>macOS 11.0</strong>. That number alone cannot guarantee every feature works on older systems.</li>
+<li>The first line shows macOS. Both Mac architectures have a native deployment target of <strong>macOS 11.0</strong>. That number alone cannot guarantee every feature works on older systems.</li>
 <li>The second line should be <code>1</code> on Apple silicon. If it differs or the property is missing, double-check the chip in About This Mac.</li>
 <li>The third line shows Safari. Vimber uses the system WKWebView and targets Safari 16. Recognizing issue IDs in briefings and some Vim searches also need <a href="https://webkit.org/blog/13966/webkit-features-in-safari-16-4/">regular expression lookbehind introduced in Safari 16.4</a>. Use Software Update to get Safari 16.4 or later. Testing used macOS 26.5.2 and Safari 26.5.2. Earlier versions have not been verified individually.</li>
 </ol>
@@ -110,8 +172,8 @@
 <p>SQLite ships with the app. Homebrew is one way to install additional tools. Follow your CLI’s own instructions for any runtime it needs.</p>
 <p><strong>Version reference.</strong> On the test Mac, <code>--version</code> reported Codex CLI 0.180.0, Git 2.50.1, Neovim 0.12.5 and Yazi 26.9.1. Use these for comparison only. Automatic shared context has specific minimums for GitHub Copilot (1.0.111), Qwen Code (0.14.0) and OpenCode (1.2.9).</p>
 </section>
-<section id="archives"><h2><a href="#archives">Download and open Vimber</a></h2>
-<p>Under <strong>Assets</strong> on a stable <a href="https://github.com/newObjectccc/vimber/releases">GitHub Release</a>, look for the file ending in <code>-full-arm64.zip</code>. If you see only <strong>Source code</strong>, wait for a desktop package or <a href="#build">build from source</a>.</p>
+<section id="archives"><h2><a href="#archives">Download and open Vimber on a Mac</a></h2>
+<p>Under <strong>Assets</strong> on a stable <a href="https://github.com/newObjectccc/vimber/releases">GitHub Release</a>, match the ZIP to your Mac. If you see only <strong>Source code</strong>, wait for a desktop package or <a href="#build">build from source</a>.</p>
 <div class="table-scroll"><table><thead>
 <tr>
 <th>Download</th>
@@ -128,6 +190,10 @@
 <td>You have tmux and want to <a href="workflows.html#drivers">choose your plugins</a></td>
 </tr>
 <tr>
+<td><code>Vimber-&lt;version&gt;-x86_64.zip</code></td>
+<td>Intel Mac preview. Provide your own tmux. Tested under Rosetta only.</td>
+</tr>
+<tr>
 <td><code>Vimber-Plugin-Kit-&lt;version&gt;.zip</code></td>
 <td>Node.js tools and samples for <a href="plugins.html">plugin authors</a>, no desktop app</td>
 </tr>
@@ -139,19 +205,18 @@
 </section>
 <section id="ai"><h2><a href="#ai">Ask your AI assistant to install Vimber</a></h2>
 <p>Copy this prompt to your assistant. Sign in yourself when prompted.</p>
-<div class="snippet"><div class="code-kind"><small>TEXT</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>Help me install Vimber on my Mac. Check the chip, macOS and Safari versions and any existing copy.
-Only proceed on Apple silicon. Check the release requirements. Recommend updating Safari if below 16.4.
-Skip developer and optional tools.
-Use only the latest stable release at https://github.com/newObjectccc/vimber/releases
-and its Vimber-&lt;version&gt;-full-arm64.zip and SHA256SUMS.txt.
-Check the digest, then verify the extracted app’s Developer ID and Gatekeeper assessment.
-Stop if the release is unavailable, private or fails verification. Keep Mac security on.
-Ask before installing or replacing anything. Preserve ~/.vim-canvas/. Full includes tmux.
-Use my existing agent CLI. If missing, ask which I want. Leave sign-in to me.
-Guide me through :add, starting a session with o, and checking both plugins in :plugins.</code></pre></div>
+<div class="snippet"><div class="code-kind"><small>TEXT</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>Help me install Vimber. First check the OS, architecture, installed version and prerequisites without changing anything.
+Use only matching assets and SHA256SUMS.txt from the latest stable release at https://github.com/newObjectccc/vimber/releases
+On Apple silicon choose -full-arm64.zip, on Intel Mac -x86_64.zip. Check macOS 11+, Safari 16.4+, Developer ID and Gatekeeper.
+On Linux choose the matching .deb, .rpm or .tar.gz. Check for a GUI, WebKitGTK 4.1, OpenSSL 3 and tmux 3.2+.
+On Windows check WSL 2, WSLg and the architecture of the default Ubuntu 24.04+ or Debian 12+ distro. Use its -windows-wsl2- ZIP.
+Verify the exact filename and SHA-256. Stop and explain if private, unavailable, incompatible or unverified. Keep system protections on.
+Ask before installing, replacing, elevating or changing WSL. Preserve ~/.vim-canvas/. Skip developer and optional tools.
+Use an existing agent CLI or ask which one I want. Leave sign-in to me. On Windows use the same WSL distro throughout.
+Help me add a project with :add, start a session with o and check or install plugins in :plugins.</code></pre></div>
 </section>
 <section id="tools"><h2><a href="#tools">Prepare one agent CLI</a></h2>
-<p>Use <code>Tab</code> to move and <code>Enter</code> to select on the welcome screen. If both tmux and an agent CLI are detected, <a href="#session">add a project</a>. Full uses your existing tmux when available and falls back to its bundled copy. For a standalone or source build, install tmux yourself, for example with <code>brew install tmux</code>.</p>
+<p>Use <code>Tab</code> to move and <code>Enter</code> to select on the welcome screen. If both tmux and an agent CLI are detected, <a href="#session">add a project</a>. Full uses your existing tmux when available and falls back to its bundled copy. On a Mac with a standalone or source build, install tmux yourself, for example with <code>brew install tmux</code>.</p>
 <p>If no CLI is found, choose <strong>Copy setup prompt for AI</strong> for help. Or install one CLI and sign in from your usual terminal, then choose <strong>Rescan</strong> in Vimber. To check for Codex, for example, run the following commands.</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>command -v codex
 codex --version</code></pre></div>
@@ -185,11 +250,22 @@ codex --version</code></pre></div>
 <p>To review a result alongside the terminal, <a href="keys.html#reports">open a local HTML report</a>. To share requirements across sessions, <a href="settings.html#notes">link a saved note</a>.</p>
 </section>
 <section id="resume"><h2><a href="#resume">Pick up where you left off</a></h2>
-<p>Close and reopen Vimber. Select the same card and press <code>i</code>. Vimber keeps live sessions in its own tmux server. While the Mac is running, disconnecting the app leaves the terminal process running.</p>
+<p>Close and reopen Vimber. Select the same card and press <code>i</code>. Vimber keeps live sessions in its own tmux server. While the host and tmux are running, disconnecting the app leaves the terminal process running.</p>
 <p>An exited process is different. Vimber checks the saved session ID, project and available local history for supported CLIs. A resumed conversation cannot restore unsaved process state. Use <code>Enter</code> to inspect the preview before deciding to resume.</p>
 </section>
-<section id="build"><h2><a href="#build">Build from source</a></h2>
-<p>Build on an Apple silicon Mac. Skip this section if you downloaded the app.</p>
+<section id="linux-build"><h2><a href="#linux-build">Build on Linux or in WSL 2</a></h2>
+<p>For Debian 12 or Ubuntu 24.04, start in the repository root inside Linux. Use Node.js 22.14 or a later 22.x with npm, stable Rust 1.97+ and Cargo. The first build downloads dependencies. These commands create a DEB for the machine running the build.</p>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sudo apt update
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev git
+cd app
+npm ci --ignore-scripts
+npm run tauri -- build --bundles deb -- --locked
+sudo apt install ./src-tauri/target/release/bundle/deb/Vimber_0.2.6_$(dpkg --print-architecture).deb
+vimber</code></pre></div>
+<p>With the development libraries installed, <code>npm run tauri -- dev</code> also starts a development window. <a href="https://github.com/newObjectccc/vimber/blob/main/RELEASING.md">Packaging instructions</a> cover RPM, tar archives and Windows ZIPs.</p>
+</section>
+<section id="build"><h2><a href="#build">Build from source on a Mac</a></h2>
+<p>Build on a Mac. Skip this section if you downloaded the app.</p>
 <ul>
 <li><strong>Frontend and build commands</strong> need Node.js 22.14 or a newer 22.x with npm. <code>npm ci</code> installs Vite and the Tauri CLI from the lockfile. You can skip global installs. A first build normally downloads npm packages and Rust dependencies.</li>
 <li><strong>Native builds</strong> need Xcode Command Line Tools and stable Rust with Cargo. The locked <code>cargo-platform</code> 0.3.5 requires Rust 1.97+. This build used Node.js 22.20.0, npm 10.9.3 and Rust 1.101.0.</li>
@@ -215,11 +291,11 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
           <span><a href="settings.html">Configuration</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#requirements">Check your Mac and required tools</a><a href="#archives">Download and open Vimber</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#build">Build from source</a><a href="#help">If something is missing</a></nav></aside>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#linux">Linux desktop</a><a href="#windows">Windows with WSL 2</a><a href="#requirements">Check your Mac and required tools</a><a href="#archives">Download and open Vimber on a Mac</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#linux-build">Build on Linux or in WSL 2</a><a href="#build">Build from source on a Mac</a><a href="#help">If something is missing</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
-    <span>macOS &nbsp; · &nbsp; v0.2.7</span>
+    <span>Vimber &nbsp; · &nbsp; v0.2.7</span>
     <a href="contribute.html">Contribute</a>
     <a href="assets/license.txt">Apache 2.0</a>
     <a href="assets/theme-licenses.txt">Theme credits</a>

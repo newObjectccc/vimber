@@ -33,6 +33,24 @@ pub fn open_files(pids: &[u32], codex: &[u32]) -> HashMap<u32, Vec<PathBuf>> {
     found
 }
 
+#[cfg(target_os = "linux")]
+pub fn lsof(pids: &[u32]) -> HashMap<u32, Vec<PathBuf>> {
+    let mut found: HashMap<u32, Vec<PathBuf>> = HashMap::new();
+    for &pid in pids {
+        let Ok(files) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
+        for file in files.flatten() {
+            let Ok(path) = std::fs::read_link(file.path()) else { continue };
+            if path.is_absolute() && path.file_name().and_then(|n| n.to_str()).is_some_and(|name| {
+                name == "events.jsonl" || name.starts_with("rollout-") && name.ends_with(".jsonl")
+            }) {
+                found.entry(pid).or_default().push(path);
+            }
+        }
+    }
+    found
+}
+
+#[cfg(target_os = "macos")]
 pub fn lsof(pids: &[u32]) -> HashMap<u32, Vec<PathBuf>> {
     let mut found: HashMap<u32, Vec<PathBuf>> = HashMap::new();
     if pids.is_empty() {
@@ -56,6 +74,24 @@ pub fn lsof(pids: &[u32]) -> HashMap<u32, Vec<PathBuf>> {
         }
     }
     found
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn proc_finds_only_eligible_open_session_logs() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir(&dir).unwrap();
+    let good = dir.join("rollout-sample.jsonl");
+    let other = dir.join("private.jsonl");
+    let log = File::create(&good).unwrap();
+    let _unrelated = File::create(&other).unwrap();
+    let pid = std::process::id();
+    let files = lsof(&[pid, u32::MAX]);
+    assert!(files[&pid].contains(&good));
+    assert!(!files[&pid].contains(&other));
+    drop(log);
+    assert!(!lsof(&[pid]).get(&pid).is_some_and(|paths| paths.contains(&good)));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[derive(Default, Debug)]

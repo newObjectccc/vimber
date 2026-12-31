@@ -1,18 +1,19 @@
-// A real WKWebView, a clean login shell and a local stand-in for Pi. Attach
-// an e2e binary to a copy of the full app's Helpers and Frameworks to test
-// first use without installing tmux or touching the user's sessions.
+// A real webview, a clean login shell and a local stand-in for Pi. Run in an
+// isolated Linux desktop or with a copy of the Mac app's Helpers and Frameworks.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, realpathSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, realpathSync, existsSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
 const binary = resolve(process.env.VC_TEST_BINARY);
 assert.ok(readFileSync(binary).includes('VIM_CANVAS_E2E'), 'requires an e2e binary');
 const contents = dirname(dirname(binary));
-const tmux = join(contents,'Helpers/tmux');
-assert.ok(binary.endsWith('/Contents/MacOS/Vimber') && existsSync(tmux),'supply a test app with its own tmux');
+const linux = process.platform === 'linux';
+const external = !linux && process.env.VC_TEST_TMUX;
+const tmux = linux ? '/usr/bin/tmux' : external ? realpathSync(external) : join(contents,'Helpers/tmux');
+assert.ok((linux || binary.endsWith('/Contents/MacOS/Vimber')) && existsSync(tmux),'missing test tmux');
 const out = resolve(process.argv[2]);
 mkdirSync(out,{recursive:true});
 const home = realpathSync(mkdtempSync(join(out,'vc-first-')));
@@ -20,16 +21,25 @@ console.log(home);
 const env = {HOME:home, USER:process.env.USER, SHELL:'/bin/zsh', LANG:'en_US.UTF-8',
   PATH:'/usr/bin:/bin:/usr/sbin:/sbin', TERM:'xterm-256color', VIM_CANVAS_HOME:home,
   VIM_CANVAS_SOCKET:'first-'+randomUUID(), VIM_CANVAS_E2E:join(home,'test.js')};
+if (linux) {
+  assert.equal(process.env.VC_ISOLATED_DISPLAY, '1', 'use a disposable Linux display and D-Bus session');
+  Object.assign(env,{SHELL:'/bin/bash', LANG:'C.UTF-8'});
+  for (const k of ['DISPLAY','XAUTHORITY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS','GDK_BACKEND',
+    'LIBGL_ALWAYS_SOFTWARE','WEBKIT_DISABLE_DMABUF_RENDERER']) {
+    if (process.env[k]) env[k] = process.env[k];
+  }
+}
 const write = (name,data,mode) => writeFileSync(join(home,name),data,{mode});
 const log = () => existsSync(join(home,'e2e.log')) ? readFileSync(join(home,'e2e.log'),'utf8') : '';
 const run = (...args) => execFileSync(tmux,['-L',env.VIM_CANVAS_SOCKET,...args],{env,encoding:'utf8'}).trim();
 mkdirSync(join(home,'tools'));
+if (external) symlinkSync(tmux,join(home,'tools/tmux'));
 mkdirSync(join(home,'My Project'));
-write('.zlogin','export PATH="$HOME/tools:/usr/bin:/bin:/usr/sbin:/sbin"\n');
+write(linux ? '.bash_profile' : '.zlogin','export PATH="$HOME/tools:/usr/bin:/bin:/usr/sbin:/sbin"\n');
 // The system-wide Devin.app is discoverable even with a clean HOME and PATH.
 write('agents.json', JSON.stringify([{id:'devin', command:[join(home,'missing/devin')], resume:[]}]));
 
-async function drive(pass) {
+async function drive(pass, linux) {
   const $ = s => document.querySelector(s);
   const log = line => window.__TAURI_INTERNALS__.invoke('e2e_log',{line});
   const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
@@ -57,6 +67,16 @@ async function drive(pass) {
       const primary = getComputedStyle($('[data-start="folder"]'));
       ok(primary.backgroundColor !== 'rgba(0, 0, 0, 0)' && primary.color !== primary.backgroundColor,'missing primary action');
       await snap('welcome');
+      if (linux) {
+        ok(!setup().includes('Mac') && $('#ss-search kbd').textContent === 'Ctrl+Alt+K', 'Linux setup or shortcuts');
+        const text = 'Vimber · 中文\nclipboard';
+        await invoke('clipboard_write',{text});
+        ok(await invoke('clipboard_read')===text,'clipboard roundtrip');
+        await log('PASS GTK clipboard');
+        await log('OPEN PICKER');
+        ok(await invoke('choose_project')===null,'cancelled picker returned a path');
+        await log('PASS GTK folder picker');
+      }
       tab('language'); key('Enter');
       await until(()=>setup().includes('打开第一个项目'),'language');
       tab('copy');
@@ -89,8 +109,24 @@ async function drive(pass) {
     }
     await until(()=>rt.mode==='session' && term.client && state.cards.length===1,'attached');
     ok(state.cards[0].agent==='pi','unexpected agent');
+    const visible = text => {
+      const screen = term.term.buffer.active;
+      for (let i = 0; i < screen.length; i++)
+        if (screen.getLine(i)?.translateToString(true).includes(text)) return true;
+      return false;
+    };
+    await until(()=>visible('Welcome to your project'),'terminal output');
     await persist();
     await snap(pass);
+    if (linux && pass === 'first') {
+      await invoke('clipboard_write',{text:'vimber-paste-probe'});
+      await log('PASTE AND BACK');
+      await until(()=>rt.mode==='normal','Ctrl+Alt+;');
+      await log('OPEN FINDER');
+      await until(()=>document.activeElement === $('#sf-query'),'Ctrl+Alt+K');
+      await snap('finder');
+      await log('PASS native shortcuts');
+    }
     await log('PASS '+pass);
   } catch (e) { await log('FAIL '+String(e)+' '+e.stack); }
 }
@@ -98,13 +134,40 @@ async function drive(pass) {
 try {
   let pid;
   for (const pass of ['first','resume']) {
-    write('test.js','('+drive.toString()+')('+JSON.stringify(pass)+')');
-    const child = spawn(binary,[],{cwd:home,env,stdio:'ignore'});
+    write('test.js','('+drive.toString()+')('+JSON.stringify(pass)+','+linux+')');
+    const child = spawn(binary,[],{cwd:home,env,stdio:linux?'inherit':'ignore'});
     const done = new Promise(resolve=>child.once('exit',resolve));
     try {
-      for (let i=0;i<600;i++) {
+      let picker = false;
+      let pasted = false, finder = false;
+      const press = chord => execFileSync('xdotool',['key','--clearmodifiers',chord],{env, timeout:3000});
+      // Cold-start WebKitGTK and software rendering on emulated Linux can
+      // exceed the Mac timeout before the second process even attaches.
+      for (let i=0;i<(linux ? 2000 : 600);i++) {
         await wait(60);
         const status = log();
+        if (linux && pass === 'first' && !pasted && status.includes('PASTE AND BACK')) {
+          press('ctrl+shift+v');
+          let output = '';
+          for (let n=0; n<60 && !output.includes('vimber-paste-probe'); n++) {
+            await wait(60);
+            output = run('capture-pane','-p','-S','-');
+          }
+          assert.equal(output.split('vimber-paste-probe').length,2,'expected one paste: '+output);
+          press('ctrl+alt+semicolon');
+          pasted = true;
+        }
+        if (linux && pass === 'first' && !finder && status.includes('OPEN FINDER')) {
+          press('ctrl+alt+k');
+          finder = true;
+        }
+        if (linux && !picker && status.includes('OPEN PICKER')) {
+          const id = spawnSync('xdotool',['search','--onlyvisible','--name','Choose project folder'],{env,encoding:'utf8'}).stdout?.trim();
+          if (id) {
+            execFileSync('xdotool',['windowfocus','--sync',id,'key','Escape'],{env, timeout:3000});
+            picker = true;
+          }
+        }
         if (status.includes('NEED CLI') && !existsSync(join(home,'tools/pi')))
           write('tools/pi','#!/bin/sh\nprintf "Welcome to your project\\n"\nexec /bin/cat\n',0o755);
         if (status.includes('PASS '+pass) || status.includes('FAIL') || child.exitCode!==null) break;
@@ -125,7 +188,7 @@ try {
       await done;
     }
   }
-  console.log(log().trim(),'\nPASS reattached to the same tmux pane without Homebrew');
+  console.log(log().trim(),'\nPASS reattached to the same tmux pane',pid);
 } finally {
   spawnSync(tmux,['-L',env.VIM_CANVAS_SOCKET,'kill-server'],{env,stdio:'ignore'});
 }

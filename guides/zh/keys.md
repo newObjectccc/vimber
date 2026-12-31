@@ -1,6 +1,6 @@
 # 快捷键速查
 
-按键前先看左下角模式。`Space w` 表示先按空格，再按小写 w。大写字母需要 Shift，`⌘` 表示 Command，`⌃` 表示 Control。
+按键前先看左下角模式。`Space w` 表示先按空格，再按小写 w。大写字母需要 Shift，`⌃` 表示 Control。`⌘` 在 Mac 上是 Command，在 Linux 与 Windows 的 WSLg 窗口中按 `Ctrl+Alt`。终端用 `Ctrl+Shift+C` 复制、`Ctrl+Shift+V` 粘贴，`Ctrl+C` 仍用于中断。
 
 <a id="canvas"></a>
 

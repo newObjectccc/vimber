@@ -1,3 +1,4 @@
+import { commandKey, keyLabel } from './platform.js';
 import { tr } from './i18n.js';
 import { htmlPane, htmlViewer } from './codex-html.js';
 // tmux doesn't forward local file links as OSC 8. Match the *visible* Codex
@@ -71,7 +72,7 @@ export function mountCodexPreview(term, load, documents) {
     button.classList.toggle('expanded', expanded);
     button.setAttribute('aria-expanded', String(expanded));
     caption.textContent = expanded ? tr('Collapse image') : tr('Enlarge image');
-    shortcut.textContent = expanded ? 'Esc' : '⌘Enter';
+    shortcut.textContent = expanded ? 'Esc' : keyLabel('⌘Enter');
     caption.append(shortcut);
   }
   function clear() {
@@ -164,8 +165,8 @@ export function mountCodexPreview(term, load, documents) {
     if (!button.isConnected || button.disabled || e.defaultPrevented || e.isComposing || e.keyCode === 229 ||
         e.altKey || e.shiftKey || e.ctrlKey) return;
     const expanded = button.classList.contains('expanded');
-    const toggle = e.metaKey && e.key === 'Enter';
-    const dismiss = !e.metaKey && e.key === 'Escape' && expanded;
+    const toggle = commandKey(e) && e.key === 'Enter';
+    const dismiss = !commandKey(e) && e.key === 'Escape' && expanded;
     if (!toggle && !dismiss) return;
     e.preventDefault();
     e.stopPropagation();

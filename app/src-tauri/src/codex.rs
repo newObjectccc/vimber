@@ -32,6 +32,12 @@ pub fn standalone_supported(program: &Path) -> bool {
     false
 }
 
+pub(crate) fn executable_name(cmd: &str) -> bool {
+    matches!(cmd, "codex" | "codex-aarch64-apple-darwin" | "codex-x86_64-apple-darwin"
+        | "codex-aarch64-unknown-linux-gnu" | "codex-x86_64-unknown-linux-gnu"
+        | "codex-aarch64-unknown-linux-musl" | "codex-x86_64-unknown-linux-musl")
+}
+
 // Some installations use the official npm launcher. Only consider its
 // direct Codex child; a shell command or a nested agent cannot own this card.
 pub(crate) fn wrappers(ps: &str, panes: &[u32]) -> HashMap<u32, u32> {
@@ -53,7 +59,7 @@ pub(crate) fn wrappers(ps: &str, panes: &[u32]) -> HashMap<u32, u32> {
         };
         if panes.contains(&pid) && matches!(cmd, "node" | "nodejs" | "bun") {
             launchers.insert(pid);
-        } else if cmd == "codex" || cmd.starts_with("codex-") && cmd.ends_with("-apple-darwin") {
+        } else if executable_name(cmd) {
             children.push((pid, parent));
         }
     }

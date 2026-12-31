@@ -77,11 +77,11 @@ pub(super) fn append(agents: &mut Vec<Agent>) {
         &env::command_path(),
         &home,
         &dsh_home,
-        Path::new("/Applications"),
+        cfg!(target_os = "macos").then_some(Path::new("/Applications")),
     );
 }
 
-fn scan(agents: &mut Vec<Agent>, path: &str, home: &Path, dsh_home: &Path, apps: &Path) {
+fn scan(agents: &mut Vec<Agent>, path: &str, home: &Path, dsh_home: &Path, apps: Option<&Path>) {
     let mut dirs = std::env::split_paths(path)
         .filter(|p| p.is_absolute())
         .collect::<Vec<_>>();
@@ -100,8 +100,9 @@ fn scan(agents: &mut Vec<Agent>, path: &str, home: &Path, dsh_home: &Path, apps:
             .iter()
             .map(|dir| dir.join(id))
             .chain((!extra.is_empty()).then(|| home.join(extra).join(id)))
-            .chain((id == "devin").then(|| home.join("Applications").join(DEVIN)))
-            .chain((id == "devin").then(|| apps.join(DEVIN)));
+            .chain(apps.filter(|_| id == "devin").into_iter().flat_map(|apps| [
+                home.join("Applications").join(DEVIN), apps.join(DEVIN)
+            ]));
         let Some(exe) = candidates
             .filter(|p| env::executable(p))
             .find(|p| id != "dsh" || deepseek(p))
@@ -172,7 +173,7 @@ mod tests {
                 &path,
                 &self.0,
                 &self.0.join("custom-dsh"),
-                &self.0.join("System Apps"),
+                Some(&self.0.join("System Apps")),
             );
             agents
         }
@@ -286,7 +287,7 @@ mod tests {
         .unwrap();
         let discover = || {
             let (mut a, warning) = configured(&t.0);
-            scan(&mut a, t.0.join("bin").to_str().unwrap(), &t.0, &t.0, &t.0);
+            scan(&mut a, t.0.join("bin").to_str().unwrap(), &t.0, &t.0, None);
             (a, warning)
         };
         let (a, warning) = discover();

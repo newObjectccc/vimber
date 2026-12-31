@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::{
     collections::{HashMap, HashSet},
     ffi::CString,
-    mem::{size_of, MaybeUninit},
+    mem::MaybeUninit,
     os::unix::ffi::OsStrExt,
     path::Path,
     sync::{LazyLock, Mutex},
@@ -79,6 +79,7 @@ const MAX_PROCESSES: usize = 4096;
 
 #[cfg(target_os = "macos")]
 fn process(pid: u32) -> Option<Process> {
+    use std::mem::size_of;
     let pid = i32::try_from(pid).ok().filter(|pid| *pid > 0)?;
     let mut info = MaybeUninit::<libc::proc_taskallinfo>::uninit();
     let size = size_of::<libc::proc_taskallinfo>() as i32;
@@ -126,9 +127,41 @@ fn process(pid: u32) -> Option<Process> {
     })
 }
 
-#[cfg(not(target_os = "macos"))]
-fn process(_pid: u32) -> Option<Process> {
-    None
+#[cfg(target_os = "linux")]
+fn process(pid: u32) -> Option<Process> {
+    use std::fs;
+    let root = std::path::PathBuf::from(format!("/proc/{pid}"));
+    let status = fs::read_to_string(root.join("status")).ok()?;
+    let field = |key: &str| status.lines().find_map(|line| line.strip_prefix(key))
+        .and_then(|value| value.split_whitespace().next());
+    let parent = field("PPid:")?.parse().ok()?;
+    let rss = field("VmRSS:")?.parse::<u64>().ok()?.checked_mul(1024)?;
+    let mut children = Vec::new();
+    let mut partial = false;
+    // Each thread has its own children list. Never walk unrelated processes
+    // or include a child whose current parent does not match (see measure).
+    if let Ok(tasks) = fs::read_dir(root.join("task")) {
+        for (index, task) in tasks.enumerate() {
+            if index >= MAX_PROCESSES || children.len() >= MAX_PROCESSES {
+                partial = true;
+                break;
+            }
+            let Ok(list) = task.and_then(|t| fs::read_to_string(t.path().join("children"))) else {
+                partial = true;
+                continue;
+            };
+            for child in list.split_whitespace() {
+                if children.len() == MAX_PROCESSES {
+                    partial = true;
+                    break;
+                }
+                if let Ok(id) = child.parse() { children.push(id); }
+            }
+        }
+    } else {
+        partial = true;
+    }
+    Some(Process { parent, rss, children, partial })
 }
 
 fn measure(
@@ -223,7 +256,6 @@ mod tests {
         assert!(volume(&path.join(uuid::Uuid::new_v4().to_string())).is_none());
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn native_sample_follows_exact_card_tools_and_managed_jobs() {
         let mut first = std::process::Command::new("/bin/sleep")

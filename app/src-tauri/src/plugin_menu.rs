@@ -128,6 +128,12 @@ pub(crate) fn plugin_menu(
     sync(&app, entries, active.as_deref().unwrap_or_default(), enabled, manager.as_deref().unwrap_or("␣ P")).map_err(|e| e.to_string())
 }
 
+#[cfg(all(feature = "e2e", target_os = "linux"))]
+#[tauri::command]
+pub(crate) fn e2e_plugin_menu() -> Result<serde_json::Value, String> {
+    Err("The macOS menu bar is unavailable on Linux".into())
+}
+
 // Inspect and select real NSMenu items in isolated E2E builds. This command
 // is limited to the plugin submenu and is omitted from production.
 #[cfg(all(feature = "e2e", target_os = "macos"))]

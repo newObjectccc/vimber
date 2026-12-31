@@ -13,6 +13,9 @@ mod session_log;
 mod driver_store;
 mod plugin_catalog;
 mod language;
+#[cfg(target_os = "linux")]
+mod linux;
+mod credentials;
 mod plugin_menu;
 mod plugin_store;
 mod private_store;
@@ -109,7 +112,7 @@ fn init(app: State<'_, App>) -> Result<Init, String> {
     language::restore(state.as_ref());
     store::sync(&core.home);
     let (agents, warning) = agents::list(&core.home);
-    let tmux = tmux::Tmux::bin();
+    let tmux = tmux::Tmux::check();
     Ok(Init {
         user_home: env::home_dir().display().to_string(),
         data_dir: core.home.display().to_string(),
@@ -127,7 +130,9 @@ fn refresh_agents(app: State<'_, App>, reload: bool) -> Result<(Vec<agents::Agen
     let core = app.core()?;
     let problem = if reload { env::refresh_path().err() } else { None };
     let (agents, warning) = agents::list(&core.home);
-    Ok((agents, problem.or(warning), tmux::Tmux::bin().is_ok()))
+    let tmux = tmux::Tmux::check();
+    let available = tmux.is_ok();
+    Ok((agents, problem.or(warning).or_else(|| tmux.err()), available))
 }
 
 #[tauri::command(async)]
@@ -336,6 +341,7 @@ fn create_project_dir(input: String) -> Result<String, String> {
     store::create_project_dir(&input)
 }
 
+#[cfg(target_os = "macos")]
 /// macOS returns nil here once an update has replaced the app on disk while it
 /// runs. `NSOpenPanel::openPanel` panics on that and takes the whole app down.
 fn open_panel(_: objc2::MainThreadMarker) -> Result<objc2::rc::Retained<objc2_app_kit::NSOpenPanel>, &'static str> {
@@ -346,6 +352,17 @@ fn open_panel(_: objc2::MainThreadMarker) -> Result<objc2::rc::Retained<objc2_ap
     ))
 }
 
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn choose_project(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    linux::choose(&window, linux::Picker::Project, None)?
+        .map(|path| path.into_os_string().into_string().map_err(|_| {
+            language::text("Choose a folder with a UTF-8 path", "请选择路径为 UTF-8 的目录").into()
+        }))
+        .transpose()
+}
+
+#[cfg(target_os = "macos")]
 /// A synchronous Tauri command runs on the UI thread. The returned path
 /// still goes through resolve_dir and the normal workspace registration.
 #[tauri::command]
@@ -433,6 +450,14 @@ fn edit_config(
 
 /// `None` is the system's frosted material. A radius replaces it with a plain
 /// blur of that strength, like kitty's `background_blur`; 0 is no blur.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn set_blur(radius: Option<i32>) {
+    // Desktop effects are controlled by the Linux compositor.
+    let _ = radius;
+}
+
+#[cfg(target_os = "macos")]
 #[tauri::command]
 fn set_blur(window: tauri::WebviewWindow, radius: Option<i32>) -> Result<(), String> {
     use tauri::window::{Effect, EffectState, EffectsBuilder};
@@ -482,7 +507,18 @@ fn e2e_log(app: State<'_, App>, line: String) -> Result<(), String> {
     writeln!(f, "{line}").map_err(|e| e.to_string())
 }
 
-#[cfg(feature = "e2e")]
+#[cfg(all(feature = "e2e", target_os = "linux"))]
+#[tauri::command]
+fn e2e_snapshot(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    use gtk::prelude::*;
+    let native = window.gtk_window().map_err(|e| e.to_string())?;
+    let surface = native.window().ok_or("Window not mapped")?;
+    let image = surface.pixbuf(0, 0, surface.width(), surface.height())
+        .ok_or("No GTK window image")?;
+    image.savev(path, "png", &[]).map_err(|e| e.to_string())
+}
+
+#[cfg(all(feature = "e2e", target_os = "macos"))]
 #[tauri::command(async)]
 fn e2e_snapshot(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
     use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
@@ -624,9 +660,9 @@ pub fn run() {
 
     let builder = tauri::Builder::default()
         .register_asynchronous_uri_scheme_protocol("vimber-preview", preview::html::serve)
-        .manage(App::default()).on_menu_event(plugin_menu::selected).setup(|app| {
+        .manage(App::default()).on_menu_event(plugin_menu::selected).setup(|_app| {
         #[cfg(target_os = "macos")]
-        if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
+        if let Some(window) = tauri::Manager::get_webview_window(_app, "main") {
             ignore_sharing_badge(&window);
             with_preferences(&window, allow_user_fonts);
             with_preferences(&window, render_at_display_rate);

@@ -21,7 +21,9 @@
 
 ## 本地检查
 
-使用 Apple 芯片 Mac，安装 Node.js 22.14 或更高的 22.x（含 npm）、稳定版 Rust 1.97+ 和 Cargo、Xcode 命令行工具。终端测试还需要 tmux。参阅[环境检查](guides/zh/start.md#requirements)。以下命令从仓库根目录执行，常规检查不需要真实平台凭据。运行桌面开发服务可在 `app/` 执行 `npm run tauri -- dev`，请避免与已安装的应用共用运行中的数据目录。
+Linux 和 Windows 的 WSL 2 环境请先[安装构建依赖](guides/zh/start.md#linux-build)。在 `app` 下运行 `npm test` 和 `npm run build`，再在 `app/src-tauri` 下运行 `cargo test --locked --lib`。另见[安装包检查](RELEASING.zh-CN.md#linux-和-windows-安装包)。下文的 Mac 应用打包、Apple 签名和 Pocket 测试需在 Mac 上执行。
+
+在 Mac 上安装 Node.js 22.14 或更高的 22.x（含 npm）、稳定版 Rust 1.97+ 和 Cargo、Xcode 命令行工具。终端测试还需要 tmux。参阅[环境检查](guides/zh/start.md#requirements)。以下命令从仓库根目录执行，常规检查不需要真实平台凭据。运行桌面开发服务可在 `app/` 执行 `npm run tauri -- dev`，请避免与已安装的应用共用运行中的数据目录。
 
 ```sh
 (cd app && npm ci --ignore-scripts && npm test && npm run build)

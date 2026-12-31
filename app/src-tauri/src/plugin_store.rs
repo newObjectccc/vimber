@@ -276,6 +276,16 @@ pub(crate) fn handle(home: &Path, request: Request) -> Result<Value, String> {
 
 // Only an actual native chooser can supply a file. No path argument is
 // accepted from a package, and no absolute path is returned to a package.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub(crate) fn choose_plugin_file(window: tauri::WebviewWindow, bundle: bool) -> Result<Option<Value>, String> {
+    let kind = if bundle { crate::linux::Picker::Package } else { crate::linux::Picker::Data };
+    crate::linux::choose(&window, kind, None)?
+        .map(|path| read_selection(&path, bundle))
+        .transpose()
+}
+
+#[cfg(target_os = "macos")]
 #[tauri::command]
 pub(crate) fn choose_plugin_file(bundle: bool) -> Result<Option<Value>, String> {
     use objc2::MainThreadMarker;
