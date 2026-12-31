@@ -35,16 +35,23 @@ There is no desktop support for Intel Macs, Windows, WSL or Linux distributions 
 | Pocket 0.2.9 · iPhone / iPad | Requires iOS 16.0+ or iPadOS 16.0+ and a separately installed, signed mobile app. |
 | Pocket 0.2.9 · Android | Requires [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK targets arm64-v8a. Update Android System WebView. The interface targets Chromium 105. |
 
-| Software | When you need it |
-| --- | --- |
-| Agent CLI | **Required to run an agent.** Supply one CLI. Set up its login and network access in Terminal as needed. |
-| tmux | **Required for terminal sessions.** Full includes 3.7c. Install it separately for Standalone or the default source build (tested with 3.7c). |
-| Neovim and Yazi | **Optional.** `⌘E` uses `nvim` to edit files, shared notes and settings. `⌘Y` uses `yazi` to browse files. You can skip Vim and LazyGit. |
-| Codediff 1.1.0 | **Optional, included in Full.** Reviewing changes requires a Git repository and a working `/usr/bin/git`. |
-| Work Station 1.5.0 | **Optional, included in Full.** Online sources need network access and authorization for that service. Automatic verification also needs Git. |
-| Pocket and relay | **Optional.** Live sessions need Vimber running on an awake Mac. Both devices need the same [WSS relay](relay/README.md). The relay uses Node.js 22.14+, included in the Docker image. The demo works offline. |
+| Tool | Status | Use and setup |
+| --- | :---: | --- |
+| Agent CLI | **Required** | To run an agent, install one CLI such as [Codex CLI](https://github.com/openai/codex#installing-and-running-codex-cli) or [Claude Code](https://code.claude.com/docs/en/setup#install-claude-code). Sign in and check network access in Terminal. |
+| [tmux](https://github.com/tmux/tmux/wiki/Installing#binary-packages) | **Required** | For terminal sessions. Full includes 3.7c. For Standalone or the default source build, [download tmux 3.7c](https://github.com/tmux/tmux-builds/releases/download/v3.7c/tmux-3.7c-macos-arm64.tar.gz). |
+| [Neovim](https://neovim.io/doc/install/#macos--os-x) | Optional | Press `⌘E` to edit files, shared notes or settings with `nvim`. [Download Neovim](https://github.com/neovim/neovim/releases/latest/download/nvim-macos-arm64.tar.gz) |
+| [Yazi](https://yazi-rs.github.io/docs/installation/#homebrew) | Optional | Press `⌘Y` to browse files with `yazi`. [Download Yazi](https://github.com/sxyazi/yazi/releases/latest/download/yazi-aarch64-apple-darwin.zip) |
+| [Codediff 1.1.0](#install-and-update-plugins) | Optional | Review changes in a Git repository. Included in Full. |
+| [Work Station 1.5.0](#install-and-update-plugins) | Optional | View and assign tickets. Included in Full. For online tickets, connect to the service and grant access. |
+| Git | Optional | Codediff reviews and automatic checks in Work Station use /usr/bin/git. Install [Apple’s Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) if needed. |
+| [Pocket](app/pocket/README.md#build) | Optional | For live mobile sessions, keep the Mac awake with Vimber running. The demo works offline. |
+| [WSS relay](relay/README.md) | Optional | Both devices must reach the same relay for live sessions. Use [Node.js 22.14+](https://nodejs.org/en/download) or the [Docker](https://docs.docker.com/get-docker/) image, which includes Node.js. |
 
-The packaged Mac app runs without Homebrew, Node.js, Rust or the full Xcode app. Your CLI may have its own dependencies. [Check your environment and optional tools](guides/en/start.md#requirements) · [Build from source](#build-from-source)
+Linked tool names open setup guides. The download links provide archives for Apple silicon Macs. Vimber was tested with tmux 3.7c.
+
+The packaged Mac app runs without Homebrew, Node.js, Rust, the full Xcode app, Vim or LazyGit. Your CLI may have its own dependencies.
+
+[Check your environment and optional tools](guides/en/start.md#requirements) · [Build from source](#build-from-source)
 
 ## Start on a Mac
 

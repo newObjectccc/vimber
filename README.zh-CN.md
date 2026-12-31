@@ -35,16 +35,23 @@ Intel Mac、Windows、WSL 和 Linux 各发行版（包括 Ubuntu、Debian、Fedo
 | Pocket 0.2.9 · iPhone / iPad | 最低 iOS 16.0 或 iPadOS 16.0。需要单独安装签名的移动端应用。 |
 | Pocket 0.2.9 · Android | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 为 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
 
-| 软件 | 什么时候需要 |
-| --- | --- |
-| Agent CLI | **跑 Agent 必需，自备一个。** 先在终端按 CLI 的要求登录并配置网络。 |
-| tmux | **终端会话必需。** 完整版随附 3.7c。精简版和默认源码版需另装，实测 3.7c。 |
-| Neovim 和 Yazi | **可选。** `⌘E` 编辑文件、共识或配置用 `nvim`，`⌘Y` 浏览文件用 `yazi`。无需安装 Vim 或 LazyGit。 |
-| Codediff 1.1.0 | **可选，完整版随附。** 审阅改动需要 Git 仓库和可用的 `/usr/bin/git`。 |
-| Work Station 1.5.0 | **可选，完整版随附。** 在线工单需要对应服务的网络访问和授权。自动验收另需 Git。 |
-| Pocket 和中继 | **可选。** 真实会话需要 Mac 保持唤醒并运行 Vimber，两端可访问同一个 [WSS 中继](relay/README.zh-CN.md)。中继服务需要 Node.js 22.14+，Docker 镜像已含运行时。离线示例无需连接。 |
+| 软件 | 要&nbsp;求 | 用途与安装 |
+| --- | :---: | --- |
+| Agent CLI | **必需** | 运行 Agent 需自备一个 CLI，如 [Codex CLI](https://github.com/openai/codex#installing-and-running-codex-cli) 或 [Claude Code](https://code.claude.com/docs/zh-CN/setup#install-claude-code)。先在终端登录并按需配置网络。 |
+| [tmux](https://github.com/tmux/tmux/wiki/Installing#binary-packages) | **必需** | 启动或接回终端会话。完整版自带 3.7c。精简版和默认源码版需另装，可[下载 tmux 3.7c](https://github.com/tmux/tmux-builds/releases/download/v3.7c/tmux-3.7c-macos-arm64.tar.gz)。 |
+| [Neovim](https://neovim.io/doc/install/#macos--os-x) | 可选 | 按 `⌘E` 用 `nvim` 编辑文件、共识或配置。[下载 Neovim](https://github.com/neovim/neovim/releases/latest/download/nvim-macos-arm64.tar.gz) |
+| [Yazi](https://yazi-rs.github.io/docs/installation/#homebrew) | 可选 | 按 `⌘Y` 用 `yazi` 浏览文件。[下载 Yazi](https://github.com/sxyazi/yazi/releases/latest/download/yazi-aarch64-apple-darwin.zip) |
+| [Codediff 1.1.0](#安装和更新插件) | 可选 | 审阅 Git 仓库中的改动。完整版自带。 |
+| [Work Station 1.5.0](#安装和更新插件) | 可选 | 查看和委派工单。完整版自带。在线工单需要联网并授权对应服务。 |
+| Git | 可选 | Codediff 审阅改动和 Work Station 自动验收都需要 /usr/bin/git。缺少时可安装 [Apple 命令行工具](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)。 |
+| [Pocket](app/pocket/README.zh-CN.md#构建) | 可选 | 在手机或平板上继续会话时，Mac 需保持唤醒并运行 Vimber。离线示例无需连接。 |
+| [WSS 中继](relay/README.zh-CN.md) | 可选 | 连接真实会话时，两端需能访问同一中继。直接部署需要 [Node.js 22.14+](https://nodejs.org/zh-cn/download)，[Docker](https://docs.docker.com/get-docker/) 镜像已包含 Node.js。 |
 
-运行桌面安装包本身无需 Homebrew、Node.js、Rust 或完整 Xcode。所选 CLI 可能有自己的依赖。[检查本机环境与各功能依赖](guides/zh/start.md#requirements) · [从源码构建](#从源码构建)
+点击带链接的软件名查看安装说明。点击「下载」可直接获取适用于 Apple 芯片 Mac 的压缩包。tmux 实测版本为 3.7c。
+
+桌面安装包无需 Homebrew、Node.js、Rust、完整 Xcode、Vim 或 LazyGit。所选 CLI 可能有自己的依赖。
+
+[检查本机环境与各功能依赖](guides/zh/start.md#requirements) · [从源码构建](#从源码构建)
 
 ## 在 Mac 上开始
 
