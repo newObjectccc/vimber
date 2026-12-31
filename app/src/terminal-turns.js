@@ -19,18 +19,24 @@ function aiderFrame(lines) {
 function crushFrame(lines, tail) {
   const footer = lines.at(-1);
   if (/esc cancel [·•]/i.test(footer) && /ctrl\+p commands/i.test(footer)) return { active: true };
-  if (!/tab focus chat.*ctrl\+p commands/.test(footer)) {
-    if (/ctrl\+p commands.*ctrl\+l models/.test(footer) && lines.some(l => /^ *◇ /.test(l))) return { ready: true };
-    return /^ *ERROR +/.test(footer) && /:::/m.test(tail) ? { error: footer } : {};
-  }
   // The sidebar shows the model too. Only the reply footer includes a
   // duration and a rule. Ignore the changing tips in the input field.
   const completed = /^ *◇ +.{1,128}? +(?:[\d.]+(?:ms|[hms]) *){1,3}─{3}/;
   const last = lines.findLastIndex(l => completed.test(l) || /^ *(?:│ +\S|ERROR +API Error|Canceled\b)/.test(l));
   const row = lines[last] || '';
+  const key = row.match(completed)?.[0];
+  if (!/tab focus chat.*ctrl\+p commands/.test(footer)) {
+    // A very tall title can push the shortcut strip outside the pane.
+    // Require an intact divider and an empty left column below the reply.
+    const width = key && row.match(/^.*?─{12,}/)?.[0].length;
+    if (width && last >= lines.length - 12 && lines.some(l => l.includes('Charm™')) &&
+        lines.slice(last + 1).every(l => !l.slice(0, width).trim())) return { key };
+    if (/ctrl\+p commands.*ctrl\+l models/.test(footer) && lines.some(l => /^ *◇ /.test(l))) return { ready: true };
+    return /^ *ERROR +/.test(footer) && /:::/m.test(tail) ? { error: footer } : {};
+  }
   if (/^ *ERROR +API Error/.test(row)) return { error: lines.slice(last, last + 3).join(' ') };
   if (/^ *Canceled\b/.test(row)) return { interrupted: true };
-  return { key: row.match(completed)?.[0], ready: last < 0 };
+  return { key, ready: last < 0 };
 }
 
 function openCodeFrame(lines) {
@@ -84,7 +90,14 @@ function frame(agent, lines, tail) {
     const line = body[row]?.trim() || '';
     if (line.startsWith('✕ [API Error:')) return { error: line };
     if (line === 'ℹ Request cancelled.') return { interrupted: true };
-    if (line.startsWith('✦ ')) return { key: line.slice(0, 32) };
+    // When the first line scrolls out, Gemini's indented continuation
+    // fills the pane above the restored editor. Key both views by the end.
+    const continuation = !line && body.length >= 8 && body.every(l => !l.trim() || l.startsWith('  ')) &&
+      body.filter(l => l.trim()).length >= 5;
+    if (line.startsWith('✦ ') || continuation) {
+      const end = body.findLast(l => l.trim()).trim().replace(/^✦ +/, '');
+      return { key: end.slice(-32) };
+    }
     if (!line) return { ready: true };
   }
   return {};

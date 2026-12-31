@@ -238,8 +238,14 @@ def scenario(home, binary, artifacts, programs, turns=False):
             asked[number] = data
             if turns:
                 assert server.release.wait(timeout=30), "desktop did not release the reply"
+        response = f"VCA-{number}" if question else "Untitled"
+        if turns and question and number > 200:
+            # Exercise a reply whose first line has scrolled off the screen,
+            # with quoted menu text still visible above the input area.
+            rows = [f"- Check {i:02} for a long terminal answer." for i in range(80)]
+            response = "\n".join([*rows, "", "The label is Update now. The question was Do you want to proceed?", "", response])
         for frame in stream:
-            yield json.loads(json.dumps(frame).replace(TEXT, f"VCA-{number}" if question else "Untitled"))
+            yield json.loads(json.dumps(frame).replace(TEXT, json.dumps(response)[1:-1]))
 
     def event(line):
         name, _, data = line.partition(" ")

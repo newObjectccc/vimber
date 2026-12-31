@@ -295,6 +295,33 @@ for (const [agent, ready, busy, reply, cancelled, rejected] of [
   });
 }
 
+test('long Gemini replies can scroll the first ✦ above the pane, while startup tips never count', () => {
+  const snap = { exists: true, activity: now - 60000 };
+  const card = { agent: 'gemini' };
+  const running = agentState(card, snap, now, '⠇ Thinking (esc to cancel, 2s)   ? for shortcuts', card);
+  const body = '   - Progress\n'.repeat(28) + '  The question was Do you want to proceed?\n\n  Complete';
+  const done = agentState(card, snap, now, body + geminiEditor, card, running);
+  assert.equal(done.status, 'done');
+  assert.equal(done.estimatedAt, now);
+  card.completedAt = now;
+  // Resizing reveals the start of the same answer.
+  const expanded = agentState(card, snap, now + 5000, '✦ Response\n' + body + geminiEditor, card, done);
+  assert.equal(expanded.estimatedAt, now);
+  assert.equal(agentState(card, snap, now, 'Tips for getting started:\n' + body + geminiEditor, card, running).status, 'idle');
+  assert.notEqual(agentState(card, snap, now, body, card, running).status, 'done');
+});
+
+test('Crush can still show the reply footer while a tall sidebar covers its shortcut strip', () => {
+  const snap = { exists: true, activity: now - 60000 };
+  const card = { agent: 'crush' };
+  const running = agentState(card, snap, now, 'esc cancel • tab focus chat • ctrl+p commands', card);
+  const body = '  Response                 Charm™ v0.15.2\n  Do you want to proceed?\n  ◇ Fixture 3s ────────────────  Some title\n';
+  const sidebar = '                                  continuation\n'.repeat(5);
+  assert.equal(agentState(card, snap, now, body + sidebar, card, running).status, 'done');
+  assert.notEqual(agentState(card, snap, now, body + '  │ Next prompt\n' + sidebar, card, running).status, 'done');
+  assert.notEqual(agentState(card, snap, now, body.replace('Charm™', 'Example') + sidebar, card, running).status, 'done');
+});
+
 test('a keypress does not suppress a second approval or one still visible', () => {
   const answered = { answeredAt: now - 500 };
   for (const text of ['Would you like to run this command?', '是否允许执行命令？', '1. Yes\nenter select · esc back']) {
