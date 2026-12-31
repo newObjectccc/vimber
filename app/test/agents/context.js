@@ -197,22 +197,44 @@ async function terminalTurns({ start, go, ready }) {
   const unread = c => c.completedAt > (c.readThrough || 0);
   const report = (step, c) => log(step, { agent:c.agent, status:statusOf(c), event:snaps.get(c.id)?.event,
     completedAt:c.completedAt, unread:unread(c) });
-  const ask = async (c, reject = false) => {
-    await log('model', reject ? 'reject' : 'hold');
+  const ask = async (c, action = 'reply') => {
+    await log('model', action === 'reject' ? 'reject' : 'hold');
     await go(c);
     await press('i');
     await attached();
-    if (reject) await ready(c);
+    if (action === 'reject') await ready(c);
     const last = c.completedAt || 0;
     const n = ++turn;
     term.send('VCQ-' + n);
     await until(() => term.text().includes('VCQ-' + n), 'typed in ' + c.agent);
     await wait(500);
     term.send('\r');
+    const reply = () => snaps.get(c.id)?.screen?.includes('VCA-' + n);
+    if (action === 'interrupt') {
+      // Start from a read reply. Cancelling the next request must not
+      // turn that same, still visible response into a new completion.
+      await wait(3200);
+      await expect(c, 'working');
+      if (['aider', 'copilot'].includes(c.agent)) term.send('\x03');
+      else {
+        terminalKey('Escape', 27);
+        if (['opencode', 'mimo', 'crush'].includes(c.agent)) {
+          await wait(400);
+          terminalKey('Escape', 27);
+        }
+      }
+      await back();
+      await expect(c, 'interrupted');
+      await log('model', 'release');
+      await wait(800);
+      assert(statusOf(c) === 'interrupted' && !reply() && !unread(c) && c.completedAt === last,
+        'interruption changed the last reply in ' + c.agent);
+      await report('interrupted', c);
+      return;
+    }
     await wait(150);
     await back();
-    const reply = () => snaps.get(c.id)?.screen?.includes('VCA-' + n);
-    if (reject) {
+    if (action === 'reject') {
       await expect(c, 'error');
       assert(!c.completedAt && !reply(), 'failed request produced a reply in ' + c.agent);
       await report('rejected', c);
@@ -233,7 +255,7 @@ async function terminalTurns({ start, go, ready }) {
     const cards = [];
     for (const agent of config.agents) cards.push(await start(agent, '接口 ' + agent));
     for (const c of cards) {
-      await ask(c, true);
+      await ask(c, 'reject');
       await ask(c);
     }
     await fit();
@@ -264,7 +286,10 @@ async function terminalTurns({ start, go, ready }) {
   await fit();
   await snapshot('02-read');
   assert(cards.every(c => !unread(c)), 'no replay after redraw');
-  for (const c of cards) await ask(c);
+  for (const c of cards) {
+    await ask(c, 'interrupt');
+    await ask(c);
+  }
   assert(cards.every(unread), 'a later reply is unread again');
   await snapshot('03-next-turn');
 }

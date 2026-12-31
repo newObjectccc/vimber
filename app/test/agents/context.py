@@ -315,7 +315,7 @@ if __name__ == "__main__":
     parser.add_argument("--artifacts", type=Path)
     parser.add_argument("--only", nargs="+", choices=(*CLIS, "aider", "crush"))
     parser.add_argument("--turns", action="store_true",
-                        help="test terminal errors, background replies, unread navigation and restart")
+                        help="test errors, background replies, unread navigation, restart, interruption and retry")
     parser.add_argument("--cli", action="append", default=[], metavar="NAME=COMMAND",
                         help="use this command instead of the one on PATH")
     options = parser.parse_args()
