@@ -191,6 +191,86 @@ def desktop(app, phase, keys):
         app.log.write_text("")
 
 
+def keyboard(app, hosts):
+    # Never use the real user's files, clipboard, clients or model provider.
+    populate(app)
+    initial = layout(app)
+    for index, card in enumerate(initial["cards"][:2]):
+        card["title"] = "Test " + str(index)
+    (app.data / "state.json").write_text(json.dumps(initial))
+    user = app.home
+    codex = user / ".codex/config.toml"
+    codex.parent.mkdir()
+    codex.write_text('# preserve my preferences\n[notice]\nhide_rate_limit_model_nudge = true\n')
+    claude = user / ".claude.json"
+    claude.write_text(json.dumps(dict(hasCompletedOnboarding=True, theme="dark", numStartups=10)))
+    conflict = user / ".qwen/settings.json"
+    conflict.parent.mkdir()
+    original = '{"mcpServers":{"vim_canvas":{"command":"mine"}}}'
+    conflict.write_text(original)
+    shutil.copy2(app.bin / "helper", app.bin / "qwen")
+    clients = []
+    keys = {}
+    try:
+        with desktop(app, "keyboard", keys) as step:
+            step("key-create")
+            assert conflict.read_text() == original and "# preserve my preferences" in codex.read_text()
+            assert "vim_canvas" in codex.read_text()
+            # Work on macOS's stock Python too, without a TOML dependency.
+            import re
+            secrets = {
+                "codex": re.search(r'VIM_CANVAS_MCP_TOKEN\s*=\s*"(vc_\w+)"', codex.read_text())[1],
+                "claude": json.loads(claude.read_text())["mcpServers"]["vim_canvas"]["env"]["VIM_CANVAS_MCP_TOKEN"],
+            }
+            assert len({*secrets.values(), keys["planner"]}) == 3
+            for path in (codex, claude, app.data / "mcp-clients.json"):
+                assert path.stat().st_mode & 0o777 == 0o600
+            for key in secrets.values():
+                clients.append(Client(app.binary, user, key))
+                assert clients[-1].tool("get_capabilities")["canPropose"]
+                assert key not in (app.data / "mcp-clients.json").read_text() + json.dumps(layout(app))
+            print("PASS keyboard-only grant, local setup, tool details, manual fallback, cancel and independent keys", flush=True)
+            codex_client, claude_client = clients
+            wid = codex_client.tool("list_workspaces")["workspaces"][0]["workspaceId"]
+            assert json.loads(claude.read_text())["theme"] == "dark"
+            for host in hosts:
+                from hosts import verify_host
+                if verify_host(app, secrets[host], host, wid, managed=True) == "pending":
+                    step("key-reject")
+            for action, status in [("key-reject", "rejected"), ("key-approve", "applied")]:
+                rev = codex_client.tool("get_canvas", dict(workspaceId=wid))["revision"]
+                proposal = codex_client.tool("rename_session", dict(
+                    workspaceId=wid, requestId=action, revision=rev, sessionId="c1", title="Keyboard review",
+                ))
+                for op in ("get_proposal", "cancel_proposal"):
+                    claude_client.tool(op, dict(proposalId=proposal["proposalId"]), error="PROPOSAL_UNAVAILABLE")
+                step(action)
+                receipt = codex_client.tool("get_proposal", dict(proposalId=proposal["proposalId"]))
+                assert receipt["status"] == status
+                assert (layout(app)["cards"][0]["title"] == "Keyboard review") == (status == "applied")
+            print("PASS private stdio proposals, separate confirmation, rejection, application, keyboard receipt and log", flush=True)
+            step("key-disconnect")
+            assert "vim_canvas" not in codex.read_text() and "# preserve my preferences" in codex.read_text()
+            claude_client.tool("get_capabilities", error="APP_OFFLINE")
+            step("key-resume")
+            codex_client.tool("get_capabilities", error="ACCESS_DENIED")
+            assert claude_client.tool("get_capabilities")["canPropose"]
+        with desktop(app, "keyboard-restart", keys) as step:
+            assert claude_client.tool("get_capabilities")["canPropose"]
+            # Claude Code can migrate its own settings on startup. Revocation
+            # must preserve those newer preferences too.
+            expected = json.loads(claude.read_text())
+            del expected["mcpServers"]["vim_canvas"]
+            step("key-revoke")
+            assert json.loads(claude.read_text()) == expected and conflict.read_text() == original
+            assert not json.loads((app.data / "mcp-clients.json").read_text())["profiles"]
+            claude_client.tool("get_capabilities", error="APP_OFFLINE")
+            print("PASS single disconnect, pause, resume, restart, full revocation and conflict preservation", flush=True)
+    finally:
+        for client in clients:
+            client.close()
+
+
 def exercise(app, sdk):
     keys = {}
     clients = []
@@ -559,6 +639,8 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, default=APP / "src-tauri/target/release/vim-canvas")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--sdk", action="store_true")
+    parser.add_argument("--hosts", nargs="+", choices=["codex", "claude"], default=[], help="Real CLI discovery with --keyboard and a loopback-only provider")
+    parser.add_argument("--keyboard", action="store_true", help="Exercise CLI registration using only keys")
     parser.add_argument("--station", action="store_true")
     parser.add_argument("--source", type=Path, help="Use source-company.vimber for an isolated second scope")
     args = parser.parse_args()
@@ -566,7 +648,9 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="vc-mcp-native-", dir="/tmp") as tmp:
         app = Desktop(Path(tmp).resolve(), args.binary.resolve(), str(args.output.resolve()))
         try:
-            if args.station:
+            if args.keyboard:
+                keyboard(app, args.hosts)
+            elif args.station:
                 station(app,args.source)
             else:
                 populate(app)

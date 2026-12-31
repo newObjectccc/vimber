@@ -15,7 +15,7 @@ import { planChanges } from './plan.js';
 
 // Persist only compact, scoped receipts. Approval bodies and file contents
 // live in memory. A desktop restart expires them instead of replaying them.
-export function publicReceipt({ profile, fingerprint, ...visible }) {
+export function publicReceipt({ profile, connection, agent, fingerprint, ...visible }) {
   return visible;
 }
 export function receiptNext(record) {
@@ -65,7 +65,7 @@ export class Proposals {
     return this.records.filter((r) => r.status === 'pending');
   }
   owned(grant) {
-    return this.records.filter((r) => r.profile === grant.id);
+    return this.records.filter((r) => r.profile === grant.id && r.connection === grant.connection);
   }
   expire() {
     if (this.writing) return;
@@ -139,6 +139,7 @@ export class Proposals {
         requestId: args.requestId,
         workspaceId: w.mcpId,
         profile: grant.id,
+        ...(grant.connection && { connection: grant.connection, agent: grant.agent }),
         tool: name,
         fingerprint,
         status: 'pending',
@@ -193,8 +194,10 @@ export class Proposals {
       return receipt(r);
     });
   }
-  revoke(profile) {
-    for (const r of this.pending.filter((r) => !profile || r.profile === profile)) {
+  revoke(profile, connection) {
+    for (const r of this.pending) {
+      if (profile && r.profile !== profile) continue;
+      if (connection && r.connection !== connection) continue;
       Object.assign(r, { status: 'cancelled', completedAt: Date.now() });
       this.plans.delete(r.proposalId);
     }

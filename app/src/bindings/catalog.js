@@ -65,6 +65,7 @@ export function catalog(agents = [], plugins = []) {
     ['drafts','<Leader>c',tr('Recover drafts')], ['send','<Leader>s',tr('Preview send')], ['template','<Leader>T',tr('Choose template')],
     ['handoff','<Leader>a',tr('Hand off to a new session')], ['clone','<Leader>D',tr('Copy session settings')],
     ['fork','<Leader>F',tr('Fork session')], ['archive','<Leader>x',tr('Archive card')],
+    ['mcp','<Leader>M',tr('Canvas MCP')],
     ['search','<Leader>f',tr('Search sessions')], ['list','<Leader>b',tr('List sessions')], ['mini','<Leader>m',tr('Toggle minimap')],
   ]);
   group('project', tr('Canvas and sidebar'), boards, [

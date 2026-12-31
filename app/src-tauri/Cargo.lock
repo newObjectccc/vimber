@@ -1727,6 +1727,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "jsonc-parser"
+version = "0.35.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6acd8814253b75f9e4bf41ce7d0900a1c44fd34407fe13db33949cfb8366480"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "jsonptr"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3666,6 +3675,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 
@@ -3920,6 +3930,7 @@ dependencies = [
  "ed25519-dalek",
  "gtk",
  "imagesize",
+ "jsonc-parser",
  "libc",
  "objc2",
  "objc2-app-kit",
@@ -3938,6 +3949,7 @@ dependencies = [
  "tauri-build",
  "time",
  "toml",
+ "toml_edit",
  "unicode-width",
  "ureq",
  "url",

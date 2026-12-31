@@ -922,6 +922,48 @@ test('simultaneous writes serialize, lost replies recover, and cancelling twice 
   assert.deepEqual(changes, []);
 });
 
+test('CLI credentials on the same grant own distinct proposals, including after repair and disconnect', async () => {
+  const { ctx, api, settings, call, write, changes } = fixture();
+  settings.profiles[0].connections = { codex: 'connection-A', droid: 'connection-B' };
+  const invoke = ctx.invoke;
+  ctx.invoke = async (cmd, p) => {
+    if (cmd !== 'mcp_control') return invoke(cmd, p);
+    const profiles = structuredClone(settings.profiles);
+    if (p.change.changes.codex) profiles[0].connections.codex = 'connection-C';
+    else delete profiles[0].connections.codex;
+    return { paused: false, profiles, result: { errors: {}, targets: [] } };
+  };
+  const from = async (connection, name, args) => {
+    const result = await api.dispatch({
+      profile: 'main', connection, method: 'tools/call', params: { name, arguments: args },
+    });
+    const body = result.result.structuredContent;
+    assert.ok(results.get(name)(body));
+    assert.doesNotMatch(JSON.stringify(body), /connection-[ABC]/);
+    return body;
+  };
+  const args = write('create_session');
+  const first = (await from('connection-A', 'create_session', args)).data;
+  const second = (await from('connection-B', 'create_session', args)).data;
+  assert.notEqual(first.proposalId, second.proposalId);
+  const ref = { proposalId: first.proposalId };
+  for (const tool of ['get_proposal', 'cancel_proposal']) {
+    assert.equal((await from('connection-B', tool, ref)).error.code, 'PROPOSAL_UNAVAILABLE');
+    assert.equal((await call(tool, ref)).error.code, 'PROPOSAL_UNAVAILABLE');
+  }
+  assert.equal(api.queue.pending.length, 2);
+  await api.change({ type: 'connect', id: 'main', changes: { codex: true } });
+  assert.equal(ctx.records.find(r => r.proposalId === first.proposalId).status, 'cancelled');
+  assert.equal((await from('connection-A', 'get_capabilities', {})).error.code, 'ACCESS_DENIED');
+  assert.equal((await from('connection-C', 'get_proposal', ref)).error.code, 'PROPOSAL_UNAVAILABLE');
+  assert.equal((await from('connection-C', 'create_session', args)).data.status, 'pending');
+  await api.change({ type: 'connect', id: 'main', changes: { codex: false } });
+  assert.deepEqual(api.queue.pending.map(r => r.proposalId), [second.proposalId]);
+  assert.equal((await api.decide(second.proposalId, false)).status, 'rejected');
+  assert.equal(api.calls[0].agent, 'droid');
+  assert.deepEqual(changes, []);
+});
+
 test('pending count, desktop rejection and client pause/revoke are enforced separately', async () => {
   const { ctx, settings, api, call, write, changes } = fixture();
   const invoke = ctx.invoke;

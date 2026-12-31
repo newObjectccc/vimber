@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs::{self, File, OpenOptions},
     io::{self, BufReader, Write},
     os::unix::{
@@ -48,6 +48,8 @@ pub(super) struct Profile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workstation: Option<StationScope>,
     digest: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) connections: BTreeMap<String, super::hosts::Binding>,
 }
 
 pub(super) fn digest(data: &[u8]) -> String {
@@ -57,7 +59,15 @@ pub(super) fn digest(data: &[u8]) -> String {
         .collect()
 }
 
+pub(super) fn client_key() -> String {
+    format!("vc_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+
 impl Profile {
+    pub(super) fn manual_key(&self, key: &str) -> bool {
+        self.digest == digest(key.as_bytes())
+    }
+
     pub(super) fn issue(
         name: String,
         role: String,
@@ -86,7 +96,7 @@ impl Profile {
             "reader" | "planner" if session.is_none() => (),
             _ => return Err(crate::language::text("Check the role, projects and sessions", "请核对授权角色、项目和会话").into()),
         }
-        let key = format!("vc_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+        let key = client_key();
         Ok((
             Self {
                 id: Uuid::new_v4().to_string(),
@@ -97,12 +107,14 @@ impl Profile {
                 history,
                 workstation: None,
                 digest: digest(key.as_bytes()),
+                connections: BTreeMap::new(),
             },
             key,
         ))
     }
     fn view(&self) -> Value {
-        json!({"id":self.id,"name":self.name,"role":self.role,"projects":self.projects,"session":self.session,"history":self.history,"workstation":self.workstation})
+        json!({"id":self.id,"name":self.name,"role":self.role,"projects":self.projects,"session":self.session,"history":self.history,"workstation":self.workstation,
+            "connections":self.connections.iter().map(|(agent,b)| (agent,&b.id)).collect::<BTreeMap<_,_>>() })
     }
 }
 
@@ -131,7 +143,9 @@ impl Grants {
             .mode(0o600)
             .open(&tmp)?;
         let result = (|| {
-            file.write_all(&serde_json::to_vec(self)?)?;
+            let bytes = serde_json::to_vec(self)?;
+            if bytes.len() > 512 * 1024 { return Err(io::ErrorKind::InvalidData.into()); }
+            file.write_all(&bytes)?;
             file.sync_all()?;
             fs::rename(&tmp, home.join("mcp-clients.json"))
         })();
@@ -140,15 +154,18 @@ impl Grants {
         }
         result
     }
-    fn identify(&self, key: &str) -> Option<String> {
+    pub(super) fn identify(&self, key: &str) -> Option<(String, Option<String>)> {
         if self.paused || key.len() != 67 {
             return None;
         }
         let hash = digest(key.as_bytes());
-        self.profiles
-            .iter()
-            .find(|p| p.digest == hash)
-            .map(|p| p.id.clone())
+        self.profiles.iter().find_map(|p| {
+            if p.digest == hash {
+                return Some((p.id.clone(), None));
+            }
+            p.connections.values().find(|binding| binding.digest == hash)
+                .map(|binding| (p.id.clone(), Some(binding.id.clone())))
+        })
     }
 }
 
@@ -209,7 +226,7 @@ impl Shared {
         } else {
             return unavailable();
         }
-        let event = json!({"id":ticket,"profile":client,"method":method,"params":msg["params"]});
+        let event = json!({"id":ticket,"profile":client.0,"connection":client.1,"method":method,"params":msg["params"]});
         let sent = self.requests.lock().is_ok_and(|c| c.send(event).is_ok());
         let response = if sent {
             rx.recv_timeout(TIMEOUT).ok()
@@ -419,7 +436,7 @@ mod tests {
         assert_eq!(path.metadata().unwrap().mode() & 0o777, 0o600);
         assert!(!fs::read_to_string(path).unwrap().contains(&key));
         let mut grants = Grants::load(&dir).unwrap();
-        assert_eq!(grants.identify(&key), Some(id));
+        assert_eq!(grants.identify(&key), Some((id, None)));
         assert_eq!(grants.identify("bogus"), None);
         grants.paused = true;
         assert_eq!(grants.identify(&key), None);

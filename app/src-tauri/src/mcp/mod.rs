@@ -1,6 +1,7 @@
 //! The desktop owns access grants. Only authenticated MCP messages go to
 //! the live webview, never command names for the Tauri dispatcher.
 mod broker;
+mod hosts;
 pub(crate) mod documents;
 pub mod stdio;
 
@@ -70,6 +71,10 @@ pub(crate) enum Control {
         #[serde(default)]
         workstation: Option<broker::StationScope>,
     },
+    Connect {
+        id: String,
+        changes: std::collections::BTreeMap<String,bool>,
+    },
     Revoke {
         id: String,
     },
@@ -98,10 +103,20 @@ pub(crate) fn mcp_control(app: State<'_, App>, change: Control) -> Result<Value,
     let broker = handle.as_mut().ok_or(crate::language::text("MCP isn’t connected to the desktop yet", "MCP 尚未连接桌面"))?;
     let mut grants: Grants = broker.grants()?;
     let mut secret = None;
+    let mut revoked = None;
     match change {
         Control::Pause { paused } => grants.paused = paused,
+        Control::Connect { id, changes } => {
+            let hosts = hosts::Hosts::local(&app.core()?.home)?;
+            let outcome = hosts.change(broker, &id, changes)?;
+            let mut settings = broker.settings();
+            settings["result"] = outcome;
+            return Ok(settings);
+        }
         Control::Revoke { id } => {
-            grants.profiles.retain(|p| p.id != id);
+            if let Some(i) = grants.profiles.iter().position(|p| p.id == id) {
+                revoked = Some(grants.profiles.remove(i));
+            }
         }
         Control::Create {
             name,
@@ -140,6 +155,13 @@ pub(crate) fn mcp_control(app: State<'_, App>, change: Control) -> Result<Value,
     broker.update(grants)?;
     let mut result = broker.settings();
     result["issued"] = json!(secret);
+    if let Some(profile) = revoked.filter(|p| !p.connections.is_empty()) {
+        let hosts = hosts::Hosts::local(&app.core()?.home);
+        let retained: Vec<_> = profile.connections.keys().filter(|id|
+            !hosts.as_ref().is_ok_and(|h| h.cleanup(&profile,id).is_ok())
+        ).collect();
+        if !retained.is_empty() { result["result"] = json!({"retained":retained}); }
+    }
     Ok(result)
 }
 

@@ -219,7 +219,7 @@ Work Station 1.5.0 及以上、Codediff 1.1.0 及以上和 1.1.0 版任务来源
 1. **确认版本。** 在 Mac 的「访达」选中正在使用的 `Vimber.app`，按 `⌘I` 查看版本。安装 DEB 的 Linux 或 WSL 发行版用 `dpkg-query -W vimber`，RPM 用 `rpm -q vimber`。使用 tar 包时，核对原下载文件名和启动路径。
 2. **选择新版。** 对照 [GitHub Releases](https://github.com/newObjectccc/vimber/releases) 中的正式版，选相同平台、架构和版本类型。按对应安装章节核对同次发布的 `SHA256SUMS.txt`。仓库的最新提交可能还没有对应的安装包。
 3. **正常退出旧版**，保留数据目录（默认 `~/.vim-canvas/`，自定义时看 `VIM_CANVAS_HOME`）。重要数据可先在本机备份。用[新版 Mac 应用](#archives)替换原件，或按 [Linux](#linux)、[同一 WSL 发行版](#windows)的步骤安装。不要同时运行读写同一目录的两个版本。
-4. **打开新版再核对。** 确认项目和快捷键仍在，选一张卡[接回终端](#resume)。应用路径改变时，更新 [MCP 客户端](settings.md#mcp)中的启动路径。最后用 `:plugins` [检查实际启用的插件版本](updates.md#versions)，个人安装或锁定的副本可能仍在使用。
+4. **打开新版再核对。** 确认项目和快捷键仍在，选一张卡[接回终端](#resume)。应用路径改变时，在 [MCP 客户端](settings.md#mcp)页按 `c`，选择「修复」并应用。手动配置的启动路径需单独更新。最后用 `:plugins` [检查实际启用的插件版本](updates.md#versions)，个人安装或锁定的副本可能仍在使用。
 
 <a id="linux-build"></a>
 

@@ -23,7 +23,7 @@ async function run() {
   const change = service.change;
   service.change = async (data) => {
     const key = await change(data);
-    if (key) await log('ISSUED', { key: key.key, role: data.role });
+    if (key?.key) await log('ISSUED', { key: key.key, role: data.role });
     return key;
   };
   async function issue(role, name) {
@@ -69,6 +69,7 @@ async function run() {
       }
     }
     await click('.mc-setup button[type=submit]');
+    await click('[data-mcp-key=m]');
     await until(() => el('[data-mcp-copy]'), 'config was issued');
     assert(!el('#mcp-panel').innerText.includes('vc_'), 'config masked');
     await close();
@@ -100,6 +101,120 @@ async function run() {
     await issue('session', '会话 · 接口回归');
     await issue('reader', '只读检查');
   }
+  const active = s => document.activeElement?.matches(s);
+  async function keys(...keys) {
+    for (const key of keys) await press(key, { shiftKey: /^[A-Z]$/.test(key) });
+  }
+  const submit = () => press('Enter', { ctrlKey:true });
+  const host = id => '[data-mcp-host="' + id + '"]';
+  const loaded = () => until(() => el(host('codex') + ':enabled'), 'local CLI discovery');
+  async function keyboard(action) {
+    if (action === 'key-create') {
+      await keys(' ', 'M');
+      await until(() => active('[data-mcp-new]'), 'keyboard entry');
+      await keys('n');
+      const name = el('input[name=client]');
+      assert(name && document.activeElement === name, 'focus the name field');
+      const ime = new KeyboardEvent('keydown', { key:'Escape', bubbles:true, cancelable:true });
+      // WKWebView can ignore KeyboardEventInit.isComposing on synthetic events.
+      Object.defineProperty(ime, 'isComposing', { value:true });
+      name.dispatchEvent(ime);
+      assert(ime.defaultPrevented && document.activeElement === name, 'suppress dialog cancel during IME');
+      for (const k of ['j','n','1']) {
+        await press(k);
+        assert(document.activeElement === name, 'focus left input after ' + k + ' · ' +
+          [document.activeElement.tagName,document.activeElement.className,el('#mcp-panel main')?.dataset.page,name.isConnected]);
+      }
+      name.value = 'Atlas · 本机协作';
+      name.dispatchEvent(new Event('input', { bubbles:true }));
+      await keys('Enter', 'j', 'Enter');
+      assert(active('[data-role=planner][aria-pressed=true]'), 'selected planner with j + Enter');
+      await snapshot('keyboard-01-grant');
+      await submit();
+      await loaded();
+      assert(active(host('claude')) && !el('[data-mcp-host]:checked'), 'no implicit grant to a CLI');
+      assert(el(host('helper')).disabled, 'custom CLI not guessed');
+      await keys('m','j','Enter');
+      assert(el('.mc-snippet').innerText.includes('[mcp_servers.vim_canvas]'), 'manual setup still available');
+      assert(!el('#mcp-panel').innerText.includes('vc_'), 'secret not displayed');
+      await keys('Escape');
+      await loaded();
+      await keys('r');
+      await loaded();
+      await keys('j',' ');
+      assert(active(host('codex')+':checked'), 'toggle one client');
+      await keys('a','a');
+      assert(!el('[data-mcp-host]:checked'), 'undo bulk selection without writing');
+      await keys('a');
+      assert(!el('[data-mcp-host]:disabled:checked'), 'skip unsupported and conflicting clients');
+      await snapshot('keyboard-02-select');
+      await submit();
+      await until(() => el(host('codex') + ':enabled:checked') && !el('[data-mcp-submit]'), 'configuration applied');
+      assert(!el('#mcp-panel [role=alert]'), 'no registration errors');
+      assert(active(host('codex')), 'focus restored to previous row');
+      await snapshot('keyboard-03-applied');
+      await keys('Escape');
+      assert(active('[data-mcp-connect]'), 'return to same grant');
+      await snapshot('keyboard-04-clients');
+      await keys('t');
+      assert(active('.mc-inventory summary') && el('.mc-inventory select').value === service.settings.profiles[0].id,
+        'tools for the focused grant');
+      await keys('Enter', 'Tab', 'Enter');
+      assert(el('.mc-inventory > details[open] details[open]'), 'nested tool details');
+      await keys('f');
+      assert(active('.mc-inventory select'), 'tool filter');
+      await keys('Tab', 'l');
+      assert(el('[data-mcp-tab=activity][aria-pressed=true]'), 'relative tab navigation');
+      await keys('1', 'd');
+      assert(active('[data-mcp-cancel]'), 'default action is safe');
+      await press('Tab', { shiftKey:true });
+      assert(active('.mc-danger'), 'backward tab is contained in confirmation');
+      await keys('Escape');
+      assert(active('[data-mcp-revoke]') && service.settings.profiles.length === 1, 'cancel revoke');
+      await keys('Escape');
+      assert(!el('#mcp-panel').open, 'keyboard exit');
+    } else if (action === 'key-reject' || action === 'key-approve') {
+      await keys(' ', 'M');
+      await until(() => active('.mc-review aside button'), 'pending proposal auto-selected');
+      const approve = action === 'key-approve';
+      await keys('PageDown', approve ? 'y' : 'x');
+      assert(active(approve ? '[data-mcp-approve]' : '[data-mcp-reject]') && service.queue.pending.length === 1,
+        'shortcut only moves focus');
+      if (approve) await snapshot('keyboard-05-review');
+      await keys('Enter');
+      await until(() => active('.mc-welcome[role=status]') && !service.queue.writing, 'decision receipt focus');
+      await keys('4', 'Enter');
+      assert(el('.mc-log details[open]') && el('.mc-log').innerText.includes('Codex'), 'receipt and CLI attribution');
+      await keys('Escape');
+    } else if (action === 'key-disconnect') {
+      await keys(' ', 'M', 'c');
+      await loaded();
+      await keys('g', 'j');
+      assert(active(host('codex')+':checked'), 'existing grant reconnect screen');
+      await keys(' ');
+      await submit();
+      await until(() => el(host('codex') + ':enabled:not(:checked)') && !el('[data-mcp-submit]'), 'single disconnect');
+      await keys('Escape', 'p', 'Tab', 'Enter');
+      await until(() => service.settings.paused && active('[data-mcp-key=p]'), 'pause and restore focus');
+    } else if (action === 'key-resume') {
+      await keys('p');
+      await until(() => !service.settings.paused && active('[data-mcp-key=p]'), 'resume and restore focus');
+      await keys('Escape');
+    } else if (action === 'key-revoke') {
+      await keys(' ', 'M', 'd', 'Tab', 'Enter');
+      await until(() => !service.settings.profiles.length && active('[data-mcp-new]'), 'revoke and return to setup');
+      await keys('n');
+      const suggestion = el('input[name=client]').placeholder;
+      await submit();
+      await loaded();
+      const [defaultGrant] = service.settings.profiles;
+      assert(suggestion && defaultGrant.name === suggestion && defaultGrant.role === 'reader' &&
+        !defaultGrant.history && !defaultGrant.workstation && !el('[data-mcp-host]:checked'), 'quick setup is read-only and opt-in');
+      await keys('Escape', 'd', 'Tab', 'Enter');
+      await until(() => !service.settings.profiles.length && active('[data-mcp-new]'), 'remove default grant');
+      await keys('Escape');
+    } else throw Error('Unknown keyboard action');
+  }
   let n = 0;
   await log('READY', { phase: config.phase });
   const timeout = Date.now() + 210000;
@@ -116,7 +231,8 @@ async function run() {
       await close();
       return;
     }
-    if (['approve', 'preview', 'reject', 'document', 'send'].includes(action)) {
+    if (action.startsWith('key-')) await keyboard(action);
+    else if (['approve', 'preview', 'reject', 'document', 'send'].includes(action)) {
       await settings();
       await click('[data-mcp-tab=review]');
       await until(() => el('[data-mcp-reject]'), 'proposal visible');

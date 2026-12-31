@@ -644,3 +644,128 @@
 .mc-station label { display:grid; gap:8px; }
 .mc-station small { color:var(--dim); line-height:1.55; }
 .mc-station select { max-width:100%; }
+
+/* Shortcuts stay in view when a long list or proposal scrolls. */
+.mc-shell kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, currentColor 26%, transparent);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border-radius: 5px;
+  font: 600 11px/1.35 var(--mono);
+}
+.mc-guide,
+.mc-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.mc-guide {
+  padding: 11px 22px;
+  border-top: 1px solid var(--mc-line);
+  background: var(--mc-bg);
+  color: var(--mc-sub);
+  font-size: 12px;
+}
+.mc-guide span { white-space: nowrap; }
+.mc-guide kbd { margin-right: 5px; color: var(--blue); }
+.mc-guide span:last-child { margin-left: auto; }
+.mc-chips { gap: 5px; margin-bottom: 12px; }
+.mc-chips .mc-tag { font: 12px var(--mono); }
+.mc-shell :is(button, summary, label, pre, .mc-line, .mc-profile) { scroll-margin: 6px; }
+.mc-shell .mc-welcome[role=status] { outline-offset: -2px; }
+.mc-shell :is([data-page=connect], [data-page=new]) :is(input, label) { scroll-margin-block: 20px; }
+.mc-shell :is(.mc-profile, .mc-host, .mc-projects label):focus-within {
+  box-shadow: inset 3px 0 var(--blue);
+  border-color: color-mix(in srgb, var(--blue) 60%, var(--mc-line));
+  background: color-mix(in srgb, var(--blue) 8%, var(--mc-base));
+}
+.mc-shell :is(.mc-line, summary):focus-visible { outline-offset: -2px; }
+.mc-shell .mc-title button svg { margin: 0; }
+.mc-shell [data-mcp-connect] { color: var(--blue); }
+.mc-shell .mc-title > button:first-child { margin-right: auto; }
+.mc-shell .mc-host-heading button,
+.mc-shell .mc-connect > .mc-title button { padding: 5px 10px; font-size: 12px; }
+.mc-connect {
+  max-width: 740px;
+  display: flex;
+  height: 100%;
+  min-height: 385px;
+  flex-direction: column;
+  margin: auto;
+}
+.mc-connect .mc-title .mc-back { margin: 0 auto 0 -8px; border: none; }
+.mc-connect h3 { margin: 12px 0 2px; flex-wrap: wrap; }
+.mc-shell :is(h3,h4) { min-width: 0; overflow-wrap: anywhere; }
+.mc-connect h3 small { font-size: 14px; color: var(--blue); }
+.mc-connect > p { font-size: 13px; margin: 2px 0 12px; }
+.mc-connect .mc-scope {
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
+  max-height: 60px;
+  overflow: auto;
+  margin-bottom: 6px;
+  color: var(--fg);
+}
+.mc-host-heading { margin-bottom: 8px; font-size: 13px; }
+.mc-hosts {
+  overflow-anchor: none;
+  min-height: 105px;
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--mc-line);
+  border-radius: 10px;
+  scrollbar-width: thin;
+  background: var(--mc-bg);
+}
+.mc-hosts > p { text-align: center; padding: 20px; }
+.mc-host {
+  display: flex;
+  align-items: center;
+  padding: 0 13px;
+  border-bottom: 1px solid var(--mc-line);
+}
+.mc-host:last-child { border: none; }
+.mc-host input { scroll-margin-block: 26px; }
+.mc-host label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  padding: 10px 2px;
+  cursor: pointer;
+  gap: 12px;
+  font-size: 13px;
+}
+.mc-host:not(.unavailable):hover { background: var(--mc-card); }
+.mc-host.unavailable label { color: var(--mc-sub); cursor: default; }
+.mc-host label > span { min-width: 0; overflow-wrap: anywhere; }
+.mc-host label code { display: block; color: var(--mc-sub); }
+.mc-host label small {
+  display: inline-flex;
+  text-align: right;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  max-width: 48%;
+}
+.mc-host button { padding: 4px 7px; margin-left: 10px; }
+.mc-host .planned { color: var(--blue); }
+.mc-host .configured { color: var(--green); }
+.mc-connect [role=alert] { max-height: 72px; overflow: auto; font-size: 13px; margin-top: 6px; }
+.mc-connect footer { flex-wrap: wrap; margin-top: 12px; }
+.mc-connect footer small { flex: 1 1 170px; }
+@media (max-width: 740px) {
+  .mc-shell nav { gap: 4px; padding-inline: 10px; flex-wrap: wrap; }
+  .mc-shell nav button { padding: 8px; font-size: 12px; }
+  .mc-shell nav button svg { display: none; }
+  .mc-main { padding: 14px; }
+  .mc-guide { padding: 9px 14px; gap: 6px 10px; }
+  .mc-role { grid-template-columns: 1fr; }
+  .mc-profile .mc-title small { width: 100%; }
+  .mc-review { grid-template-columns: minmax(125px, 26%) minmax(0, 1fr); }
+  .mc-review-body footer { flex-wrap: wrap; padding: 9px; }
+  .mc-review-body footer small { width: 100%; }
+  .mc-line { grid-template-columns: 66px repeat(3, minmax(0, 1fr)); }
+}

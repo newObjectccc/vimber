@@ -265,7 +265,7 @@ codex --version</code></pre></div>
 <li><strong>确认版本。</strong> 在 Mac 的「访达」选中正在使用的 <code>Vimber.app</code>，按 <code>⌘I</code> 查看版本。安装 DEB 的 Linux 或 WSL 发行版用 <code>dpkg-query -W vimber</code>，RPM 用 <code>rpm -q vimber</code>。使用 tar 包时，核对原下载文件名和启动路径。</li>
 <li><strong>选择新版。</strong> 对照 <a href="https://github.com/newObjectccc/vimber/releases">GitHub Releases</a> 中的正式版，选相同平台、架构和版本类型。按对应安装章节核对同次发布的 <code>SHA256SUMS.txt</code>。仓库的最新提交可能还没有对应的安装包。</li>
 <li><strong>正常退出旧版</strong>，保留数据目录（默认 <code>~/.vim-canvas/</code>，自定义时看 <code>VIM_CANVAS_HOME</code>）。重要数据可先在本机备份。用<a href="#archives">新版 Mac 应用</a>替换原件，或按 <a href="#linux">Linux</a>、<a href="#windows">同一 WSL 发行版</a>的步骤安装。不要同时运行读写同一目录的两个版本。</li>
-<li><strong>打开新版再核对。</strong> 确认项目和快捷键仍在，选一张卡<a href="#resume">接回终端</a>。应用路径改变时，更新 <a href="settings.html#mcp">MCP 客户端</a>中的启动路径。最后用 <code>:plugins</code> <a href="updates.html#versions">检查实际启用的插件版本</a>，个人安装或锁定的副本可能仍在使用。</li>
+<li><strong>打开新版再核对。</strong> 确认项目和快捷键仍在，选一张卡<a href="#resume">接回终端</a>。应用路径改变时，在 <a href="settings.html#mcp">MCP 客户端</a>页按 <code>c</code>，选择「修复」并应用。手动配置的启动路径需单独更新。最后用 <code>:plugins</code> <a href="updates.html#versions">检查实际启用的插件版本</a>，个人安装或锁定的副本可能仍在使用。</li>
 </ol>
 </section>
 <section id="linux-build"><h2><a href="#linux-build">在 Linux 或 WSL 2 中构建</a></h2>

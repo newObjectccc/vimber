@@ -58,7 +58,7 @@ export async function pluginCall(ctx,grant,name,args,authorize) {
   let result;
   try {
     result = await port.call(name,args,{
-      ...scope,workspaceId:w.mcpId, workspace:w.path, client:grant.id,
+      ...scope,workspaceId:w.mcpId, workspace:w.path, client:grant.connection || grant.id,
       fingerprint:hash(args), check,
     });
   } catch (e) { throw safeError(e,'WORKSTATION_UNAVAILABLE'); }

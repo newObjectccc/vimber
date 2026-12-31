@@ -155,6 +155,27 @@
           case 'mcp_control': {
             const next=savedClients(), {type,...change}=args.change;
             let issued;
+            if(type==='connect'){
+              // Exercise the actual keyboard and selection UI without touching disk.
+              const client = next.profiles.find(p => p.id === change.id);
+              client.connections ||= {};
+              for (const [id,on] of Object.entries(change.changes)) {
+                if (on) client.connections[id] ||= crypto.randomUUID();
+                else delete client.connections[id];
+              }
+              const targets = [
+                ['claude', '~/.claude.json'], ['codex', '~/.codex/config.toml'],
+                ['droid', '~/.factory/mcp.json'], ['pi', '~/.pi/agent/mcp.json'],
+                ['opencode', '~/.config/opencode/opencode.json', 'conflict'], ['helper', null, 'unsupported'],
+              ].map(([id,path,reason]) => {
+                const owner = next.profiles.find(p => p.connections?.[id])?.id;
+                const managed = owner === client.id;
+                return { id, path, managed, installed:true, owner,
+                  state:reason || (managed ? 'active' : owner ? 'occupied' : 'ready') };
+              });
+              sessionStorage.setItem(storage+'-clients',JSON.stringify(next));
+              return {...settings(), result:{targets,errors:{}}};
+            }
             if(type==='create'){
               const id=crypto.randomUUID();
               next.profiles.push({...change,id});

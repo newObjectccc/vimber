@@ -14,6 +14,16 @@ const rows = catalog(agents,plugins);
 const build = (text = '') => compile(rows,parseMaps(lines(text)));
 const lookup = (map,text,scope='canvas') => resolve(map,scope,sequence(text));
 
+test('MCP opens from canvas and sidebar without replacing the minimap or agent keys', () => {
+  const map = build();
+  for (const scope of ['canvas','side']) {
+    assert.equal(lookup(map,'<Space>M',scope).row.id,'menu.mcp');
+    assert.equal(lookup(map,'<Space>m',scope).row.id,'menu.mini');
+  }
+  assert.ok(!lookup(map,'<Space>M','agent'));
+  assert.equal(lookup(build('map menu.mcp <Leader>q'),'<Space>q').row.id,'menu.mcp');
+});
+
 test('unread motions accept counts and remaps on the canvas and sidebar, leaving undo and typing alone', () => {
   const map = build();
   for (const scope of ['canvas','side']) {

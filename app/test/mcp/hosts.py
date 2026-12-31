@@ -189,9 +189,11 @@ def configure(app, key, format):
     )
 
 
-def verify_host(app, key, host, wid):
-    home = app.home / host
-    cwd = home / "empty"
+def verify_host(app, key, host, wid, managed=False):
+    # Managed runs must discover the server in the personal file as written
+    # by Vimber. No explicit --mcp-config or manual serializer in that path.
+    home = app.home if managed else app.home / host
+    cwd = home / ("empty-" + host)
     cwd.mkdir(parents=True)
     exe = shutil.which(host)
     if not exe:
@@ -221,7 +223,7 @@ def verify_host(app, key, host, wid):
     try:
         if host == "codex":
             config = home / ".codex/config.toml"
-            config.parent.mkdir()
+            config.parent.mkdir(exist_ok=True)
             env["CODEX_HOME"] = str(config.parent)
             config.write_text(
                 f'''model_provider = "fixture"
@@ -240,19 +242,21 @@ request_max_retries = 0
 [projects."{cwd}"]
 trust_level = "trusted"
 '''
-                + configure(app, key, "codex")
+                + (config.read_text() if managed else configure(app, key, "codex"))
             )
             params = ["exec", "--skip-git-repo-check", "--ephemeral", "--json", PROMPT]
         else:
-            config = home / "canvas test.json"
-            config.write_text(configure(app, key, "json"))
-            private = home / ".claude"
-            private.mkdir()
-            (private / ".claude.json").write_text(
-                json.dumps(dict(hasCompletedOnboarding=True, theme="dark", numStartups=10))
-            )
+            config = home / ".claude.json"
+            if not managed:
+                config = home / "canvas test.json"
+                config.write_text(configure(app, key, "json"))
+                private = home / ".claude"
+                private.mkdir()
+                (private / ".claude.json").write_text(
+                    json.dumps(dict(hasCompletedOnboarding=True, theme="dark", numStartups=10))
+                )
+                env["CLAUDE_CONFIG_DIR"] = str(private)
             env.update(
-                CLAUDE_CONFIG_DIR=str(private),
                 ANTHROPIC_BASE_URL=base,
                 ANTHROPIC_AUTH_TOKEN="fixture-not-a-credential",
                 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
@@ -263,9 +267,7 @@ trust_level = "trusted"
             params = [
                 "--print",
                 "--no-session-persistence",
-                "--strict-mcp-config",
-                "--mcp-config",
-                str(config),
+                *([] if managed else ["--strict-mcp-config", "--mcp-config", str(config)]),
                 "--tools",
                 "",
                 "--allowedTools",
@@ -283,7 +285,7 @@ trust_level = "trusted"
         print(
             "PASS",
             version,
-            "using generated config:",
+            "using automatic registration" if managed else "using generated config",
             " -> ".join(TOOLS),
             "(host requires approval; receipt still pending)" if server.outcome == "pending" else "(withdrawn)",
             "with no personal notes or key in model requests",

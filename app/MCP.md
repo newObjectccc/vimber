@@ -2,17 +2,41 @@
 
 [简体中文](MCP.zh-CN.md) · [Desktop guide](README.md) · [Work Station sources](plugins/SOURCES.md)
 
-Keep the desktop app open. Choose **MCP** in the bottom bar or enter `:mcp`. Try read-only access to a session or project first. To request canvas changes, grant proposal access to a specific project. A user reviews changes in the app. Choose the desktop language in **Settings → Language**. Tool names and identifiers stay the same in both languages.
+Keep Vimber running. From the canvas or sidebar press `Space M` (uppercase), type `:mcp` or choose **MCP** in the bottom bar. Press `1` to see clients if the panel opens on a pending review.
 
-## Configure a client
+## Connect local CLIs
 
-1. Put the app in its permanent location and add a project. Create a separate named grant for each client. Check the directory under each project name.
-2. Select the role and project. For single-session access choose the card. Turn on conversation text only when actually needed. Generate the configuration.
-3. Choose JSON, Codex TOML or a single stdio service. Copy the full configuration to the trusted client's personal settings. For Codex use `~/.codex/config.toml` and avoid duplicate service names. The visible key is masked. Keep the copied credential out of your repository.
-4. Reconnect. Check recent client activity, allowed tools and call results. The credential cannot be recovered from the app after closing the dialog. Revoke and replace it if lost. Update the executable's absolute path after moving the app.
-5. Ask a single-session reader which linked documents were provided to this CLI, or ask a project reader which sessions need attention. A project planner can propose two pending cards and a shared release checklist for desktop review.
+1. Put the app in its permanent location and add a project. For an existing grant, select it with `j` or `k` and press `c`. For a new grant, press `n` and check the project directory. The name is optional. The default grants read-only access to the current project without conversation text or Work Station. Choose a card for single-session access. Changes require a proposal grant and desktop approval. Press `Ctrl Enter` or `⌘ Enter` to create the grant.
+2. Check the names and personal file paths. Use `Space` to select trusted CLIs, or `a` to select all available entries. Nothing is preselected for a new grant. **Apply changes** (`Ctrl Enter` or `⌘ Enter`) writes one `vim_canvas` server per selected CLI. `r` rescans after installing another CLI.
+3. Open a new session or reconnect in the CLI. Honor any trust or tool approval prompts. **Configured** means the file is ready. Ask the CLI to call `get_capabilities` and check **Log** (`4`) for its name and result. A CLI can list the server while blocking calls in an untrusted project.
+4. Ask a project reader which sessions need attention, or ask a planner to propose two cards and a shared release checklist for review. Each managed CLI has a separate key and can only query or withdraw its own proposals. All sessions using that CLI's personal configuration share the chosen scope.
 
-Vimber itself provides stdio. Configure the executable, arguments and environment separately using the generated settings. Authorization is shared by all sessions using the same client configuration.
+### Personal files
+
+| CLI | Default location under the home directory |
+| --- | --- |
+| Codex, Grok | `.codex/config.toml`, `.grok/config.toml` |
+| Claude Code, Droid, Pi | `.claude.json`, `.factory/mcp.json`, `.pi/agent/mcp.json` |
+| Kimi Code, GitHub Copilot, Cursor Agent | `.kimi-code/mcp.json`, `.copilot/mcp-config.json`, `.cursor/mcp.json` |
+| OpenCode, MiMo Code | `.config/opencode/opencode.json`, `.config/mimocode/mimocode.json` (also existing `.jsonc`) |
+| Devin, Crush | `.config/devin/mcp_config.json`, `.config/crush/crush.json` |
+| Gemini CLI, Qwen Code, ZCode | `.gemini/settings.json`, `.qwen/settings.json`, `.zcode/cli/config.json` |
+
+Check the path displayed by Vimber when using a custom home directory. DeepSeek Harness, Aider and unknown executables have no automatic setup. For other stdio clients, choose **Manual setup** (`m`) immediately after creating a grant and copy JSON, Codex TOML or a single server with `c`. Only the masked preview is shown. The copied secret is available once during setup. Keep it out of projects, screenshots, chat and logs. Revoke a lost manual key and create a fresh grant.
+
+- Vimber supplies the stdio server via its own executable and `--mcp`. Managed credentials go directly into personal files with mode `0600`. Vimber skips links, unsafe paths, Git repositories and conflicting entries. Review each row after applying a batch. An existing manual `vim_canvas` entry stays untouched.
+- Each CLI can use one managed grant at a time. To switch, uncheck it under the old grant, apply, then connect under the new one. After moving Vimber, use **Repair** and apply on missing or moved entries. This rotates the affected credential. Reconnect the CLI.
+- **Pause all** stops access and cancels pending proposals. Disconnecting one CLI invalidates its key. Revoking a grant invalidates all its keys. Vimber removes only unchanged entries it created. Check any leftovers manually.
+
+### Keyboard
+
+| Where | Keys |
+| --- | --- |
+| Panel | `1`–`4` or `h l` switch tabs. `j k` or arrows move between rows. `g G` jump to first or last. |
+| Controls | `Tab` / `Shift Tab` move focus. `Enter` / `Space` activate. `Esc` cancels, goes back or closes. Text entry and native selectors keep their own keys. |
+| Clients | `n` new, `c` connect, `t` tools, `p` pause or resume, `d` revoke. Pause and revoke open on the safe action. |
+| Review | `y` / `x` focus approval or rejection. Only `Enter` or `Space` on that control confirms. |
+| Tools and log | `f` focuses the tool filter. `Enter` expands a row. Use `Page Up` / `Page Down` or `Ctrl u` / `Ctrl d` to scroll. |
 
 ## Scope and visibility
 
@@ -140,6 +164,9 @@ npm run build
 (cd src-tauri && cargo test --release --lib --locked --features e2e,tauri/custom-protocol)
 (cd src-tauri && cargo build --release --locked --features e2e,tauri/custom-protocol)
 python3 -B test/mcp/run.py --output "$(mktemp -d)"
+python3 -B test/mcp/run.py --keyboard --output "$(mktemp -d)"
+# With Codex and Claude Code installed, test automatically configured clients against a local model fixture.
+python3 -B test/mcp/run.py --keyboard --hosts codex claude --output "$(mktemp -d)"
 ```
 
 See the [tool catalog](src/mcp/catalog.js), [service](src/mcp/service.js) and [stdio transport](src-tauri/src/mcp/stdio.rs).

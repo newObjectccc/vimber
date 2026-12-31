@@ -16,7 +16,7 @@ Titles, drafts, documents, paths, commands, Git output, tickets and CLI messages
 
 [Choose a desktop package and set up your first session](../guides/en/start.md) · [Upgrade Vimber](../guides/en/start.md#upgrade) · [Install and update plugins](../guides/en/updates.md)
 
-Vimber and Pocket keep their existing application identifiers and pairing records. The Mac profile defaults to `~/.vim-canvas/`. After moving the app update any hard-coded executable paths in MCP client settings. Quit the running app normally before replacing it.
+Vimber and Pocket keep their existing application identifiers and pairing records. The Mac profile defaults to `~/.vim-canvas/`. After moving the app, open `:mcp` and press `c` on the grant to repair and apply changes. Update any manually configured executable paths separately. Quit the running app normally before replacing it.
 
 On Apple silicon, Full includes tmux. Install tmux separately for a standalone Mac build (Intel or Apple silicon). [Linux](../guides/en/start.md#linux) and [WSL 2 with WSLg](../guides/en/start.md#windows) use tmux 3.2+ in the same distribution. Replace `⌘` below with `Ctrl+Alt` on those platforms. To run an agent, put one CLI on your login shell’s `PATH` and complete its login and initial workspace confirmation in Terminal.
 
@@ -249,7 +249,7 @@ Press `w` in Work Station to choose an on-call scope. Preview with `t` and revie
 - Terminals are drawn with the GPU by default. This uses less CPU while an agent updates the screen, and more memory. Try `:set gpu=off` or save `gpu_acceleration off` in `appearance.conf` for standard rendering. Vimber also switches by itself if the GPU is unavailable, without interrupting the session.
 - Use `:set` to inspect appearance and `:set opacity=0.65` for a temporary change. Press `Space C`, `:colorscheme` or `⌘⇧,` for [themes](THEMES.md). Theme and language choices are independent.
 - `:mobile` opens per-device grants, relay settings and pairing. In Pocket you can [queue a follow-up, add an instruction to the current turn or stop a reply](pocket/README.md#while-an-agent-is-running), [read an HTML report](pocket/README.md#preview-html-from-your-mac) or [add a project](pocket/README.md#add-a-project). The Mac retains control of the working directory, CLI accounts and running sessions.
-- `:mcp` manages trusted clients, [project proposals](MCP.md) and activity. Grant the smallest useful scope and inspect target IDs, drafts and existing documents before applying anything.
+- `Space M` or `:mcp` opens [local CLI access, proposals and activity](MCP.md). Press `n` for a new grant (read-only by default), then `Ctrl Enter`. Press `c` to connect an existing grant. Select trusted CLIs with `Space` and press `Ctrl Enter` to update their personal settings. Keep Vimber open and reconnect or start a new CLI session.
 - Set `VIM_CANVAS_HOME` for a separate app profile. Keep isolated fixtures on their own `VIM_CANVAS_SOCKET`. Project files, CLI credentials and account histories are managed separately.
 
 ## Verify a development build

@@ -281,7 +281,7 @@ map read.down J</code></pre></div>
 <p>If the link says <strong>Not connected</strong>, check the version in your login shell and start a <strong>new</strong> session with <code>o</code>. Link the note again. Removing a link affects future prompts only. Review notes for secrets before linking them to a CLI that sends prompts to a provider.</p>
 </section>
 <section id="mcp"><h2><a href="#mcp">Connect a local MCP client</a></h2>
-<p>Enter <code>:mcp</code> on the canvas or choose <strong>MCP</strong> in the bottom bar. Keep Vimber running. <strong>To check project progress, choose Project · Read only</strong>. You can leave conversation text access off.</p>
+<p>On the canvas press <code>Space M</code> (uppercase), enter <code>:mcp</code> or choose <strong>MCP</strong> in the bottom bar. Keep Vimber running. <strong>To check project progress, choose Project · Read only</strong>. You can leave conversation text access off.</p>
 <div class="table-scroll"><table class="actions-table"><thead>
 <tr>
 <th scope="col">Role</th>
@@ -308,11 +308,11 @@ map read.down J</code></pre></div>
 </tbody>
 </table></div>
 <ol>
-<li>Name each client separately and check the project directory. For a single session, also choose the card. Select <strong>Generate configuration</strong>.</li>
-<li>Choose JSON, Codex TOML or a single stdio service. Select <strong>Copy full configuration</strong> and merge it only into the trusted client’s personal settings. You can retrieve the credential only in this dialog. Keep it out of repositories, chats, screenshots and logs.</li>
-<li>Reconnect the client. Call <code>get_capabilities</code> first, then try a prompt from the table. Check recent activity, allowed tools and call results in the client, tool and log views.</li>
+<li>Press <code>1</code> for clients and <code>n</code> for a new grant. The name is optional. Check the scope and project directory. For single-session access choose the card. Press <code>Ctrl Enter</code> or <code>⌘ Enter</code> to create. For an existing grant, use <code>j k</code> and press <code>c</code>.</li>
+<li>Select trusted CLIs with <code>Space</code>, or <code>a</code> for all available. Apply with <code>Ctrl Enter</code>. Each CLI receives its own key in personal settings. All sessions using those settings share access. Uncheck and apply to disconnect one CLI. Conflicting or manually edited entries are preserved.</li>
+<li>Open a new CLI session or reconnect. Review any trust prompt and ask it to call <code>get_capabilities</code>. Press <code>4</code> to check the log. Use <code>Tab</code> / <code>Shift Tab</code> between controls and <code>Esc</code> to go back. If Vimber moved or an entry is missing, press <code>c</code> on the grant, select <strong>Repair</strong> and apply.</li>
 </ol>
-<p><strong>Unable to connect or see a project?</strong> Check that Vimber is running, its executable path is current, access is active and the project is visible. If you lose the configuration, revoke the old grant and generate another. Multiple sessions can share access through one client configuration.</p>
+<p><strong>Missing CLI or connection?</strong> Press <code>r</code> to refresh. Check the path, grant status and project visibility. For other stdio clients, press <code>m</code> for manual setup after creating a grant. The copied configuration contains a secret that cannot be retrieved after setup. Keep it out of repositories, chats and logs.</p>
 <p>Work Station issues require separate authorization. For an integration, see <a href="https://github.com/newObjectccc/vimber/blob/main/app/MCP.md">MCP tools, pagination and receipts</a>.</p>
 </section></div>
         <div class="pager">

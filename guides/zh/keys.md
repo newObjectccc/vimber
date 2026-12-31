@@ -100,6 +100,10 @@
 | 工作台任务列表里的 `w` | [打开 AI 值班](workflows.md#duty)，值班页按 `p` 暂停或恢复 |
 | `Space w` | 打开已启用的 Work Station |
 | `Space g` | 打开已启用的 Codediff |
-| `:mobile` / `:mcp` | 配对设备或管理本机客户端 |
+| `:mobile` | 配对移动设备 |
+| `Space M` / `:mcp` | [管理本机 MCP 客户端](settings.md#mcp)，`1` 到 `4` 切页 |
+| MCP 客户端页 | `j k` 选授权，`n` 新建，`c` 接入 CLI，`t` 工具，`d` 撤销，`p` 暂停或恢复 |
+| MCP 接入页 | `Space` 勾选，`a` 全选可接入项，`Ctrl Enter` 或 `⌘ Enter` 应用，`Esc` 返回 |
+| MCP 审阅页 | `y` / `x` 只定位同意或拒绝按钮，再按 `Enter` 确认 |
 
 改过快捷键时请以[个人键位](settings.md#keymaps)为准。冒号开头的命令在 Vimber 画布输入，先用 `⌘;` 离开 Agent 终端。

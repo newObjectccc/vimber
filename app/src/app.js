@@ -2344,6 +2344,7 @@ addEventListener('keydown', e => {
   if (scope === 'motion') return motionPicker.key(id);
   if (scope === 'theme' || scope === 'themeFind') return themes.key(id);
   if (id === 'app.theme' || id === 'menu.theme') return themes.open();
+  if (id === 'menu.mcp') return mcp?.then(panel => panel.open());
   if (scope === 'linkFind' && id !== 'app.help') return linkPicker.key(send[0]);
   if (scope === 'actions') return showSideMenu.keydown(asKey(e,send[0]));
   if (id === 'app.settings') return preferences.show();
@@ -3089,6 +3090,7 @@ async function start() {
   }));
   mcp = import('./mcp/desktop.jsx').then(({ attachMcp }) => attachMcp({
     mountedDriver: id => plugins.officialDrivers?.get(id),
+    shortcut: () => shortcut('menu.mcp',false,''),
     state, rt, invoke, snaps, files, statusOf, tilde, persist, edits: kb.edits,
     agents: () => agents, sessionRule: c => plugins.session(c),
     focusWorkspace: openWorkspace, position() { fixFocus(state); rt.last = null; fitAll(); },

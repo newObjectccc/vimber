@@ -219,7 +219,7 @@ If you received a `.vimber` file, go straight to [updating a plugin](updates.md#
 1. **Check the installed version.** On Mac select the active `Vimber.app` in Finder and press `⌘I`. In Linux or your WSL distribution use `dpkg-query -W vimber` for a DEB or `rpm -q vimber` for an RPM. For a tar archive, check its original filename and where you launch it from.
 2. **Choose a release.** Match the platform, architecture and edition on [GitHub Releases](https://github.com/newObjectccc/vimber/releases). Follow the platform instructions to check the package against `SHA256SUMS.txt` from the same release. The latest commit may have no corresponding installer yet.
 3. **Quit the old version normally.** Keep the data directory (`~/.vim-canvas/` by default, or `VIM_CANVAS_HOME` if set). Back up important data locally first. Replace the [Mac app](#archives) or repeat the installation steps for [Linux](#linux) or [the same WSL distribution](#windows). Run only one version against that directory at a time.
-4. **Open the new version and verify.** Check projects and shortcuts, then [reconnect a terminal](#resume). If you moved the app, update the executable path in your [MCP client](settings.md#mcp). Use `:plugins` to [check active plugin versions](updates.md#versions). A personal or pinned copy may still be active.
+4. **Open the new version and verify.** Check projects and shortcuts, then [reconnect a terminal](#resume). If you moved the app, press `c` on the [MCP grant](settings.md#mcp), choose **Repair** and apply. Update manually configured paths separately. Use `:plugins` to [check active plugin versions](updates.md#versions). A personal or pinned copy may still be active.
 
 <a id="linux-build"></a>
 

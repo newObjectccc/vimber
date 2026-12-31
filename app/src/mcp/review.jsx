@@ -21,10 +21,15 @@ import { definition, revision } from './guards.js';
 import { readDocument } from './queries.js';
 import { outcomeText, resultNames, reasonNames } from './config.js';
 import { projectName } from './clients.jsx';
+import { focusControl } from './keyboard.js';
+import { cliLabel } from './connect.jsx';
 
 const time = (t) =>
   new Date(t).toLocaleString(language, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const actor = (api, id) => api.service.settings.profiles.find((p) => p.id === id)?.name || tr('Revoked client');
+function actor(api, record) {
+  const name = api.service.settings.profiles.find(p => p.id === record.profile)?.name || tr('Revoked client');
+  return record.agent ? name + ' · ' + cliLabel(record.agent) : name;
+}
 
 function MiniCanvas({ cards, changed, large = false, focus }) {
   const viewport = useRef(null);
@@ -276,7 +281,7 @@ function Attachment({ api, profile, workspace, note }) {
       ) : result.error ? (
         <p role="alert">{result.error}</p>
       ) : (
-        <pre>{result.text || tr('Empty document')}</pre>
+        <pre tabIndex="0">{result.text || tr('Empty document')}</pre>
       )}
     </details>
   );
@@ -303,15 +308,15 @@ function Effect({ step, i }) {
         <div class="mc-compare">
           <details open>
             <summary>{tr('Original')}</summary>
-            <pre>{step.before || tr('Empty document')}</pre>
+            <pre tabIndex="0">{step.before || tr('Empty document')}</pre>
           </details>
           <details open>
             <summary>{tr('Replace with')}</summary>
-            <pre>{step.body}</pre>
+            <pre tabIndex="0">{step.body}</pre>
           </details>
         </div>
       )}
-      {step.before === undefined && step.body && <pre>{step.body}</pre>}
+      {step.before === undefined && step.body && <pre tabIndex="0">{step.body}</pre>}
       {step.history && (
         <details>
           <summary>{`${tr('Including')} `}{step.history.length}{` ${tr('conversation turns')}`}</summary>
@@ -319,7 +324,7 @@ function Effect({ step, i }) {
             <details key={t.id}>
               <summary>{tr('Turn {0} · Messages {1}', n + 1, t.messages.length)}</summary>
               {t.messages.map((m) => (
-                <pre>
+                <pre tabIndex="0">
                   {m.role} {m.text}
                 </pre>
               ))}
@@ -338,6 +343,12 @@ export function Review({ api }) {
   const [busy, setBusy] = useState(false);
   const r = queue.records.find((r) => r.proposalId === selected) || pending[0];
   const plan = r && queue.plans.get(r.proposalId);
+  const receipt = useRef(null);
+  useLayoutEffect(() => {
+    // The decision buttons disappear when a proposal is applied, rejected
+    // or withdrawn. Keep Enter away from the next proposal until selected.
+    if (!busy && receipt.current) focusControl(receipt.current);
+  }, [r?.proposalId, r?.status, busy]);
   const w = r && api.ctx.state.workspaces.find((w) => w.mcpId === r.workspaceId);
   const blocked = !plan
     ? ''
@@ -376,7 +387,7 @@ export function Review({ api }) {
       </div>
     );
   return (
-    <div class="mc-review">
+    <div class="mc-review" aria-busy={busy}>
       <aside>
         {pending.length ? (
           pending.map((item) => (
@@ -387,7 +398,7 @@ export function Review({ api }) {
               onClick={() => choose(item.proposalId)}
             >
               <b>{definition(item.tool)?.title}</b>
-              <span>{actor(api, item.profile)}</span>
+              <span>{actor(api, item)}</span>
               <small>
                 {projectName(api, item.workspaceId)} ·{' '}
                 {Math.max(1, Math.ceil((item.expiresAt - Date.now()) / 60000))}{` ${tr('min')}`}</small>
@@ -403,7 +414,7 @@ export function Review({ api }) {
             <div class="mc-title">
               <h3>{definition(r.tool)?.title}</h3>
               <small>
-                {time(r.createdAt)} · {actor(api, r.profile)}
+                {time(r.createdAt)} · {actor(api, r)}
               </small>
             </div>
             <p>
@@ -450,7 +461,7 @@ export function Review({ api }) {
           </footer>
         </div>
       ) : (
-        <div class="mc-welcome">
+        <div class="mc-welcome" tabIndex={-1} role="status" ref={receipt}>
           {r.status === 'applied' ? <CircleCheck size={26} /> : <AlertTriangle size={24} />}
           <h3>
             {definition(r.tool)?.title} · {resultNames[r.status]}
@@ -474,7 +485,7 @@ export function Activity({ api }) {
       {records.map((r) => (
         <details key={r.proposalId}>
           <summary>
-            <span>{resultNames[r.status]}</span> {definition(r.tool)?.title} · {actor(api, r.profile)} ·{' '}
+            <span>{resultNames[r.status]}</span> {definition(r.tool)?.title} · {actor(api, r)} ·{' '}
             {projectName(api, r.workspaceId)} <small>{time(r.createdAt)}</small>
           </summary>
           <p>{outcomeText(r)}</p>
@@ -484,9 +495,9 @@ export function Activity({ api }) {
       <h3>{tr('Calls this run')}</h3>
       <p>{tr('Shows the last 80 calls with method, time, client and result only.')}</p>
       {api.service.calls.map((log) => (
-        <div class="mc-line">
+        <div class="mc-line" tabIndex="0">
           <small>{time(log.at)}</small>
-          <span>{actor(api, log.profile)}</span>
+          <span>{actor(api, log)}</span>
           <code>{log.method}</code>
           <code>{log.status}</code>
         </div>

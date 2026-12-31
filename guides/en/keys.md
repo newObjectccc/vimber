@@ -100,6 +100,10 @@ To read a report away from your Mac, [enable HTML preview in Pocket](pocket.md#h
 | `w` in the Work Station task list | [Open AI on call](workflows.md#duty), then `p` to pause or resume |
 | `Space w` | Work Station, when enabled |
 | `Space g` | Codediff, when enabled |
-| `:mobile` / `:mcp` | Pair a device or manage local clients |
+| `:mobile` | Pair a mobile device |
+| `Space M` / `:mcp` | [Manage local MCP clients](settings.md#mcp). `1`–`4` switch tabs |
+| MCP clients | `j k` select a grant, `n` new, `c` connect CLI, `t` tools, `d` revoke, `p` pause or resume |
+| MCP setup | `Space` toggle CLI, `a` select available, `Ctrl Enter` or `⌘ Enter` apply, `Esc` back |
+| MCP review | `y` / `x` focus approve or reject. Press `Enter` separately to confirm |
 
 For different bindings, check [your keymaps](settings.md#keymaps). Commands beginning with a colon go into Vimber on the canvas, outside the agent terminal.
