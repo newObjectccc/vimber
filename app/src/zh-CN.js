@@ -118,6 +118,7 @@ export default {
   // agent-status.js
   'Sign-in required': '等待登录',
   'Select a model': '选择模型',
+  'Select a provider': '选择服务商',
   'Connection failed. Check your Mac’s network or proxy.': '连接失败，请检查 Mac 网络或代理',
   'Check your sign-in or API key': '请检查登录或密钥',
   'Rate limited': '已限流',

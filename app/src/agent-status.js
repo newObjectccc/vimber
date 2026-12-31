@@ -3,7 +3,7 @@ import { tr, localize } from './i18n.js';
 // the ability to resume are independent. Screen matching is only a fallback.
 const ASKING_TOOLS = /^(AskUser|AskUserQuestion|ExitPlanMode|ExitSpecMode)$/i;
 const APPROVAL = /Do you want to (proceed|make this edit|create|run)|Would you like to (run|apply|make)|Allow command\?|Press enter to confirm|\(y\/n\)|\[y\/N\]|❯ 1\. Yes|是否(?:允许|批准|执行|继续)|允许(?:执行|运行|此操作)|确认执行/i;
-const MENU = /enter (select|continue) · esc|按回车(?:选择|确认)|回车确认.*取消/i;
+const MENU = /^(?:enter (?:select|continue) · esc\b|按回车(?:选择|确认)|回车确认.*取消)/i;
 const TRUST = /trust this (?:project )?folder|trust parent folder|Do you trust|是否信任|信任此目录/i;
 const LOGIN = /please log ?in with your factory account|select (?:a |your )?login method|sign in (?:with|to) (?:chatgpt|claude|a factory custom deployment)|选择登录方式/i;
 const SETUP = /(?:press )?enter to (?:confirm|continue|start)|choose the text style|select (?:a |your )?theme|按回车(?:键)?继续/i;
@@ -17,7 +17,26 @@ const result = (status, detail = '') => ({ status, detail });
 
 // Some full-screen TUIs keep painting while they wait for the user. Scope
 // these first-run prompts to their CLI, away from normal conversation text.
-function terminalStart(agent, screen) {
+function terminalPrompt(agent, screen, tail) {
+  if (agent === 'kimi' && /^ *Trust this (?:project|folder)\? *$/im.test(tail) &&
+      /^ *❯? *Trust and continue *$/im.test(tail)) {
+    return result('waiting', tr('Trust this folder'));
+  }
+  if (agent === 'qwen' && /^ *│? *Connect a Provider *│? *$/im.test(screen) &&
+      /^ *│? *[>❯›] +(?:Qwen Account|QwenCloud|Alibaba ModelStudio|Third-party Providers|Custom Provider)/im.test(screen)) {
+    return result('waiting', tr('Select a provider'));
+  }
+  if (agent === 'aider' && /^No git repo found, create one to track aider's changes.*\(Y\)es\/\(N\)o \[Yes\]: *$/i.test(tail.split('\n').at(-1))) {
+    return result('waiting', tr('Needs confirmation'));
+  }
+  if (agent === 'copilot' && /enter to select · esc to cancel/i.test(tail) &&
+      /Allow path access|Do you want to allow this\?/i.test(tail)) {
+    return result('waiting', tr('Needs your approval'));
+  }
+  if (agent === 'zcode' && /model setup required/i.test(tail) &&
+      /No available models\. Configure a provider or sign in/i.test(tail)) {
+    return result('waiting', tr('Select a model'));
+  }
   if ((agent === 'devin' && /How would you like to log in\?/i.test(screen) && /Log in with browser/i.test(screen)) ||
       (agent === 'cursor-agent' && /Press any key to log in/i.test(screen))) {
     return result('waiting', tr('Sign-in required'));
@@ -25,7 +44,7 @@ function terminalStart(agent, screen) {
   if (agent === 'crush' && /Choose a Model/i.test(screen) && /enter accept/i.test(screen)) {
     return result('waiting', tr('Select a model'));
   }
-  if (agent === 'mimo' && /Xiaomi/i.test(screen) && /输入消息|Type a message|Ask anything/i.test(screen)) {
+  if (agent === 'mimo' && !BUSY.test(tail) && /Xiaomi/i.test(screen) && /输入消息|Type a message|Ask anything/i.test(screen)) {
     return result('idle');
   }
 }
@@ -107,7 +126,9 @@ export function agentState(card, snap, now, screenText, typed = {}) {
   const codex = card.agent === 'codex';
   const grok = card.agent === 'grok';
   const scripted = builtinAgents.includes(card.agent);
-  const menu = MENU.test(tail);
+  // A finished answer can quote an entire menu. The live selection hint is
+  // the final line, never part of the history above a new prompt.
+  const menu = MENU.test(lines.at(-1).trim());
   const busy = BUSY.test(tail);
   const startup = !event || ['SessionStart','SessionEnd'].includes(event);
   if (codex && (!event || event === 'SessionStart' || current.status === 'working') &&
@@ -137,9 +158,16 @@ export function agentState(card, snap, now, screenText, typed = {}) {
     if (active) return result('working');
     if (!event && /Ctrl\+[x.]:shortcuts/i.test(footer)) return result('idle');
   }
-  if (codex && /Hooks need review/i.test(tail)) return result('waiting', tr('Check the hook'));
   if (current.status === 'error') return current;
-  if (UPDATES.test(tail) && (menu || /Update now|立即更新/i.test(tail))) return result('waiting', tr('Version notice'));
+  if (codex && /Hooks need review/i.test(tail) &&
+      (menu || /(?:^|\n) *›? *(?:\d+\. )?(?:Review hooks|Continue without trusting)[^\n]*$/i.test(tail))) {
+    return result('waiting', tr('Check the hook'));
+  }
+  if (menu && UPDATES.test(tail)) return result('waiting', tr('Version notice'));
+  if (!scripted && !event) {
+    const prompt = terminalPrompt(card.agent, screenText || '', tail);
+    if (prompt) return prompt;
+  }
   if (startup && LOGIN.test(tail)) return result('waiting', tr('Sign-in required'));
   if (startup && TRUST.test(tail)) return result('waiting', tr('Trust this folder'));
   if (startup && (SETUP.test(tail) || (card.agent === 'claude' && /Syntax theme:.*ctrl\+t to disable/i.test(tail)))) return result('waiting', tr('Needs confirmation'));
@@ -163,10 +191,6 @@ export function agentState(card, snap, now, screenText, typed = {}) {
     }
   }
   if (!event) {
-    if (!scripted && !busy) {
-      const first = terminalStart(card.agent, screenText || '');
-      if (first) return first;
-    }
     if (scripted && !card.prompted && card.startedAt > 0 && now - card.startedAt < 3000) return result('starting');
     return result(quiet < 3000 && !codex ? 'working' : 'idle');
   }

@@ -151,6 +151,43 @@ test('terminal startup screens distinguish sign-in and animated idle from actual
   assert.equal(read('crush', null, 'Choose a Model\n↑/↓ choose · enter accept').detail, '选择模型');
 });
 
+test('quoted buttons and example menus cannot replace a completed turn or an error', () => {
+  for (const [agent, event] of [
+    ['codex', 'task_complete'], ['claude', 'Stop'], ['pi', 'Stop'], ['grok', 'task_complete'], ['droid', 'Stop'],
+  ]) {
+    for (const text of ['Update now', '推荐把按钮命名为「立即更新」。', 'Hooks need review',
+      'The example text is Do you want to proceed?', '› 1. Update now\n  2. Skip\n  enter continue · esc skip']) {
+      const transcript = text + '\n────────────\n› Ask Codex\n────────────\n  ? for shortcuts';
+      assert.equal(read(agent, event, transcript).status, 'done', agent + ' ' + text);
+      assert.equal(read(agent, 'StopFailure', transcript).status, 'error');
+    }
+    assert.equal(read(agent, event, 'Update now').status, 'done');
+    assert.equal(read(agent, event, 'Hooks need review').status, 'done');
+  }
+  for (const event of [null, 'task_complete']) {
+    assert.equal(read('codex', event, 'Hooks need review\n1 hook is new or changed.\n› 1. Review hooks').detail, '请核对 Hook');
+    assert.equal(read('codex', event, '› 1. Update now\n  2. Skip\n  enter continue · esc skip').detail, '版本提示');
+    assert.equal(read('codex', event, '› 1. 立即更新\n  2. 跳过\n  按回车确认 · Esc 跳过').detail, '版本提示');
+  }
+});
+
+test('provider, trust, path permission and repository questions stay visible until the user responds', () => {
+  for (const [agent, panel, detail] of [
+    ['kimi', 'Trust this project?\n↑↓ navigate · Enter select · Esc exit\n❯ Trust and continue\n  Exit', '目录信任'],
+    ['qwen', '│ Connect a Provider   │\n│ > Qwen Account with Subscription │\n│   Custom Provider   │', '选择服务商'],
+    ['aider', "No git repo found, create one to track aider's changes (recommended)? (Y)es/(N)o [Yes]:", '等你确认'],
+    ['copilot', '│ Allow path access │\n│ Do you want to allow this? │\n│   1. Yes │\n│ ❯ 3. No (Esc) │\n│ ↑/↓ to navigate · enter to select · esc to cancel │\n╰────╯', '等你批准'],
+    ['zcode', '╭─model setup required────╮\n│ No available models. Configure a provider or sign in with /login. │\n│ Use /model to view models, or /login to connect a Coding Plan account. │\n╰────╯\n│ Type a prompt', '选择模型'],
+  ]) {
+    for (const activity of [now, now - 60_000]) {
+      const actual = agentState({ agent }, { exists: true, activity }, now, panel, { answeredAt: now });
+      assert.deepEqual(actual, { status: 'waiting', detail }, agent);
+    }
+    assert.notEqual(read(agent, null, 'Example: ' + panel.split('\n')[0]).detail, detail, agent);
+    assert.equal(read(agent, null, 'Ready for input').status, 'idle');
+  }
+});
+
 test('a keypress does not suppress a second approval or one still visible', () => {
   const answered = { answeredAt: now - 500 };
   for (const text of ['Would you like to run this command?', '是否允许执行命令？', '1. Yes\nenter select · esc back']) {

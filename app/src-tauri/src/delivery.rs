@@ -211,19 +211,32 @@ fn observe(core: &Core, r: &Recipient, check: impl FnOnce(&str, &str) -> Result<
 
 pub(crate) fn blocked(screen: &str) -> bool {
     let lower = screen.to_lowercase();
-    dialog(&lower) || ["esc to interrupt", "esc to stop", "press esc to cancel", "esc cancel"]
+    dialog(&lower) || busy(&lower)
+}
+
+fn busy(lower: &str) -> bool {
+    ["esc to interrupt", "esc to stop", "press esc to cancel", "esc cancel"]
         .iter().any(|s| lower.contains(s))
 }
 
+const QUESTIONS: &[&str] = &["would you like to", "do you want to", "是否允许", "是否确认", "是否继续"];
+
 fn dialog(lower: &str) -> bool {
+    QUESTIONS.iter().any(|s| lower.contains(s)) || dialog_controls(lower)
+}
+
+fn dialog_controls(lower: &str) -> bool {
     [
-        "would you like to",
-        "do you want to",
         "do you trust",
         "trust this folder",
         "allow command",
         "press enter to confirm",
         "enter to confirm",
+        "enter to select",
+        "enter:approve",
+        "enter:confirm",
+        "enter:allow",
+        "tab:next option",
         "enter select",
         "enter continue",
         "(y/n)",
@@ -235,17 +248,39 @@ fn dialog(lower: &str) -> bool {
         "waiting for approval",
         "sign in to",
         "please log in",
-        "是否允许",
-        "是否确认",
+        "按回车确认",
+        "回车选择",
         "等待授权",
         "需要批准",
         "信任此目录",
         "确认执行",
-        "是否继续",
         "是否信任",
     ]
     .iter()
     .any(|needle| lower.contains(needle))
+}
+
+// The transcript above a verified editor may itself be discussing a
+// confirmation question. Keep controls and active work blocking throughout,
+// and the full guard on the editor and its footer, including after a paste.
+fn editor_blocked(lines: &[&str], first: usize, last: usize) -> bool {
+    let start = lines.len().saturating_sub(14).min(first);
+    let before = lines[start..first].join("\n").to_lowercase();
+    if busy(&before) || dialog_controls(&before) || blocked(&lines[first..].join("\n")) {
+        return true;
+    }
+    let framed = first > 0 && lines.get(last + 1).is_some_and(|bottom| {
+        let top = lines[first - 1].trim();
+        let bottom = bottom.trim();
+        (top.starts_with("╭─") && bottom.starts_with("╰─"))
+            || (top == bottom && (top.starts_with("────────") || top.starts_with("━━━━━━━━")))
+    });
+    // With no frame, a standalone question immediately above a prompt can
+    // be the prompt itself. Only ignore phrases embedded in other prose.
+    !framed && before.lines().any(|line| {
+        let text = line.trim_start_matches([' ', '\t', '│', '❯', '›', '>']);
+        QUESTIONS.iter().any(|q| text.starts_with(q))
+    })
 }
 
 fn prompt_line<'a>(agent: &str, lines: &[&'a str], y: usize) -> Option<&'a str> {
@@ -323,7 +358,6 @@ fn dim_hint(line: &str, text: &str) -> bool {
 fn classic_claude_input(pane: &Pane, lines: &[&str], expected: Option<&str>) -> bool {
     if !pane.hidden_cursor || pane.x != 0 || pane.y >= lines.len()
         || lines[pane.y..].iter().any(|s| !s.is_empty())
-        || blocked(&lines[pane.y.saturating_sub(14)..pane.y].join("\n"))
     {
         return false;
     }
@@ -346,6 +380,7 @@ fn classic_claude_input(pane: &Pane, lines: &[&str], expected: Option<&str>) -> 
     let Some(first) = body.len().checked_sub(rows.clone().count()) else { return false };
     if first == 0 || body[first - 1] != *bottom || bottom.chars().count() < 12
         || !bottom.chars().all(|c| c == '─')
+        || editor_blocked(visible, first, body.len() - 1)
     {
         return false;
     }
@@ -372,13 +407,13 @@ fn grok_input(pane: &Pane, lines: &[&str], expected: Option<&str>) -> bool {
     }
     let footer = lines[y + 2..].join("\n");
     if !(footer.contains("Ctrl+x:shortcuts") || footer.contains("Ctrl+.:shortcuts"))
-        || footer.contains("Ctrl+c:cancel")
-        || blocked(&lines[lines.len().saturating_sub(14)..].join("\n")) {
+        || footer.contains("Ctrl+c:cancel") {
         return false;
     }
     let rows = expected.unwrap_or("").split('\n').collect::<Vec<_>>();
     let Some(top) = y.checked_sub(rows.len()) else { return false };
-    if !lines[top].trim().starts_with("╭─") || !lines[top].trim().ends_with("─╮") { return false; }
+    if !lines[top].trim().starts_with("╭─") || !lines[top].trim().ends_with("─╮")
+        || editor_blocked(lines, top + 1, y) { return false; }
     if expected.is_none() {
         if pane.x != 6 || footer.contains("Enter:send") { return false; }
     } else if pane.hint || !footer.contains("Enter:send") {
@@ -408,9 +443,9 @@ fn empty_input(agent: &str, pane: &Pane) -> bool {
     if agent == "claude" && classic_claude_input(pane, &lines, None) {
         return true;
     }
-    if !ends_at_cursor(&lines, pane.y)
+    if pane.y >= lines.len() || !ends_at_cursor(&lines, pane.y)
         || pane.y + 12 < lines.len()
-        || blocked(&lines[lines.len().saturating_sub(14)..].join("\n"))
+        || editor_blocked(&lines, pane.y, pane.y)
     {
         return false;
     }
@@ -432,7 +467,6 @@ fn echo_matches(agent: &str, pane: &Pane, text: &str) -> bool {
         || pane.y + 12 < lines.len()
         || pane.y >= lines.len()
         || !ends_at_cursor(&lines, pane.y)
-        || blocked(&lines[lines.len().saturating_sub(14)..].join("\n"))
     {
         return false;
     }
@@ -443,7 +477,8 @@ fn echo_matches(agent: &str, pane: &Pane, text: &str) -> bool {
     let Some(echo) = prompt_line(agent, &lines, first) else {
         return false;
     };
-    echo.trim() == rows[0].trim()
+    !editor_blocked(&lines, first, pane.y)
+        && echo.trim() == rows[0].trim()
         && rows
             .iter()
             .enumerate()
@@ -755,6 +790,41 @@ mod tests {
         ] {
             assert!(!empty_input("codex", &sample(s)), "{s}");
         }
+    }
+
+    #[test]
+    fn confirmation_copy_above_the_editor_is_not_a_live_dialog() {
+        let framed = |answer: &str, input: &str| {
+            let mut p = sample("");
+            p.screen = format!("{answer}\n────────────\n{input}\n────────────\n? for shortcuts");
+            p.y = answer.lines().count() + 1;
+            p
+        };
+        for (agent, prompt) in [("codex", "› "), ("claude", "❯ "), ("pi", ""), ("droid", "> ")] {
+            for text in ["The example text is Do you want to proceed?", "Do you want to proceed?",
+                "按钮文案为「是否继续？」", "Would you like to run this command?"] {
+                assert!(empty_input(agent, &framed(text, prompt)), "{agent} {text}");
+                assert!(echo_matches(agent, &framed(text, &format!("{prompt}hello")), "hello"));
+            }
+            for control in ["Do you want to proceed?\n❯ 1. Yes", "enter select · esc back",
+                "按回车确认 · Esc 取消", "esc to interrupt", "Allow command? (y/n)", "Enter to confirm"] {
+                assert!(!empty_input(agent, &framed(control, prompt)), "{agent} {control}");
+                assert!(!echo_matches(agent, &framed(control, &format!("{prompt}hello")), "hello"));
+            }
+        }
+        // Unframed prompts must still fail closed when the line itself is a question.
+        let mut p = sample("❯ ");
+        p.screen = "Do you want to proceed?\n❯ ".into();
+        assert!(!empty_input("droid", &p));
+        p.screen = "The example text is Do you want to proceed?\n❯ ".into();
+        assert!(empty_input("droid", &p));
+        let mut grok = sample("");
+        grok.screen = "Do you want to proceed?\n╭───────╮\n│ ❯     │\n╰── Grok ──╯\nCtrl+x:shortcuts".into();
+        grok.y = 2;
+        grok.x = 6;
+        assert!(empty_input("grok", &grok));
+        grok.screen.push_str(" │ Enter:approve");
+        assert!(!empty_input("grok", &grok));
     }
     #[test]
     fn classic_claude_uses_only_the_complete_frame_above_the_parked_cursor() {
