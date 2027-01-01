@@ -62,7 +62,7 @@
         <h1>Vimber Pocket</h1>
         <div class="dek"><p>Read an agent’s reply on a phone or tablet. The Mac still runs the terminal. Try the offline example before setting up a relay or sharing a real project.</p>
 </div>
-        <details class="toc-small"><summary>On this page</summary><a href="#requirements">Device and connection requirements</a><a href="#install">Install the Android test build</a><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#media">Mix attachments, preview images and open links</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></details>
+        <details class="toc-small"><summary>On this page</summary><a href="#requirements">Device and connection requirements</a><a href="#install">Install Pocket</a><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#media">Mix attachments, preview images and open links</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></details>
 
 
         <div class="prose"><section id="requirements"><h2><a href="#requirements">Device and connection requirements</a></h2>
@@ -79,7 +79,7 @@
 </tr>
 <tr>
 <td>Install Pocket 0.2.10 on Android</td>
-<td><a href="https://developer.android.com/tools/releases/platforms">Android 8.0 (API 26)</a> or later. The current APK contains arm64-v8a only. Update Android System WebView. The interface targets Chromium 105.</td>
+<td><a href="https://developer.android.com/tools/releases/platforms">Android 8.0 (API 26)</a> or later. The build below targets arm64-v8a. Update Android System WebView. The interface targets Chromium 105.</td>
 </tr>
 <tr>
 <td>Try the offline demo</td>
@@ -97,12 +97,9 @@
 </table></div>
 <p>The OS versions are declared installation minimums. Device testing has not covered every version. Only native builds need the mobile developer tools. For iPhone and iPad, use full Xcode, the iOS SDK, CocoaPods and a signing configuration. See <a href="#android">Android build steps</a> for the other toolchain.</p>
 </section>
-<section id="install"><h2><a href="#install">Install the Android test build</a></h2>
-<ol>
-<li>Sign in with an account that can access the <a href="https://github.com/newObjectccc/vimber/releases/tag/v0.2.8">v0.2.8 release</a>. Under <strong>Assets</strong>, download <code>Vimber-Pocket-0.2.10-arm64-test.apk</code> and <code>SHA256SUMS.txt</code>. This APK is for ARM64 Android devices. Its version code is <code>2010</code>.</li>
-<li>Compare the APK’s SHA-256 with the entry for that filename. If you have Android SDK Build Tools, run <code>apksigner verify --print-certs Vimber-Pocket-0.2.10-arm64-test.apk</code>. The test certificate SHA-256 is <code>f7f79dd2e1f224848b49df5d20e5c852791147cc79fa326dbf9e798dac284f13</code>.</li>
-<li>Open the file on your phone. Select <strong>Update</strong> over a matching test-signed 0.2.9 install. If Android reports a signature mismatch, keep the existing app and check with the person who supplied the APK. On a first install, start with <strong>Try demo</strong>.</li>
-</ol>
+<section id="install"><h2><a href="#install">Install Pocket</a></h2>
+<p>The public release provides mobile source code. On Android, <a href="#android">build and sign your own APK</a>. Keep the signing key for updates. If Android reports a signature mismatch, keep the installed app and check the origin of the new package.</p>
+<p>Open Pocket and <a href="#demo">try the offline demo</a> before signing in or connecting a Mac.</p>
 </section>
 <section id="language"><h2><a href="#language">Choose the phone language</a></h2>
 <p>Pocket starts in English. Choose <strong>English → 简体中文</strong> on the pairing screen, or tap the Mac name in the session list and open <strong>Connection and permissions → Language</strong>. Each device keeps its own preference. Changing the desktop language leaves Pocket and your messages alone.</p>
@@ -183,7 +180,7 @@ npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
           <span><a href="contribute.html">Contribute</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#requirements">Device and connection requirements</a><a href="#install">Install the Android test build</a><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#media">Mix attachments, preview images and open links</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></nav></aside>
+      <aside class="toc"><span class="nav-label">On this page</span><nav><a href="#requirements">Device and connection requirements</a><a href="#install">Install Pocket</a><a href="#language">Choose the phone language</a><a href="#demo">Try it without an account</a><a href="#pair">Connect to your Mac</a><a href="#working">While an agent is running</a><a href="#media">Mix attachments, preview images and open links</a><a href="#projects">Add an existing Mac project</a><a href="#html">Read an HTML report from your Mac</a><a href="#access">Understand access</a><a href="#android">Build for Android</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>

@@ -2,9 +2,9 @@
 
 [English](README.md) · [桌面手册](../README.zh-CN.md) · [设备与中继要求](../../guides/zh/pocket.md#requirements) · [连接与权限](../../guides/zh/pocket.md#access)
 
-**Pocket 0.2.10** 的安装下限为 iOS 16.0、iPadOS 16.0 或 Android 8.0（API 26）。当前 Android APK 只含 arm64-v8a，请更新 Android System WebView。离线示例可单独使用。真实会话需要 Mac 和专用中继，手机上无需安装 CLI。
+**Pocket 0.2.10** 的安装下限为 iOS 16.0、iPadOS 16.0 或 Android 8.0（API 26）。Android 构建示例使用 arm64-v8a，请更新 Android System WebView。离线示例可单独使用。真实会话需要 Mac 和专用中继，手机上无需安装 CLI。
 
-受邀用户可在 [v0.2.8 发布页](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8) 下载 `Vimber-Pocket-0.2.10-arm64-test.apk`。这是 Android 测试包，可覆盖相同签名的 0.2.9。[安装、校验与更新](../../guides/zh/pocket.md#install)
+**Pocket** 随项目提供源码。可[构建并签名 Android 版](../../guides/zh/pocket.md#android)，然后用[离线示例](../../guides/zh/pocket.md#demo)体验，无需中继或账号。
 
 **切换语言**　Pocket 首次打开默认英文。在配对页点 **English**，选择「简体中文」。已进入会话时点左上角的 Mac 名称，在 **Connection and permissions → Language** 切换。偏好保存在本台设备上，与电脑独立。如果设备不允许保存，会提示本次生效。
 

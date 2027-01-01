@@ -1,5 +1,7 @@
 # 参与 Vimber 开发
 
+独立插件和来源仓库需要另行授权。
+
 [English](CONTRIBUTING.md)
 
 界面默认英文，简体中文通过 **Settings → Language** 切换。请把可见文案写成英文消息，在对应的 `zh-CN.js` 中补充译文并保留变量编号。核对中英文切换、重启和旧数据，确保用户原文、命令与 ID 不变。
@@ -13,8 +15,8 @@
 | 画布、终端与会话 | [桌面代码](app/src) · [原生服务](app/src-tauri/src) |
 | 插件加载、权限与兼容 | [宿主](app/src/plugins) · [协议与开发包](app/plugins) |
 | 移动端与配对 | [Pocket](app/pocket) · [Relay](relay) |
-| 工作台界面与流程 | [vimber-workstation](https://github.com/newObjectccc/vimber-workstation) |
-| 差异审阅与交互 | [vimber-codediff](https://github.com/newObjectccc/vimber-codediff) |
+| 工作台界面与流程 | `vimber-workstation` |
+| 差异审阅与交互 | `vimber-codediff` |
 | 任务映射 | [各来源独立仓库](README.zh-CN.md#任务从哪里来) |
 
 独立插件在自己的仓库测试。宿主内的 SDK 快照可以复制到独立仓库，修改协议后请同时验证旧包和新包。更新 `app/plugins/sources/` 时只复制来自对应发布版的签名包，逐字节比对并运行宿主检查。不要直接编辑安装包。

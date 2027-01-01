@@ -4,7 +4,20 @@
 
 [English](README.md) · [系统要求](#系统要求与依赖) · [安装](#安装桌面版) · [插件](#安装和更新插件) · [截图](#桌面截图) · [使用手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
 
-<a name="demo"></a>**同名的两张照片** · 28 秒
+<a name="demo"></a>
+
+**[看 36 秒演示](https://youtu.be/MI81TkvhYgs)** · [下载 Linux / WSL 2 预览版](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8) · [从源码构建 macOS 版](#从源码构建)
+
+收据上的 9 美分为什么变成了 10 美分？演示里，四个 Codex 会话一起排查这个问题。你可以把同一份 Markdown 说明连到几张卡片，让每个会话都能看到验收条件。
+
+- 按 `]a` 跳到下一个需要你答复的会话。
+- 按 `]u` 找到未读回复。路过卡片时会保留未读标记，按 `Enter` 查看或 `i` 继续对话。
+
+[![左栏按项目列出会话，右侧六张卡片展示进度。高亮边框标出当前会话。](docs/canvas.png)](guides/zh/start.md#session)
+
+*画面使用隔离的演示项目和模拟终端输出。[看原地答复动图](docs/media/canvas.gif) · [快捷键速查](guides/zh/keys.md) · [桌面完整手册](app/README.zh-CN.md)*
+
+**同名的两张照片** · 28 秒
 
 导入两张同名照片，相册里怎么只剩一张？看七个会话如何共用一份 Markdown 共识，修复导入逻辑，再用测试确认两张照片都在。
 
@@ -56,18 +69,9 @@ Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的
 
 这套工具用下来挺稳定，也能满足我的日常需要，所以我决定把它开源。
 
-<details>
-<summary>查看示例画布和快捷键</summary>
-
-[![左栏按项目列出会话，右侧六张卡片展示进度。高亮边框标出当前会话。](docs/canvas.png)](guides/zh/start.md#session)
-
-*画面使用隔离的演示项目和模拟终端输出。[看原地答复动图](docs/media/canvas.gif) · [快捷键速查](guides/zh/keys.md) · [桌面完整手册](app/README.zh-CN.md)*
-
-</details>
-
 ## 系统要求与依赖
 
-[Vimber 0.2.8 下载页](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8)的 **Assets** 提供 Linux 和 Windows（WSL 2）预览包，另有供受邀用户使用的 [Pocket 0.2.10 安卓测试包](#在手机或平板上继续)。本次 macOS 请[从源码构建](#从源码构建)。下表列出有签名 Mac 包时的文件名。
+[Vimber 0.2.8 下载页](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8)的 **Assets** 提供 Linux 和 Windows（WSL 2）预览包。本次 macOS 请[从源码构建](#从源码构建)。下表列出有签名 Mac 包时的文件名。
 
 | 桌面系统 | 选择哪个文件 | 使用条件 |
 | --- | --- | --- |
@@ -82,7 +86,7 @@ Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的
 | --- | --- |
 | Vimber 0.2.8 · Mac | **macOS 11.0** 是原生程序的编译下限。建议将系统 WebKit 更新到 [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) 或更新版本，以支持简报和 Vim 搜索。实测 macOS 26.5.2，旧系统未逐版验证。 |
 | Pocket 0.2.10 · iPhone / iPad | 最低 iOS 16.0 或 iPadOS 16.0。需要单独安装签名的移动端应用。 |
-| Pocket 0.2.10 · Android | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 为 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
+| Pocket 0.2.10 · Android | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。构建示例使用 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
 
 | 软件 | 要&nbsp;求 | 用途与安装 |
 | --- | :---: | --- |
@@ -147,6 +151,8 @@ Windows 请检查 WSL 2、WSLg 和默认 Ubuntu 24.04+ 或 Debian 12+ 的架构�
 </details>
 
 ### 安装和更新插件
+
+Work Station 和 Codediff 是单独分发的可选插件。公开预览包提供插件开发包，不含这两个插件。浏览画布、切换会话和共用 Markdown 说明都无需插件。
 
 在画布输入 `:plugins`，或先按 `Space` 再按大写 `P`。**插件名旁是当前版本**，Work Station 和 Codediff 可以单独升级。参阅[带截图的插件管理指南](guides/zh/updates.md)。
 
@@ -234,8 +240,8 @@ Windows 请检查 WSL 2、WSLg 和默认 Ubuntu 24.04+ 或 Debian 12+ 的架构�
 
 用 `:plugins` 安装或启用签名驱动。两个驱动都拥有主窗口权限，安装前请核对发布者和权限。
 
-1. **`Space w` · [Work Station](https://github.com/newObjectccc/vimber-workstation)**　选任务并核对本地目录。按 `g` 直接委派，也可以把执行与验收交给两个独立会话。[试用离线工单](guides/zh/workflows.md#ticket)。
-2. **`Space g` · [Codediff](https://github.com/newObjectccc/vimber-codediff)**　对比工作区、会话和暂存区。按 `S` [只暂存当前差异块](guides/zh/workflows.md#diff)。确认本地提交前，核对**整个暂存区**。
+1. **`Space w` · [Work Station](guides/zh/workflows.md#drivers)**　选任务并核对本地目录。按 `g` 直接委派，也可以把执行与验收交给两个独立会话。[试用离线工单](guides/zh/workflows.md#ticket)。
+2. **`Space g` · [Codediff](guides/zh/workflows.md#diff)**　对比工作区、会话和暂存区。按 `S` [只暂存当前差异块](guides/zh/workflows.md#diff)。确认本地提交前，核对**整个暂存区**。
 
 <p align="center">
   <a href="docs/media/desktop/work-station.webp"><img src="docs/media/desktop/work-station.webp" width="49%" alt="Work Station 展示 Linear 工单，可直接委派，也可分别指定执行和验收会话。"></a>
@@ -246,16 +252,16 @@ Windows 请检查 WSL 2、WSLg 和默认 Ubuntu 24.04+ 或 Debian 12+ 的架构�
 
 在工作台按 `s`、`a` 管理来源。Linear 已随附。Outlook 与飞书需要先安装并授权。
 
-| 来源仓库 | 工作台显示的内容 |
+| 来源 | 工作台显示的内容 |
 | --- | --- |
-| [离线来源示例](https://github.com/newObjectccc/vimber-source-example) | 两条模拟工单与可编辑的 JSON 样例，无需账号 |
-| [Linear](https://github.com/newObjectccc/vimber-source-linear) | 分配给自己的未关闭 Issue、项目与评论 |
-| [Outlook](https://github.com/newObjectccc/vimber-source-outlook) | 指定文件夹中有标旗的邮件 |
-| [飞书](https://github.com/newObjectccc/vimber-source-feishu) | 「我负责的」未完成任务 |
+| [离线来源示例](guides/zh/workflows.md#ticket) | 两条模拟工单与可编辑的 JSON 样例，无需账号 |
+| [Linear](guides/zh/workflows.md#sources) | 分配给自己的未关闭 Issue、项目与评论 |
+| [Outlook](guides/zh/workflows.md#sources) | 指定文件夹中有标旗的邮件 |
+| [飞书](guides/zh/workflows.md#sources) | 「我负责的」未完成任务 |
 
 ## 在手机或平板上继续
 
-**[Android 测试包 · Pocket 0.2.10](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8)** 适用于 Android 8.0+ 的 ARM64 设备。受邀用户在 **Assets** 选择 `Vimber-Pocket-0.2.10-arm64-test.apk`。使用相同测试签名的 0.2.9 可直接更新，遇到签名冲突请保留旧版。[安装与核对签名](guides/zh/pocket.md#install)
+**Pocket** 随项目提供源码。可[构建并签名 Android 版](guides/zh/pocket.md#android)，然后用[离线示例](guides/zh/pocket.md#demo)体验，无需中继或账号。
 
 在 [Vimber Pocket](app/pocket/README.zh-CN.md) 里选「体验示例」，先[离线试用审批](docs/media/pocket.gif)。通过[私有中继](relay/README.zh-CN.md)连接 Android、iPhone 或 iPad。每台设备单独设置语言和权限。
 

@@ -6,6 +6,8 @@
 
 ## 用 :plugins 安装插件和核对版本
 
+公开预览包提供插件开发工具。Work Station 和 Codediff 单独分发，以下步骤适用于已有插件或签名安装包的用户。
+
 在 Agent 终端先按 `⌘;` 回到画布。输入 `:plugins` 后回车，或依次按 `Space`、`Shift P`。在 Linux 和 WSLg 中，文中的 `⌘` 对应 `Ctrl+Alt`。
 
 | 在插件管理里找 | 启用后从画布打开 | 签名安装包示例 |

@@ -4,7 +4,20 @@
 
 [简体中文](README.zh-CN.md) · [Requirements](#system-requirements) · [Install](#install-the-desktop-app) · [Plugins](#install-and-update-plugins) · [Screenshots](#desktop-screenshots) · [Handbook](guides/README.md) · [Themes](#twelve-themes) · [Pocket](#continue-on-a-phone-or-tablet) · [Build a plugin](#build-a-plugin)
 
-<a name="demo"></a>**Two photos, one filename** · 28s
+<a name="demo"></a>
+
+**[Watch the 36-second demo](https://youtu.be/MI81TkvhYgs)** · [Download the Linux or WSL 2 preview](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8) · [Build on macOS](#build-from-source)
+
+Why did a 9¢ line item become 10¢? Watch four Codex sessions track down the rounding bug. Link one Markdown brief to several cards to give the agent writing the fix and the one testing it the same requirements.
+
+- Press `]a` to jump to the next session waiting for an answer.
+- Press `]u` to find an unread reply. Moving past a card keeps it unread. Press `Enter` to read it or `i` to reply.
+
+[![Six sample sessions on a Vimber canvas, grouped by project in the sidebar. A bright border marks the selected card.](docs/canvas-en.png)](guides/en/start.md#session)
+
+*Isolated demo project with simulated CLI output. [Watch a reply in place](docs/media/canvas.gif) · [Look up a shortcut](guides/en/keys.md) · [Desktop reference](app/README.md)*
+
+**Two photos, one filename** · 28s
 
 Only one photo made it into the album. Follow seven sessions as they use a shared Markdown brief to fix the import and verify that both photos appear.
 
@@ -56,18 +69,9 @@ I built most of Vimber and its two plugins through vibe coding and wrote very li
 
 Vimber has been reliable in my daily work and does what I need, so I decided to open source it.
 
-<details>
-<summary>Sample canvas and keyboard shortcuts</summary>
-
-[![Six sample sessions on a Vimber canvas, grouped by project in the sidebar. A bright border marks the selected card.](docs/canvas-en.png)](guides/en/start.md#session)
-
-*Isolated demo project with simulated CLI output. [Watch a reply in place](docs/media/canvas.gif) · [Look up a shortcut](guides/en/keys.md) · [Desktop reference](app/README.md)*
-
-</details>
-
 ## System requirements
 
-[Vimber 0.2.8](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8) includes Linux and Windows (WSL 2) previews, plus a [Pocket 0.2.10 Android test build](#continue-on-a-phone-or-tablet) for invited testers. On macOS, [build this version from source](#build-from-source). The Mac filenames below apply when signed builds are available.
+[Vimber 0.2.8](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8) includes Linux and Windows (WSL 2) previews. On macOS, [build this version from source](#build-from-source). The Mac filenames below apply when signed builds are available.
 
 | Desktop system | Choose a file | Requirements |
 | --- | --- | --- |
@@ -82,7 +86,7 @@ You can explore the canvas and add a project right away. To run an agent, instal
 | --- | --- |
 | Vimber 0.2.8 · Mac | The native deployment target is **macOS 11.0**. Update system WebKit to [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) or later for briefings and Vim searches. Tested on macOS 26.5.2. Earlier versions have not been tested individually. |
 | Pocket 0.2.10 · iPhone / iPad | Requires iOS 16.0+ or iPadOS 16.0+ and a separately installed, signed mobile app. |
-| Pocket 0.2.10 · Android | Requires [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK targets arm64-v8a. Update Android System WebView. The interface targets Chromium 105. |
+| Pocket 0.2.10 · Android | Requires [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The Android build guide targets arm64-v8a. Update Android System WebView. The interface targets Chromium 105. |
 
 | Tool | Status | Use and setup |
 | --- | :---: | --- |
@@ -147,6 +151,8 @@ Help me add a project with :add, start a session with o and check or install plu
 </details>
 
 ### Install and update plugins
+
+Work Station and Codediff are optional, separately distributed plugins. This public release includes the Plugin Kit. You can use the canvas, navigate sessions and share Markdown notes without either plugin.
 
 Type `:plugins` on the canvas or press `Space` followed by uppercase `P`. **The version beside the name is active.** You can upgrade Work Station and Codediff separately. See the [illustrated plugin guide](guides/en/updates.md).
 
@@ -234,8 +240,8 @@ Press `Space C`, preview with `j` and `k`, and use `Enter` to apply or `Esc` to 
 
 Open `:plugins` to install or enable the signed drivers. Both run with main-window privileges. Review the publisher and permissions first.
 
-1. **`Space w` · [Work Station](https://github.com/newObjectccc/vimber-workstation)** — Pick a task and confirm its folder. Delegate directly with `g`, or give separate sessions the implementation and acceptance criteria. [Try an offline ticket](guides/en/workflows.md#ticket).
-2. **`Space g` · [Codediff](https://github.com/newObjectccc/vimber-codediff)** — Compare the workspace, session and index. Press `S` to [stage one hunk](guides/en/workflows.md#diff). Check the **entire index** before confirming a local commit.
+1. **`Space w` · [Work Station](guides/en/workflows.md#drivers)** — Pick a task and confirm its folder. Delegate directly with `g`, or give separate sessions the implementation and acceptance criteria. [Try an offline ticket](guides/en/workflows.md#ticket).
+2. **`Space g` · [Codediff](guides/en/workflows.md#diff)** — Compare the workspace, session and index. Press `S` to [stage one hunk](guides/en/workflows.md#diff). Check the **entire index** before confirming a local commit.
 
 <p align="center">
   <a href="docs/media/desktop/work-station.webp"><img src="docs/media/desktop/work-station.webp" width="49%" alt="Work Station shows a Linear issue and controls for direct delegation or separate execution and review."></a>
@@ -248,14 +254,14 @@ Press `s` then `a` in Work Station to manage sources. Linear is included. Instal
 
 | Source | What you can review |
 | --- | --- |
-| [Offline example](https://github.com/newObjectccc/vimber-source-example) | Two sample tickets and an editable JSON export, no account required |
-| [Linear](https://github.com/newObjectccc/vimber-source-linear) | Open issues assigned to you, projects and comments |
-| [Outlook](https://github.com/newObjectccc/vimber-source-outlook) | Flagged messages from one selected mail folder |
-| [Feishu](https://github.com/newObjectccc/vimber-source-feishu) | Incomplete tasks assigned to you |
+| [Offline example](guides/en/workflows.md#ticket) | Two sample tickets and an editable JSON export, no account required |
+| [Linear](guides/en/workflows.md#sources) | Open issues assigned to you, projects and comments |
+| [Outlook](guides/en/workflows.md#sources) | Flagged messages from one selected mail folder |
+| [Feishu](guides/en/workflows.md#sources) | Incomplete tasks assigned to you |
 
 ## Continue on a phone or tablet
 
-**[Pocket 0.2.10 · Android test build](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8)** requires Android 8.0+ on ARM64. Invited testers can select `Vimber-Pocket-0.2.10-arm64-test.apk` under **Assets**. Update in place over 0.2.9 signed with the same test key. Keep the previous app if Android reports a signature mismatch. [Install and verify](guides/en/pocket.md#install)
+**Pocket** is available as source code. [Build and sign the Android app](guides/en/pocket.md#android), then [try the offline demo](guides/en/pocket.md#demo) without a relay or account.
 
 Choose **Try demo** in [Vimber Pocket](app/pocket/README.md) to [review an approval](docs/media/pocket.gif) offline. Pair Android, iPhone or iPad through a [private relay](relay/README.md). Each device keeps its own language and permissions.
 

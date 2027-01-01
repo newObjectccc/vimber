@@ -6,15 +6,17 @@ Start with a reproducible user action, a test for a keyboard interaction, a clea
 
 ## Find the right repository
 
+The desktop and Plugin Kit are public in this repository. The separate plugin and source repositories listed below require access.
+
 | Repository | Maintains |
 | --- | --- |
 | [vimber](https://github.com/newObjectccc/vimber) | Canvas, terminals, Pocket, relay, plugin APIs and this site |
-| [vimber-workstation](https://github.com/newObjectccc/vimber-workstation) | Task sources UI, delegation, review and retries |
-| [vimber-codediff](https://github.com/newObjectccc/vimber-codediff) | Reviewing and staging Git changes |
-| [vimber-source-example](https://github.com/newObjectccc/vimber-source-example) | Offline example and test fixtures |
-| [vimber-source-linear](https://github.com/newObjectccc/vimber-source-linear) | Mapping Linear issues and discussions |
-| [vimber-source-outlook](https://github.com/newObjectccc/vimber-source-outlook) | Mapping flagged mail in one folder |
-| [vimber-source-feishu](https://github.com/newObjectccc/vimber-source-feishu) | Mapping your incomplete tasks |
+| `vimber-workstation` | Task sources UI, delegation, review and retries |
+| `vimber-codediff` | Reviewing and staging Git changes |
+| `vimber-source-example` | Offline example and test fixtures |
+| `vimber-source-linear` | Mapping Linear issues and discussions |
+| `vimber-source-outlook` | Mapping flagged mail in one folder |
+| `vimber-source-feishu` | Mapping your incomplete tasks |
 
 <a id="test"></a>
 

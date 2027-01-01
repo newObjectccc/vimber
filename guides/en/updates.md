@@ -6,6 +6,8 @@
 
 ## Install plugins and check versions in :plugins
 
+The public release includes the Plugin Kit. Work Station and Codediff are distributed separately. Use these steps if you already have a plugin or its signed package.
+
 From an agent terminal, press `⌘;` to return to the canvas. Type `:plugins` and press Enter, or press `Space` followed by uppercase `P`. On Linux and WSLg, use `Ctrl+Alt` for `⌘`.
 
 | Look for this name | Open from the canvas | Example signed package |

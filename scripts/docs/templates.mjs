@@ -119,7 +119,7 @@ export function templates(lang, themes, version) {
           <p>${t('See which terminal needs you, jump in with Vim keys, then pick up the same session later. Your CLIs keep running in tmux.', '哪个终端在等你，一眼就能看见。用 Vim 键位切进去，处理完再回来。离开画布时，会话仍在 tmux 里运行。')}</p>
           <div class="actions">
             <a class="btn primary" href="start.html">${label('start')} ${icon('next')}</a>
-            <a class="btn ghost" href="updates.html">${label('updates')} ${icon('updates')}</a>
+            <a class="btn ghost" href="https://youtu.be/MI81TkvhYgs">${t('Watch the 36s demo', '看 36 秒演示')} ${icon('next')}</a>
           </div>
           <small class="meta">v${version} &nbsp; / &nbsp; Vim + tmux &nbsp; / &nbsp; Apache 2.0</small>
         </div>
@@ -142,7 +142,7 @@ export function templates(lang, themes, version) {
             </div>
             <figure>
               <a class="tour-image" data-zoom href="${firstSlide}"><img loading="lazy" width="2880" height="1800" src="${firstSlide}" alt="${features[0][3]}"></a>
-              <figcaption>${t('Sample tasks and simulated terminals. Work Station and Codediff are optional.', '演示工单与模拟终端。Work Station 和 Codediff 为选装驱动。')}</figcaption>
+              <figcaption>${t('Sample tasks and simulated terminals. Work Station and Codediff are separate plugins.', '演示工单与模拟终端。Work Station 和 Codediff 是单独分发的可选插件。')}</figcaption>
             </figure>
           </div>
         </section>

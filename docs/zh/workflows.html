@@ -66,17 +66,15 @@
 
 
         <div class="prose"><section id="drivers"><h2><a href="#drivers">安装插件并打开工作台或代码审阅</a></h2>
+<p>本页演示的两个插件需要单独获取，公开预览包不含这两个插件。无需插件即可<a href="start.html#session">启动第一个会话</a>。</p>
 <p>在画布输入 <code>:plugins</code>。Mac 完整版已带有 <strong>Work Station</strong> 和 <strong>Codediff</strong>。确认两者已启用。首次使用可选「安装插件…」，打开签名的 <code>.vimber</code> 文件。已安装时，可选「从文件更新…」或按 <code>u</code> 检查更新。</p>
 <p><a href="updates.html#versions">核对版本与安装状态</a> · <a href="updates.html#file">从本机文件更新</a> · <a href="updates.html#github">设置 GitHub 更新源</a> · <a href="updates.html#rollback">锁定或回退</a></p>
 <p><code>Space w</code> 或 <code>:work</code> 打开工作台，<code>Space g</code> 或 <code>:diff</code> 打开代码审阅。两个插件会跟随<a href="start.html#language">桌面语言</a>，工单正文、代码差异与草稿保持原文。</p>
 </section>
 <section id="ticket"><h2><a href="#ticket">用 Work Station 读一条离线工单</a></h2>
-<p>准备<a href="https://github.com/newObjectccc/vimber-source-example">离线来源示例仓库</a>。已有 <code>source-company-&lt;版本&gt;.vimber</code> 就跳过构建。否则在<strong>该示例仓库</strong>根目录使用 Node.js 22 运行以下命令。</p>
-<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>npm ci --ignore-scripts
-npm test
-npm run build</code></pre></div>
+<p>以下截图使用单独提供的示例包 <code>source-company-&lt;版本&gt;.vimber</code>。如果没有这个包，可以按<a href="plugins.html#source">来源开发教程</a>用插件开发包生成自己的示例，工单内容会有所不同。</p>
 <ol>
-<li>在 Work Station 按 <code>s</code>、<code>a</code>，选「从文件安装」，选中 <code>dist/</code> 里的文件。这个本地示例属于社区来源，安装前核对输入类型。</li>
+<li>在 Work Station 按 <code>s</code>、<code>a</code>，选「从文件安装」，选择示例包。这个本地示例属于社区来源，安装前核对输入类型。</li>
 <li>选择「示例公司」并按 <code>Enter</code>。不提供外部文件时，会显示两条工单。打开 <code>OPS-24</code>，按 <code>d</code> 看评论里要求标注的验收证据。</li>
 <li>只试用可以停在这里。读示例无需登录，也不会调用 CLI。想接自己的系统时，从<a href="plugins.html#source">来源开发教程</a>开始。</li>
 </ol>
@@ -125,15 +123,15 @@ npm run build</code></pre></div>
 </thead>
 <tbody>
 <tr>
-<td><a href="https://github.com/newObjectccc/vimber-source-linear">Linear</a></td>
+<td>Linear</td>
 <td>分配给自己的未关闭 Issue、项目和评论。在浏览器授权</td>
 </tr>
 <tr>
-<td><a href="https://github.com/newObjectccc/vimber-source-outlook">Outlook</a></td>
+<td>Outlook</td>
 <td>单个文件夹中的标旗邮件。用含 <code>User.Read</code> 与 <code>Mail.Read</code> 的 Microsoft Graph 用户令牌</td>
 </tr>
 <tr>
-<td><a href="https://github.com/newObjectccc/vimber-source-feishu">飞书</a></td>
+<td>飞书</td>
 <td>「我负责的」未完成任务。用含 <code>task:task:read</code> 的用户令牌</td>
 </tr>
 </tbody>
