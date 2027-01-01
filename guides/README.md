@@ -1,8 +1,8 @@
 # Vimber handbook · Vimber 使用手册
 
-Read the chapters directly on GitHub. **New to Vimber?** [Open your first session](en/start.md#session) → [catch up on replies](en/sessions.md#triage) → [review a change](en/workflows.md#diff). For an existing installation, [update a plugin from a file](en/updates.md#file).
+[Search the online handbook](https://newobjectccc.github.io/vimber/) or read the chapters here on GitHub. **New to Vimber?** [Open your first session](en/start.md#session) → [catch up on replies](en/sessions.md#triage) → [review a change](en/workflows.md#diff). For an existing installation, [update a plugin from a file](en/updates.md#file).
 
-可以直接在 GitHub 阅读。**第一次使用**，先[打开第一个会话](zh/start.md#session)，再[查看待处理和未读](zh/sessions.md#triage)，最后[审阅改动](zh/workflows.md#diff)。已有新版插件包，可直接看[从文件更新](zh/updates.md#file)。
+可以[搜索在线手册](https://newobjectccc.github.io/vimber/zh/)，也可以直接在 GitHub 阅读。**第一次使用**，先[打开第一个会话](zh/start.md#session)，再[查看待处理和未读](zh/sessions.md#triage)，最后[审阅改动](zh/workflows.md#diff)。已有新版插件包，可直接看[从文件更新](zh/updates.md#file)。
 
 **Search offline** · From the repository home, choose **Code → Download ZIP** and extract it, or use a local checkout. Open `docs/index.html` and click **Search** or press `/` to search. Keep the whole `docs/` folder together for images, theme comparison and the settings editor. No server or build step is needed.
 

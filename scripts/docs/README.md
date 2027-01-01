@@ -37,11 +37,11 @@ When an official plugin changes, verify the signed filenames and the on-screen v
 
 Use a private demo profile for new captures. Match all twelve palette IDs in `docs/media/themes/en/` (English) and `docs/media/themes/` (Chinese). Check both languages in the theme comparison. The HTML preview in `docs/media/report-*.webp` uses a sample CLI with no provider. The English Work Station and Codediff views use lossless WebP copies of the corresponding `station-en.png` and `partial-en.png` from their repositories. Recheck the captions, demo data, keyboard actions and permissions with the current build.
 
-## Publish only after release approval
+## Publish and verify the handbook
 
-The intended project URL is `https://newObjectccc.github.io/vimber/`. This repository contains no Pages publishing workflow. A local build or commit does not enable Pages.
+GitHub Pages serves the [English handbook](https://newobjectccc.github.io/vimber/) and [Chinese handbook](https://newobjectccc.github.io/vimber/zh/) directly from `main` at `/docs`. The repository uses GitHub’s branch publishing settings.
 
 1. Review the contents of `docs/` as public files. The product’s launch decision, repository visibility and release assets are separate decisions.
-2. After approving publication of the `newObjectccc/vimber` repository, make the reviewed files available on its default `main` branch. Under **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/docs**, then save. Keep `docs/.nojekyll`. See [GitHub’s publishing source instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
-3. Verify the public URL without signing in, including `zh/index.html` and `themes.html?theme=everforest-light&compare=catppuccin-mocha#studio`. Check all linked repositories and downloads separately. Only then add the live URL to the repository description and README navigation.
+2. Push the reviewed guides and generated files together to `main`. If the site needs to be re-enabled, choose **Settings → Pages → Deploy from a branch**, select **main** and **/docs**, then save. Keep `docs/.nojekyll`. See [GitHub’s publishing source instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+3. Verify the public URL without signing in, including `zh/index.html` and `themes.html?theme=everforest-light&compare=catppuccin-mocha#studio`. Check all linked repositories and downloads separately. Keep the repository website and both README links in sync with the verified site.
 4. Once enabled, pushes that change the publishing source can update the site. To roll back, restore the previous reviewed site sources and generated output together. To take it offline, unpublish Pages in the repository settings.

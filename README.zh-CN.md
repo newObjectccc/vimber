@@ -2,11 +2,11 @@
 
 **用 Vim 键位在一张画布上管理多个 Agent 终端，支持 macOS、Linux 和 Windows（WSL 2）。**
 
-[English](README.md) · [系统要求](#系统要求与依赖) · [安装](#安装桌面版) · [插件](#安装和更新插件) · [截图](#桌面截图) · [使用手册](guides/README.md) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
+[English](README.md) · [系统要求](#系统要求与依赖) · [安装](#安装桌面版) · [插件](#安装和更新插件) · [截图](#桌面截图) · [使用手册](https://newobjectccc.github.io/vimber/zh/) · [主题](#十二款主题) · [手机](#在手机或平板上继续) · [开发插件](#开发自己的插件)
 
 <a name="demo"></a>
 
-**[看 36 秒演示](https://youtu.be/MI81TkvhYgs)** · [下载 Linux / WSL 2 预览版](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8) · [从源码构建 macOS 版](#从源码构建)
+**[看 36 秒演示](https://youtu.be/MI81TkvhYgs)** · [下载 Linux / WSL 2 预览版](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8) · [从源码构建 macOS 版](#从源码构建) · [离线手册](guides/README.md)
 
 收据上的 9 美分为什么变成了 10 美分？演示里，四个 Codex 会话一起排查这个问题。你可以把同一份 Markdown 说明连到几张卡片，让每个会话都能看到验收条件。
 
