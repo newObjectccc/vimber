@@ -2,11 +2,11 @@
 
 **Manage agent terminals on one canvas with Vim keys on macOS, Linux and Windows via WSL 2.**
 
-[简体中文](README.zh-CN.md) · [Requirements](#system-requirements) · [Install](#install-the-desktop-app) · [Plugins](#install-and-update-plugins) · [Screenshots](#desktop-screenshots) · [Handbook](guides/README.md) · [Themes](#twelve-themes) · [Pocket](#continue-on-a-phone-or-tablet) · [Build a plugin](#build-a-plugin)
+[简体中文](README.zh-CN.md) · [Requirements](#system-requirements) · [Install](#install-the-desktop-app) · [Plugins](#install-and-update-plugins) · [Screenshots](#desktop-screenshots) · [Handbook](https://newobjectccc.github.io/vimber/) · [Themes](#twelve-themes) · [Pocket](#continue-on-a-phone-or-tablet) · [Build a plugin](#build-a-plugin)
 
 <a name="demo"></a>
 
-**[Watch the 36-second demo](https://youtu.be/MI81TkvhYgs)** · [Download the Linux or WSL 2 preview](https://github.com/newObjectccc/vimber/releases/latest) · [Build on macOS](#build-from-source)
+**[Watch the 36-second demo](https://youtu.be/MI81TkvhYgs)** · [Download the Linux or WSL 2 preview](https://github.com/newObjectccc/vimber/releases/latest) · [Build on macOS](#build-from-source) · [Offline guide](guides/README.md)
 
 Why did a 9¢ line item become 10¢? Watch four Codex sessions track down the rounding bug. Link one Markdown brief to several cards to give the agent writing the fix and the one testing it the same requirements.
 
