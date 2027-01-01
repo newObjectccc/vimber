@@ -6,15 +6,17 @@
 
 ## 找到对应仓库
 
+主程序与插件开发工具在本仓库公开提供。下表列出的独立插件和来源仓库需要另行授权。
+
 | 仓库 | 维护范围 |
 | --- | --- |
 | [vimber](https://github.com/newObjectccc/vimber) | 画布、终端、Pocket、中继、插件接口和本站 |
-| [vimber-workstation](https://github.com/newObjectccc/vimber-workstation) | 任务来源界面、委派、验收和返工 |
-| [vimber-codediff](https://github.com/newObjectccc/vimber-codediff) | Git 差异审阅和暂存 |
-| [vimber-source-example](https://github.com/newObjectccc/vimber-source-example) | 离线示例和测试数据 |
-| [vimber-source-linear](https://github.com/newObjectccc/vimber-source-linear) | Linear 工单与评论映射 |
-| [vimber-source-outlook](https://github.com/newObjectccc/vimber-source-outlook) | 单个文件夹的标旗邮件映射 |
-| [vimber-source-feishu](https://github.com/newObjectccc/vimber-source-feishu) | 本人未完成任务映射 |
+| `vimber-workstation` | 任务来源界面、委派、验收和返工 |
+| `vimber-codediff` | Git 差异审阅和暂存 |
+| `vimber-source-example` | 离线示例和测试数据 |
+| `vimber-source-linear` | Linear 工单与评论映射 |
+| `vimber-source-outlook` | 单个文件夹的标旗邮件映射 |
+| `vimber-source-feishu` | 本人未完成任务映射 |
 
 <a id="test"></a>
 

@@ -66,17 +66,15 @@
 
 
         <div class="prose"><section id="drivers"><h2><a href="#drivers">Open the ticket and Git views</a></h2>
+<p>This walkthrough uses two separately distributed plugins. The public preview packages omit both. You can <a href="start.html#session">start a session</a> with the desktop app alone.</p>
 <p>Type <code>:plugins</code> on the canvas. The full Mac build includes <strong>Work Station</strong> and <strong>Codediff</strong>. Check that both are enabled. For a new installation, choose <strong>Install plugin…</strong> and open a signed <code>.vimber</code> file. For an installed plugin, choose <strong>Update from file…</strong> or press <code>u</code> to check for updates.</p>
 <p><a href="updates.html#versions">Check versions and installation</a> · <a href="updates.html#file">Update from a local file</a> · <a href="updates.html#github">Set up GitHub checks</a> · <a href="updates.html#rollback">Pin or roll back</a></p>
 <p>Use <code>Space w</code> or <code>:work</code> for Work Station and <code>Space g</code> or <code>:diff</code> for Codediff. Both follow the <a href="start.html#language">desktop language</a>. Your ticket text, diffs and drafts keep their original language.</p>
 </section>
 <section id="ticket"><h2><a href="#ticket">Try an offline ticket in Work Station</a></h2>
-<p>Use the <a href="https://github.com/newObjectccc/vimber-source-example">offline example repository</a>. If you already have its <code>source-company-&lt;version&gt;.vimber</code> file, skip the build. Otherwise run these commands from <strong>that repository</strong> using Node.js 22.</p>
-<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>npm ci --ignore-scripts
-npm test
-npm run build</code></pre></div>
+<p>The screenshots use a separate sample package, <code>source-company-&lt;version&gt;.vimber</code>. If you do not have it, follow the <a href="plugins.html#source">source starter</a> in the public Plugin Kit to build your own sample with different tickets.</p>
 <ol>
-<li>In Work Station press <code>s</code> then <code>a</code>. Choose Install from file and select the package in <code>dist/</code>. The local sample is a community source. Review the input type before installing.</li>
+<li>In Work Station press <code>s</code> then <code>a</code>. Choose Install from file and select the sample package. The local sample is a community source. Review the input type before installing.</li>
 <li>Select <strong>Example Company</strong> and press <code>Enter</code>. With no external file, <code>OPS-24</code> and <code>UX-12</code> appear. Open <code>OPS-24</code>. Press <code>d</code> to inspect the comment asking for acceptance evidence.</li>
 <li>Stop here to explore safely. Reading the sample needs no service account or CLI call. To build your own input, try the <a href="plugins.html#source">source starter</a>.</li>
 </ol>
@@ -125,15 +123,15 @@ npm run build</code></pre></div>
 </thead>
 <tbody>
 <tr>
-<td><a href="https://github.com/newObjectccc/vimber-source-linear">Linear</a></td>
+<td>Linear</td>
 <td>Your open issues, projects and comments. Authorize in the browser</td>
 </tr>
 <tr>
-<td><a href="https://github.com/newObjectccc/vimber-source-outlook">Outlook</a></td>
+<td>Outlook</td>
 <td>Flagged mail in one folder. Use a Microsoft Graph user token with <code>User.Read</code> and <code>Mail.Read</code></td>
 </tr>
 <tr>
-<td><a href="https://github.com/newObjectccc/vimber-source-feishu">Feishu</a></td>
+<td>Feishu</td>
 <td>Your incomplete tasks. Use a user token with <code>task:task:read</code></td>
 </tr>
 </tbody>

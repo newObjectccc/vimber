@@ -6,7 +6,7 @@ The desktop, Pocket, two drivers and four source projects have independent versi
 
 ## Choose a build
 
-The standalone desktop uses only this repository. It includes three source packages that require Work Station to use. For a preloaded build, obtain verified releases of [Work Station](https://github.com/newObjectccc/vimber-workstation/releases) and [Codediff](https://github.com/newObjectccc/vimber-codediff/releases). Both build modes produce a standalone plugin kit with bilingual guides.
+The standalone desktop uses only this repository. It includes three source packages that require Work Station to use. For a preloaded build, obtain verified releases of Work Station and Codediff. Both build modes produce a standalone plugin kit with bilingual guides.
 
 Use a clean checkout on Apple silicon with Node.js 22.14+ in the 22.x series, stable Rust, Xcode, Python 3 and tmux. Run the contributor checks. Ensure the three desktop version fields agree. Pocket has a separate version.
 

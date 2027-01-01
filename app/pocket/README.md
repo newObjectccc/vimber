@@ -2,9 +2,9 @@
 
 [简体中文](README.zh-CN.md) · [Desktop](../README.md) · [Device and relay requirements](../../guides/en/pocket.md#requirements) · [Relay](../../relay/README.md)
 
-**Pocket 0.2.11** requires iOS 16.0+, iPadOS 16.0+ or Android 8.0+ (API 26). The current Android APK contains arm64-v8a only. Update Android System WebView. The offline demo runs on its own. Live sessions need the Mac and a private relay. CLIs stay on the Mac.
+**Pocket 0.2.11** requires iOS 16.0+, iPadOS 16.0+ or Android 8.0+ (API 26). The Android example build targets arm64-v8a. Update Android System WebView. The offline demo runs on its own. Live sessions need the Mac and a private relay. CLIs stay on the Mac.
 
-Invited testers can get `Vimber-Pocket-0.2.11-arm64-test.apk` from the [v0.2.9 release](https://github.com/newObjectccc/vimber/releases/tag/v0.2.9). This Android test build updates 0.2.10 in place when the signing certificate matches. [Installation and verification](../../guides/en/pocket.md#install)
+**Pocket** is available as source code. [Build and sign the Android app](../../guides/en/pocket.md#android), then [try the offline demo](../../guides/en/pocket.md#demo) without a relay or account.
 
 Read a session, continue a conversation or review a pending request from your phone or tablet. Your Mac keeps the project files, CLI processes, model logins and full history. The Tauri 2 and Preact client runs on Android, iPhone and iPad without installing the CLIs on the mobile device.
 

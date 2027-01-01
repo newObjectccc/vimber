@@ -6,6 +6,8 @@ Follow one fictional release ticket through Work Station and Codediff. You can s
 
 ## Open the ticket and Git views
 
+This walkthrough uses two separately distributed plugins. The public preview packages omit both. You can [start a session](start.md#session) with the desktop app alone.
+
 Type `:plugins` on the canvas. The full Mac build includes **Work Station** and **Codediff**. Check that both are enabled. For a new installation, choose **Install plugin…** and open a signed `.vimber` file. For an installed plugin, choose **Update from file…** or press `u` to check for updates.
 
 [Check versions and installation](updates.md#versions) · [Update from a local file](updates.md#file) · [Set up GitHub checks](updates.md#github) · [Pin or roll back](updates.md#rollback)
@@ -16,15 +18,9 @@ Use `Space w` or `:work` for Work Station and `Space g` or `:diff` for Codediff.
 
 ## Try an offline ticket in Work Station
 
-Use the [offline example repository](https://github.com/newObjectccc/vimber-source-example). If you already have its `source-company-<version>.vimber` file, skip the build. Otherwise run these commands from **that repository** using Node.js 22.
+The screenshots use a separate sample package, `source-company-<version>.vimber`. If you do not have it, follow the [source starter](plugins.md#source) in the public Plugin Kit to build your own sample with different tickets.
 
-```sh
-npm ci --ignore-scripts
-npm test
-npm run build
-```
-
-1. In Work Station press `s` then `a`. Choose Install from file and select the package in `dist/`. The local sample is a community source. Review the input type before installing.
+1. In Work Station press `s` then `a`. Choose Install from file and select the sample package. The local sample is a community source. Review the input type before installing.
 2. Select **Example Company** and press `Enter`. With no external file, `OPS-24` and `UX-12` appear. Open `OPS-24`. Press `d` to inspect the comment asking for acceptance evidence.
 3. Stop here to explore safely. Reading the sample needs no service account or CLI call. To build your own input, try the [source starter](plugins.md#source).
 
@@ -83,8 +79,8 @@ In Work Station press `s`, then `a`. Linear is supplied with the host. The bundl
 
 | Source | Scope |
 | --- | --- |
-| [Linear](https://github.com/newObjectccc/vimber-source-linear) | Your open issues, projects and comments. Authorize in the browser |
-| [Outlook](https://github.com/newObjectccc/vimber-source-outlook) | Flagged mail in one folder. Use a Microsoft Graph user token with `User.Read` and `Mail.Read` |
-| [Feishu](https://github.com/newObjectccc/vimber-source-feishu) | Your incomplete tasks. Use a user token with `task:task:read` |
+| Linear | Your open issues, projects and comments. Authorize in the browser |
+| Outlook | Flagged mail in one folder. Use a Microsoft Graph user token with `User.Read` and `Mail.Read` |
+| Feishu | Your incomplete tasks. Use a user token with `task:task:read` |
 
 In the source list, press `m` for management. Outlook and Feishu tokens are temporary by default. Use `Shift L` to reauthorize and `Shift D` to disconnect those sources. Check any previously granted MCP or duty access after account or scope changes.

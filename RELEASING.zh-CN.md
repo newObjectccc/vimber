@@ -9,7 +9,7 @@
 | 要交付的内容 | 准备工作 |
 | --- | --- |
 | 纯主程序 | 只需本仓库。三个随附来源仍在宿主中，使用它们需要 Work Station。 |
-| 纯主程序和预装版 | 另备独立发行的 [Work Station](https://github.com/newObjectccc/vimber-workstation/releases) 和 [Codediff](https://github.com/newObjectccc/vimber-codediff/releases) 签名安装包。 |
+| 纯主程序和预装版 | 另备独立发行的 Work Station 和 Codediff 签名安装包。 |
 | 插件开发包 | 两种构建均自动生成。解压后的根目录有说明、SDK、示例和本机校验器。 |
 
 在 Apple 芯片的 Mac 上打开一个干净的发布检出。需要 Node.js 22.14 或更高的 22.x、Rust stable、Xcode、Python 3 和 tmux。请先运行[贡献指南](CONTRIBUTING.zh-CN.md)的检查，确认三份桌面版本一致。不要把 Pocket 与桌面版本号绑在一起。

@@ -1,8 +1,10 @@
 # Contribute to Vimber
 
+Separate plugin and source repositories require access.
+
 [简体中文](CONTRIBUTING.zh-CN.md) · [Security](SECURITY.md)
 
-Use this repository for the desktop and Pocket apps, relay, native services, bundled source verification and shared contracts. Change driver behavior in [Work Station](https://github.com/newObjectccc/vimber-workstation) or [Codediff](https://github.com/newObjectccc/vimber-codediff). Each [source](README.md#from-ticket-to-commit) has its own mapping, fixtures and tests. Prefer [panels or source adapters](app/plugins/README.md) for extensions within the public contracts.
+Use this repository for the desktop and Pocket apps, relay, native services, bundled source verification and shared contracts. Change driver behavior in Work Station or Codediff. Each [source](README.md#from-ticket-to-commit) has its own mapping, fixtures and tests. Prefer [panels or source adapters](app/plugins/README.md) for extensions within the public contracts.
 
 ## Interface languages
 

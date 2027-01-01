@@ -6,6 +6,8 @@
 
 ## 安装插件并打开工作台或代码审阅
 
+本页演示的两个插件需要单独获取，公开预览包不含这两个插件。无需插件即可[启动第一个会话](start.md#session)。
+
 在画布输入 `:plugins`。Mac 完整版已带有 **Work Station** 和 **Codediff**。确认两者已启用。首次使用可选「安装插件…」，打开签名的 `.vimber` 文件。已安装时，可选「从文件更新…」或按 `u` 检查更新。
 
 [核对版本与安装状态](updates.md#versions) · [从本机文件更新](updates.md#file) · [设置 GitHub 更新源](updates.md#github) · [锁定或回退](updates.md#rollback)
@@ -16,15 +18,9 @@
 
 ## 用 Work Station 读一条离线工单
 
-准备[离线来源示例仓库](https://github.com/newObjectccc/vimber-source-example)。已有 `source-company-<版本>.vimber` 就跳过构建。否则在**该示例仓库**根目录使用 Node.js 22 运行以下命令。
+以下截图使用单独提供的示例包 `source-company-<版本>.vimber`。如果没有这个包，可以按[来源开发教程](plugins.md#source)用插件开发包生成自己的示例，工单内容会有所不同。
 
-```sh
-npm ci --ignore-scripts
-npm test
-npm run build
-```
-
-1. 在 Work Station 按 `s`、`a`，选「从文件安装」，选中 `dist/` 里的文件。这个本地示例属于社区来源，安装前核对输入类型。
+1. 在 Work Station 按 `s`、`a`，选「从文件安装」，选择示例包。这个本地示例属于社区来源，安装前核对输入类型。
 2. 选择「示例公司」并按 `Enter`。不提供外部文件时，会显示两条工单。打开 `OPS-24`，按 `d` 看评论里要求标注的验收证据。
 3. 只试用可以停在这里。读示例无需登录，也不会调用 CLI。想接自己的系统时，从[来源开发教程](plugins.md#source)开始。
 
@@ -83,8 +79,8 @@ npm run build
 
 | 来源 | 范围 |
 | --- | --- |
-| [Linear](https://github.com/newObjectccc/vimber-source-linear) | 分配给自己的未关闭 Issue、项目和评论。在浏览器授权 |
-| [Outlook](https://github.com/newObjectccc/vimber-source-outlook) | 单个文件夹中的标旗邮件。用含 `User.Read` 与 `Mail.Read` 的 Microsoft Graph 用户令牌 |
-| [飞书](https://github.com/newObjectccc/vimber-source-feishu) | 「我负责的」未完成任务。用含 `task:task:read` 的用户令牌 |
+| Linear | 分配给自己的未关闭 Issue、项目和评论。在浏览器授权 |
+| Outlook | 单个文件夹中的标旗邮件。用含 `User.Read` 与 `Mail.Read` 的 Microsoft Graph 用户令牌 |
+| 飞书 | 「我负责的」未完成任务。用含 `task:task:read` 的用户令牌 |
 
 在来源列表按 `m` 管理。Outlook 与飞书的令牌默认只在本次生效。按 `Shift L` 重新授权，`Shift D` 断开这些来源。变更账号或范围后请复查已有 MCP 和值班授权。

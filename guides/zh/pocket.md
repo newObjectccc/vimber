@@ -9,7 +9,7 @@
 | 你要做的事 | 需要准备什么 |
 | --- | --- |
 | 在 iPhone 或 iPad 安装 Pocket 0.2.11 | 最低 iOS 16.0 或 iPadOS 16.0。界面以 Safari 16 为构建目标。使用适合设备的签名版本。 |
-| 在 Android 安装 Pocket 0.2.11 | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 只含 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
+| 在 Android 安装 Pocket 0.2.11 | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。本页构建示例使用 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
 | 试用离线示例 | 打开 Pocket 即可，无需账号、Mac、CLI 或中继。 |
 | 连接真实项目 | 保持 [Mac 桌面端](start.md#requirements)运行并唤醒，双方都能访问带可信证书的 `wss://` 中继。CLI 和模型账号留在 Mac 上。使用本版的排队和即时发送功能，请搭配 Vimber 0.2.5+ 与 Pocket 0.2.9+。 |
 | 自建中继 | [Relay 1.0.0](https://github.com/newObjectccc/vimber/blob/main/relay/README.zh-CN.md) 直接运行需要 Node.js 22.14+ 和 npm 安装的依赖。使用 Docker Compose 时镜像已含 Node.js。两种方式都需要配置接入密钥和 TLS。 |
@@ -18,11 +18,11 @@
 
 <a id="install"></a>
 
-## 安装 Android 测试包
+## 安装 Pocket
 
-1. 用有仓库访问权限的账号打开 [v0.2.9 发布页](https://github.com/newObjectccc/vimber/releases/tag/v0.2.9)，在 **Assets** 下载 `Vimber-Pocket-0.2.11-arm64-test.apk` 和 `SHA256SUMS.txt`。安装包仅适用于 ARM64 安卓设备，版本码为 `2011`。
-2. 核对 APK 的 SHA-256 与清单中同名条目一致。若电脑已安装 Android SDK Build Tools，还可以执行 `apksigner verify --print-certs Vimber-Pocket-0.2.11-arm64-test.apk`。测试证书的 SHA-256 应为 `f7f79dd2e1f224848b49df5d20e5c852791147cc79fa326dbf9e798dac284f13`。
-3. 在手机上打开文件。相同测试签名的 0.2.10 选「更新」，无需先卸载。若提示签名不一致，请保留原应用并向提供安装包的人核对。首次安装可先点「体验示例」。
+公开版提供移动端源码。Android 用户可按[构建说明](#android)生成自己的签名包。请妥善保存签名密钥，更新时使用同一签名。若设备提示签名不一致，保留原应用，先核对安装包来源。
+
+打开应用后可先[体验离线示例](#demo)，无需登录或连接 Mac。
 
 <a id="language"></a>
 
