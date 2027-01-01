@@ -6,6 +6,7 @@ import { sharedCards } from '../src/mobile/cards.js';
 import { access, readSettings } from '../src/mobile/settings.js';
 import { newId } from '../src/mobile/wire.js';
 import { builtinAgents } from '../src/agent-status.js';
+import { actionLabel, isPending, statusText } from '../pocket/src/view.js';
 import { demoClient } from '../pocket/src/demo.js';
 
 async function fixture(t, agent = 'codex', grants = {}) {
@@ -23,6 +24,7 @@ async function fixture(t, agent = 'codex', grants = {}) {
       calls.push({ name, ...args });
       if (record.intercept) await record.intercept(name, args);
       if (name === 'pocket_history') return args.known === record.data.revision ? null : record.data;
+      if (name === 'pocket_questions') return record.form;
       if (name === 'pocket_requests') return record.approvals || [];
       if (name === 'pocket_turn' && args.intent === 'steer') return record.unavailable ? null : record.data.revision;
       if (name === 'pocket_turn' && args.intent !== 'queue') return 'stopped-revision';
@@ -447,4 +449,159 @@ test('demo stops streaming without discarding edits and models the queue lifecyc
   assert.equal(client.state.messages.filter(m => m.user && m.text === 'keep').length, 1);
   assert.equal(client.state.cards.find(c => c.id === id).status, 'done');
   client.close();
+});
+
+const form = { token: 'q1', remaining: 1, questions: [{ title: 'Private question', choices: [{ label: 'Yes' }], multi: false, custom: true }] };
+const answer = { token: form.token, answers: [{ picks: [0] }] };
+
+test('a question is visible only in the selected thread on a compatible reply-enabled phone', async t => {
+  const f = await fixture(t, 'codex', { interrupt: false });
+  f.snap.pendingQuestions = 1;
+  f.record.form = form;
+  await f.tick();
+  assert(f.latest('list').cards[0].needsMac);
+  assert.equal(f.latest('questions'), undefined);
+  assert((await f.send('answer', answer)).error);
+  await f.send('select', { id: null, questions: 1 });
+  const card = f.latest('list').cards[0];
+  assert(card.asking);
+  assert(isPending(card));
+  assert.notEqual(actionLabel(card), actionLabel({ ...card, asking: false, needsMac: true }));
+  assert.notEqual(statusText(card), statusText({ ...card, asking: false }));
+  assert(!JSON.stringify(f.out).includes('Private question'));
+  await f.send('select', { questions: 1 });
+  assert.deepEqual(f.latest('questions').form, form);
+  assert(!JSON.stringify(f.latest('list')).includes('Private question'));
+  assert((await f.send('reply', { text: 'ordinary reply' })).error);
+  for (const patch of [{ tag: 'old' }, { project: null }, { project: 'wrong' }, { token: 'stale' }, { answers: [] }])
+    assert((await f.send('answer', { ...answer, ...patch })).error);
+  const op = newId();
+  assert((await f.send('answer', { ...answer, op, item: { cwd: '/another' }, allow: true })).ok);
+  assert((await f.send('answer', { ...answer, op })).uncertain);
+  assert((await f.send('answer', answer)).error);
+  const writes = f.calls.filter(c => c.name === 'pocket_answer');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].item.cwd, f.card.ws);
+  assert.equal(writes[0].item.sid, f.card.sid);
+  assert(!('allow' in writes[0]));
+  assert(!f.actions().length && !f.replies().length);
+});
+
+test('no question or answer crosses a changed run, attached Mac or revoked grant', async t => {
+  const f = await fixture(t, 'grok', { approve: true });
+  f.snap.inputMode = 'question';
+  f.record.form = form;
+  await f.send('select', { questions: 1 });
+  assert.equal(f.latest('questions').form.token, 'q1');
+  f.ctx.rt.view = f.card;
+  assert((await f.send('answer', answer)).error);
+  await f.tick();
+  assert.equal(f.latest('questions').form, null);
+  f.ctx.rt.view = null;
+  await f.tick(1500);
+  assert.equal(f.latest('questions').form.token, 'q1');
+  f.snap.sid = 'changed';
+  assert((await f.send('answer', answer)).error);
+  f.snap.sid = f.card.sid;
+  f.hub.update({ ...f.device, reply: false });
+  assert((await f.send('answer', answer)).error);
+  await f.tick();
+  assert(!f.latest('list').cards[0].asking);
+  assert(!f.calls.some(c => c.name === 'pocket_answer'));
+});
+
+test('a native question read finishing after a selection change cannot leak the form', async t => {
+  const f = await fixture(t);
+  let release;
+  f.record.intercept = name => name === 'pocket_questions' && new Promise(r => { release = r; });
+  f.record.form = form;
+  f.snap.pendingQuestions = 1;
+  const selecting = f.send('select', { questions: 1 });
+  await settle();
+  assert(release);
+  await f.send('select', { id: null, questions: 1 });
+  release();
+  await selecting;
+  assert(!JSON.stringify(f.out).includes('Private question'));
+  assert((await f.send('answer', answer)).error);
+});
+
+test('Claude questions and one-time Bash approval cannot be exchanged even with both grants', async t => {
+  const f = await fixture(t, 'claude', { approve: true });
+  await f.send('select', { questions: 1 });
+  f.record.approvals = [{ id: f.card.id, token: form.token, form, remaining: 55 }];
+  await f.tick();
+  assert.equal(f.latest('approval').request, null);
+  assert.equal(f.latest('questions').form.token, form.token);
+  assert((await f.send('decide', { token: form.token, allow: true })).error);
+  f.record.approvals = [{ id: f.card.id, command: 'npm test', token: 'permission' }];
+  await f.tick();
+  assert.equal(f.latest('questions').form, null);
+  assert.equal(f.latest('approval').request.token, 'permission');
+  assert((await f.send('answer', { ...answer, token: 'permission' })).error);
+  assert((await f.send('answer', answer)).error);
+  assert(!f.calls.some(c => ['pocket_answer', 'pocket_decide'].includes(c.name)));
+});
+
+test('failed verification stays on the Mac with no fallback to typing or approval', async t => {
+  const f = await fixture(t);
+  f.snap.pendingQuestions = 2;
+  f.record.intercept = name => { if (name === 'pocket_questions') throw Error('private path /app'); };
+  await f.send('select', { questions: 1 });
+  assert.equal(f.latest('questions').unavailable, true);
+  assert(!JSON.stringify(f.out).includes('private path'));
+  assert((await f.send('answer', answer)).error);
+  assert(!f.calls.some(c => ['pocket_answer', 'pocket_reply', 'pocket_decide', 'pocket_turn'].includes(c.name)));
+});
+
+test('revoking reply access also invalidates the cached question on a quick regrant', async t => {
+  const f = await fixture(t);
+  f.snap.pendingQuestions = 1;
+  f.record.form = form;
+  await f.send('select', { questions: 1 });
+  assert(f.latest('questions').form);
+  await f.hub.stream();
+  assert(!f.calls.some(c => c.name === 'pocket_frame'));
+  f.hub.update({ ...f.device, reply: false });
+  f.hub.update(f.device);
+  await f.tick();
+  assert.equal(f.out.filter(m => m.type === 'questions' && m.form).length, 2);
+  assert.equal(f.latest('questions').form.token, 'q1');
+});
+
+for (const agent of ['pi', 'droid']) test(agent + ' input prompts stay pending on Mac without an authenticated form', async t => {
+  const f = await fixture(t, agent, { approve: true });
+  f.change('waiting', 'r2');
+  f.snap.event = agent === 'pi' ? 'UiPrompt' : 'PreToolUse';
+  f.snap.hook = { tool_name: 'AskUser' };
+  await f.send('select', { questions: 1 });
+  const card = f.latest('list').cards[0];
+  assert(isPending(card) && !card.asking);
+  assert((await f.send('answer', answer)).error);
+  assert((await f.send('reply', { text: '1' })).error);
+  assert(!f.calls.some(c => ['pocket_questions','pocket_answer','pocket_decide','pocket_reply'].includes(c.name)));
+});
+
+test('offline question demo preserves a separate draft, requires all answers and accepts a multi-select only once', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const client = demoClient(() => {}, () => {});
+  t.after(() => client.close());
+  client.start();
+  const id = client.state.cards.find(c => c.asking).id;
+  client.select(id);
+  client.draft('在输入框里');
+  const { token, questions } = client.state.question;
+  assert(questions[1].multi);
+  assert(!client.send() && !client.decide(token, true));
+  const rows = [{ picks: [], text: '横向排列' }, { picks: [0, 2] }];
+  assert(!client.answer('other', rows));
+  assert(!client.answer(token, rows.slice(0, 1)));
+  assert(client.answer(token, rows));
+  assert(!client.answer(token, rows));
+  const text = client.state.messages.at(-1).text;
+  assert(text.includes('横向排列') && text.includes(questions[1].choices[2].label));
+  assert.equal(client.state.question, null);
+  assert.equal(client.state.drafts[id], '在输入框里');
+  t.mock.timers.tick(2500);
+  assert.equal(client.state.cards.find(c => c.id === id).status, 'done');
 });

@@ -37,7 +37,24 @@ fn replies(s: &str) -> Option<Vec<Reply>> {
         .strip_prefix("<send_user_message_question_reply>")?
         .strip_suffix("</send_user_message_question_reply>")?;
     let entries: Vec<Reply> = serde_json::from_str(raw).ok()?;
-    (!entries.is_empty()).then_some(entries)
+    // A pasted XML example or an ordinary prompt must not turn into an
+    // answer in history and silently change the current turn's identity.
+    if entries.is_empty() || entries.len() > 8 {
+        return None;
+    }
+    for r in &entries {
+        let (kind, call, index): (String, String, usize) = serde_json::from_str(&r.key).ok()?;
+        if kind != "request_user_input_async"
+            || call.is_empty()
+            || call.len() > 256
+            || index >= 8
+            || r.question.trim().is_empty()
+            || r.answer.trim().is_empty()
+        {
+            return None;
+        }
+    }
+    Some(entries)
 }
 
 pub(crate) fn display_reply(body: &str) -> Option<String> {
@@ -140,8 +157,10 @@ fn grok(
 ) -> Option<(String, Target, Vec<Question>, usize)> {
     let mut pending = None;
     for row in rows {
-        if row["method"] != "session/update"
-            || reader::hidden(&row)
+        if !matches!(
+            row["method"].as_str(),
+            Some("session/update" | "_x.ai/session/update")
+        ) || reader::hidden(&row)
             || reader::hidden(&row["params"])
         {
             continue;
@@ -158,9 +177,8 @@ fn grok(
                     && tool["read_only"] == true
                     && !reader::hidden(p) =>
             {
-                pending = group(&p["rawInput"], Agent::Grok)
-                    .filter(|qs| qs.len() == 1)
-                    .map(|qs| (p["toolCallId"].clone(), qs));
+                pending =
+                    group(&p["rawInput"], Agent::Grok).map(|qs| (p["toolCallId"].clone(), qs));
             }
             Some("tool_call_update")
                 if pending
@@ -256,7 +274,7 @@ pub(super) fn request(core: &Core, item: &Item, pane: &Pane) -> Option<Request> 
 }
 
 impl Request {
-    fn received(&self, row: &Value, sid: &str, values: &[String]) -> bool {
+    fn received(&self, row: &Value, sid: &str, values: &[String], sent: &[Answer]) -> bool {
         match &self.target {
             Target::Async { index } => answered(row).iter().any(|reply| {
                 reply.key == key(&self.call, *index)
@@ -277,27 +295,41 @@ impl Request {
                 else {
                     return false;
                 };
-                ids.iter().zip(values).all(|(id, answer)| {
-                    let answers = &result["answers"][id]["answers"];
-                    answers == &serde_json::json!([answer])
-                        || answers
-                            == &serde_json::json!([
-                                "None of the above",
-                                format!("user_note: {answer}")
-                            ])
-                })
+                ids.iter()
+                    .zip(values)
+                    .zip(sent)
+                    .all(|((id, answer), given)| {
+                        let expected = if given.picks.is_empty() {
+                            serde_json::json!(["None of the above", format!("user_note: {answer}")])
+                        } else {
+                            serde_json::json!([answer])
+                        };
+                        result["answers"][id]["answers"] == expected
+                    })
             }
             Target::Grok => {
                 let Some(p) = crate::grok::update(row, sid) else {
                     return false;
                 };
-                let a = &p["rawOutput"]["UserAnswered"]["answers"][0];
+                let Some(replies) = p["rawOutput"]["UserAnswered"]["answers"].as_array() else {
+                    return false;
+                };
                 p["sessionUpdate"] == "tool_call_update"
                     && p["toolCallId"] == self.call
                     && p["status"] == "completed"
                     && p["rawOutput"]["type"] == "AskUserQuestion"
-                    && a["question"] == self.form.questions[0].title
-                    && a["picked"] == serde_json::json!(values)
+                    && replies.len() == sent.len()
+                    && replies
+                        .iter()
+                        .zip(&self.form.questions)
+                        .zip(sent)
+                        .all(|((a, q), given)| {
+                            let picks: Vec<_> =
+                                given.picks.iter().map(|&i| &q.choices[i].label).collect();
+                            a["question"] == q.title
+                                && a["picked"] == serde_json::json!(picks)
+                                && a["typed"].as_str().unwrap_or_default() == given.text
+                        })
             }
         }
     }
@@ -307,6 +339,7 @@ impl Request {
         core: &Core,
         item: &Item,
         values: &[String],
+        sent: &[Answer],
     ) -> Result<(), DeliveryError> {
         let (mut file, _) = pocket::source(core, item).map_err(|_| uncertain())?;
         let meta = file.metadata().map_err(|_| uncertain())?;
@@ -326,10 +359,145 @@ impl Request {
                 .take(budget as u64)
                 .read_to_end(&mut bytes)
                 .map_err(|_| uncertain())?;
-            if rows(&bytes).any(|v| self.received(&v, item.sid.as_deref().unwrap_or(""), values)) {
+            if rows(&bytes)
+                .any(|v| self.received(&v, item.sid.as_deref().unwrap_or(""), values, sent))
+            {
                 return Ok(());
             }
         }
         Err(uncertain())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn pending() -> Value {
+        json!({"type":"event_msg","payload":{"type":"item_completed","thread_id":"sid",
+        "item":{"type":"AgentMessage","id":"call","delivery":"async","questions":[
+            {"title":"Package?","options":["Stable","Preview"]},{"title":"Notes?"}
+        ]}}})
+    }
+
+    fn reply(index: usize, question: &str, answer: &str) -> Value {
+        let rows =
+            json!([{"question":question,"answer":answer,"questionItemId":key("call",index)}]);
+        let text = format!(
+            "<send_user_message_question_reply>\n{rows}\n</send_user_message_question_reply>"
+        );
+        json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":text}]}})
+    }
+
+    fn event(kind: &str) -> Value {
+        json!({"type":"event_msg","payload":{"type":kind}})
+    }
+
+    #[test]
+    fn queued_questions_keep_their_original_index_and_end_with_the_turn() {
+        let first = reply(0, "Package?", "Preview");
+        let second = reply(1, "Notes?", "OK");
+        assert!(codex([pending()].into_iter(), "other", 0).is_none());
+        let (_, _, original, total) = codex([pending()].into_iter(), "sid", 1).unwrap();
+        assert_eq!(total, 2);
+        let (call, target, questions, remaining) =
+            codex([pending(), first.clone()].into_iter(), "sid", 0).unwrap();
+        assert_eq!(remaining, 1);
+        assert_eq!(original[0].title, questions[0].title);
+        assert!(matches!(target, Target::Async { index: 1 }));
+        let request = Request {
+            call,
+            target,
+            form: Form {
+                token: "test".into(),
+                questions,
+                remaining,
+            },
+            file: (0, 0),
+            offset: 0,
+        };
+        assert!(!request.received(&first, "sid", &["Preview".into()], &[]));
+        assert!(!request.received(&second, "sid", &["other".into()], &[]));
+        assert!(request.received(&second, "sid", &["OK".into()], &[]));
+        for end in [
+            second,
+            event("task_complete"),
+            event("turn_aborted"),
+            event("task_started"),
+        ] {
+            assert!(codex([pending(), first.clone(), end].into_iter(), "sid", 0).is_none());
+        }
+        let text = reader::message("codex", &first).unwrap().1;
+        assert_eq!(display_reply(&text).as_deref(), Some("Package?\nPreview"));
+        assert!(display_reply(&text.replace("request_user_input_async", "other")).is_none());
+        assert!(display_reply(&format!("sample {text}")).is_none());
+    }
+
+    #[test]
+    fn no_form_from_text_another_tool_or_a_completed_call() {
+        let args = json!({"questions":[{"question":"Package?","id":"pkg","options":[{"label":"Preview"}]}]});
+        let call = json!({"type":"response_item","payload":{"type":"function_call","name":"request_user_input",
+            "namespace":"message_user","call_id":"call2","arguments":args.to_string()}});
+        let output = json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"call2",
+            "output":json!({"answers":{"pkg":{"answers":["Preview"]}}}).to_string()}});
+        let (id, target, questions, _) = codex([call.clone()].into_iter(), "sid", 0).unwrap();
+        let req = Request {
+            call: id,
+            target,
+            form: Form {
+                token: "test".into(),
+                questions,
+                remaining: 1,
+            },
+            file: (0, 0),
+            offset: 0,
+        };
+        let sent = [Answer {
+            picks: vec![0],
+            text: String::new(),
+        }];
+        assert!(req.received(&output, "sid", &["Preview".into()], &sent));
+        assert!(!req.received(&output, "sid", &["wrong".into()], &sent));
+        let mut other = call.clone();
+        other["payload"]["namespace"] = json!("external");
+        assert!(codex([other].into_iter(), "sid", 0).is_none());
+        assert!(codex([call, output].into_iter(), "sid", 0).is_none());
+        assert!(codex(rows(json!({"type":"event_msg","payload":{"type":"agent_message","message":pending().to_string()}}).to_string().as_bytes()),"sid",0).is_none());
+    }
+
+    #[test]
+    fn grok_requires_the_live_read_only_question_and_exact_picks() {
+        let frame = |update: Value| json!({"method":"session/update","params":{"sessionId":"g","update":update}});
+        let mut ask = frame(json!({"sessionUpdate":"tool_call","toolCallId":"ask",
+            "_meta":{"x.ai/tool":{"name":"ask_user_question","kind":"ask_user","read_only":true,"namespace":"grok_build"}},
+            "rawInput":{"questions":[{"question":"Build?","multi_select":true,"options":[{"label":"A"},{"label":"B"}]}]}}));
+        let done = frame(
+            json!({"sessionUpdate":"tool_call_update","toolCallId":"ask","status":"completed",
+            "rawOutput":{"type":"AskUserQuestion","UserAnswered":{"answers":[{"question":"Build?","picked":["A","B"]}]}}}),
+        );
+        assert!(grok([ask.clone()].into_iter(), "wrong").is_none());
+        let (call, target, questions, remaining) = grok([ask.clone()].into_iter(), "g").unwrap();
+        let req = Request {
+            call,
+            target,
+            form: Form {
+                token: "test".into(),
+                questions,
+                remaining,
+            },
+            file: (0, 0),
+            offset: 0,
+        };
+        let mut sent = [Answer {
+            picks: vec![0, 1],
+            text: String::new(),
+        }];
+        assert!(req.received(&done, "g", &[], &sent));
+        sent[0].picks.pop();
+        assert!(!req.received(&done, "g", &[], &sent));
+        assert!(grok([ask.clone(), done].into_iter(), "g").is_none());
+        ask["params"]["update"]["_meta"]["x.ai/tool"]["read_only"] = json!(false);
+        assert!(grok([ask].into_iter(), "g").is_none());
     }
 }

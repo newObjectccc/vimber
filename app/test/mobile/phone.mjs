@@ -284,7 +284,9 @@ async function run(rect) {
       console.error('PASS phone answered', form.questions.map(q => q.title), 'without approval or draft loss');
     };
     const custom = { picks: [], text: '保留浅色主题' };
-    await answer(mode === 'form' ? [{ picks: [1] }, custom] : [{ picks: [1] }]);
+    if (mode === 'single') await answer([custom]);
+    else if (mode.endsWith('-group')) await answer([{ picks: [0, 1] }, custom]);
+    else await answer(mode === 'form' ? [{ picks: [1] }, custom] : [{ picks: [1] }]);
     if (mode === 'async') await answer([custom]);
     writeFileSync(join(project, '.questions-verified'), '');
     await until(() => !current().cards.find(c => c.id === id).asking && last()?.includes('LOCAL_REPLY_OK'), 'CLI resumed');

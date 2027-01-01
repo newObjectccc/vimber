@@ -3,7 +3,7 @@ import { tr, localize } from './i18n.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   Archive, ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Clock3, FilePenLine, Folder, GitBranch, SquarePen,
-  Inbox, Laptop, ListFilter, LoaderCircle, Mail, MessageSquareText, Plus, Search, SearchX, ShieldCheck, TriangleAlert, X,
+  Inbox, Laptop, ListFilter, LoaderCircle, Mail, MessageCircleQuestion, MessageSquareText, Plus, Search, SearchX, ShieldCheck, TriangleAlert, X,
 } from 'lucide-preact';
 import { actionLabel, filterCards, filters, hasDraft, hasIssue, isPending, names, relative, statusText } from './view.js';
 import { NEW } from '../../src/mobile/attachments.js';
@@ -54,7 +54,7 @@ function Row({ card, selected, now, draft, duplicate, choose, uncertain }) {
   const text = actionLabel(card);
   const inactive = !attention && ['done', 'idle'].includes(status);
   const unread = card.unread && !card.archived;
-  const mark = card.approval ? <ShieldCheck size={14}/> : active ? <LoaderCircle class="spin" size={13}/> : null;
+  const mark = card.asking ? <MessageCircleQuestion size={14}/> : card.approval ? <ShieldCheck size={14}/> : active ? <LoaderCircle class="spin" size={13}/> : null;
   return <button class={'sessionRow' + (selected ? ' chosen' : '') + (unread ? ' unread' : '')} onClick={() => choose(card.id)}
     aria-current={selected ? 'true' : undefined}>
     <span class="rowMain">

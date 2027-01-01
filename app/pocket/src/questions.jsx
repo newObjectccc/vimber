@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Check, ChevronRight, Clock3, LoaderCircle, MessageCircleQuestion, Monitor } from 'lucide-preact';
 import { tr, feedback } from './i18n.js';
 import { names } from './view.js';
@@ -17,12 +17,30 @@ function useRemaining(expires) {
 }
 
 function Question({ q, index, total, value, onAnswer, disabled }) {
+  const input = useRef(null), focusRequested = useRef(false);
+  const free = value.other || !q.choices.length;
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    if (focusRequested.current) {
+      el.focus({ preventScroll: true });
+      focusRequested.current = false;
+    }
+    // Android and iOS resize the visual viewport after an input gains
+    // focus. Keep it above the sticky submit button as the keyboard opens.
+    const visible = () => {
+      if (document.activeElement === el) el.scrollIntoView({ block: 'nearest' });
+    };
+    const observer = new ResizeObserver(visible);
+    observer.observe(el.closest('.sheetBody'));
+    el.addEventListener('focus', visible);
+    return () => { observer.disconnect(); el.removeEventListener('focus', visible); };
+  }, [free]);
   const choose = i => {
     const picks = !q.multi ? [i] : value.picks.includes(i) ? value.picks.filter(n => n !== i) :
       [...value.picks, i].sort((a, b) => a - b);
     onAnswer({ picks, other: false });
   };
-  const free = value.other || !q.choices.length;
   return <fieldset disabled={disabled}>
     <legend>{total > 1 && <small>{tr('Question {0} of {1}', index + 1, total)}</small>}
       <span dir="auto">{q.title}</span>
@@ -37,10 +55,13 @@ function Question({ q, index, total, value, onAnswer, disabled }) {
     })}
     {q.custom && <div class={'questionChoice customAnswer' + (free ? ' picked' : '')}>
       {!!q.choices.length && <label>
-        <input name={'q' + index} type="radio" checked={free} onChange={() => onAnswer({ picks: [], other: true })}/>
+        <input name={'q' + index} type="radio" checked={free} onChange={() => {
+          focusRequested.current = true;
+          onAnswer({ picks: [], other: true });
+        }}/>
         <b>{tr('Write my own answer')}</b>
       </label>}
-      {free && <input class="answerText" type="text" value={value.text} maxLength={512} dir="auto"
+      {free && <input ref={input} class="answerText" type="text" value={value.text} maxLength={512} dir="auto"
         placeholder={tr('Your answer')} aria-label={q.title}
         onInput={e => onAnswer({ text: e.currentTarget.value })}/>}
     </div>}

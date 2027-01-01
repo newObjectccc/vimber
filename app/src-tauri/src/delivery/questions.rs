@@ -3,6 +3,8 @@
 //! revalidates its original run, live UI and underlying tool request.
 mod log;
 mod terminal;
+#[cfg(test)]
+mod tests;
 
 use super::{observe, stage, DeliveryError, Pane, Recipient};
 use crate::{language::text as tr, pocket, poll::Item, App, Core};
@@ -61,23 +63,32 @@ enum Agent {
     Grok,
 }
 
+fn private(raw: &Value) -> bool {
+    crate::reader::hidden(raw)
+        || [
+            "isSecret",
+            "is_secret",
+            "secret",
+            "hidden",
+            "sensitive",
+            "password",
+            "isSensitive",
+            "is_sensitive",
+            "isPassword",
+            "is_password",
+        ]
+        .iter()
+        .any(|key| !raw[*key].is_null() && raw[*key] != false)
+}
+
 fn question(raw: &Value, agent: Agent) -> Option<Question> {
+    if private(raw) {
+        return None;
+    }
     let asynchronous = agent == Agent::Async;
     let title = field(&raw[if asynchronous { "title" } else { "question" }], 2048)?;
     let mut choices = vec![];
     let mut labels = HashSet::new();
-    for flag in [
-        "isSecret",
-        "is_secret",
-        "secret",
-        "hidden",
-        "sensitive",
-        "password",
-    ] {
-        if !raw[flag].is_null() && raw[flag] != false {
-            return None;
-        }
-    }
     if !raw["options"].is_null() {
         let options = raw["options"].as_array()?;
         if options.len() > 9 {
@@ -92,7 +103,10 @@ fn question(raw: &Value, agent: Agent) -> Option<Question> {
                 },
                 512,
             )?;
-            if !labels.insert(label.trim().to_owned()) || !option["preview"].is_null() {
+            if private(option)
+                || !labels.insert(label.trim().to_owned())
+                || !option["preview"].is_null()
+            {
                 return None;
             }
             let description = if option["description"].is_null() || option["description"] == "" {
@@ -106,19 +120,22 @@ fn question(raw: &Value, agent: Agent) -> Option<Question> {
     if choices.is_empty() && !asynchronous {
         return None;
     }
-    let multi = raw["multiSelect"] == true;
-    if (multi && agent != Agent::Claude) || raw["multi_select"] == true {
+    let multi = raw["multiSelect"] == true || raw["multi_select"] == true;
+    if multi && !matches!(agent, Agent::Claude | Agent::Grok) {
         return None;
     }
     Some(Question {
         title,
         choices,
         multi,
-        custom: agent != Agent::Grok,
+        custom: true,
     })
 }
 
 fn group(v: &Value, agent: Agent) -> Option<Vec<Question>> {
+    if private(v) {
+        return None;
+    }
     let rows = v["questions"].as_array()?;
     if !(1..=8).contains(&rows.len()) {
         return None;
@@ -192,7 +209,8 @@ impl Form {
     }
 
     pub(crate) fn claude(event: &Value, token: String) -> Option<Self> {
-        if event["hook_event_name"] != "PermissionRequest"
+        if private(event)
+            || event["hook_event_name"] != "PermissionRequest"
             || event["tool_name"] != "AskUserQuestion"
             || !event["agent_id"].is_null()
             || !event["calling_session_id"].is_null()
@@ -300,7 +318,7 @@ fn read(core: &Core, item: &Item) -> Result<Pane, String> {
 fn current(core: &Core, item: &Item) -> Result<(Pane, log::Request), String> {
     let pane = read(core, item)?;
     let request = log::request(core, item, &pane).ok_or(changed())?;
-    if !terminal::matches(&pane, &request) {
+    if !terminal::matches(&pane, &request) || !terminal::untouched(core, &pane, &request) {
         return Err(changed().into());
     }
     Ok((pane, request))

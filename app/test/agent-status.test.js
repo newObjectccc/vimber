@@ -39,10 +39,25 @@ test('Codex follow-up questions coexist with running and reconnecting, even befo
     assert.ok(needsAttention(one.status, one));
     const two = plain(queue.replace('1 question', '\x1b[34m2 questions\x1b[0m'));
     assert.equal(read('codex', event, running + two + prompt).pendingQuestions, 2);
+    assert.equal(read('codex', event, running + two.replace('2 questions', '2 questions · 17s') + prompt).pendingQuestions, 2);
   }
   const noActivity = read('codex', null, queue + prompt);
   assert.equal(noActivity.status, 'waiting');
   assert.equal(noActivity.pendingQuestions, 1);
+});
+
+test('Codex blocking forms require a live footer and a valid question position', () => {
+  const screen = '  Question 1/2 (2 unanswered)\n  Choose?\n  › 1. One\n  2. Two\n' +
+    '  tab to add notes | enter to submit answer | ←/→ to navigate questions | esc to interrupt';
+  const form = text => read('codex', 'task_started', text);
+  const first = form(screen);
+  assert.equal(first.status, 'waiting');
+  assert.equal(first.inputMode, 'question');
+  assert.equal(first.pendingQuestions, 2);
+  assert.equal(form(screen.replace('1/2', '3/2')).pendingQuestions, undefined);
+  assert.equal(form(screen + '\n› Ask Codex to do anything').pendingQuestions, undefined);
+  assert.equal(read('codex', 'task_complete', screen).pendingQuestions, undefined);
+  assert.equal(form('Question 2/2 (1 unanswered)\n› Add notes\ntab or esc to clear notes | enter to submit all').questionIndex, 2);
 });
 
 test('Codex keeps attention inside the answer editor until the live controls disappear', () => {

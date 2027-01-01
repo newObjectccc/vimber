@@ -22,12 +22,12 @@
   cursor:pointer; overflow-wrap:anywhere; line-height:1.45;
 }
 .questionChoice.picked { background:color-mix(in srgb,var(--focus) 8%,var(--surface)); border-color:var(--focus); }
-.questionChoice input:not(.answerText) { width:19px; height:19px; margin:2px 0 0; flex:none; accent-color:var(--focus); }
+.questionChoice input:not(.answerText) { -webkit-appearance:auto; appearance:auto; width:19px; height:19px; margin:2px 0 0; flex:none; accent-color:var(--focus); }
 .questionChoice b,.questionChoice small { display:block; }
 .questionChoice small { margin-top:3px; line-height:1.5; color:var(--sub); }
 .customAnswer { display:block; }
 .customAnswer label { display:flex; gap:11px; }
-.customAnswer .answerText { color:var(--ink); background:var(--surface); border:1px solid var(--line); padding:11px; width:100%; border-radius:10px; }
+.customAnswer .answerText { scroll-margin:14px; color:var(--ink); background:var(--surface); border:1px solid var(--line); padding:11px; width:100%; border-radius:10px; }
 .customAnswer label+.answerText { margin-top:10px; }
 .answerAction { flex:none; padding:11px var(--inset) calc(14px + var(--safe-b)); border-top:1px solid var(--line); }
 .answerAction p { color:var(--red); margin-bottom:8px; font-size:.91rem; }

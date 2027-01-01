@@ -77,7 +77,7 @@ def permission_stream(decision):
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, help="Tauri binary built with e2e,tauri/custom-protocol")
 parser.add_argument("--artifacts", type=Path, required=True)
-parser.add_argument("--questions", choices=["async","form","claude","grok"], help="test installed CLI question replies separately")
+parser.add_argument("--questions", choices=["single", "async", "form", "claude", "claude-group", "grok", "grok-group"], help="test installed CLI question replies separately")
 parser.add_argument("--turns", action="store_true", help="test queue, interrupt and priority send during loopback replies")
 parser.add_argument("--features", action="store_true", help="exercise new grants, file transfer, streaming and card management")
 parser.add_argument("--apk", type=Path, help="test an existing APK with --features --installed codex")
@@ -91,7 +91,7 @@ if args.questions:
     if args.installed or args.installed_approval or args.droid_fixture or args.features or args.turns:
         parser.error("use --questions independently")
     import questions
-    args.installed = ["codex" if args.questions in ("async", "form") else args.questions]
+    args.installed = ["codex" if args.questions in ("single", "async", "form") else args.questions.split("-")[0]]
 if args.turns and (args.features or args.installed_approval):
     parser.error("test --turns independently of approval and file-management fixtures")
 if args.installed and "grok" in args.installed and not args.questions and not (args.turns and args.installed == ["grok"]):
@@ -173,11 +173,13 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
             "pi": ["--no-approve", "--no-extensions", "--no-skills", "--no-mcp", "--no-tools",
                    "--no-context-files", "--provider", "fixture", "--model", "fixture-model"],
         }
-        if args.questions in ("async", "form"):
+        if args.questions in ("single", "async", "form"):
             options["codex"] = ["--disable", "enable_request_compression",
                                 "--enable", "default_mode_request_user_input", "--enable", "send_message_to_user_async"]
+            if args.questions in ("async", "single"):
+                options["codex"] += ["-m", "gpt-6.3-astra"]
             if args.questions == "async":
-                options["codex"] += ["-m", "gpt-6.3-astra", "--disable", "defer_async_user_messaging"]
+                options["codex"] += ["--disable", "defer_async_user_messaging"]
         if args.installed_approval:
             options["claude"] = ["--permission-mode", "default", "--tools", "Bash"]
             (home / ".claude/settings.json").write_text(json.dumps({"permissions": {"ask": ["Bash"]}}))

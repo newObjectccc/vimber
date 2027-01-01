@@ -19,8 +19,15 @@ function demoFolder(id) {
   if (!folder) throw Error(tr('Choose a sample folder'));
   return { ...folder, location: folder.parent ? demoFolder(folder.parent).location + '/' + folder.name : folder.name };
 }
-let sample, conversations;
+let sample, conversations, sampleForm;
 localize(() => {
+  const choices = (...labels) => labels.map(label => ({ label }));
+  sampleForm = { token: 'trip-card', remaining: 2, questions: [
+    { title: tr('How should we arrange the trip?'), multi: false, custom: true,
+      choices: choices(tr('Day by day'), tr('Show the map first')) },
+    { title: tr('Which details should appear on each card?'), multi: true, custom: true,
+      choices: choices(tr('Weather'), tr('Transport'), tr('Budget')) },
+  ] };
   sample = [
     ['claude', tr('Fix calendar dates across time zones'), 'waiting', 'fix/calendar', 0, tr('Date conversion updated. Confirm to run regression tests.')],
     ['codex', tr('Load homepage images faster'), 'working', 'perf/home', 2, tr('Checking initial rendering on small screens.')],
@@ -29,6 +36,7 @@ localize(() => {
     ['codex', tr('Keyboard shortcuts for search'), 'idle', 'main', 64, tr('We can continue discussing keyboard controls.')],
     ['claude', tr('Sync bookmark order'), 'saved', 'feat/sync', 142, tr('Turn saved. Resume on your Mac.')],
     ['grok', tr('Check route export'), 'error', 'fix/routes', 165, tr('Check the network or proxy on your Mac, then retry in Grok.')],
+    ['claude', tr('Design a trip card'), 'waiting', 'feat/trip-card', 4, tr('Two questions about the layout and details.')],
   ];
   conversations = [
     [tr('My overnight flight from Tokyo to Shanghai appears a day early in the calendar. Can you check?'), tr('The calendar converted times to UTC before taking the date, so 1 am in Tokyo counted as the previous day.\n\nI now use the **destination time zone** and added two tests.\n\n- Arrival at local midnight\n- A trip between cities on the day daylight saving time changes'), tr('Run the calendar tests again.'), tr('I’ll run only the calendar module tests. Please confirm the command below.')],
@@ -38,13 +46,14 @@ localize(() => {
     [tr('Can I search with an external keyboard?'), tr('Yes. Use `⌘ K` to search, `Esc` to go back and the arrow keys to choose a result.\n\nSee the [keyboard guide](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).')],
     [tr('How should we resolve conflicts when syncing bookmarks across devices?'), tr('I saved a proposal to merge the order by modification time. We can continue here.')],
     [tr('Why is my exported route missing the last stop?')],
+    [tr('I want to share a short itinerary with friends.'), tr('Let’s pick a layout and decide what to include on each card.')],
   ];
 });
 export function demoClient(update, exit) {
   const cards = sample.map(([agent, title, status, branch, age, preview], i) => ({
     id: 'demo-' + i, agent, title, status, branch, at: minutesAgo(age), approval: i === 0, steer: canSteer(agent),
     unread: status === 'done', connectionFailed: status === 'error',
-    reason: i === 0 ? tr('Waiting') : i === 1 ? tr('Waiting for this reply to finish') :
+    asking: i === 7, reason: i === 0 || i === 7 ? tr('Waiting') : i === 1 ? tr('Waiting for this reply to finish') :
       i === 5 ? tr('Resume this session on your Mac') : status === 'error' ? preview : '', preview,
   }));
   const history = new Map(cards.map((card, i) => [card.id, conversations[i].map((text, j, a) =>
@@ -54,7 +63,7 @@ export function demoClient(update, exit) {
   let s = { ...blank(), demo: true, stage: 'sessions', network: 'online', name: 'MacBook Pro',
     workspace: tr('Travel Journal'), turnControls: true, permissions: { reply: true, interrupt: true, approve: true, manage: true, upload: true, download: true, html: true, images: true, erase: true },
     features: 3, project: 'diary', projectRoot: tr('Development'), projects: [demoFolder('diary')],
-    agents: ['codex', 'claude', 'pi', 'droid'], cards, total: cards.length,
+    agents: ['codex', 'claude', 'pi', 'droid'], cards: [...cards].sort((a, b) => b.at - a.at), total: cards.length,
     previews: Object.fromEntries(cards.map(c => [c.id, c.preview])) };
   const timers = new Set(), streams = new Map(), parked = new Map();
   const queues = new Map(), active = new Map();
@@ -77,7 +86,8 @@ export function demoClient(update, exit) {
     const card = s.cards.find(c => c.id === id);
     if (id && id !== NEW && !card) return;
     const request = card?.approval && !card.archived ? { token: 'sample', command: 'npm test -- calendar', remaining: null } : null;
-    change({ id, turn: id && (active.get(id) || id), queue: queues.get(id) || null, messages: history.get(id) || [], request, revision: id ? 'example' : null, notice: null,
+    const question = card?.asking && !card.archived ? sampleForm : null;
+    change({ id, question, turn: id && (active.get(id) || id), queue: queues.get(id) || null, messages: history.get(id) || [], request, revision: id ? 'example' : null, notice: null,
       stream: streams.get(id) || '', page: null, deleteReview: null });
   }
   function add(id, user, text, attachments = [], apks) {
@@ -191,7 +201,7 @@ export function demoClient(update, exit) {
       });
     }
     change({ workspace: demoFolder(s.project).name, projects: s.projects.map(p => demoFolder(p.id)),
-      projectRoot: demoFolder('root').name, messages: history.get(s.id) || [] });
+      projectRoot: demoFolder('root').name, messages: history.get(s.id) || [], question: s.question && sampleForm });
   }
   let unsubscribe;
   return {
@@ -228,7 +238,7 @@ export function demoClient(update, exit) {
       parked.set(s.project, { cards, drafts, attachments, previews, total, archivedTotal, newAgent });
       const view = parked.get(project.id) || { cards: [], drafts: {}, attachments: {}, previews: {}, total: 0, archivedTotal: 0, newAgent: null };
       parked.delete(project.id);
-      change({ ...view, id: null, turn: null, queue: null, request: null, messages: [], revision: null, stream: '', deleteReview: null,
+      change({ ...view, id: null, turn: null, queue: null, request: null, question: null, messages: [], revision: null, stream: '', deleteReview: null,
         workspace: project.name, project: project.id, projects: added ? [...s.projects, project] : s.projects,
         notice: { text: (added ? `${tr('Added')} ` : `${tr('Opened')} `) + project.name } });
     },
@@ -294,6 +304,22 @@ export function demoClient(update, exit) {
       }
       reply(s.id, files.length ? tr('Attachments in this demo · **{0}**. File contents stayed on this device.\n\nConnect your Mac to ask an agent to read files or analyze images.', files.length) :
         tr('This is an **offline demo** reply. Connect your Mac to continue the same session.\n\nTry opening the [keyboard guide](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/).'));
+      return true;
+    },
+    answer(token, answers) {
+      if (!s.question || s.question.token !== token || answers.length !== s.question.questions.length) return false;
+      const id = s.id;
+      const values = answers.map(({ picks, text }, i) => {
+        const q = s.question.questions[i];
+        if (!picks.length) return text?.trim();
+        if (!q.multi && picks.length > 1 || picks.some(j => !q.choices[j])) return;
+        return picks.map(j => q.choices[j].label).join(', ');
+      });
+      if (!values.every(Boolean)) return false;
+      change({ question: null, cards: s.cards.map(c => c.id === id ? { ...c, asking: false } : c),
+        notice: { id, text: tr('Answer submitted') } });
+      add(id, true, values.join('\n'));
+      reply(id, tr('Demo complete. Your trip card uses these answers only on this device.'));
       return true;
     },
     decide(token, allow) {

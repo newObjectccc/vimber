@@ -118,7 +118,7 @@ test('changing the selected thread keeps each demo draft private to the original
   const client = demoClient(() => {}, () => {});
   t.after(() => client.close());
   client.start();
-  const [, , a, b] = client.state.cards;
+  const [a, b] = client.state.cards.filter(c => c.status === 'done');
   client.select(a.id);
   client.draft('这个草稿属于 Pi');
   client.select(b.id);

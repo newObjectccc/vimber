@@ -198,6 +198,7 @@ export function host(context, config, changed, dial = link) {
       // Grok uses its session-bound messages only. Its screen may contain tool output.
       return card?.sid && card.agent !== 'grok' && !onShelf(card) && statusOf(card) === 'working' &&
         snap?.exists && !snap.dead && !snap.warning && (!snap.sid || snap.sid === card.sid) &&
+        !snap.pendingQuestions && snap.inputMode !== 'question' &&
         !['PreToolUse', 'PermissionRequest', 'UiPrompt'].includes(snap.event) ? card : null;
     };
     try {
@@ -589,7 +590,15 @@ export function host(context, config, changed, dial = link) {
     }
     turns.revoke(s, device);
     const rootChanged = s.grant.projectRoot !== device.projectRoot;
-    if (!device.reply) s.keep = undefined;
+    if (!device.reply) {
+      s.keep = undefined;
+      // The client drops the form immediately. Require a fresh native read
+      // before answering, even if access returns before the next tick.
+      if (s.selection) {
+        s.selection.question = null;
+        s.selection.nextQuestion = 0;
+      }
+    }
     s.grant = device;
     s.switching = s.review = null;
     if (rootChanged) {

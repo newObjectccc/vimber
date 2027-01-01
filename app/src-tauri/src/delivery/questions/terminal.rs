@@ -12,6 +12,20 @@ fn compact(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+// A visual line break can replace a space, or split a CJK word. Preserve
+// every character and every word boundary within each displayed line.
+fn same_panel(body: &str, expected: &str) -> bool {
+    let expected = compact(expected);
+    let mut rest = expected.as_str();
+    for line in body.lines() {
+        let Some(tail) = rest.trim_start().strip_prefix(&compact(line)) else {
+            return false;
+        };
+        rest = tail;
+    }
+    rest.is_empty()
+}
+
 fn queue(screen: &str) -> Option<&str> {
     let (above, body) = screen.rsplit_once(QUEUE)?;
     matches!(above.lines().next_back()?.trim(), "" | "•").then_some(body.trim())
@@ -47,8 +61,10 @@ fn collapsed(p: &Pane, count: usize) -> bool {
         && lines.next().is_some_and(|line| line.starts_with("───"))
 }
 
-fn grok(p: &Pane, q: &Question) -> bool {
-    if !p.hidden_cursor {
+// Numeric shortcuts advance a single-choice page immediately. Multi-select
+// stays on the same page and requires Enter. Verify every intermediate state.
+fn grok(p: &Pane, req: &Request, page: usize, picks: &[usize], text: Option<&str>) -> bool {
+    if p.hidden_cursor == text.is_some() {
         return false;
     }
     let Some((_, body)) = p.screen.rsplit_once("◆ Waiting for answers:") else {
@@ -57,17 +73,100 @@ fn grok(p: &Pane, q: &Question) -> bool {
     let Some((_, panel)) = body.split_once('\n') else {
         return false;
     };
+    let q = &req.form.questions[page];
+    let total = req.form.questions.len();
     let mut expected = q.title.clone();
+    let empty = if q.multi { "[ ]" } else { "(○)" };
     for (i, c) in q.choices.iter().enumerate() {
-        expected.push_str(&format!(" {} (○) {} {}", i + 1, c.label, c.description));
+        let mark = if picks.contains(&i) { "[x]" } else { empty };
+        expected.push_str(&format!(" {} {mark} {} {}", i + 1, c.label, c.description));
     }
-    expected.push_str(" z (○) Type your answer here ↑/↓ navigate · y copy Enter:submit Tab:next answer │ Esc:scrollback │ Shift+x:dismiss");
+    if let Some(value) = text {
+        let mark = if q.multi { "[x]" } else { "(●)" };
+        expected.push_str(&format!(" z {mark} ❯ {value}"));
+        let Some(row) = p.screen.lines().nth(p.y) else {
+            return false;
+        };
+        if p.x != 13 + value.width() || !row.trim_end().ends_with(format!("❯ {value}").trim_end())
+        {
+            return false;
+        }
+    } else {
+        expected.push_str(&format!(" z {empty} Type your answer here"));
+    }
+    if total > 1 {
+        expected.push_str(&format!(
+            " [{}/{}] ↑/↓ navigate · ←/→ question · y copy",
+            page + 1,
+            total
+        ));
+    } else {
+        expected.push_str(" ↑/↓ navigate · y copy");
+    }
+    if text.is_some() {
+        expected.push_str(" Enter:edit Enter:submit │ Esc:back");
+    } else {
+        let action = if page + 1 == total {
+            "submit"
+        } else if picks.is_empty() {
+            "select"
+        } else {
+            "next"
+        };
+        let escape = if picks.is_empty() {
+            "scrollback"
+        } else {
+            "unselect"
+        };
+        expected.push_str(&format!(
+            " Enter:{action} Tab:next answer │ Esc:{escape} │ Shift+x:dismiss"
+        ));
+    }
     let panel = panel
         .lines()
         .map(|s| s.trim().strip_prefix('┃').unwrap_or(s))
         .collect::<Vec<_>>()
-        .join(" ");
-    compact(&panel) == compact(&expected)
+        .join("\n");
+    same_panel(&panel, &expected)
+}
+
+fn send_grok(
+    core: &Core,
+    item: &Item,
+    req: &Request,
+    sent: &[Answer],
+) -> Result<(), DeliveryError> {
+    for (page, a) in sent.iter().enumerate() {
+        let verified = |picks: &[usize], text: Option<&str>| -> Result<Pane, DeliveryError> {
+            let p = read(core, item)?;
+            if !grok(&p, req, page, picks, text)
+                || log::request(core, item, &p).is_none_or(|r| r.form.token != req.form.token)
+            {
+                return Err(changed().into());
+            }
+            Ok(p)
+        };
+        if a.picks.is_empty() {
+            let p = verified(&[], None)?;
+            key(core, &p, "z", 1)?;
+            let r = recipient(item, a.text.clone());
+            stage(core, &r, &p.pane, || verified(&[], Some("")).is_ok())?;
+            thread::sleep(Duration::from_millis(165));
+            let p = verified(&[], Some(&a.text)).map_err(|_| uncertain())?;
+            key(core, &p, "Enter", 1)?;
+        } else {
+            for (n, i) in a.picks.iter().enumerate() {
+                let p = verified(&a.picks[..n], None)?;
+                key(core, &p, &(i + 1).to_string(), 1)?;
+            }
+            // Never follow a single-choice shortcut with Enter.
+            if req.form.questions[page].multi {
+                let p = verified(&a.picks, None)?;
+                key(core, &p, "Enter", 1)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 // Match the entire live question editor, including every choice and footer.
@@ -175,8 +274,8 @@ fn editor(p: &Pane, req: &Request, page: usize, text: Option<&str>) -> Option<us
         .lines()
         .filter(|line| p.hidden_cursor || !line.trim().starts_with("───"))
         .collect::<Vec<_>>()
-        .join(" ");
-    if compact(&content) != compact(&expected) {
+        .join("\n");
+    if !same_panel(&content, &expected) {
         return None;
     }
     if !p.hidden_cursor {
@@ -210,12 +309,43 @@ fn editor(p: &Pane, req: &Request, page: usize, text: Option<&str>) -> Option<us
 
 pub(super) fn matches(p: &Pane, req: &Request) -> bool {
     match req.target {
-        Target::Grok => grok(p, &req.form.questions[0]),
+        Target::Grok => grok(p, req, 0, &[], None),
         Target::Sync(_) => p.hidden_cursor && editor(p, req, 0, None).is_some(),
         Target::Async { .. } => {
             collapsed(p, req.form.remaining) || editor(p, req, 0, None).is_some()
         }
     }
+}
+
+// A draft can spell the placeholder verbatim, with the cursor at its
+// first character. Codex draws a *dim* hint only over an empty editor.
+fn dim_placeholder(line: &str, hint: &str) -> bool {
+    line.split("\x1b[").skip(1).any(|span| {
+        span.split_once('m')
+            .is_some_and(|(style, body)| matches!(style, "2" | "0;2") && body.trim() == hint)
+    })
+}
+
+pub(super) fn untouched(core: &Core, p: &Pane, req: &Request) -> bool {
+    if p.hidden_cursor
+        || matches!(req.target, Target::Grok)
+        || (matches!(req.target, Target::Async { .. }) && collapsed(p, req.form.remaining))
+    {
+        return true;
+    }
+    let hint = match &req.target {
+        Target::Sync(_) => "Add notes",
+        _ if req.form.questions[0].choices.is_empty() => "Type your answer",
+        _ => "Other",
+    };
+    core.tmux
+        .run(&["capture-pane", "-p", "-e", "-t", &p.pane])
+        .is_ok_and(|styled| {
+            styled
+                .lines()
+                .nth(p.y)
+                .is_some_and(|line| dim_placeholder(line, hint))
+        })
 }
 
 fn key(core: &Core, p: &Pane, key: &str, repeat: usize) -> Result<(), DeliveryError> {
@@ -236,6 +366,9 @@ fn check(
 ) -> Result<(Pane, usize), DeliveryError> {
     let p = read(core, item)?;
     let selected = editor(&p, req, page, text).ok_or(changed())?;
+    if text.is_none() && !untouched(core, &p, req) {
+        return Err(changed().into());
+    }
     if log::request(core, item, &p).is_none_or(|r| r.form.token != req.form.token) {
         return Err(changed().into());
     }
@@ -273,17 +406,12 @@ pub(super) fn send(
     answers: &[Answer],
     values: &[String],
 ) -> Result<(), DeliveryError> {
-    if matches!(req.target, Target::Grok) {
-        let (now, request) = current(core, item)?;
-        if request.form.token != req.form.token {
-            return Err(changed().into());
-        }
-        // A digit submits immediately in Grok. Never follow it with Enter.
-        key(core, &now, &(answers[0].picks[0] + 1).to_string(), 1)?;
-        return req.confirm(core, item, values);
-    }
     for a in answers.iter().filter(|a| !a.text.is_empty()) {
         super::super::valid(&recipient(item, a.text.clone()))?;
+    }
+    if matches!(req.target, Target::Grok) {
+        send_grok(core, item, req, answers)?;
+        return req.confirm(core, item, values, answers);
     }
     if matches!(req.target, Target::Async { .. }) && collapsed(&p, req.form.remaining) {
         key(core, &p, "S-Left", 1)?;
@@ -326,5 +454,37 @@ pub(super) fn send(
         }
         key(core, &ready, "Enter", 1)?;
     }
-    req.confirm(core, item, values)
+    req.confirm(core, item, values, answers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrapped_answers_must_still_match_every_line() {
+        assert!(same_panel(
+            "› 3. 保留浅\n  色主题\n  Enter   submit",
+            "› 3. 保留浅色主题 Enter submit"
+        ));
+        assert!(!same_panel(
+            "› 3. 保留浅\n  色主题\nmy draft\nEnter submit",
+            "› 3. 保留浅色主题 Enter submit"
+        ));
+        assert!(!same_panel("Enter submit more", "Enter submit"));
+        assert!(!same_panel("VersionA", "Version A"));
+    }
+
+    #[test]
+    fn a_draft_that_looks_like_a_hint_is_not_empty() {
+        for hint in ["Type your answer", "Other", "Add notes"] {
+            assert!(dim_placeholder(&format!("› \x1b[2m{hint}\x1b[0m"), hint));
+            assert!(dim_placeholder(
+                &format!("\x1b[1m› 4. \x1b[0;2m{hint}\x1b[0m"),
+                hint
+            ));
+            assert!(!dim_placeholder(&format!("› \x1b[0m{hint}"), hint));
+            assert!(!dim_placeholder(&format!("\x1b[2m› \x1b[0m{hint}"), hint));
+        }
+    }
 }

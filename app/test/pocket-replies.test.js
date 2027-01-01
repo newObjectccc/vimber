@@ -112,7 +112,10 @@ test('quick filters intersect search, agent and branch, excluding archives, retr
 test('the offline demo exposes all three lists and only marks the reply that was viewed', () => {
   const demo = demoClient(() => {});
   const count = status => filterCards(demo.state, { status }).length;
-  assert.deepEqual(['waiting', 'unread', 'issues'].map(count), [1, 2, 1]);
+  assert.deepEqual(['waiting', 'unread', 'issues'].map(count), [2, 2, 1]);
+  const pending = filterCards(demo.state, { status: 'waiting' });
+  assert.equal(pending.filter(c => c.asking).length, 1);
+  assert.equal(pending.filter(c => c.approval).length, 1);
   demo.select('demo-2');
   const target = demo.state.cards.find(c => c.id === demo.state.id);
   assert.equal(count('unread'), 2);
@@ -129,6 +132,9 @@ test('notifications group new Mac questions, failed exits and paused queues with
   ];
   assert.equal(updateNotice(next, previous(base), 'selected').text, '3 个会话有更新');
   assert.equal(updateNotice([next[2]], previous(base)).text, next[2].title + ' 队列已暂停');
+  const question = { ...base[0], asking: true };
+  assert.equal(updateNotice([question], previous(next)).text, question.title + ' 待回答');
+  assert.equal(updateNotice([question], previous([question])), undefined);
   assert.equal(updateNotice(next, previous(next)), undefined);
   assert.equal(updateNotice([{ ...next[0], archived: true }], previous(base)), undefined);
 });
