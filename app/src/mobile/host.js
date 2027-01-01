@@ -444,7 +444,10 @@ export function host(context, config, changed, dial = link) {
       finally {
         busy.delete(id);
         selection.next = selection.nextQuestion = 0;
-        if (selection.answered === message.token) selection.question = null;
+        // null means we have already told the phone this form is unavailable.
+        // Invalidate that cache too, or a failed read of the next question
+        // leaves the phone waiting indefinitely after a successful answer.
+        if (selection.answered === message.token) delete selection.question;
         refresh();
       }
       return;

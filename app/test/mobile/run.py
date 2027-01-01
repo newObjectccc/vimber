@@ -193,7 +193,14 @@ with tempfile.TemporaryDirectory(prefix="vc-mobile-") as tmp:
             if agent == "claude" and version.startswith("2.0."):
                 assert not args.installed_approval, "use the current Claude CLI for the approval test"
                 options[agent] = []
-            script(app.bin / agent, "exec " + shlex.join([exe, *options[agent]]) + ' "$@"')
+            start = "exec " + shlex.join([exe, *options[agent]]) + ' "$@"'
+            if args.questions == "async" and agent == "codex":
+                # Exercise Codex's filled prompt without horizontal rules.
+                # Only the isolated test server gets a known background.
+                assert app.socket.startswith("vc-test-")
+                style = shlex.join([*app.tmux, "set-window-option", "window-active-style", "fg=#dddddd,bg=#222222"])
+                start = style + " || exit 1\n" + start
+            script(app.bin / agent, start)
     else:
         script(app.bin / "claude", "exec " + shlex.join(["node", str(HERE / "cli.mjs")]) + ' "$@"')
         if args.droid_fixture:

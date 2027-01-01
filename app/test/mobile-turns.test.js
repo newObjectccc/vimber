@@ -543,6 +543,20 @@ test('Claude questions and one-time Bash approval cannot be exchanged even with 
   assert(!f.calls.some(c => ['pocket_answer', 'pocket_decide'].includes(c.name)));
 });
 
+test('an unverifiable next question replaces the completed answer with a Mac fallback', async t => {
+  const f = await fixture(t);
+  f.snap.pendingQuestions = 2;
+  f.record.form = form;
+  await f.send('select', { questions: 1 });
+  assert.equal(f.latest('questions').form.token, form.token);
+  f.record.form = null;
+  assert((await f.send('answer', answer)).ok);
+  await f.tick();
+  assert.equal(f.latest('questions').form, null);
+  assert.equal(f.latest('questions').unavailable, true);
+  assert((await f.send('answer', answer)).error);
+});
+
 test('failed verification stays on the Mac with no fallback to typing or approval', async t => {
   const f = await fixture(t);
   f.snap.pendingQuestions = 2;

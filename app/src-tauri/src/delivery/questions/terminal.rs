@@ -41,7 +41,21 @@ fn collapsed(p: &Pane, count: usize) -> bool {
     if p.hidden_cursor || !p.hint || p.x != 2 {
         return false;
     }
-    let Some(body) = queue(&p.screen) else {
+    // With known terminal colors Codex paints the prompt background and
+    // leaves blank padding. With unknown colors it draws horizontal rules.
+    // Accept only a matched frame around the actual empty prompt row.
+    let rows: Vec<_> = p.screen.lines().map(str::trim).collect();
+    if p.y == 0 || p.y + 1 >= rows.len() || !rows[p.y].starts_with('›') {
+        return false;
+    }
+    let (top, bottom) = (rows[p.y - 1], rows[p.y + 1]);
+    if top != bottom
+        || !(top.is_empty() || top.starts_with("───") && top.trim_matches('─').is_empty())
+    {
+        return false;
+    }
+    let above = rows[..p.y - 1].join("\n");
+    let Some(body) = queue(&above) else {
         return false;
     };
     let mut lines = body.lines().map(str::trim).filter(|s| !s.is_empty());
@@ -56,9 +70,7 @@ fn collapsed(p: &Pane, count: usize) -> bool {
     }
     label == format!("? {count} question{}", if count == 1 { "" } else { "s" })
         && matches!(lines.next(), Some("⇧← to answer" | "shift+left to answer"))
-        && lines.next().is_some_and(|line| line.starts_with("───"))
-        && lines.next() == p.screen.lines().nth(p.y).map(str::trim)
-        && lines.next().is_some_and(|line| line.starts_with("───"))
+        && lines.next().is_none()
 }
 
 // Numeric shortcuts advance a single-choice page immediately. Multi-select
@@ -340,10 +352,35 @@ pub(super) fn matches(p: &Pane, req: &Request) -> bool {
 // A draft can spell the placeholder verbatim, with the cursor at its
 // first character. Codex draws a *dim* hint only over an empty editor.
 fn dim_placeholder(line: &str, hint: &str) -> bool {
-    line.split("\x1b[").skip(1).any(|span| {
-        span.split_once('m')
-            .is_some_and(|(style, body)| matches!(style, "2" | "0;2") && body.trim() == hint)
-    })
+    // With a known palette tmux can emit a separate foreground-color
+    // sequence between DIM and the hint. Never carry DIM over a reset,
+    // other printed text or an unknown attribute.
+    let mut dim = false;
+    for span in line.split("\x1b[").skip(1) {
+        let Some((style, body)) = span.split_once('m') else {
+            return false;
+        };
+        dim = match style {
+            "2" | "0;2" => true,
+            _ if dim => {
+                let mut parts = style.split(';');
+                let expected = match (parts.next(), parts.next()) {
+                    (Some("38"), Some("2")) => 3,
+                    (Some("38"), Some("5")) => 1,
+                    _ => 0,
+                };
+                expected != 0
+                    && parts.clone().count() == expected
+                    && parts.all(|s| s.parse::<u8>().is_ok())
+            }
+            _ => false,
+        };
+        if dim && body.trim() == hint {
+            return true;
+        }
+        dim &= body.is_empty();
+    }
+    false
 }
 
 pub(super) fn untouched(core: &Core, p: &Pane, req: &Request) -> bool {
@@ -472,6 +509,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn queued_question_matches_both_codex_prompt_frames_but_never_a_draft() {
+        let pane = |top: &str, bottom: &str| {
+            Pane {
+            identity: String::new(), pane: String::new(), y: 5, x: 2,
+            hidden_cursor: false, hint: true, hook: None,
+            screen: format!("• {QUEUE}\n  ? 2 questions · 17s\n    ⇧← to answer\n\n{top}\n› Ask Codex to do anything\n{bottom}\n  GPT-6.3 Astra default"),
+        }
+        };
+        for border in ["─────────", ""] {
+            let mut p = pane(border, border);
+            assert!(collapsed(&p, 2));
+            assert!(!collapsed(&p, 1));
+            p.hint = false;
+            assert!(!collapsed(&p, 2));
+            p.hint = true;
+            p.y -= 1;
+            assert!(!collapsed(&p, 2));
+        }
+        assert!(!collapsed(&pane("────", ""), 2));
+        assert!(!collapsed(&pane("", "unfinished message"), 2));
+        assert!(!collapsed(&pane("other", "other"), 2));
+    }
+
+    #[test]
     fn wrapped_answers_must_still_match_every_line() {
         assert!(same_panel(
             "› 3. 保留浅\n  色主题\n  Enter   submit",
@@ -491,6 +552,22 @@ mod tests {
             assert!(dim_placeholder(&format!("› \x1b[2m{hint}\x1b[0m"), hint));
             assert!(dim_placeholder(
                 &format!("\x1b[1m› 4. \x1b[0;2m{hint}\x1b[0m"),
+                hint
+            ));
+            assert!(dim_placeholder(
+                &format!("  \x1b[2m\x1b[38;2;221;221;221m{hint}\x1b[0m"),
+                hint
+            ));
+            assert!(dim_placeholder(
+                &format!("  \x1b[0;2m\x1b[38;5;240m{hint}"),
+                hint
+            ));
+            assert!(!dim_placeholder(
+                &format!("\x1b[2m\x1b[0m\x1b[38;5;240m{hint}"),
+                hint
+            ));
+            assert!(!dim_placeholder(
+                &format!("\x1b[2m\x1b[38;5;240;0m{hint}"),
                 hint
             ));
             assert!(!dim_placeholder(&format!("› \x1b[0m{hint}"), hint));
