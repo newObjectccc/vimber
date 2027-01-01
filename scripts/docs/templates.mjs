@@ -25,6 +25,7 @@ const paths = {
 
 const icon = name => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`
 const github = 'https://github.com/newObjectccc/vimber'
+const site = 'https://newobjectccc.github.io/vimber/'
 const brand = `<a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="@/assets/mark.svg">Vimber</a>`
 const names = {
   start: ['Get started', '安装与入门'],
@@ -231,8 +232,32 @@ export function templates(lang, themes, version) {
     </main>`
   }
 
+  // Link previews are fetched outside the page. Keep the handbook itself usable offline.
+  function shareCard(title, description) {
+    const image = site + t('canvas-en.png', 'canvas.png')
+    const alt = t('Six Vimber session cards with status indicators and a project sidebar.', 'Vimber 画布上六个会话的状态和左侧项目栏。')
+    return `
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Vimber">
+  <meta property="og:locale" content="${t('en_US', 'zh_CN')}">
+  <meta property="og:url" content="${site}${zh ? 'zh/' : ''}">
+  <meta property="og:title" content="${title}">
+  <meta property="og:description" content="${description}">
+  <meta property="og:image" content="${image}">
+  <meta property="og:image:alt" content="${alt}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${title}">
+  <meta name="twitter:description" content="${description}">
+  <meta name="twitter:image" content="${image}">
+  <meta name="twitter:image:alt" content="${alt}">`
+  }
+
   function layout(id, data = {}) {
-    const title = data.title ? label(id) + ' · Vimber' : t('Vimber — A keyboard-first canvas for agent terminals','Vimber · 用 Vim 键位管理多个 Agent 终端')
+    const title = data.title ? label(id) + ' · Vimber' : t('Vimber · Manage coding agents on one canvas with Vim keys', 'Vimber · 在一张画布上用 Vim 键位管理多个编程 Agent')
+    const description = data.description || t(
+      'See which Codex or Claude Code session needs you. Jump to unread replies, share Markdown notes and review changes with the Codediff plugin.',
+      '一眼看出哪个 Codex 或 Claude Code 会话需要答复。用快捷键找到未读回复，共用 Markdown 说明，用 Codediff 插件审阅代码改动。'
+    )
     const search = t('Search the docs', '搜索文档')
     const other = (zh ? '../' : 'zh/') + id + '.html'
     const close = `<button class="close icon" aria-label="${t('Close', '关闭')}">${icon('close')}</button>`
@@ -242,7 +267,7 @@ export function templates(lang, themes, version) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${title}</title>
-  <meta name="description" content="${data.description || t('Manage agent terminals with Vim keys on macOS, Linux and Windows with WSL 2. Browse themes, configure your tools and build independent plugins.', '在 macOS、Linux 和 Windows 的 WSL 2 环境中用 Vim 键位管理多个 Agent 终端。预览主题，设置快捷键，开发独立插件。')}">
+  <meta name="description" content="${description}">${id === 'index' ? shareCard(title, description) : ''}
   <link rel="alternate" hreflang="${zh ? 'en' : 'zh-CN'}" href="${other}">
   <link rel="icon" href="@/assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="@/assets/site.css">
