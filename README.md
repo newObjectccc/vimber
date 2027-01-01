@@ -168,6 +168,8 @@ Type `:plugins` on the canvas or press `Space` followed by uppercase `P`. **The 
 
 While tests run in one card, you can reply in another. Quit and reopen Vimber on the same running system, select the original card and press `i` to [reconnect to its tmux session](guides/en/start.md#resume).
 
+Restarting the computer ends the running task. In a supported session, press `⌘⇧U` to read the saved chat and `i` to return. Use `⌘U` for the current terminal’s scrollback.
+
 **Catch up on replies.** Choose [Unread](guides/en/start.md#unread) or use `]u` and `[u` to visit new replies across projects. Selecting a card keeps it unread. Press `Enter` to read it or `i` to interact.
 
 **Everyday tasks** · [Restore archived cards](guides/en/sessions.md#recover) · [Send drafts](guides/en/sessions.md#drafts) · [Fork a conversation](guides/en/sessions.md#fork) · [Set up on-call monitoring](guides/en/workflows.md#duty) · [Check progress with MCP](guides/en/settings.md#mcp)
@@ -266,10 +268,11 @@ Press `s` then `a` in Work Station to manage sources. Linear is included. Instal
 Choose **Try demo** in [Vimber Pocket](app/pocket/README.md) to [review an approval](docs/media/pocket.gif) offline. Pair Android, iPhone or iPad through a [private relay](relay/README.md). Each device keeps its own language and permissions.
 
 - Use **Pending**, **Unread** and **Issues** to find conversations that need you. If the connection drops during a send, check the delivery status after reconnecting before retrying.
+- [Answer agent questions](guides/en/pocket.md#questions). Under **Pending**, open a session marked **View question** and tap **Answer**. In **Try demo → Design a trip card**, you can pick one option, select several or write your own answer.
 - Use **+ → File** to [mix images and documents](guides/en/pocket.md#media), up to 20 attachments and 256 MiB total.
-- [Open pictures and videos from replies](guides/en/pocket.md#previews). In **Mobile** on the Mac, allow image or video previews for your phone. Zoom in on a picture or seek through a clip. You can grant access to specific media folders outside the project.
+- [Open pictures and videos from replies](guides/en/pocket.md#previews). In **Mobile** on the Mac, allow image or video previews for your phone. Pictures support up to 48 MiB and 50 megapixels. Preview a smaller copy before loading the original, or seek through a video as it streams. You can grant access to specific media folders outside the project.
 - [Queue a follow-up](guides/en/pocket.md#working) for the next turn or use **Send now** to add it to the current task. If the agent needs to stop first, Pocket asks for confirmation. **Stop** and **Send now** require an extra permission on the Mac.
-- [Read an HTML report](guides/en/pocket.md#html) from a shared project without publishing it. Enable HTML preview for that device, even if replies are off.
+- [Read an HTML report](guides/en/pocket.md#html) up to 32 MiB from a shared project without publishing it. Enable HTML preview for that device, even if replies are off.
 - [Add an existing Mac folder](guides/en/pocket.md#projects) under the root you authorized.
 
 ## Build a plugin

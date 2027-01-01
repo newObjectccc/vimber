@@ -149,4 +149,4 @@ node scripts/macos-release.mjs verify "$download" "$tag"
 
 ## 5. 单独核对手册
 
-打标签前，核对[手册](guides/README.md)中的文件名、版本、CLI 支持情况和命令示例。安装完主程序依赖后，运行 `node scripts/docs/build.mjs --check` 和 `node scripts/docs/examples.mjs`，逐项审阅两个语言版本及 `docs/` 中的公开内容。[启用 GitHub Pages](scripts/docs/README.md#publish-only-after-release-approval)单独确认。公开地址验证通过后再加入各仓库首页。
+打标签前，核对[手册](guides/README.md)中的文件名、版本、CLI 支持情况和命令示例。安装完主程序依赖后，运行 `node scripts/docs/build.mjs --check` 和 `node scripts/docs/examples.mjs`，逐项审阅两个语言版本及 `docs/` 中的公开内容。GitHub Pages 从 `main` 分支的 `docs/` 发布手册。推送后请[检查中英文在线手册](scripts/docs/README.md#publish-and-verify-the-handbook)，确认下载链接可用。

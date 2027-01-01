@@ -168,6 +168,8 @@ Work Station 和 Codediff 是单独分发的可选插件。公开预览包提供
 
 一张卡片跑测试时，你可以在另一张卡片里回消息。只要系统和 tmux 仍在运行，退出再打开 Vimber，选中原卡片按 `i` 就能[接回原来的 tmux 会话](guides/zh/start.md#resume)。
 
+电脑重启后，原来的任务会停止。在支持恢复的会话里，按 `⌘⇧U` 查看已保存的对话，按 `i` 返回。用 `⌘U` 则可以翻看当前终端的滚屏记录。
+
 **查看新回复。** 点顶部的[「未读」](guides/zh/start.md#unread)，或用 `]u` 和 `[u` 跨项目跳转。仅选中卡片会保留未读，按 `Enter` 查看或按 `i` 成功接入后标为已读。
 
 **日常操作**　[找回收起的会话](guides/zh/sessions.md#recover) · [发送多份草稿](guides/zh/sessions.md#drafts) · [分叉对话](guides/zh/sessions.md#fork) · [设置 AI 值班](guides/zh/workflows.md#duty) · [用 MCP 查进度](guides/zh/settings.md#mcp)
@@ -266,10 +268,11 @@ Work Station 和 Codediff 是单独分发的可选插件。公开预览包提供
 在 [Vimber Pocket](app/pocket/README.zh-CN.md) 里选「体验示例」，先[离线试用审批](docs/media/pocket.gif)。通过[私有中继](relay/README.zh-CN.md)连接 Android、iPhone 或 iPad。每台设备单独设置语言和权限。
 
 - 用「待处理」「未读」「异常」找回需要处理的会话。发送时断线，重连后先看回执，避免重复发送。
+- [回答 Agent 的问题](guides/zh/pocket.md#questions)。在「待处理」里打开标有「查看问题」的会话，点「回答」。先在「体验示例 → 设计行程卡片」里试试单选、多选和自填答案。
 - 点「+ → 文件」[混选图片和文档](guides/zh/pocket.md#media)，最多 20 个，合计 256 MiB。
-- [点开会话里的图片和视频](guides/zh/pocket.md#previews)。在 Mac 的「移动端」里为手机开启图片或视频预览。大图可先看缩略图，视频可拖动进度条。项目外的文件夹需要单独授权。
+- [点开会话里的图片和视频](guides/zh/pocket.md#previews)。在 Mac 的「移动端」里为手机开启图片或视频预览。单张图片最多 48 MiB、5000 万像素，大图可先看缩略图。视频按需加载，可拖动进度条。项目外的文件夹需要单独授权。
 - Agent 工作时，可[排队等下一轮](guides/zh/pocket.md#working)，也可以点「立即发送」追加到本轮。如果需要先中断，Pocket 会请你确认。「暂停」和「立即发送」需要在 Mac 上额外授权。
-- [在手机上看共享项目的 HTML 报告](guides/zh/pocket.md#html)，无需发布到公网。单独开启 HTML 预览即可，只读设备也能看。
+- [在手机上看共享项目的 HTML 报告](guides/zh/pocket.md#html)，原文上限 32 MiB，无需发布到公网。单独开启 HTML 预览即可，只读设备也能看。
 - 在授权目录下[添加 Mac 上已有的项目](guides/zh/pocket.md#projects)。
 
 ## 开发自己的插件

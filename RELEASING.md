@@ -143,4 +143,4 @@ Review the draft and downloaded files before manual publication. The [read-only 
 
 ## Review the handbook separately
 
-Before tagging, compare archive names, versions, CLI support and example commands with [the handbook](guides/README.md). Run `node scripts/docs/build.mjs --check` and `node scripts/docs/examples.mjs` after installing the app dependencies. Review both languages and the contents of `docs/`. [Publishing GitHub Pages](scripts/docs/README.md#publish-only-after-release-approval) is an independent decision. Check any public URLs before adding them to the READMEs.
+Before tagging, compare archive names, versions, CLI support and example commands with [the handbook](guides/README.md). Run `node scripts/docs/build.mjs --check` and `node scripts/docs/examples.mjs` after installing the app dependencies. Review both languages and the contents of `docs/`. GitHub Pages serves `docs/` from `main`. After pushing, [verify the live handbook](scripts/docs/README.md#publish-and-verify-the-handbook) in both languages and check the download links.
