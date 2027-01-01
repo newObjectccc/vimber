@@ -44,12 +44,13 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
   const sent = s.outgoing[id];
   const error = draftIssue(draft) || (files.length ? filesIssue(files, s.uploadLimits) : '');
   const working = card.status === 'working' && s.network === 'online' && s.permissions.reply && !card.fresh;
-  const controls = working && s.turnControls && !card.binding;
+  const controls = !card.asking && working && s.turnControls && !card.binding;
   const result = s.notice?.turnAction && s.notice.id === id && !issue && !error && !s.pending && !stalled && s.network === 'online';
   const reason = s.network !== 'online' ? tr('While offline, drafts stay on this device') :
     issue?.uncertain ? tr('Check the last send first') : pending ? tr('Sending to your Mac') : s.pending ? tr('Another session is submitting an action') :
     sent ? tr('Submitted. Waiting for the conversation to sync') : !s.permissions.reply ? tr('This device can only read conversations') :
     card.fresh ? (!s.agents.includes(card.agent) ? tr('Agent unavailable. Choose another.') : '') :
+    card.asking ? tr('Answer the question first') :
     controls ? card.turnIssue || (!s.turn || !s.revision ? tr('Waiting for the original session to sync') : '') :
     working && !card.binding ? tr('Update Vimber on your Mac to control a running task.') :
       card.reason || (s.queue && !card.manualReply ? tr('Review your queue before sending') : '') || (!s.revision ? tr('Waiting for the original session to sync') : '');
@@ -132,7 +133,7 @@ export function Composer({ s, card, client, panel, setPanel, onSubmit }) {
     {stalled && <div class="issue" role="status"><Clock3 size={18}/><p>{tr('Your Mac received the request, but there’s no new record yet. Check the original session.')}</p><button class="textButton" onClick={client.acknowledge}>{tr('I checked')}</button></div>}
     {s.queue && <QueueBar {...{ s, card, client, panel, setPanel }}/>}
     {panel?.intent && <TurnSheet {...{ s, card, client, panel, onSubmit }} close={() => setPanel(null)}/>}
-    {!transfer && !stalled && !issue?.uncertain && (error || (reason && !pending && !s.queue && !result)) &&
+    {!transfer && !stalled && !issue?.uncertain && !card.asking && (error || (reason && !pending && !s.queue && !result)) &&
       (card.connectionFailed && !error && reason === card.reason
         ? <div class="issue" role="status"><CircleAlert size={17}/><p>{feedback(reason)}</p></div>
         : <p class={'reason' + (error ? ' warn' : '')} role="status">{feedback(error || reason)}</p>)}

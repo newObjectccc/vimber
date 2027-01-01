@@ -109,6 +109,9 @@ export function Sessions({ client, s }) {
     return () => clearTimeout(timer);
   }, [s.notice]);
   useEffect(() => {
+    if (panel?.questions && panel.questions !== s.question?.token) setPanel(null);
+  }, [panel, s.question]);
+  useEffect(() => {
     if (panel?.leave !== undefined && !inFlight) close();
   }, [panel, inFlight]);
   useEffect(() => {

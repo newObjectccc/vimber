@@ -106,13 +106,14 @@ export function updateNotice(cards, old, selected) {
     if (c.archived || c.id === selected || !before || before.tag !== c.tag) return false;
     return (c.unread && (!before.unread || before.completedAt !== c.completedAt)) ||
       (isPending(c) && !isPending(before)) || (c.approval && !before.approval) ||
+      (c.asking && !before.asking) ||
       (c.failedExit && !before.failedExit) || (c.queuePaused && !before.queuePaused) ||
       (before.status !== c.status && ['error', 'blocked'].includes(c.status));
   });
   if (changed.length > 1) return { batch: true, text: tr('{0} sessions updated', changed.length) };
   const item = changed[0];
   if (!item) return;
-  const status = isPending(item) ? tr('Waiting') : item.queuePaused ? tr('Queue paused') :
+  const status = item.asking ? tr('Awaiting answer') : isPending(item) ? tr('Waiting') : item.queuePaused ? tr('Queue paused') :
     item.failedExit || ['error', 'blocked'].includes(item.status) ? tr('Failed') : tr('Reply complete');
   return { id: item.id, text: item.title + ' ' + status };
 }

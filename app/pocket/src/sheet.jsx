@@ -3,7 +3,7 @@ import { tr } from './i18n.js';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Check, X } from 'lucide-preact';
 
-export function Sheet({ close, title, children, className = '' }) {
+export function Sheet({ close, title, children, footer, className = '' }) {
   const ref = useRef();
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -17,6 +17,7 @@ export function Sheet({ close, title, children, className = '' }) {
       <button class="icon" onClick={close} aria-label={tr('Close')}><X size={19}/></button>
     </header>
     <div class="sheetBody scroll">{children}</div>
+    {footer}
   </dialog>;
 }
 

@@ -57,7 +57,7 @@ export function host(context, config, changed, dial = link) {
     if (!snap?.exists || snap.dead) return tr('Resume this session on your Mac');
     if (snap.warning || (snap.sid && snap.sid !== card.sid)) return tr('Check the session on your Mac first');
     const status = statusOf(card);
-    if (status === 'waiting') return tr('Handle this request on your Mac');
+    if (status === 'waiting' || snap.pendingQuestions || snap.inputMode === 'question' || approvals.some(r => r.id === card.id && r.form)) return tr('Handle this request on your Mac');
     if (status === 'error' && connectionFailed(card, snap))
       return tr('Grok couldn’t connect. Check the network or proxy on your Mac, verify input in the terminal and retry. Continue here after a reply arrives.');
     if (card.agent === 'grok' && (status === 'error' || status === 'interrupted' && !turns.interrupted(card)))
@@ -68,7 +68,40 @@ export function host(context, config, changed, dial = link) {
     return '';
   };
   const permission = (s, card) => s.device.approve && !onShelf(card) && !attached(card)
-    ? approvals.find(p => p.id === card.id) : undefined;
+    ? approvals.find(p => p.id === card.id && !p.form) : undefined;
+  const question = (s, card) => {
+    if (!s.questions || !s.device.reply || !card.sid || attached(card) || onShelf(card)) return;
+    const snap = snaps.get(card.id);
+    if (!snap?.exists || snap.dead || snap.warning || snap.sid && snap.sid !== card.sid) return;
+    if (card.agent === 'claude') return approvals.find(p => p.id === card.id && p.form);
+    if (card.agent === 'codex' && snap.pendingQuestions > 0 ||
+        card.agent === 'grok' && snap.inputMode === 'question') return true;
+  };
+
+  // A list carries a hint only. Never send a pane, native ID, path or the
+  // contents of an unselected form to the phone. Avoid re-reading a busy log
+  // on every stream frame. Reverify authorization after every native read.
+  async function syncQuestions(s, selection, card) {
+    if (!s.questions || selection.checkingForm || busy.has(card.id)) return;
+    const active = question(s, card);
+    let form = active?.form;
+    if (active === true) {
+      if (selection.nextQuestion > Date.now()) return;
+      selection.checkingForm = true;
+      try { form = await invoke('pocket_questions', { item: asItem(card) }); }
+      catch { form = null; }
+      finally { selection.checkingForm = false; }
+      if (selected(s, selection) !== card || question(s, card) !== true || busy.has(card.id)) return;
+      selection.nextQuestion = Date.now() + 1100;
+    } else selection.nextQuestion = 0;
+    if (form && form.token === selection.answered) return;
+    const token = form?.token || null;
+    if (selection.question === token && selection.asking === !!active) return;
+    selection.question = token;
+    selection.asking = !!active;
+    post(s, { type: 'questions', id: card.id, tag: tag(card), project: s.project, form: form || null,
+      ...(active?.remaining != null && { seconds: active.remaining }), unavailable: !!active && !token });
+  }
   const uploads = receiver(context, online, (s, u) => {
     const card = selected(s, s.selection);
     if (u.type || u.turn) return card && card.id === u.id && liveMessages.has(u.type) && turns.valid(s, card, u);
@@ -121,7 +154,7 @@ export function host(context, config, changed, dial = link) {
       return { id: card.id, tag: tag(card), title: String(card.title || card.agent).slice(0, 120), agent: card.agent,
         status, branch: String(card.branch || '').slice(0, 80),
         ...(completedAt && { completedAt, unreadOnMac: hasUnread(card) }),
-        ...(!request && snap?.pendingQuestions > 0 && { needsMac: true }),
+        ...(question(session, card) ? { asking: true } : !request && snap?.pendingQuestions > 0 && { needsMac: true }),
         ...(status === 'exited' && snap?.exitCode ? { failedExit: true } : {}),
         ...(retry ? { networkRetry: retry } : {}),
         ...(!archived && status === 'error' && connectionFailed(card, snap) ? { connectionFailed: true } : {}),
@@ -133,7 +166,7 @@ export function host(context, config, changed, dial = link) {
     };
     const list = cards(session).sort((a, b) => activity(b) - activity(a));
     const archive = sharedCards(context, session.device, true);
-    const data = { type: 'list', name: config.name, permissions, uploadLimits, features: 3, turnControls: 1, ...catalog, folderGrant: session.folderGrant, mediaGrant: session.mediaGrant,
+    const data = { type: 'list', name: config.name, permissions, uploadLimits, features: 3, turnControls: 1, questionControls: 1, ...catalog, folderGrant: session.folderGrant, mediaGrant: session.mediaGrant,
       agents: permissions.manage && state.workspaces.some(w => w.path === scope) ? availableAgents(context) : [],
       cards: list, total: list.length, archived: archive, archivedTotal: archive.length };
     const view = sessionWindow(data, session, tag, describe);
@@ -165,6 +198,7 @@ export function host(context, config, changed, dial = link) {
       // Grok uses its session-bound messages only. Its screen may contain tool output.
       return card?.sid && card.agent !== 'grok' && !onShelf(card) && statusOf(card) === 'working' &&
         snap?.exists && !snap.dead && !snap.warning && (!snap.sid || snap.sid === card.sid) &&
+        !snap.pendingQuestions && snap.inputMode !== 'question' &&
         !['PreToolUse', 'PermissionRequest', 'UiPrompt'].includes(snap.event) ? card : null;
     };
     try {
@@ -204,6 +238,10 @@ export function host(context, config, changed, dial = link) {
     if (s.approval !== JSON.stringify(request)) {
       post(s, { type: 'approval', id: card.id, request });
       s.approval = JSON.stringify(request);
+    }
+    if (s.questions && (selection.asking || question(s, card))) {
+      await syncQuestions(s, selection, card);
+      if (selected(s, selection) !== card) return;
     }
     const snap = snaps.get(card.id);
     const { download } = access(s.device);
@@ -261,6 +299,10 @@ export function host(context, config, changed, dial = link) {
     // Older phones can continue to operate in the original paired scope.
     // Never apply a delayed creation or an upload to a different project.
     const stale = message.project == null ? s.device.scope !== s.grant.scope : message.project !== s.project;
+    if (type === 'questionSupport') {
+      s.questions = message.version === 1;
+      return;
+    }
     if (type === 'select') {
       if (stale || s.switching) return;
       const card = find(s, id);
@@ -272,6 +314,7 @@ export function host(context, config, changed, dial = link) {
       if (s.upload && s.upload.id !== id && !(s.upload.id === NEW && !id)) uploads.cancel(s);
       s.review = null;
       s.wantsStream = message.stream === true;
+      s.questions = message.questions === 1;
       s.selection = card && (!message.tag || message.tag === tag(card)) ? asItem(card) : null;
       s.approval = undefined;
       if (id && !s.selection) post(s, { type: 'removed', id, tag: message.tag });
@@ -358,7 +401,7 @@ export function host(context, config, changed, dial = link) {
       } catch (err) { fail(err); }
       return;
     }
-    if (!['reply', 'decide', 'create'].includes(type) && !management.has(type) && !turnActions.has(type)) return;
+    if (!['reply', 'decide', 'create', 'answer'].includes(type) && !management.has(type) && !turnActions.has(type)) return;
     if (s.seen.has(op)) return ack({ error: tr('Request processed. Check the session.'), uncertain: true });
     reserve(s, op);
     if (type === 'create') {
@@ -385,6 +428,30 @@ export function host(context, config, changed, dial = link) {
     const card = selected(s, selection);
     if (!card || card.id !== id) return fail(tr('Reopen this session'));
     if (busy.has(id)) return fail(tr('Another device is busy. Try again shortly.'));
+    if (type === 'answer') {
+      const active = question(s, card);
+      if (!active || !message.project || message.tag !== tag(card) || !selection.question ||
+          selection.question !== message.token || active.form && active.token !== message.token ||
+          !Array.isArray(message.answers) || !message.answers.length || message.answers.length > 8 ||
+          JSON.stringify(message.answers).length > 16384) return fail(tr('Request already handled or expired'));
+      busy.add(id);
+      try {
+        await invoke('pocket_answer', { item: asItem(card), token: selection.question, answers: message.answers });
+        selection.answered = message.token;
+        approvals = approvals.filter(p => p.token !== message.token);
+        ack({ ok: true });
+      } catch (err) { fail(err); }
+      finally {
+        busy.delete(id);
+        selection.next = selection.nextQuestion = 0;
+        // null means we have already told the phone this form is unavailable.
+        // Invalidate that cache too, or a failed read of the next question
+        // leaves the phone waiting indefinitely after a successful answer.
+        if (selection.answered === message.token) delete selection.question;
+        refresh();
+      }
+      return;
+    }
     if (type === 'reply' || liveMessages.has(type)) sending = { id, project: s.project, tag: tag(card) };
     if (turnActions.has(type)) {
       busy.add(id);
@@ -452,15 +519,17 @@ export function host(context, config, changed, dial = link) {
     checking = true;
     try {
       const active = [...connections.values()].filter(online);
-      const allowed = new Map();
+      const allowed = new Map(), asking = new Map();
       for (const s of active) {
-        if (!s.device.approve) continue;
-        for (const card of cards(s)) if (card.agent === 'claude' && !attached(card)) allowed.set(card.id, asItem(card));
+        for (const card of cards(s)) if (card.agent === 'claude' && !attached(card)) {
+          if (s.device.approve) allowed.set(card.id, asItem(card));
+          if (s.questions && s.device.reply) asking.set(card.id, asItem(card));
+        }
       }
-      if (hasBroker || allowed.size) {
+      if (hasBroker || allowed.size || asking.size) {
         try {
-          approvals = await invoke('pocket_requests', { items: [...allowed.values()] });
-          hasBroker = !!allowed.size;
+          approvals = await invoke('pocket_requests', { items: [...allowed.values()], asking: [...asking.values()] });
+          hasBroker = !!(allowed.size || asking.size);
           if (warning) { warning = ''; changed(); }
         } catch {
           approvals = [];
@@ -487,6 +556,7 @@ export function host(context, config, changed, dial = link) {
         pages.cancel(s);
         s.review = null;
         s.selection = null;
+        s.questions = false;
         s.lastList = '';
         if (status === 'online') publish(s, true);
         changed();
@@ -523,7 +593,15 @@ export function host(context, config, changed, dial = link) {
     }
     turns.revoke(s, device);
     const rootChanged = s.grant.projectRoot !== device.projectRoot;
-    if (!device.reply) s.keep = undefined;
+    if (!device.reply) {
+      s.keep = undefined;
+      // The client drops the form immediately. Require a fresh native read
+      // before answering, even if access returns before the next tick.
+      if (s.selection) {
+        s.selection.question = null;
+        s.selection.nextQuestion = 0;
+      }
+    }
     s.grant = device;
     s.switching = s.review = null;
     if (rootChanged) {

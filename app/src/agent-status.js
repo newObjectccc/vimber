@@ -81,8 +81,8 @@ function codexFollowUp(lines, tail) {
   // directly between the running indicator and the ruled Codex prompt.
   const queue = start < 0 ? tail : lines.slice(start + 1).join('\n').trim();
   const count = start < 0
-    ? queue.match(/esc to interrupt\)\s+\?[ \t]*([1-9]\d{0,3}) questions?\s*\n─{3,}\r?\n›/i)
-    : queue.match(/^\?[ \t]*([1-9]\d{0,3}) questions?[ \t]*\r?\n\s*(?:⇧←|shift\+left) to answer\s*(?=$|─|›)/i);
+    ? queue.match(/esc to interrupt\)\s+\?[ \t]*([1-9]\d{0,3}) questions?(?:[ \t]+·[ \t]+\d+s)?\s*\n─{3,}\r?\n›/i)
+    : queue.match(/^\?[ \t]*([1-9]\d{0,3}) questions?(?:[ \t]+·[ \t]+\d+s)?[ \t]*\r?\n\s*(?:⇧←|shift\+left) to answer\s*(?=$|─|›)/i);
   if (count) {
     // A subsequent response below a quoted prompt supersedes it.
     if (/^[ \t]*[•↪■]\s/m.test(queue.slice(count.index + count[0].length))) return;
@@ -142,6 +142,16 @@ export function agentState(card, snap, now, screenText, typed = {}, previous) {
   const menu = MENU.test(lines.at(-1).trim());
   const busy = BUSY.test(tail);
   const startup = !event || ['SessionStart','SessionEnd'].includes(event);
+  // The blocking form has different controls from the background queue.
+  // Only a footer at the live edge can activate it, never quoted history.
+  if (codex && (startup || current.status === 'working') &&
+      /(?:tab to add notes\s*\|\s*enter to submit (?:answer|all)\s*\|\s*(?:←\/→ to navigate questions\s*\|\s*)?esc to interrupt|tab or esc to clear notes\s*\|\s*enter to submit (?:answer|all))\s*$/i.test(tail)) {
+    const form = lines.findLast(line => /^\s*Question \d+\/\d+ \(\d+ unanswered\)\s*$/.test(line));
+    const [, page, total, left] = form?.match(/(\d+)\/(\d+) \((\d+) unanswered/) || [];
+    if (+page > 0 && +page <= +total && +left > 0 && +left <= +total) {
+      return { ...result('waiting', tr('Needs your answer')), inputMode: 'question', questionIndex: +page, pendingQuestions: +total };
+    }
+  }
   if (codex && (!event || event === 'SessionStart' || current.status === 'working') &&
       (screenText?.includes(QUEUE_HEADING) || tail.includes('⌃] skip') || (busy && tail.includes(' question')))) {
     const questions = codexFollowUp(lines, tail);

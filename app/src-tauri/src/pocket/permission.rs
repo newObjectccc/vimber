@@ -1,6 +1,6 @@
 //! One response on the *same* local Claude PermissionRequest connection.
 //! Never use screen text or keyboard input to infer or answer a permission.
-use crate::{poll::Item, App, Core};
+use crate::{delivery::{questions::{Answer, Form}, DeliveryError}, poll::Item, App, Core};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -37,6 +37,8 @@ pub struct Request {
     id: String,
     token: String,
     command: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    form: Option<Form>,
     remaining: u64,
 }
 
@@ -113,11 +115,14 @@ impl Pending {
         let id = fields.next()?.to_owned();
         let key = fields.next()?.to_owned();
         let event: Value = serde_json::from_str(fields.next()?).ok()?;
+        let token = uuid::Uuid::new_v4().to_string();
+        let form = Form::claude(&event, token.clone());
         let view = Request {
             id,
-            command: command(&event)?,
-            remaining: LIFETIME.as_secs(),
-            token: uuid::Uuid::new_v4().to_string(),
+            command: if form.is_some() { String::new() } else { command(&event)? },
+            form,
+            remaining: 0,
+            token,
         };
         Some(Self {
             connection,
@@ -128,8 +133,12 @@ impl Pending {
         })
     }
 
+    fn lifetime(&self) -> Duration {
+        if self.view.form.is_some() { Duration::from_secs(100) } else { LIFETIME }
+    }
+
     fn current(&self, core: &Core, item: &Item) -> bool {
-        if self.began.elapsed() >= LIFETIME
+        if self.began.elapsed() >= self.lifetime()
             || item.agent != "claude"
             || item.id != self.view.id
             || self.event["cwd"].as_str() != Some(&item.cwd)
@@ -170,10 +179,11 @@ impl Pending {
 }
 
 #[tauri::command(async)]
-pub fn pocket_requests(app: State<'_, App>, items: Vec<Item>) -> Result<Vec<Request>, String> {
+pub fn pocket_requests(app: State<'_, App>, items: Vec<Item>, asking: Option<Vec<Item>>) -> Result<Vec<Request>, String> {
     let core = app.core()?;
     let mut slot = app.approvals.lock().map_err(|e| e.to_string())?;
-    if items.is_empty() {
+    let asking = asking.unwrap_or_default();
+    if items.is_empty() && asking.is_empty() {
         *slot = None; // immediately return control to Claude on disconnect
         return Ok(vec![]);
     }
@@ -191,13 +201,16 @@ pub fn pocket_requests(app: State<'_, App>, items: Vec<Item>) -> Result<Vec<Requ
     }
     broker
         .requests
-        .retain(|req| items.iter().any(|item| req.current(core, item)));
+        .retain(|req| {
+            let allowed = if req.view.form.is_some() { &asking } else { &items };
+            allowed.iter().any(|item| req.current(core, item))
+        });
     Ok(broker
         .requests
         .iter()
         .map(|req| {
             let mut view = req.view.clone();
-            view.remaining = LIFETIME.saturating_sub(req.began.elapsed()).as_secs();
+            view.remaining = req.lifetime().saturating_sub(req.began.elapsed()).as_secs();
             view
         })
         .collect())
@@ -218,7 +231,7 @@ pub fn pocket_decide(
     let pos = broker
         .requests
         .iter()
-        .position(|p| p.view.token == token && p.view.id == item.id)
+        .position(|p| p.view.form.is_none() && p.view.token == token && p.view.id == item.id)
         .ok_or(stale)?;
     let mut pending = broker.requests.swap_remove(pos);
     if !pending.current(core, &item) {
@@ -229,6 +242,20 @@ pub fn pocket_decide(
         .connection
         .write_all(response)
         .map_err(|_| stale.into())
+}
+
+// Called under the same lifecycle lock as pocket_decide. A question token
+// cannot authorize a command, even when a device has both capabilities.
+pub(crate) fn answer(app: &App, core: &Core, item: &Item, token: &str, answers: &[Answer]) -> Result<(), DeliveryError> {
+    let stale = crate::language::text("Question expired or handled. Check your Mac.", "问题已过期或已处理，请在 Mac 上核对。");
+    let mut slot = app.approvals.lock().map_err(|e| e.to_string())?;
+    let broker = slot.as_mut().ok_or(stale)?;
+    let pos = broker.requests.iter().position(|p| p.view.token == token && p.view.id == item.id && p.view.form.is_some()).ok_or(stale)?;
+    let pending = &broker.requests[pos];
+    let result = pending.view.form.as_ref().ok_or(stale)?.claude_reply(&pending.event, answers)?;
+    let mut pending = broker.requests.swap_remove(pos);
+    if !pending.current(core, item) { return Err(stale.into()); }
+    pending.connection.write_all(result.as_bytes()).map_err(|_| DeliveryError { message: stale.into(), uncertain: true })
 }
 
 #[cfg(test)]

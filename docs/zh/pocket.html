@@ -62,7 +62,7 @@
         <h1>Vimber Pocket</h1>
         <div class="dek"><p>用手机或平板查看 Agent 回复，终端继续在 Mac 上运行。先试用离线示例，再决定是否设置中继和共享真实项目。</p>
 </div>
-        <details class="toc-small"><summary>本页目录</summary><a href="#requirements">设备和连接要求</a><a href="#install">安装 Pocket</a><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#working">在 Agent 工作时发送消息</a><a href="#media">混选附件、查看图片和打开链接</a><a href="#previews">点开电脑上的图片和视频</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#html">在手机上看 Mac 里的 HTML 报告</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></details>
+        <details class="toc-small"><summary>本页目录</summary><a href="#requirements">设备和连接要求</a><a href="#install">安装 Pocket</a><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#questions">在手机上回答 Agent 的问题</a><a href="#working">在 Agent 工作时发送消息</a><a href="#media">混选附件、查看图片和打开链接</a><a href="#previews">点开电脑上的图片和视频</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#html">在手机上看 Mac 里的 HTML 报告</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></details>
 
 
         <div class="prose"><section id="requirements"><h2><a href="#requirements">设备和连接要求</a></h2>
@@ -121,6 +121,15 @@ open app/pocket/gen/demo/preview.html</code></pre></div>
 <li>在 Mac 按 <code>⌘;</code> 回画布。手机打开原会话。如果授权了回复，核对最后一条消息再发一句，原卡片应出现新一轮内容。</li>
 </ol>
 <p>Codex 确认发出的进度通知会显示在原会话的回复之间。重新连接后可补读近期通知，手机不会为此发送系统推送。</p>
+</section>
+<section id="questions"><h2><a href="#questions">在手机上回答 Agent 的问题</a></h2>
+<p>在 Pocket 打开「待处理」，选择标有「查看问题」的会话，点输入框上方的「回答」。也可以先从「体验示例」进入「设计行程卡片」，试用单选、多选和「自己填写」。示例只在本机运行。</p>
+<ul>
+<li><strong>Codex</strong> 显示 <code>1 question / ⇧← to answer</code> 时，手机会显示题目和选项。运行中的追问逐题提交。整组问卷会显示已答题数，答完后点「提交全部答案」。</li>
+<li><strong>Claude Code 和 Grok Build</strong> 支持核对过的单选、多选和自填问题。选择「自己填写」会替代该题的选项。Claude 显示倒计时时请在到期前提交。已有 Claude 会话如果收不到问题，可以在本轮结束后用新版 Vimber 重新接入会话。</li>
+<li><strong>先更新两端</strong>，在 Mac 的「移动端」为这台设备开启回复权限，在原终端按 <code>⌘;</code> 回到画布。答题无需开启中断或命令审批。面板没有默认答案，关掉再打开同一道题会保留选择，提交不会发送消息草稿。</li>
+<li><strong>需要回到 Mac 的情况</strong> 包括 Pi 或 Droid 提示、登录、敏感输入、计划审批、问题过期，以及 Vimber 无法核对的选项或已有输入。若提交结果不确定，请先查看原会话，Pocket 不会自动重发。</li>
+</ul>
 </section>
 <section id="working"><h2><a href="#working">在 Agent 工作时发送消息</a></h2>
 <p><strong>离线试一次。</strong> 打开「体验示例 → 优化首页图片加载」，输入「再测一下弱网。」并点「排队」。在示例回复结束前点「1 条排队中」，选「取回文字到草稿」，再点「立即发送」。这条消息会直接追加到正在进行的 Codex 任务中。</p>
@@ -205,7 +214,7 @@ npm run tauri -- android build --ci --apk --target aarch64</code></pre></div>
           <span><a href="contribute.html">参与贡献</a><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
         </div>
       </article>
-      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#requirements">设备和连接要求</a><a href="#install">安装 Pocket</a><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#working">在 Agent 工作时发送消息</a><a href="#media">混选附件、查看图片和打开链接</a><a href="#previews">点开电脑上的图片和视频</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#html">在手机上看 Mac 里的 HTML 报告</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></nav></aside>
+      <aside class="toc"><span class="nav-label">本页目录</span><nav><a href="#requirements">设备和连接要求</a><a href="#install">安装 Pocket</a><a href="#language">在手机上切换语言</a><a href="#demo">免登录试用</a><a href="#pair">连接自己的 Mac</a><a href="#questions">在手机上回答 Agent 的问题</a><a href="#working">在 Agent 工作时发送消息</a><a href="#media">混选附件、查看图片和打开链接</a><a href="#previews">点开电脑上的图片和视频</a><a href="#projects">从手机添加已有的 Mac 项目</a><a href="#html">在手机上看 Mac 里的 HTML 报告</a><a href="#access">管理访问范围</a><a href="#android">构建 Android 版本</a></nav></aside>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>

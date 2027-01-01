@@ -58,6 +58,17 @@ open app/pocket/gen/demo/preview.html
 
 In a Codex conversation, recent confirmed progress updates appear between replies, including after you reconnect. They stay in the thread and do not trigger system notifications.
 
+<a id="questions"></a>
+
+## Answer agent questions on your phone
+
+Open **Pending**, choose a session marked **View question**, then tap **Answer** above the message box. To try this offline, open **Try demo → Design a trip card** and try single choice, multiple choice or **Write my own answer**.
+
+- **Codex** can show `1 question / ⇧← to answer` on the Mac. In Pocket, submit these follow-ups one at a time. For a grouped questionnaire, check the counter and tap **Submit all answers** when every question is complete.
+- **Claude Code and Grok Build** support verified single-choice, multiple-choice and written answers. Writing an answer replaces the choices for that question. Submit before any Claude countdown ends. If an existing Claude session misses questions, reconnect it in the updated Vimber after the current turn.
+- **Update both apps**, enable replies for this device under **Mobile** on the Mac, then press `⌘;` to return to the canvas. Answering requires neither interrupt nor command approval permission. No option is preselected. You can reopen the same question in the thread without losing your choices. Submitting leaves your message draft alone.
+- **Continue on the Mac** for Pi or Droid prompts, sign-in, sensitive inputs, plan approvals, expired requests or when Vimber cannot verify the choices or an empty editor. If delivery is uncertain, check the original session before retrying. Pocket never resends automatically.
+
 <a id="working"></a>
 
 ## While an agent is running

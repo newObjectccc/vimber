@@ -111,12 +111,12 @@ async function run() {
   }
   // Desktop completion can precede the phone's last transcript refresh.
   // Revoke only after the phone has verified the reply and any hook result.
-  const deadline = Date.now() + (config.features || config.turns ? 180000 : 30000) + config.extraTime * 1000;
+  const deadline = Date.now() + (config.features || config.turns || config.questions ? 180000 : 30000) + config.extraTime * 1000;
   const verified = async () => (await invoke('project_paths', { root: config.cwd, input: '.phone-verified' }))
     .includes('.phone-verified');
   while (!(await verified())) {
     assert(Date.now() < deadline, 'phone did not verify the last reply');
-    if ((config.features || config.turns) && Date.now() % 2500 < 180) await log('waiting for mobile checks');
+    if ((config.features || config.turns || config.questions) && Date.now() % 2500 < 180) await log('waiting for mobile checks');
     await wait(150);
   }
   assert(state.cards.every((c, i) => c.sid === saved[i]), 'session ID changed');

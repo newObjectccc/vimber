@@ -261,6 +261,37 @@ async function run(rect) {
   client.retry();
   await until(() => current().network === 'online' && current().revision && last()?.includes('LOCAL_REPLY_OK'), 'reconnect');
   console.error('PASS reconnect to selected conversation');
+  if (process.env.VC_TEST_QUESTIONS) {
+    const mode = process.env.VC_TEST_QUESTIONS;
+    const id = current().id;
+    assert(!current().permissions.approve);
+    await act('POCKET_QUESTION_TEST');
+    const answer = async rows => {
+      await until(() => !!current().question || current().questionError, 'reading questions');
+      const form = current().question;
+      assert(form, JSON.stringify(current().questionError));
+      assert.equal(form.questions.length, rows.length);
+      assert.equal(current().request, null);
+      assert(!client.decide(form.token, true));
+      client.draft('未发送的草稿');
+      assert(!client.send());
+      assert(client.answer(form.token, rows));
+      assert(!client.answer(form.token, rows));
+      await until(() => !current().pending, 'question acknowledgement');
+      assert(!current().questionError, current().questionError?.message || 'answer unavailable');
+      assert(!client.answer(form.token, rows));
+      assert.equal(current().drafts[id], '未发送的草稿');
+      console.error('PASS phone answered', form.questions.map(q => q.title), 'without approval or draft loss');
+    };
+    const custom = { picks: [], text: '保留浅色主题' };
+    if (mode === 'single') await answer([custom]);
+    else if (mode.endsWith('-group')) await answer([{ picks: [0, 1] }, custom]);
+    else await answer(mode === 'form' ? [{ picks: [1] }, custom] : [{ picks: [1] }]);
+    if (mode === 'async') await answer([custom]);
+    writeFileSync(join(project, '.questions-verified'), '');
+    await until(() => !current().cards.find(c => c.id === id).asking && last()?.includes('LOCAL_REPLY_OK'), 'CLI resumed');
+    assert(!JSON.stringify(current().messages).includes('questionItemId'));
+  }
   if (mode === 'fixture' || mode === 'approval') {
     for (const decision of ['allow', 'deny']) {
       if (mode === 'approval') {

@@ -170,6 +170,9 @@ fn hook_settings(script: &Path, events: &[(&str, bool)]) -> Value {
     let mut hooks = serde_json::Map::new();
     for (event, matcher) in events {
         let mut entry = json!({ "hooks": [{ "type": "command", "command": format!("{quoted} {event}") }] });
+        if *event == "PermissionRequest" {
+            entry["hooks"][0]["timeout"] = json!(120);
+        }
         if *matcher {
             entry["matcher"] = json!("*");
         }
