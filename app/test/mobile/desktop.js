@@ -111,7 +111,7 @@ async function run() {
   }
   // Desktop completion can precede the phone's last transcript refresh.
   // Revoke only after the phone has verified the reply and any hook result.
-  const deadline = Date.now() + (config.features || config.turns ? 180000 : 30000) + config.extraTime * 1000;
+  const deadline = Date.now() + (config.features || config.turns || config.questions ? 180000 : 30000) + config.extraTime * 1000;
   const verified = async () => (await invoke('project_paths', { root: config.cwd, input: '.phone-verified' }))
     .includes('.phone-verified');
   while (!(await verified())) {

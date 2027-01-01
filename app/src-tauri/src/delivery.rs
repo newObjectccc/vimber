@@ -8,6 +8,7 @@ use std::process::Stdio;
 use std::thread;
 use std::time::Duration;
 
+pub mod questions;
 pub mod turn;
 
 use crate::{agents, env, history, poll, run, store, tmux::{PaneState, Tmux}, App, Core};

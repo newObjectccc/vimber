@@ -7,6 +7,7 @@ import {
 } from 'lucide-preact';
 import { names, timeOf, grantHelp } from './view.js';
 import { replyIndex } from './replies.js';
+import { QuestionBar } from './questions.jsx';
 import { QueueBar } from './turns.jsx';
 import { Composer, Issue } from './composer.jsx';
 import { renderReply, renderUser, replyPages, linkedSession, threadId, readablePath, localFile } from './markdown.js';
@@ -241,7 +242,7 @@ export function Thread({ client, s, card, review, back, choose, wide, collapsed,
           {s.outgoing[card.id] && <div class="userLine pending"><div dir="auto"
             dangerouslySetInnerHTML={{ __html: renderUser(s.outgoing[card.id]) }}/><small>{tr('Sent to Mac')}</small></div>}
           {s.problem && <div class="issue"><p>{feedback(s.problem)}</p><button class="textButton" onClick={client.refresh}>{tr('Retry')}</button></div>}
-          {s.stream && !s.request && <Message live msg={{ text: s.stream }}/>}
+          {s.stream && !s.request && !card.asking && <Message live msg={{ text: s.stream }}/>}
           {s.network === 'online' && card.status === 'working' && !s.request &&
             <div class="progress" role="status"><LoaderCircle class="spin" size={15}/>{agent} {
               card.networkRetry ? tr('Reconnecting · attempt {0}', card.networkRetry) : s.stream ? tr('Replying') : tr('Working…')}</div>}
@@ -255,6 +256,8 @@ export function Thread({ client, s, card, review, back, choose, wide, collapsed,
         {s.request ? <ShieldCheck size={18}/> : <ArrowDown size={18}/>}
       </button>}
     </div>
+    {card.asking && s.network === 'online' && !s.request && s.permissions.reply &&
+      <QuestionBar {...{ s, card, client, panel, setPanel }}/>}
     {!s.request ? <Composer s={s} card={card} client={client} panel={panel} setPanel={setPanel} onSubmit={bottom}/> :
       s.queue ? <div class="composer"><QueueBar {...{ s, card, client, panel, setPanel }}/></div> :
         <div class="approvalNote">{tr('Applies once. Handle expired requests on your Mac.')}</div>}

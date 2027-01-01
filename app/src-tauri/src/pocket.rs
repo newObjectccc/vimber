@@ -16,7 +16,7 @@ pub mod pages;
 pub mod permission;
 pub mod uploads;
 
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
@@ -172,7 +172,10 @@ fn messages(
                 }
             }
         };
-        if user && turn.is_none() {
+        let is_answer = (user && agent == "codex").then(|| crate::delivery::questions::display_reply(&body)).flatten();
+        if let Some(answer) = is_answer {
+            body = answer;
+        } else if user && turn.is_none() {
             let stamp = format!("{agent}|{sid}|{}|{}|{pos}|{}", meta.dev(), meta.ino(), digest(line));
             turn = Some(digest(stamp.as_bytes()));
         }

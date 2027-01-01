@@ -15,7 +15,7 @@ import { downloadHint, draftIssue } from './view.js';
 export const blank = () => ({
   stage: 'start', network: 'closed', name: '', workspace: '', cards: [], total: 0,
   project: null, projects: [], projectRoot: '', switching: false,
-  id: null, resuming: null, messages: [], revision: null, turn: null, queue: null, request: null, partial: false, stream: '',
+  id: null, resuming: null, messages: [], revision: null, turn: null, queue: null, request: null, question: null, questionError: null, partial: false, stream: '',
   historyCompletion: undefined, lastReply: undefined,
   pending: null, problem: '', notice: null, drafts: {}, issues: {}, previews: {}, outgoing: {},
   turnControls: false, permissions: {}, error: '', demo: false, agents: [], newAgent: null, features: 1,
@@ -106,6 +106,14 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       return;
     }
     clearTimeout(timeout);
+    if (p.type === 'answer') {
+      const current = state.question?.token === p.token && state.id === p.id;
+      change({ pending: null,
+        ...(current && msg.ok && { question: null, questionError: null }),
+        ...(current && !msg.ok && { questionError: { token: p.token, message: msg.error || uncertain, uncertain: !!msg.uncertain } }),
+        notice: { id: p.id, text: msg.ok ? tr('Answer submitted') : msg.error || uncertain } });
+      return;
+    }
     if (state.transfer) upload.cancel();
     const issues = { ...state.issues }, outgoing = { ...state.outgoing }, drafts = { ...state.drafts };
     const attachments = { ...state.attachments };
@@ -220,7 +228,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       submittedAt = saved?.submittedAt || new Map();
       clipped = saved?.clipped || new Map();
       parked.delete(project);
-      state = { ...state, id: null, resuming: null, messages: [], revision: null, turn: null, queue: null, problem: '', stream: '', request: null, notice: null,
+      state = { ...state, id: null, resuming: null, messages: [], revision: null, turn: null, queue: null, problem: '', stream: '', request: null, question: null, questionError: null, notice: null,
         pending: null, transfer: null, download: null, page: null, partial: false, deleteReview: null, previews: {},
         cards: saved?.cards || [], newAgent: saved?.newAgent || null, issues: saved?.issues || {},
         drafts: saved?.drafts || {}, attachments: saved?.attachments || {}, outgoing: saved?.outgoing || {} };
@@ -250,7 +258,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       state.issues[c.id]?.uncertain || state.pending?.id === c.id).map(c => c.tag);
     for (const entry of clipped.values()) keep.push(entry.tag);
     try {
-      conn.post({ type: 'select', project: state.project, id: ready ? id : null, stream: true, tag: ready ? card.tag : undefined,
+      conn.post({ type: 'select', questions: 1, project: state.project, id: ready ? id : null, stream: true, tag: ready ? card.tag : undefined,
         ...(keep.length && { keep: keep.slice(0, 300) }) });
       checkReceipt(id);
     } catch { conn.reconnect(); }
@@ -261,7 +269,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     pages.close();
     apk.cancel();
     if (state.transfer && state.id !== id) failUpload(tr('Transfer canceled. Attachments and draft kept.'));
-    change({ id, resuming: null, messages: [], partial: false, problem: '', revision: null, turn: null, queue: null, request: null, notice: null, download: null,
+    change({ id, resuming: null, messages: [], partial: false, problem: '', revision: null, turn: null, queue: null, request: null, question: null, questionError: null, notice: null, download: null,
       stream: '', deleteReview: null });
     if (state.network === 'online') subscribe(id);
   }
@@ -306,6 +314,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     if (msg?.type === 'list') {
       const { name, workspace, total, permissions, agents = [], features = 1, archivedTotal = 0 } = msg;
       const { project = null, projects = [], projectRoot = '' } = msg;
+      if (msg.initial && msg.questionControls === 1) conn.post({ type: 'questionSupport', version: 1 });
       changeScope(project, projects, permissions);
       const cards = [...msg.cards, ...(permissions.manage ? msg.archived || [] : [])]
         .map(c => ({ ...c, title: mobileTitle(c.title), originalTitle: c.title }));
@@ -325,6 +334,10 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       // Never reuse a stale preview, draft or pending action in a replacement.
       const retained = values => Object.fromEntries(Object.entries(values).filter(([id]) => live.has(id)));
       const cleared = { uploadLimits: supportedLimits(msg.uploadLimits), turnControls: msg.turnControls === 1 };
+      if (!permissions.reply || !live.has(state.id) || !cards.find(c => c.id === state.id)?.asking) {
+        cleared.question = null;
+        cleared.questionError = null;
+      }
       if (!permissions.reply || !cards.find(c => c.id === state.id)?.queued) cleared.queue = null;
       for (const key of ['previews', 'drafts', 'issues', 'outgoing', 'attachments']) cleared[key] = retained(state[key]);
       if (!permissions.upload) cleared.attachments = {};
@@ -332,7 +345,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       if (!permissions.erase || state.deleteReview?.version !== cards.find(c => c.id === state.id)?.version)
         cleared.deleteReview = null;
       for (const id of submittedAt.keys()) if (!live.has(id)) submittedAt.delete(id);
-      if (state.pending && (!live.has(state.pending.id) || (!permissions.reply && sendsMessage(state.pending.type)))) {
+      if (state.pending && (!live.has(state.pending.id) || (!permissions.reply && (sendsMessage(state.pending.type) || state.pending.type === 'answer')))) {
         clearTimeout(timeout);
         cleared.pending = null;
       }
@@ -341,7 +354,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       const suspended = msg.initial && clipped.get(state.id);
       if (suspended && !old.get(state.id)?.binding) {
         Object.assign(cleared, { id: null, resuming: { id: state.id, tag: suspended.tag },
-          messages: [], partial: false, problem: '', request: null, revision: null, turn: null, queue: null, stream: '' });
+          messages: [], partial: false, problem: '', request: null, question: null, questionError: null, revision: null, turn: null, queue: null, stream: '' });
       } else if (state.resuming) {
         const target = cards.find(c => c.id === state.resuming.id && c.tag === state.resuming.tag);
         if (target && permissions.reply) cleared.id = target.id;
@@ -364,7 +377,13 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     }
     if (!msg || !state.id || msg.id !== state.id) return;
     if (msg.tag && msg.tag !== state.cards.find(c => c.id === state.id)?.tag) return;
-    if (msg.type === 'queue') {
+    if (msg.type === 'questions') {
+      const card = state.cards.find(c => c.id === msg.id);
+      if (!state.permissions.reply || !card?.asking || card.archived || msg.project !== state.project || msg.tag !== card.tag) return;
+      const question = msg.form ? { ...msg.form, expires: msg.seconds != null ? Date.now() + msg.seconds * 1000 : null } : null;
+      change({ question, stream: '', questionError: msg.unavailable ? { unavailable: true } :
+        question && state.questionError?.token === question.token ? state.questionError : null });
+    } else if (msg.type === 'queue') {
       if (state.turnControls && state.permissions.reply) change({ queue: msg.queue });
     } else if (msg.type === 'stream') {
       const card = state.cards.find(c => c.id === state.id);
@@ -400,7 +419,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     close();
     const gen = generation;
     paired = device;
-    change({ stage: 'sessions', network: 'connecting', request: null, revision: null, turn: null, queue: null, error: '', code: '' });
+    change({ stage: 'sessions', network: 'connecting', request: null, question: null, questionError: null, revision: null, turn: null, queue: null, error: '', code: '' });
     conn = link({ ...device, local, socket,
       onState(status) {
         if (gen !== generation) return;
@@ -411,7 +430,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
           pages.close();
           apk.disconnect();
           lost();
-          change({ network: status, resuming: null, request: null, revision: null, turn: null, queue: null, stream: '', deleteReview: null });
+          change({ network: status, resuming: null, request: null, question: null, questionError: null, revision: null, turn: null, queue: null, stream: '', deleteReview: null });
         }
       },
       onMessage: msg => { if (gen === generation) message(msg); },
@@ -478,6 +497,11 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     const { id, pending, revision, network, issues, request } = state;
     const card = state.cards.find(c => c.id === id);
     if ((!card && id !== NEW) || pending || state.switching || network !== 'online' || issues[id]?.uncertain) return false;
+    if (body.type === 'answer') {
+      if (!card?.asking || !state.project || card.archived || !state.permissions.reply || request ||
+          !state.question || state.question.token !== body.token || state.questionError?.uncertain ||
+          state.question.expires && state.question.expires <= Date.now()) return false;
+    } else if (card?.asking && (body.type === 'reply' || liveMessages.has(body.type) || body.type === 'pause')) return false;
     const sends = sendsMessage(body.type);
     const files = sends ? state.attachments[id] || [] : [];
     if (files.length && (!state.permissions.upload || filesIssue(files, state.uploadLimits))) return false;
@@ -575,6 +599,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       const text = liveMessages.has(type) ? state.drafts[state.id]?.trim() || '' : '';
       return submit({ type, key, recover, turn: state.turn, text });
     },
+    answer(token, answers) { return submit({ type: 'answer', token, answers }); },
     decide(token, allow) { return submit({ type: 'decide', token, allow }); },
     refresh() { if (state.network === 'online' && state.id) select(state.id); else conn?.reconnect(); },
     retry() { conn?.reconnect(); },

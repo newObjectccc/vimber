@@ -53,8 +53,9 @@ fi
 mv -f "$tmp" "$f" || hook_error
 trap - EXIT
 if [ -n "$addr" ] && [ -n "$body" ]; then
-  result=$(printf '%s\t%s\t%s\n' "$VC_CARD_ID" "$VC_SESSION" "$body" | /usr/bin/nc -w 40 -U "$addr" 2>/dev/null)
+  result=$(printf '%s\t%s\t%s\n' "$VC_CARD_ID" "$VC_SESSION" "$body" | /usr/bin/nc -w 110 -U "$addr" 2>/dev/null)
   case "$result" in
+    answer:*) printf '%s\n' "${result#answer:}" ;;
     allow|deny) printf '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"%s"}}}\n' "$result" ;;
   esac
 fi

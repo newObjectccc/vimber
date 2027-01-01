@@ -10,15 +10,17 @@ localize(() => {
   };
 });
 export function statusText(card) {
+  if (card.asking) return tr('Awaiting answer');
   if (card.approval) return tr('Awaiting approval');
   if (card.status === 'working' && card.networkRetry) return tr('Reconnecting');
   if (card.status === 'error' && card.connectionFailed) return tr('Connection failed');
   return labels[card.status] || tr('Syncing');
 }
-export const isPending = c => !!(c.approval || c.needsMac || c.status === 'waiting');
+export const isPending = c => !!(c.asking || c.approval || c.needsMac || c.status === 'waiting');
 export const hasIssue = (s, c) => !!(c.status === 'error' || c.status === 'blocked' || c.failedExit ||
   c.queuePaused || s.issues?.[c.id]?.uncertain);
 export function actionLabel(card) {
+  if (card.asking) return tr('View question');
   if (card.approval) return tr('Approve on phone');
   if (isPending(card)) return tr('Handle on Mac');
   if (card.failedExit) return tr('Unexpected exit');
