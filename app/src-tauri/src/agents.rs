@@ -107,7 +107,7 @@ pub enum Variant {
     Standard,
     ClaudePermissions,
     ClaudeFailures,
-    CodexStandalone,
+    Codex(codex::LaunchOptions),
 }
 
 // Older Claude releases reject the entire settings file if even one event
@@ -144,7 +144,7 @@ pub fn variant(agent: &str) -> Variant {
                     .unwrap_or_default()
             })
         }
-        "codex" if env::which("codex").is_some_and(|p| codex::standalone_supported(&p)) => Variant::CodexStandalone,
+        "codex" => env::which("codex").map(|p| Variant::Codex(codex::launch_options(&p))).unwrap_or_default(),
         _ => Variant::Standard,
     }
 }
@@ -307,8 +307,8 @@ pub fn launch_with_context(
         }
         "codex" => {
             let mut argv = vec![s("codex")];
-            if variant == Variant::CodexStandalone {
-                argv.push(s("--no-daemon"));
+            if let Variant::Codex(options) = variant {
+                options.apply(&mut argv, sid.is_some());
             }
             // Keep VC_SESSION scoped to this pane. The shared daemon can
             // otherwise run hooks with another client’s environment.
@@ -410,9 +410,11 @@ mod tests {
         let (args, sid) = launch(&builtin("droid"), None, &home, &hooks, Variant::Standard).unwrap();
         assert_eq!(args[1], "--settings");
         assert!(sid.is_none());
-        for v in [Variant::Standard, Variant::CodexStandalone] {
+        let standalone = Variant::Codex(codex::LaunchOptions { standalone: true, inline: true });
+        for v in [Variant::Standard, standalone] {
             let (args, sid) = launch(&builtin("codex"), None, &home, &hooks, v).unwrap();
-            assert_eq!(args.contains(&"--no-daemon".to_string()), v == Variant::CodexStandalone);
+            assert_eq!(args.contains(&"--no-daemon".to_string()), v == standalone);
+            assert!(!args.iter().any(|a| a == "--no-alt-screen"));
             assert!(sid.is_none());
         }
         let settings = |p: &Path| serde_json::from_slice::<Value>(&fs::read(p).unwrap()).unwrap();

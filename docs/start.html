@@ -257,7 +257,8 @@ codex --version</code></pre></div>
 </section>
 <section id="resume"><h2><a href="#resume">Pick up where you left off</a></h2>
 <p>Close and reopen Vimber. Select the same card and press <code>i</code>. Vimber keeps live sessions in its own tmux server. While the host and tmux are running, disconnecting the app leaves the terminal process running.</p>
-<p>An exited process is different. Vimber checks the saved session ID, project and available local history for supported CLIs. A resumed conversation cannot restore unsaved process state. Use <code>Enter</code> to inspect the preview before deciding to resume.</p>
+<p>After a computer restart, the original terminal and any running turn have ended. To resume a supported conversation, Vimber checks the saved session ID, project and local record. Select the card and press <code>i</code> for the full terminal or <code>Shift Z</code> for an enlarged card. Review the last reply before asking the agent to continue.</p>
+<p>Click <strong>Saved chat</strong> or press <code>⌘⇧U</code> to read recent messages, even while the terminal starts. Press <code>i</code> to return to the same view. From the canvas you can also press <code>Enter</code> to read, then <code>Tab</code> to switch sources when available. Terminal scrollback (<code>⌘U</code>) may be empty after a restart.</p>
 </section>
 <section id="upgrade"><h2><a href="#upgrade">Upgrade the Vimber desktop app</a></h2>
 <p>If you received a <code>.vimber</code> file, go straight to <a href="updates.html#file">updating a plugin</a>. When a feature requires a newer desktop version, start by identifying the copy you run.</p>

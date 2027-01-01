@@ -140,6 +140,7 @@ export function catalog(agents = [], plugins = []) {
     ['agent','<D-i>',tr('Switch to agent')], ['nvim','<D-e>',tr('Switch to Neovim')], ['yazi','<D-y>',tr('Switch to yazi')],
   ]);
   group('terminal', tr('Terminal · App controls'), 'agent', [
+    ['conversation','<D-S-u>',tr('Open saved conversation')],
     ['html','<D-p>',tr('Open or close HTML preview')],
     ['restart','<D-r>',tr('Confirm agent restart')], ['back','<C-\\><C-n>',tr('Return to canvas from agent')],
   ]);

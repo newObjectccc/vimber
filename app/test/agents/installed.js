@@ -9,7 +9,8 @@ async function run() {
     // This lifecycle fixture has no linked documents. Exercise the optional
     // review screen without granting trust to any hook.
     const review = () => /Continue without trusting|Hooks need review/.test(text());
-    await until(() => review() || /Ask Codex|OpenAI Codex/.test(text()), 'Codex ready');
+    const ready = config.phase === 1 ? /Ask Codex|OpenAI Codex/ : /LOCAL_REPLY_OK/;
+    await until(() => review() || ready.test(text()), 'Codex ready');
     await wait(650);
     if (review()) {
       await expect(card, 'waiting');
@@ -115,11 +116,25 @@ async function run() {
     await until(() => state.cards.every(c => snap(c)?.exists && !snap(c).dead), 'all started');
     for (const [i,c] of state.cards.entries()) {
       await cmd('b ' + (i + 1));
-      await press('i');
+      const zoom = i === 1;
+      if (zoom) await press('Z', { code:'KeyZ', shiftKey:true });
+      else await press('i');
       await attached();
       if (c.agent === 'codex') await codexReady(c);
       await until(() => text().includes(prompt(i)) && text().includes('LOCAL_REPLY_OK'), 'original chat: ' + i, 30000);
-      if (i < 2) assert(!text().includes(prompt(1 - i)), 'Codex switched history');
+      if (c.agent === 'codex') {
+        const { reader } = window.__vc;
+        assert(!text().includes(prompt(1 - i)), 'Codex switched history');
+        assert(!document.getElementById('restore').textContent, 'loading screen obscures the CLI');
+        if (zoom) document.querySelector('#tabs [data-conversation]').click();
+        else await press('U', { code:'KeyU', metaKey:true, shiftKey:true });
+        await until(() => rt.mode === 'read' && reader.source === 'log', 'saved chat');
+        assert(reader.text.includes(prompt(i)) && !reader.text.includes(prompt(1 - i)), 'wrong saved chat');
+        await press('i');
+        await attached();
+        assert(rt.view.id === c.id && rt.view.inCard === zoom, 'return to the same card and view');
+        await until(() => text().includes('LOCAL_REPLY_OK'), 'live pane after reading');
+      }
       await wait(850);
       await reply(c, 'Continue local test ' + i);
       await back();

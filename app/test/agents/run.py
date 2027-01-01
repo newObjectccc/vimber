@@ -218,7 +218,14 @@ def lifecycle(app):
     assert not any(cards[4]["id"] in line for line in later)
     print("PASS no process left after shutdown during batch resume", flush=True)
     (app.home / "delay-help").unlink()
-    early = app.run(7)[-1]
+    gate = app.home / "hold-first-frame"
+    gate.touch()
+
+    def release_frame(line):
+        if line.startswith("REATTACHED "):
+            gate.unlink()
+
+    early = app.run(7, on_event=release_frame)[-1]
     started, resumed = [json.loads(t) for t in (app.home / "launches.jsonl").read_text().splitlines()[-2:]]
     assert not started["resume"] and resumed["resume"]
     assert started["sid"] == early["sid"] == resumed["sid"]

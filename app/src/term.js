@@ -74,7 +74,7 @@ export class TerminalView {
     return { theme: theme(this.values), fontFamily: getComputedStyle(this.host).getPropertyValue('--mono'), fontSize: this.values.font_size || 13 };
   }
 
-  async open(target, tool, agent) {
+  async open(target, tool, agent, onVisible) {
     const generation = ++this.generation;
     this.dispose();
     const gpu = usesGpu(this.values) && await gpuRenderer();
@@ -132,10 +132,12 @@ export class TerminalView {
     // WebKitGTK can present an empty WebGL frame while the new view opens,
     // even after xterm has parsed the pane. Repaint once after the first
     // visible output, ignoring tmux's initial capability queries.
-    if (linuxDesktop && this.stopGpu) {
+    if (onVisible || (linuxDesktop && this.stopGpu)) {
       const first = term.onWriteParsed(() => {
         if (this.term !== term || !this.text().trim()) return;
         first.dispose();
+        onVisible?.();
+        if (!linuxDesktop || !this.stopGpu) return;
         setTimeout(() => {
           if (this.term === term) term.refresh(0, term.rows - 1);
         }, 350);

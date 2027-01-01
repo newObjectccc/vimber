@@ -39,6 +39,7 @@ Check the mode in the lower left before pressing a key. `Space w` means Space, t
 | `gg` / `G` | Top or latest output |
 | `/` then `Enter` | Search the visible history |
 | `n` / `N` | Next or previous match |
+| `Tab` | Switch between saved chat and terminal output when available |
 | `i` / `q` | Interact or return to the canvas |
 
 <a id="agent"></a>
@@ -48,6 +49,8 @@ Check the mode in the lower left before pressing a key. `Space w` means Space, t
 | Key | Action |
 | --- | --- |
 | `⌘;` | Return to the canvas, keeping the process alive |
+| `⌘⇧U` | Open [Saved chat](start.md#resume) for this card. Press `i` to return |
+| `⌘U` | Browse tmux scrollback for this terminal |
 | `⌘i` / `⌘e` / `⌘y` | Agent, Neovim or Yazi |
 | `Shift ←` | Answer queued questions while Codex is running |
 | `Shift Enter` | Insert a line break |

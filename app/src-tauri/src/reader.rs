@@ -11,6 +11,7 @@ use crate::{history, tmux::Tmux};
 // Bound work on JSONL files containing large tool results and images, and the
 // amount of text sent to the webview. Never persist the result in state.json.
 const LOG_BYTES: u64 = 16 * 1024 * 1024;
+const CONVERSATION_WINDOWS: usize = 8;
 const VIEW_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Serialize)]
@@ -128,13 +129,58 @@ pub(crate) fn bound_message(agent: &str, sid: &str, row: &Value) -> Option<(bool
     message(agent, row)
 }
 
-fn parse_log(file: File, agent: &str, sid: &str) -> Option<Reading> {
-    let (bytes, partial) = read_tail(file)?;
+// A single tool result can fill the entire last window. Look farther back
+// only when that window lacks one side of the conversation. Keep the
+// default byte limit for Pocket, downloads, clipboard and other consumers.
+fn parse_log(mut file: File, agent: &str, sid: &str) -> Option<Reading> {
+    let mut end = file.metadata().ok()?.len();
+    let partial = end > LOG_BYTES;
+    let mut newer = Some(Vec::new());
+    let mut messages = Vec::new();
+    let mut visible = 0;
+    let (mut user_seen, mut reply_seen) = (false, false);
+    // Up to 128 MiB of history. A one-byte lookbehind keeps a whole
+    // record starting exactly at the boundary, even if we stop here.
+    for _ in 0..CONVERSATION_WINDOWS {
+        let start = end.saturating_sub(LOG_BYTES);
+        let offset = start.saturating_sub(1);
+        let mut bytes = vec![0; (end - offset) as usize];
+        file.seek(SeekFrom::Start(offset)).ok()?;
+        file.read_exact(&mut bytes).ok()?;
+        end = start;
+
+        // Finish the row crossing the newer boundary. Never parse either
+        // fragment of an oversized row as a message on its own.
+        if let Some(mut suffix) = newer.take() {
+            bytes.append(&mut suffix);
+        } else if let Some(last) = bytes.iter().rposition(|&b| b == b'\n') {
+            bytes.truncate(last + 1);
+        } else {
+            continue;
+        }
+        let cut = if start == 0 { 0 } else {
+            bytes.iter().position(|&b| b == b'\n').map_or(bytes.len(), |i| i + 1)
+        };
+        if start > 0 && cut > 0 && cut - 1 <= LOG_BYTES as usize {
+            // The previous block already includes the lookbehind byte.
+            newer = Some(bytes[1..cut].to_vec());
+        }
+        for line in bytes[cut..].rsplit(|&b| b == b'\n') {
+            if line.is_empty() || line.len() > LOG_BYTES as usize { continue; }
+            let Ok(v) = serde_json::from_slice::<Value>(line) else { continue };
+            let Some((user, body)) = bound_message(agent, sid, &v) else { continue };
+            user_seen |= user;
+            reply_seen |= !user;
+            visible += body.len() + 1;
+            messages.push((user, body));
+            if visible > VIEW_BYTES { break; }
+        }
+        if start == 0 || visible > VIEW_BYTES || (user_seen && reply_seen) { break; }
+    }
+
     let mut text = String::new();
     let mut last = None;
-    for line in bytes.split(|&b| b == b'\n').skip(usize::from(partial)) {
-        let Ok(v) = serde_json::from_slice::<Value>(line) else { continue };
-        let Some((user, body)) = bound_message(agent, sid, &v) else { continue };
+    for (user, body) in messages.into_iter().rev() {
         if last != Some(user) {
             if last.is_some() {
                 text.push_str("\n\n");
@@ -299,10 +345,41 @@ mod tests {
         let mut file = File::create(&path).unwrap();
         file.write_all(b"skipped\n").unwrap();
         file.write_all(line).unwrap();
+        // Both roles occur after the boundary, so no older block is read.
+        let reply = r#"{"type":"message","message":{"role":"assistant","content":"reply"}}"#;
+        writeln!(file, "{reply}").unwrap();
+        file.write_all(line).unwrap();
         file.set_len(LOG_BYTES + 8).unwrap();
         let result = parse_log(File::open(&path).unwrap(), "pi", "").unwrap();
         assert!(result.partial);
-        assert_eq!(result.text, "── 你 ──\nedge");
+        assert_eq!(result.text, "── 你 ──\nedge\n\n── pi ──\nreply\n\n── 你 ──\nedge");
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn local_conversation_looks_past_hidden_output_without_reordering_or_leaking_it() {
+        use std::io::Write;
+        let path = std::env::temp_dir().join(format!("vc-read-{}", uuid::Uuid::new_v4()));
+        let mut file = File::create(&path).unwrap();
+        let user = r#"{"type":"message","message":{"role":"user","content":"old question"}}"#;
+        let reply = r#"{"type":"message","message":{"role":"assistant","content":"old answer"}}"#;
+        let private = r#"{"type":"message","message":{"role":"assistant","hidden":true,"content":"private"}}"#;
+        // The question straddles a read boundary. The most recent window
+        // contains only the answer and the tail of the tool payload.
+        writeln!(file, "{user}").unwrap();
+        file.seek(SeekFrom::Start(LOG_BYTES + user.len() as u64 / 2 - (reply.len() + 2) as u64)).unwrap();
+        writeln!(file, "\n{reply}").unwrap();
+        let read = || parse_log(File::open(&path).unwrap(), "pi", "").unwrap();
+        let first = read();
+        assert!(first.partial);
+        assert!(first.text.find("old question").unwrap() < first.text.find("old answer").unwrap());
+        // An even larger trailing row contains no complete visible messages.
+        // A JSON-looking suffix of that row must not count as a message.
+        file.seek(SeekFrom::Current((LOG_BYTES * 2) as i64)).unwrap();
+        writeln!(file, "{user}\n{private}").unwrap();
+        let second = read();
+        assert_eq!(second.text, first.text);
+        assert!(!second.text.contains("private"));
         fs::remove_file(path).unwrap();
     }
 

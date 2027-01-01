@@ -14,6 +14,19 @@ const rows = catalog(agents,plugins);
 const build = (text = '') => compile(rows,parseMaps(lines(text)));
 const lookup = (map,text,scope='canvas') => resolve(map,scope,sequence(text));
 
+test('saved conversations are separate from terminal scrollback and can be remapped', () => {
+  const map = build();
+  const key = eventStroke({ key:'U', code:'KeyU', metaKey:true, shiftKey:true });
+  assert.equal(resolve(map,'agent',[key]).row.id,'terminal.conversation');
+  assert.equal(lookup(map,'<D-u>','agent').row.id,'terminal.history');
+  assert.equal(lookup(map,'<D-u>','tool').row.id,'terminal.history');
+  for (const scope of ['canvas','read','tool','config','external']) assert.ok(!resolve(map,scope,[key]));
+  const changed = build('map terminal.conversation <D-S-j>');
+  assert.deepEqual(changed.errors,[]);
+  assert.equal(lookup(changed,'<D-S-j>','agent').row.id,'terminal.conversation');
+  assert.ok(!resolve(changed,'agent',[key]));
+});
+
 test('MCP opens from canvas and sidebar without replacing the minimap or agent keys', () => {
   const map = build();
   for (const scope of ['canvas','side']) {

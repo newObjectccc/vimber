@@ -257,7 +257,8 @@ codex --version</code></pre></div>
 </section>
 <section id="resume"><h2><a href="#resume">接回原终端</a></h2>
 <p>关闭再打开 Vimber，选中原卡片按 <code>i</code>。会话运行在 Vimber 的独立 tmux 服务中。只要系统和 tmux 仍在运行，退出应用后终端进程仍会继续。</p>
-<p>如果进程已经退出，支持恢复的 CLI 会先核对已保存的会话 ID、项目和本地记录。恢复对话无法重建进程里尚未保存的操作。可以先按 <code>Enter</code> 看预览，再决定是否接回。</p>
+<p>电脑重启会结束原终端和当时正在执行的任务。对于支持恢复的 CLI，Vimber 会核对已保存的会话 ID、项目和本地记录。选中卡片，按 <code>i</code> 全屏接回，或按 <code>Shift Z</code> 在放大的卡片里接回。先核对上次回复，再让 Agent 继续。</p>
+<p>点 <strong>对话记录</strong> 或按 <code>⌘⇧U</code> 查看最近的消息，终端启动期间也可查看。按 <code>i</code> 返回原视图。也可以在画布上按 <code>Enter</code> 只读查看，再按提示用 <code>Tab</code> 切换来源。电脑重启后，终端滚屏记录（<code>⌘U</code>）可能为空。</p>
 </section>
 <section id="upgrade"><h2><a href="#upgrade">升级 Vimber 桌面端</a></h2>
 <p>如果只收到一个 <code>.vimber</code> 文件，请直接<a href="updates.html#file">更新插件</a>。当新版功能需要更新主程序时，先核对正在使用的安装包。</p>

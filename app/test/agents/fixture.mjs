@@ -66,6 +66,12 @@ if (agent !== 'helper') {
 }
 
 appendFileSync(join(home, 'launches.jsonl'), JSON.stringify({ agent, key, sid, pid: process.pid, resume: !!resume }) + '\n');
+// A deterministic cold start. The driver releases the CLI only after
+// the saved conversation was opened and the terminal was reattached.
+if (agent === 'codex' && resume) {
+  const gate = join(home, 'hold-first-frame');
+  while (existsSync(gate)) await new Promise(resolve => setTimeout(resolve, 50));
+}
 show(resume ? 'resumed' : 'ready');
 for await (const line of createInterface({ input: process.stdin, terminal: false })) {
   const cmd = line.trim();
@@ -87,6 +93,9 @@ for await (const line of createInterface({ input: process.stdin, terminal: false
     if (agent === 'codex') {
       fd ??= openSync(path, 'a');  // A new Codex only holds a rollout after its first message.
       record('task_started'); record('user_message', { message:cmd });
+      if (cmd === 'ok') appendFileSync(fd, JSON.stringify({
+        type:'response_item', payload:{ type:'message', role:'user', content:[{ type:'input_text', text:cmd }] },
+      }) + '\n');
     }
     if (settings) hook('UserPromptSubmit', { prompt: cmd, extra:{ agent_id:'nested' } });
     if (settings && cmd === 'quiet') {

@@ -103,6 +103,12 @@ Vimber looks for links in the attached terminal and, when available, recent visi
 
 ### Resume or stop
 
+Closing Vimber can leave the terminal running. A computer restart ends the terminal and any running turn. A card with a saved session ID can still reopen the conversation if the CLI supports it and the original record and project are available. Press `i` for the full terminal or `Shift Z` for the enlarged card. Check the last reply before asking the agent to continue.
+
+- Click **Saved chat** or press `⌘⇧U` to read the saved conversation, including while the terminal is starting. Press `i` to return to the same view. On the canvas, press Enter to read and Tab to switch sources when available.
+- `⌘U` opens terminal scrollback, which can be empty after a reboot. For resumed Codex sessions, Vimber requests inline output if the CLI supports it so earlier lines remain scrollable.
+- For built-in agents, the reader checks the last 16 MiB of the local log. If a question or reply is missing, it checks earlier blocks up to 128 MiB in total. It skips oversized records and shows up to 2 MiB of text. A previous snapshot is a preview and cannot restore a missing conversation.
+
 `:resume` reconnects the current card. `:resume all` targets exited, suspended or failed sessions in the current project. `:restart` or `⌘r` in the terminal asks before restarting the selected process with its saved conversation. `:stop` retains the card and draft. Check the scope before confirming `:kill` or `:shutdown`. Stop legacy automatic workflows from their own page. A completed turn reports CLI activity, not a verified outcome.
 
 ### Resources and motion

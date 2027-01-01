@@ -5,20 +5,20 @@
 #tabs:has([data-html-preview]) :is(.dim,.session-notes) {
   min-width:0; overflow:hidden; text-overflow:ellipsis;
 }
-#tabs [data-html-preview], .html-dock :is(header,.html-files) button {
+#tabs :is([data-html-preview],[data-conversation]), .html-dock :is(header,.html-files) button {
   display:inline-flex; align-items:center; justify-content:center; gap:7px;
   border:0; border-radius:5px; padding:6px; cursor:pointer;
   color:var(--fg); background:transparent; font:inherit;
 }
-#tabs [data-html-preview] {
+#tabs :is([data-html-preview],[data-conversation]) {
   flex:none; padding:2px 7px; color:var(--blue);
   background:color-mix(in srgb, var(--blue) 9%, transparent);
 }
-#tabs [data-html-preview] kbd { color:var(--dim); font:var(--ui-small) var(--mono) }
-#tabs [data-html-preview]:is(:hover,[aria-expanded=true]) {
+#tabs :is([data-html-preview],[data-conversation]) kbd { color:var(--dim); font:var(--ui-small) var(--mono) }
+#tabs :is([data-html-preview],[data-conversation]):is(:hover,[aria-expanded=true]) {
   background:var(--blue); color:var(--on-blue,var(--ink));
 }
-#tabs [data-html-preview]:is(:hover,[aria-expanded=true]) kbd { color:inherit }
+#tabs :is([data-html-preview],[data-conversation]):is(:hover,[aria-expanded=true]) kbd { color:inherit }
 #term .xterm.over-html, #term .xterm.over-html .xterm-screen { cursor:pointer }
 .html-link-mark { position:absolute; height:1px; background:var(--blue); pointer-events:none; z-index:8 }
 
@@ -72,6 +72,9 @@
   .html-dock { flex-basis:58%; min-height:0 }
   .html-shell { border-left:0; border-top:1px solid var(--line) }
 }
+@container session (max-width:850px) {
+  #tabs:has([data-conversation]) :is([data-html-preview],[data-conversation]) kbd { display:none }
+}
 @container session (max-width:710px) {
   #tabs:has([data-html-preview]) :is(.dim,.session-notes) { display:none }
   #tabs:has([data-html-preview]) { gap:4px }
@@ -79,5 +82,29 @@
   #tabs:has([data-html-preview]) .tab.on { max-width:30%; overflow:hidden; text-overflow:ellipsis }
 }
 @container session (max-width:540px) {
-  #tabs:has([data-html-preview]) .tab:not(.on), #tabs [data-html-preview] kbd { display:none }
+  #tabs:has([data-html-preview]) .tab:not(.on), #tabs :is([data-html-preview],[data-conversation]) kbd { display:none }
+}
+
+@container session (max-width:600px) {
+  #tabs:has([data-conversation]) :is(.zoom-status,[data-zoom] kbd,.tab:not(.on)) { display:none }
+}
+@container session (max-width:430px) {
+  #win.card-session #tabs:has([data-conversation]) { gap:3px; padding-inline:5px }
+  #tabs:has([data-conversation]) button { padding-inline:4px; gap:4px }
+  #tabs:has([data-conversation]) :is(.zoom-tool,.tab.on,.st) { display:none }
+}
+
+#restore:not(:empty) {
+  position:absolute; inset:0; z-index:2; overflow:hidden; pointer-events:none;
+  background:rgb(var(--panel)); color:var(--fg); padding:clamp(16px,4cqw,44px); line-height:1.65;
+}
+#terminal-panes:has(.html-dock) #restore { display:none }
+#restore .restore-status {
+  display:flex; align-items:center; gap:8px; font-size:1.1em; font-weight:700;
+  color:var(--blue); margin-bottom:5px;
+}
+#restore .restore-label { margin-top:24px; color:var(--dim); font-size:var(--ui-small) }
+#restore pre {
+  border-top:1px solid var(--line); margin:5px 0 0; padding-top:12px;
+  font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; opacity:.85;
 }

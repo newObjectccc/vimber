@@ -10,11 +10,31 @@ use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 use crate::{env, history, session_log::{Log, State}};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LaunchOptions {
+    pub standalone: bool,
+    pub inline: bool,
+}
+
+impl LaunchOptions {
+    fn from_help(help: &str) -> Self {
+        let supports = |flag| help.lines().any(|s| s.split_whitespace().next() == Some(flag));
+        Self { standalone: supports("--no-daemon"), inline: supports("--no-alt-screen") }
+    }
+
+    pub fn apply(self, argv: &mut Vec<String>, resume: bool) {
+        if self.standalone { argv.push("--no-daemon".into()); }
+        // After a reboot there is no tmux buffer to reconnect to. Let tmux
+        // retain the transcript replayed by Codex, including off-screen rows.
+        if resume && self.inline { argv.push("--no-alt-screen".into()); }
+    }
+}
+
 /// --no-daemon was added after the original CLI. Older CLIs are already
 /// standalone. A cold launcher can fail its first probe. Never cache a
 /// timeout as an old CLI: daemon-backed panes have no per-process rollout.
-pub fn standalone_supported(program: &Path) -> bool {
-    static SUPPORTED: std::sync::Mutex<Option<(PathBuf, bool)>> = std::sync::Mutex::new(None);
+pub fn launch_options(program: &Path) -> LaunchOptions {
+    static SUPPORTED: std::sync::Mutex<Option<(PathBuf, LaunchOptions)>> = std::sync::Mutex::new(None);
     let mut cache = SUPPORTED.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, supported)) = cache.as_ref().filter(|(p, _)| p == program) {
         return *supported;
@@ -25,11 +45,11 @@ pub fn standalone_supported(program: &Path) -> bool {
         let Some(bytes) = env::output(&mut cmd, timeout) else { continue };
         let help = String::from_utf8_lossy(&bytes);
         if help.trim().is_empty() { continue; }
-        let supported = help.lines().any(|s| s.split_whitespace().next() == Some("--no-daemon"));
+        let supported = LaunchOptions::from_help(&help);
         *cache = Some((program.to_owned(), supported));
         return supported;
     }
-    false
+    LaunchOptions::default()
 }
 
 pub(crate) fn executable_name(cmd: &str) -> bool {
@@ -193,6 +213,21 @@ mod tests {
     use serde_json::json;
     use std::io::Write;
     use std::fs::File;
+
+    #[test]
+    fn only_a_supported_resume_requests_scrollback() {
+        let flags = |help: &str, resume| {
+            let mut args = Vec::new();
+            LaunchOptions::from_help(help).apply(&mut args, resume);
+            args
+        };
+        let help = "  --no-daemon    Local process\n  --no-alt-screen\n";
+        assert_eq!(flags(help, true), ["--no-daemon", "--no-alt-screen"]);
+        assert_eq!(flags(help, false), ["--no-daemon"]);
+        assert_eq!(flags("--no-alt-screen  Inline", true), ["--no-alt-screen"]);
+        assert_eq!(flags("--no-daemon   See --no-alt-screen", true), ["--no-daemon"]);
+        assert!(flags("--no-alt-screen-extra", true).is_empty());
+    }
 
     #[test]
     fn npm_launcher_can_own_its_direct_child_but_not_a_nested_cli() {

@@ -806,7 +806,7 @@ function followingReply(c) {
   if (rt.mode === 'read') return reader.card === c && reader.follow && !reader.log && !reader.pending &&
     !reader.loading && !reader.query && !reader.finding && !!reader.text;
   return rt.mode === 'session' && rt.view.id === c.id && rt.view.tool === 'agent' &&
-    term.client !== null && !rt.copying.includes(term.target) && !term.preview?.guide();
+    !rt.view.resuming && term.client !== null && !rt.copying.includes(term.target) && !term.preview?.guide();
 }
 
 function acknowledgeVisible(c) {
@@ -891,13 +891,14 @@ function readList() {
   return reader.archived ? state.archive.filter(c => c.ws === state.ws) : order(inWs(state.ws));
 }
 
-function openReader(c, archived = false, log) {
+function openReader(c, archived = false, log, fromZoom = false) {
   if (!archived) {
     if (isCover(state,c)) groupOf(state,c).folded = false;
     goto(c);
   }
   Object.assign(rt, { mode: 'read', pane: 'canvas', toks: [], pop: '', msg: '', cmd: null });
   reader.open(c, snaps.get(c.id), archived, log, plugins.canvas.summary(c));
+  reader.fromZoom = fromZoom;
   markRead(c);
   render();
   if (reader.follow) reader.bottom();
@@ -937,10 +938,10 @@ function readKey(k) {
   rt.toks = [];
   if (k === 'i' || (k === 'e' && isConsensus(c))) {
     rt.pluginReturn = false;
-    const archived = reader.archived;
+    const { archived, fromZoom } = reader;
     reader.close();
     if (archived) kb.reopen(c.id);
-    return openSession(c.id);
+    return openSession(c.id, 'agent', null, fromZoom);
   }
   if (k === 'h' || k === 'l') {
     const list = readList();
@@ -952,7 +953,7 @@ function readKey(k) {
     }
     rt.msg = tr('Only one session in this list');
   } else if (k === 'Tab' && canReadLog(c)) {
-    openReader(c, reader.archived, !reader.log);
+    openReader(c, reader.archived, !reader.log, reader.fromZoom);
     return motion.changePage(0);
   } else if (scrolling || k === 'gg' || k === 'G') {
     const from = reader.body.scrollTop;
@@ -1026,6 +1027,11 @@ async function openSession(id, tool = 'agent', from = null, inCard = false) {
   state.lastView = { id, tool, inCard };
   const opened = rt.view;
   term.close();
+  const snap = snaps.get(id);
+  if (tool === 'agent' && !c.planned && canReadLog(c) && (!snap?.exists || snap.dead || !plain(snap.screen || '').trim())) {
+    // A previous snapshot is only a visual fallback. Do not write it into the PTY.
+    opened.resuming = restoreHtml(c);
+  }
   render(inCard ? 'zoom' : undefined);
   try {
     let target = `vc-${id}`;
@@ -1037,9 +1043,14 @@ async function openSession(id, tool = 'agent', from = null, inCard = false) {
     }
     if (rt.view !== opened) return;
     renderSessionStatus(id);
-    await term.open(target, tool, c.agent);
+    await term.open(target, tool, c.agent, opened.resuming ? () => {
+      if (rt.view !== opened) return;
+      opened.resuming = '';
+      setHtml($('restore'), '');
+      if (followingReply(c)) markRead(c);
+    } : undefined);
     if (rt.view !== opened) return;
-    if (tool === 'agent') markRead(c);
+    if (tool === 'agent' && !opened.resuming) markRead(c);
   } catch (err) {
     if (rt.view !== opened) return;
     closeSession();
@@ -1090,7 +1101,21 @@ function closeSession({ covered = false } = {}) {
   if (note) refresh().then(render);
 }
 
+function openSavedChat() {
+  if (rt.help || rt.view?.tool !== 'agent') return;
+  const { id, inCard } = rt.view;
+  const c = byId(id);
+  if (!canReadLog(c)) {
+    rt.msg = tr('No session history yet. Finish one turn first.');
+    return renderGuide();
+  }
+  // Detach the viewer only. Keep the underlying agent, including any pending start.
+  closeSession({ covered: true });
+  openReader(c, false, true, inCard);
+}
+
 $('tabs').addEventListener('click', e => {
+  if (e.target.closest('[data-conversation]')) return openSavedChat();
   if (!rt.help && rt.view?.tool === 'agent' && e.target.closest('[data-html-preview]')) {
     return term.preview?.toggle();
   }
@@ -2148,6 +2173,7 @@ function terminalAction(row) {
   const file = configFiles.find(f => f.id === row.id)?.file;
   if (file) return file === rt.view.file ? term.focus() : editConfig(file);
   if (row.id === 'terminal.newline') return term.send('\n');
+  if (row.id === 'terminal.conversation') return openSavedChat();
   if (row.id === 'terminal.html') return term.preview?.toggle();
   if (row.id === 'terminal.back') return closeSession();
   if (row.id === 'terminal.restart') {
@@ -2323,7 +2349,7 @@ addEventListener('keydown', e => {
        'help.search','helpFind.locate','helpFind.cancel','popup.close','app.help','app.hint','motion.apply','motion.cancel'].includes(id))
     heldOpener = e.code || e.key;
   if (e.repeat && (['confirm','picker','actions','settings','review','fork','loading','links','linkFind','theme','themeFind','motion'].includes(scope) && !/\.(?:down|up|pageDown|pageUp)$/.test(id)
-    || /^side\.(?:menu|sessions|filter|rename|copy|archive|stop|delete)$/.test(id) || /^(?:app\.|config\.|menu\.|agent\.|plugin\.|terminal\.(?:restart|html))/.test(id)))
+    || /^side\.(?:menu|sessions|filter|rename|copy|archive|stop|delete)$/.test(id) || /^(?:app\.|config\.|menu\.|agent\.|plugin\.|terminal\.(?:restart|html|conversation))/.test(id)))
     return take(e);
   // Leave Escape and movement to the foreground editor when a host dialog
   // declines the action, e.g. Vim Insert or a multiline follow-up prompt.
@@ -2784,6 +2810,21 @@ function renderWinbar() {
   setHtml($('winbar'), html);
 }
 
+function conversationButton(c) {
+  if (!canReadLog(c)) return '';
+  const key = shortcut('terminal.conversation', false, '');
+  const label = tr('Open saved conversation');
+  return `<button type="button" data-conversation aria-label="${label}" title="${label}${key ? ' · ' + esc(key) : ''}">
+    ${icon('clock', 14)}<span>${tr('Saved chat')}</span>${key ? `<kbd>${esc(key)}</kbd>` : ''}</button>`;
+}
+
+function restoreHtml(c) {
+  const snapshot = plain((c.preview || []).join('\n')).trim();
+  return `<div class="restore-status" role="status">${icon('sync', 16)} ${tr('Restoring conversation…')}</div>
+    <div>${tr('You can open the saved chat while the terminal starts.')}</div>` +
+    (snapshot ? `<div class="restore-label">${tr('Previous snapshot')}</div><pre>${esc(snapshot)}</pre>` : '');
+}
+
 function tabsHtml() {
   if (rt.view.tool === 'draft') {
     return `<span class="path">${tr('Neovim · Draft')}</span><span class="dim">${tr(':wq to update draft · :q! to discard unsaved edits')}</span><span class="spacer"></span><span class="tab">` + esc(shortcut('app.back')) + ` ${tr('Away')}</span>`;
@@ -2792,7 +2833,7 @@ function tabsHtml() {
     return fileTabs(rt.view);
   }
   const c = byId(rt.view.id), w = wsOf(c.ws);
-  const preview = rt.view.tool === 'agent' ? htmlButton(shortcut('terminal.html', false, ''), term.preview?.active) : '';
+  const preview = rt.view.tool === 'agent' ? conversationButton(c) + htmlButton(shortcut('terminal.html', false, ''), term.preview?.active) : '';
   if (rt.view.inCard) {
     const tool = rt.view.tool;
     const label = tool === 'agent' ? c.agent : tool === 'markdown' ? tr('Shared context · nvim') : tool;
@@ -2928,6 +2969,7 @@ function render(reason) {
   renderSide(navigating);
   if (!navigating && !state.sideHidden) resources.update(state, titleOf, statusOf, snaps);
   if (session) setHtml($('tabs'), tabsHtml());
+  setHtml($('restore'), session && rt.view.resuming || '');
   let zoomPanel, zoomFrame;
   if (reading) renderReader();
   else if (!full && !plugins.visible) {

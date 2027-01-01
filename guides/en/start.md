@@ -208,7 +208,9 @@ To review a result alongside the terminal, [open a local HTML report](keys.md#re
 
 Close and reopen Vimber. Select the same card and press `i`. Vimber keeps live sessions in its own tmux server. While the host and tmux are running, disconnecting the app leaves the terminal process running.
 
-An exited process is different. Vimber checks the saved session ID, project and available local history for supported CLIs. A resumed conversation cannot restore unsaved process state. Use `Enter` to inspect the preview before deciding to resume.
+After a computer restart, the original terminal and any running turn have ended. To resume a supported conversation, Vimber checks the saved session ID, project and local record. Select the card and press `i` for the full terminal or `Shift Z` for an enlarged card. Review the last reply before asking the agent to continue.
+
+Click **Saved chat** or press `⌘⇧U` to read recent messages, even while the terminal starts. Press `i` to return to the same view. From the canvas you can also press `Enter` to read, then `Tab` to switch sources when available. Terminal scrollback (`⌘U`) may be empty after a restart.
 
 <a id="upgrade"></a>
 
