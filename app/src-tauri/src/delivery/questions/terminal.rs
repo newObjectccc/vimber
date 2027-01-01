@@ -130,6 +130,30 @@ fn grok(p: &Pane, req: &Request, page: usize, picks: &[usize], text: Option<&str
     same_panel(&panel, &expected)
 }
 
+// Wait for the exact next state, never repeat a keystroke. A slow CLI
+// may still show the previous page or selection while it redraws.
+fn wait_for_panel<T>(
+    core: &Core,
+    item: &Item,
+    req: &Request,
+    inspect: impl Fn(&Pane) -> Option<T>,
+) -> Result<(Pane, T), DeliveryError> {
+    let started = std::time::Instant::now();
+    loop {
+        let p = read(core, item)?;
+        if let Some(value) = inspect(&p) {
+            if log::request(core, item, &p).is_none_or(|r| r.form.token != req.form.token) {
+                return Err(changed().into());
+            }
+            return Ok((p, value));
+        }
+        if started.elapsed() >= Duration::from_millis(530) {
+            return Err(changed().into());
+        }
+        thread::sleep(Duration::from_millis(42));
+    }
+}
+
 fn send_grok(
     core: &Core,
     item: &Item,
@@ -138,20 +162,16 @@ fn send_grok(
 ) -> Result<(), DeliveryError> {
     for (page, a) in sent.iter().enumerate() {
         let verified = |picks: &[usize], text: Option<&str>| -> Result<Pane, DeliveryError> {
-            let p = read(core, item)?;
-            if !grok(&p, req, page, picks, text)
-                || log::request(core, item, &p).is_none_or(|r| r.form.token != req.form.token)
-            {
-                return Err(changed().into());
-            }
-            Ok(p)
+            wait_for_panel(core, item, req, |p| {
+                grok(p, req, page, picks, text).then_some(())
+            })
+            .map(|(p, _)| p)
         };
         if a.picks.is_empty() {
             let p = verified(&[], None)?;
             key(core, &p, "z", 1)?;
             let r = recipient(item, a.text.clone());
             stage(core, &r, &p.pane, || verified(&[], Some("")).is_ok())?;
-            thread::sleep(Duration::from_millis(165));
             let p = verified(&[], Some(&a.text)).map_err(|_| uncertain())?;
             key(core, &p, "Enter", 1)?;
         } else {
@@ -353,7 +373,7 @@ fn key(core: &Core, p: &Pane, key: &str, repeat: usize) -> Result<(), DeliveryEr
     core.tmux
         .run(&["send-keys", "-t", &p.pane, "-N", &repeat.to_string(), key])
         .map_err(|_| uncertain())?;
-    thread::sleep(Duration::from_millis(95));
+    thread::sleep(Duration::from_millis(42));
     Ok(())
 }
 
@@ -363,16 +383,17 @@ fn check(
     req: &Request,
     page: usize,
     text: Option<&str>,
+    expected: Option<(usize, bool)>,
 ) -> Result<(Pane, usize), DeliveryError> {
-    let p = read(core, item)?;
-    let selected = editor(&p, req, page, text).ok_or(changed())?;
-    if text.is_none() && !untouched(core, &p, req) {
-        return Err(changed().into());
-    }
-    if log::request(core, item, &p).is_none_or(|r| r.form.token != req.form.token) {
-        return Err(changed().into());
-    }
-    Ok((p, selected))
+    wait_for_panel(core, item, req, |p| {
+        let selected = editor(p, req, page, text)?;
+        if expected.is_some_and(|pair| pair != (selected, p.hidden_cursor))
+            || text.is_none() && !untouched(core, p, req)
+        {
+            return None;
+        }
+        Some(selected)
+    })
 }
 
 fn paste(
@@ -385,17 +406,11 @@ fn paste(
 ) -> Result<(), DeliveryError> {
     let r = recipient(item, value.into());
     super::super::valid(&r)?;
-    let (p, idx) = check(core, item, req, page, None)?;
-    if idx != desired || p.hidden_cursor {
-        return Err(changed().into());
-    }
+    let empty = || check(core, item, req, page, None, Some((desired, false)));
+    let (p, _) = empty()?;
     stage(core, &r, &p.pane, || {
-        check(core, item, req, page, None).is_ok_and(|(now, i)| {
-            i == desired && !now.hidden_cursor && now.x == p.x && now.y == p.y
-        })
-    })?;
-    thread::sleep(Duration::from_millis(165));
-    Ok(())
+        empty().is_ok_and(|(now, _)| now.x == p.x && now.y == p.y)
+    })
 }
 
 pub(super) fn send(
@@ -417,7 +432,7 @@ pub(super) fn send(
         key(core, &p, "S-Left", 1)?;
     }
     for (page, a) in answers.iter().enumerate() {
-        let (p, idx) = check(core, item, req, page, None)?;
+        let (p, idx) = check(core, item, req, page, None, None)?;
         let desired = a
             .picks
             .first()
@@ -434,24 +449,19 @@ pub(super) fn send(
         let text = (!a.text.is_empty()).then_some(a.text.as_str());
         if let Some(value) = text {
             if matches!(req.target, Target::Sync(_)) {
-                let (p, idx) = check(core, item, req, page, None)?;
-                if idx != desired || !p.hidden_cursor {
-                    return Err(changed().into());
-                }
+                let (p, _) = check(core, item, req, page, None, Some((desired, true)))?;
                 key(core, &p, "Tab", 1)?;
             }
             paste(core, item, req, page, desired, value)?;
         }
-        let (ready, idx) = check(core, item, req, page, text).map_err(|_| {
-            if text.is_some() {
-                uncertain()
-            } else {
-                changed().into()
-            }
-        })?;
-        if idx != desired || ready.hidden_cursor == text.is_some() {
-            return Err(changed().into());
-        }
+        let (ready, _) = check(core, item, req, page, text, Some((desired, text.is_none())))
+            .map_err(|_| {
+                if text.is_some() {
+                    uncertain()
+                } else {
+                    changed().into()
+                }
+            })?;
         key(core, &ready, "Enter", 1)?;
     }
     req.confirm(core, item, values, answers)

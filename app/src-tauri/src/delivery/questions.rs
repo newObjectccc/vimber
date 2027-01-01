@@ -291,6 +291,17 @@ fn recipient(item: &Item, text: String) -> Recipient {
 }
 
 fn read(core: &Core, item: &Item) -> Result<Pane, String> {
+    // A redraw can straddle the two tmux metadata reads. Take a new
+    // snapshot from scratch; no action is retried or taken on a torn read.
+    let mut pane = read_once(core, item);
+    if pane.is_err() && matches!(item.agent.as_str(), "codex" | "grok") {
+        thread::sleep(Duration::from_millis(42));
+        pane = read_once(core, item);
+    }
+    pane
+}
+
+fn read_once(core: &Core, item: &Item) -> Result<Pane, String> {
     if !matches!(item.agent.as_str(), "codex" | "grok") {
         return Err(changed().into());
     }

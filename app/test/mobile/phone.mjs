@@ -278,7 +278,7 @@ async function run(rect) {
       assert(client.answer(form.token, rows));
       assert(!client.answer(form.token, rows));
       await until(() => !current().pending, 'question acknowledgement');
-      assert(!current().questionError, JSON.stringify(current().questionError));
+      assert(!current().questionError, current().questionError?.message || 'answer unavailable');
       assert(!client.answer(form.token, rows));
       assert.equal(current().drafts[id], '未发送的草稿');
       console.error('PASS phone answered', form.questions.map(q => q.title), 'without approval or draft loss');

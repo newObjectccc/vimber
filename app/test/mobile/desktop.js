@@ -116,7 +116,7 @@ async function run() {
     .includes('.phone-verified');
   while (!(await verified())) {
     assert(Date.now() < deadline, 'phone did not verify the last reply');
-    if ((config.features || config.turns) && Date.now() % 2500 < 180) await log('waiting for mobile checks');
+    if ((config.features || config.turns || config.questions) && Date.now() % 2500 < 180) await log('waiting for mobile checks');
     await wait(150);
   }
   assert(state.cards.every((c, i) => c.sid === saved[i]), 'session ID changed');
