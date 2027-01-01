@@ -22,3 +22,13 @@
   .pictureTools { padding-block:2px; }
   .pagePhoto .pageHead { padding-block:0; }
 }
+
+.pagePhoto .loadOriginal, .pictureTransfer button {
+  flex:none; padding:0 11px; min-height:40px; border-radius:20px; background:#27282e; color:#e3e7ff;
+  font-weight:550; font-size:.82rem;
+}
+.pictureTransfer {
+  display:flex; align-items:center; justify-content:center; gap:10px; flex:none;
+  padding:5px 14px; font-size:.82rem; line-height:1.4; font-variant-numeric:tabular-nums; color:#e3e7ff;
+}
+.pictureTransfer progress { min-width:30px; width:35%; height:5px; accent-color:#adc0ff; }

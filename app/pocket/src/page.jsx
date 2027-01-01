@@ -1,8 +1,9 @@
 /** @jsxImportSource preact */
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { ChevronLeft, FileText, LoaderCircle, Monitor, RotateCw } from 'lucide-preact';
+import { ChevronLeft, FileText, Film, LoaderCircle, Monitor, RotateCw } from 'lucide-preact';
 import { feedback, tr } from './i18n.js';
 import { readablePath } from './markdown.js';
+import { fileSize } from '../../src/mobile/attachments.js';
 import { pageName } from './pages.js';
 import { Sheet } from './sheet.jsx';
 import { PictureViewer } from './picture.jsx';
@@ -13,6 +14,13 @@ export function PageHelp({ s, close, file, client }) {
   const needsPort = file?.port != null && file.port !== s.permissions.htmlPort;
   const ready = s.network === 'online' && !!s.revision && canPreview(s.permissions, file) &&
     previewFiles(s.messages).some(p => p.key === file.key);
+  if (file?.video) return <Sheet title={tr('Video preview')} close={close}>
+    <p>{s.network !== 'online' ? tr('Disconnected. Keep your Mac awake with Vimber open.') :
+      s.permissions.videos === undefined ? tr('Update Vimber on your Mac to play local videos.') :
+      !s.permissions.videos ? tr('On your Mac, open Mobile → this device → Permissions and turn on “Preview conversation videos”. No need to pair again.') :
+      ready ? tr('Permission granted. Play this video from your Mac?') : tr('Reopen the video from the conversation.')}</p>
+    {ready && <button class="primary" onClick={() => { close(); client.preview(file); }}>{tr('Play video')}</button>}
+  </Sheet>;
   if (file?.picture) return <Sheet title={tr('Image preview')} close={close}>
     <p>{file.attachment && !/\.(?:png|webp|gif|jpe?g)$/i.test(file.link) ?
       tr('This attachment was sent. Pocket can reopen PNG, JPEG, WebP and GIF images from your Mac.') :
@@ -40,7 +48,7 @@ export function PageHelp({ s, close, file, client }) {
 // Always install the policy before adding any untrusted markup. Only Pocket
 // can access this frame's DOM. The sandbox never grants script execution.
 const shell = '<!doctype html><html><head>' +
-  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:; base-uri \'none\'; form-action \'none\'">' +
+  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; font-src data:; base-uri \'none\'; form-action \'none\'">' +
   '<meta name="referrer" content="no-referrer">' +
   '<style>html{color-scheme:light;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}body{font:16px/1.55 system-ui,sans-serif}' +
   'img,svg{max-width:100%}img{height:auto;cursor:zoom-in}pre{overflow:auto}a[data-vimber-anchor],a[data-vimber-photo]{cursor:pointer;text-decoration:underline}' +
@@ -138,7 +146,7 @@ function PageFrame({ page, openImage, back, title }) {
       if (el.dataset.vimberAnchor) return jump(doc, el.dataset.vimberAnchor);
       const img = el.localName === 'img' ? el : el.querySelector('img');
       const photo = latest.current[Number(el.dataset.vimberPhoto) - 1] || img?.getAttribute('src');
-      if (photo?.startsWith('data:image/')) openImage(photo);
+      if (photo && (photo.startsWith('data:image/') || latest.current.includes(photo))) openImage(photo);
     }
     const unbind = bindActions(doc, activate, back);
     jump(doc, page.file.link.match(/#.*/)?.[0]);
@@ -171,6 +179,38 @@ function PageFrame({ page, openImage, back, title }) {
     }}/>;
 }
 
+function Video({ page, retry }) {
+  const [broken, setBroken] = useState(false);
+  const [waiting, setWaiting] = useState(true);
+  const ref = useRef();
+  useLayoutEffect(() => {
+    const player = ref.current;
+    if (!player) return;
+    return () => {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    };
+  }, [page.url]);
+  if (broken || page.error) return <div class="placeholder" role="alert">
+    <Film size={32}/><b>{tr('Video unavailable')}</b>
+    <p>{feedback(page.error) || tr('Can’t play this format on this device. Try an MP4 with H.264 video and AAC audio.')}</p>
+    <button class="soft" onClick={retry}>{tr('Retry')}</button>
+  </div>;
+  if (!page.url) return <div class="placeholder" role="status">
+    <LoaderCircle class="spin"/>{tr('Opening from Mac…')}
+    {!!page.size && <><progress max={page.size} value={page.received}/>{fileSize(page.received)} / {fileSize(page.size)}</>}
+  </div>;
+  return <div class="videoStage">
+    <video playsInline controls preload="metadata" ref={ref} src={page.url} aria-label={pageName(page.file.link)}
+      controlsList="nodownload noremoteplayback" disablePictureInPicture disableRemotePlayback
+      onLoadedData={() => setWaiting(false)} onCanPlay={() => setWaiting(false)} onPlaying={() => setWaiting(false)}
+      onWaiting={() => setWaiting(true)} onSeeking={() => setWaiting(true)} onSeeked={() => setWaiting(false)}
+      onError={() => setBroken(true)}/>
+    {waiting && <div class="videoWaiting" role="status"><LoaderCircle size={18} class="spin"/>{tr('Buffering…')}</div>}
+  </div>;
+}
+
 export function PageViewer({ page, client, name, back }) {
   const ref = useRef();
   const [title, setTitle] = useState(pageName(page.file.link));
@@ -188,17 +228,18 @@ export function PageViewer({ page, client, name, back }) {
     return () => { back.current = null; };
   });
   const loading = page.stage === 'receiving';
-  return <dialog ref={ref} class="pageViewer" aria-label={tr('HTML preview')}
+  return <dialog ref={ref} class="pageViewer" aria-label={page.file.video ? tr('Video preview') : tr('HTML preview')}
     onCancel={e => { e.preventDefault(); dismiss(); }}>
     <header class="pageHead">
       <button class="icon" aria-label={tr('Back to conversation')} onClick={close}><ChevronLeft size={24}/></button>
       <div><h2 dir="auto">{title}</h2><small><Monitor size={13}/><bdi>{name}{page.file.port ? ':' + page.file.port : ''}</bdi>
-        <span>· {tr('Read-only preview')}</span></small></div>
+        <span>· {page.file.video ? page.size ? fileSize(page.size) : tr('Video preview') : tr('Read-only preview')}</span></small></div>
       <button class="icon" aria-label={tr('Reload from Mac')} onClick={reload}><RotateCw size={19}/></button>
     </header>
-    {page.html ? <PageFrame page={page} title={setTitle} openImage={setPhoto} back={back}/> :
+    {page.file.video ? <Video page={page} retry={reload}/> : page.html ? <PageFrame page={page} title={setTitle} openImage={setPhoto} back={back}/> :
       <div class="placeholder" role="status">
-        {loading ? <><LoaderCircle class="spin"/>{tr('Opening from Mac…')}</> :
+        {loading ? <><LoaderCircle class="spin"/>{tr('Opening from Mac…')}
+          {!!page.size && <><progress max={page.size} value={page.received}/>{fileSize(page.received)} / {fileSize(page.size)}</>}</> :
           <><FileText/><b>{tr('Page unavailable')}</b><p>{feedback(page.error)}</p>
             <button class="soft" onClick={reload}>{tr('Retry')}</button></>}
       </div>}

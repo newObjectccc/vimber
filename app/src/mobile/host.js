@@ -4,7 +4,7 @@ import { hasUnread, replyCompletedAt } from '../replies.js';
 import { link } from './link.js';
 import { conversationTag, newId, validHostKey } from './wire.js';
 import { streamingText, streamChange } from './live.js';
-import { access } from './settings.js';
+import { access, sameMediaRoots } from './settings.js';
 import { availableAgents, blocked, manageCard, sharedCards, startCard, version } from './cards.js';
 import { liveMessages, turnActions } from './turn-actions.js';
 import { workingTurns } from './turns.js';
@@ -133,7 +133,7 @@ export function host(context, config, changed, dial = link) {
     };
     const list = cards(session).sort((a, b) => activity(b) - activity(a));
     const archive = sharedCards(context, session.device, true);
-    const data = { type: 'list', name: config.name, permissions, uploadLimits, features: 3, turnControls: 1, ...catalog, folderGrant: session.folderGrant,
+    const data = { type: 'list', name: config.name, permissions, uploadLimits, features: 3, turnControls: 1, ...catalog, folderGrant: session.folderGrant, mediaGrant: session.mediaGrant,
       agents: permissions.manage && state.workspaces.some(w => w.path === scope) ? availableAgents(context) : [],
       cards: list, total: list.length, archived: archive, archivedTotal: archive.length };
     const view = sessionWindow(data, session, tag, describe);
@@ -332,7 +332,7 @@ export function host(context, config, changed, dial = link) {
       if (s.page?.op === op) pages.cancel(s);
       return;
     }
-    if (type === 'previewHtml') {
+    if (type === 'previewHtml' || type === 'previewVideo') {
       try { await pages.read(s, message); }
       catch (err) { fail(err); }
       return;
@@ -475,7 +475,7 @@ export function host(context, config, changed, dial = link) {
 
   function add(device) {
     if (connections.has(device.room)) return;
-    const s = { device, grant: device, folderGrant: device.projectRoot ? newId() : undefined,
+    const s = { device, grant: device, mediaGrant: device.mediaRoots ? newId() : undefined, folderGrant: device.projectRoot ? newId() : undefined,
       projectIds: new Map(), seen: new Map(), selection: null };
     connections.set(device.room, s);
     s.conn = dial({ ...device, relay: config.relay, hostKey: config.hostKey, local: context.local,
@@ -511,6 +511,10 @@ export function host(context, config, changed, dial = link) {
     const s = connections.get(device.room);
     if (!s || s.grant.scope !== device.scope) return;
     uploads.cancel(s);
+    if (!sameMediaRoots(s.grant.mediaRoots, device.mediaRoots)) {
+      s.mediaGrant = device.mediaRoots ? newId() : undefined;
+      if (s.page?.media) pages.cancel(s);
+    }
     if (s.page && !canPreview(access(device), s.selection?.pages?.get(s.page.key))) pages.cancel(s);
     if (!access(device).download) {
       apks.cancel(s);

@@ -10,13 +10,16 @@ use std::sync::LazyLock;
 
 const MIB: usize = 1024 * 1024;
 const MAX_IMAGES: usize = 64;
-const IMAGE_BUDGET: usize = 24 * MIB;
+pub(super) const MAX_PICTURE: usize = 48 * MIB;
+const IMAGE_BUDGET: usize = 64 * MIB;
+const MAX_DOCUMENT: usize = 36 * MIB; // allow for added markup and CSS
 
 pub(super) struct Document {
     pub bytes: Vec<u8>,
     pub mime: &'static str,
     pub assets: Vec<(PathBuf, &'static str)>,
     pub partial: bool,
+    pub original_size: Option<usize>,
     remaining: usize,
     source: Source,
 }
@@ -46,7 +49,7 @@ fn valid_picture(mime: &str, data: &[u8]) -> bool {
     ) && imagesize::blob_size(data).is_ok_and(|s| {
         (1..=16384).contains(&s.width)
             && (1..=16384).contains(&s.height)
-            && s.width * s.height <= 24_000_000
+            && s.width * s.height <= 50_000_000
     })
 }
 
@@ -54,7 +57,7 @@ impl Document {
     // A standalone image uses the same ordered stream, with a single binary
     // part. It must never be interpreted as HTML or as an active SVG document.
     pub(super) fn picture(bytes: Vec<u8>, mime: &'static str) -> Option<Self> {
-        if bytes.len() > 16 * MIB || mime == "image/svg+xml" || !valid_picture(mime, &bytes) {
+        if bytes.len() > MAX_PICTURE || mime == "image/svg+xml" || !valid_picture(mime, &bytes) {
             return None;
         }
         Some(Self {
@@ -62,6 +65,7 @@ impl Document {
             mime,
             assets: Vec::new(),
             partial: false,
+            original_size: None,
             remaining: 0,
             source: Source::File,
         })
@@ -87,7 +91,7 @@ impl Document {
         let data = (self.remaining > 0)
             .then(|| {
                 self.source
-                    .read(path, mime, self.remaining.min(16 * MIB) as u64)
+                    .read(path, mime, self.remaining.min(MAX_PICTURE) as u64)
             })
             .flatten()
             .unwrap_or_default();
@@ -130,12 +134,18 @@ pub(super) fn build(origin: Source, root: &Path, bytes: &[u8]) -> Result<Documen
     if source.trim().is_empty() {
         return Err(unavailable());
     }
+    // A multi-megabyte report often contains a few large data URLs. Bound
+    // dense markup separately before constructing the much larger DOM.
+    if source.bytes().filter(|b| *b == b'<').take(300_001).count() > 300_000 {
+        return Err(too_large());
+    }
     let dom = Html::from(source);
     let mut page = Document {
         bytes: vec![],
         mime: "text/html",
         assets: vec![],
         partial: false,
+        original_size: None,
         remaining: IMAGE_BUDGET,
         source: origin,
     };
@@ -236,7 +246,7 @@ pub(super) fn build(origin: Source, root: &Path, bytes: &[u8]) -> Result<Documen
         }
     }
     let html = dom.html();
-    if html.len() > 4 * MIB {
+    if html.len() > MAX_DOCUMENT {
         return Err(too_large());
     }
     page.bytes = html.as_bytes().to_vec();

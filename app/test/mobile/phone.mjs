@@ -93,8 +93,8 @@ async function checkPreview(agent, id) {
   assert.match(view.html, /手机预览/);
   assert.match(view.html, /color:seagreen/);
   assert.doesNotMatch(view.html, /no_script|<script/);
-  assert.equal(view.images[0], 'data:image/png;base64,' +
-    readFileSync(join(project, '.report/example/icon.png')).toString('base64'));
+  assert.deepEqual(Buffer.from(await (await fetch(view.images[0])).arrayBuffer()),
+    readFileSync(join(project, '.report/example/icon.png')));
   client.closePreview();
   assert.equal(current().page, null);
   assert.equal(current().id, id);
@@ -147,7 +147,7 @@ async function manage(agent) {
     const page = current().page;
     assert.equal(page.stage, 'ready', page.error);
     assert(page.file.picture && !page.html);
-    assert.equal(page.images[0], 'data:image/png;base64,' + bytes.toString('base64'));
+    assert.deepEqual(Buffer.from(await (await fetch(page.images[0])).arrayBuffer()), bytes);
     client.closePreview();
     assert.equal(current().drafts[id], 'Keep my draft');
     client.draft('');

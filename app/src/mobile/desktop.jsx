@@ -7,7 +7,7 @@ import { Smartphone, X, ShieldCheck, Copy, Check, Plus, ChevronLeft, ScanLine, M
 import { desktopRequest, endpoint, invitation, newId, validHostKey } from './wire.js';
 import { link } from './link.js';
 import { host, sharedCards } from './host.js';
-import { access, emptySettings, readSettings, validHtmlPort, validProjectRoot } from './settings.js';
+import { access, emptySettings, readSettings, validHtmlPort, validMediaRoot, validProjectRoot } from './settings.js';
 import './desktop.css';
 
 // These legacy device identifiers are validated verbatim by the v1 peer.
@@ -55,7 +55,19 @@ async function grantsForSave(ctx, value) {
   const port = value.html && value.htmlPort ? Number(value.htmlPort) : undefined;
   if (port !== undefined && (!validHtmlPort(port) || String(port) !== String(value.htmlPort)))
     throw Error(tr('Enter a preview port from 1024 to 65535 or leave it blank.'));
-  value = { ...value, htmlPort: port };
+  let mediaRoots;
+  if ((value.images || value.videos) && value.mediaRoots?.length) {
+    const home = await ctx.invoke('resolve_dir', { input: '~' });
+    mediaRoots = [];
+    for (const folder of value.mediaRoots) {
+      if (!folder.trim()) throw Error(tr('Choose a media folder first.'));
+      const path = await ctx.invoke('resolve_dir', { input: folder.trim() });
+      if (!validMediaRoot(path) || path === home || home.startsWith(path + '/'))
+        throw Error(tr('Choose a specific, non-hidden folder, such as Movies.'));
+      if (!mediaRoots.includes(path)) mediaRoots.push(path);
+    }
+  }
+  value = { ...value, htmlPort: port, mediaRoots };
   if (value.projectRoot === undefined) return value;
   const input = value.projectRoot.trim();
   if (!input) throw Error(tr('Choose a folder for adding projects first'));
@@ -67,10 +79,15 @@ async function grantsForSave(ctx, value) {
 function Grants({ ctx, value, change }) {
   const [error, setError] = useState('');
   const enabled = value.projectRoot !== undefined;
-  async function choose() {
+  const folders = value.mediaRoots || [];
+  const editFolder = (i, path) => change({ ...value, mediaRoots: folders.map((v, n) => i === n ? path : v) });
+  async function choose(index) {
     try {
       const path = await ctx.invoke('choose_project');
-      if (path) change({ ...value, projectRoot: path });
+      if (path) {
+        if (index === undefined) change({ ...value, projectRoot: path });
+        else editFolder(index, path);
+      }
       setError('');
     } catch { setError(tr('Can’t open the picker. Type the folder path instead.')); }
   }
@@ -89,6 +106,29 @@ function Grants({ ctx, value, change }) {
     {value.erase && <small>{tr('Deletion stops related processes and removes the card and draft. CLI history is kept.')}</small>}
     {flag('images', tr('Preview conversation images'))}
     {value.images && <small>{tr('This device can open sent images and pictures linked in final replies within the shared project. Images are fetched on request.')}</small>}
+    {flag('videos', tr('Preview conversation videos'))}
+    {value.videos && <small>{tr('Stream MP4, M4V, MOV or WebM links in final replies. Playback depends on the device codec.')}</small>}
+    {(value.images || value.videos) && <>
+      <label class="check"><input type="checkbox" checked={folders.length > 0}
+        onChange={e => change({ ...value, mediaRoots: e.currentTarget.checked ? [''] : undefined })}/>
+        {tr('Allow media links outside the project')}</label>
+      {folders.length > 0 && <>
+        <small>{tr('Shared sessions can open linked pictures and videos in these folders and subfolders. The phone cannot browse them.')}</small>
+        {folders.map((folder, i) => <div key={i}>
+          <div class="project-access">
+            <input aria-label={i ? tr('Extra media folder {0}', i + 1) : tr('Extra media folder')}
+              placeholder={tr('For example ~/Movies')} value={folder} title={folder}
+              spellCheck={false} autoComplete="off" onInput={e => editFolder(i, e.currentTarget.value)}/>
+            <button type="button" onClick={() => choose(i)}>{tr('Choose folder')}</button>
+            <button type="button" aria-label={tr('Remove folder {0}', i + 1)} title={tr('Remove folder {0}', i + 1)}
+              onClick={() => change({ ...value, mediaRoots: folders.filter((_, n) => i !== n) })}><X size={17}/></button>
+          </div>
+          {folder.length > 24 && <small class="project-location" dir="ltr">{folder}</small>}
+        </div>)}
+        <button class="link" type="button" onClick={() => change({ ...value, mediaRoots: [...folders, ''] })}>
+          <Plus size={15}/>{tr('Add another folder')}</button>
+      </>}
+    </>}
     {flag('html', tr('Preview HTML from agent replies'))}
     {value.html && <>
       <small>{tr('Read-only pages, styles and images inside the shared project. Content is sent when you open a link on this device.')}</small>
@@ -104,19 +144,19 @@ function Grants({ ctx, value, change }) {
       <div class="project-access">
         <input aria-label={tr('Folder for new projects')} placeholder={tr('For example ~/Projects')} value={value.projectRoot} title={value.projectRoot}
           spellCheck={false} autoComplete="off" onInput={e => change({ ...value, projectRoot: e.currentTarget.value })}/>
-        <button type="button" onClick={choose}>{tr('Choose folder')}</button>
+        <button type="button" onClick={() => choose()}>{tr('Choose folder')}</button>
       </div>
       {value.projectRoot.length > 24 && <small class="project-location" dir="ltr">{value.projectRoot}</small>}
       <small>{tr('This device can browse the folder and its regular subfolders to add or switch projects. These permissions also apply to existing and new sessions in those projects.')}</small>
-      {error && <p role="alert">{error}</p>}
     </>}
+    {error && <p role="alert">{error}</p>}
     {flag('interrupt', tr('Stop replies and send immediately'), value.reply)}
     {value.reply && <small>{tr('Allow live input and interruptions on this device. Queuing only needs reply access.')}</small>}
   </div>;
 }
 
 function DeviceSettings({ api, device, cancel, done }) {
-  const [permissions, set] = useState(() => ({ ...access(device), projectRoot: device.projectRoot }));
+  const [permissions, set] = useState(() => ({ ...access(device), projectRoot: device.projectRoot, mediaRoots: device.mediaRoots }));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   async function save() {
@@ -274,7 +314,8 @@ function Panel({ api, dialog }) {
         const state = hub.connections.get(d.room)?.conn.status;
         return <div class="device" key={d.room}><Smartphone size={20}/>
           <div><b>{deviceLabel(d.name)}</b> <span class={state}>{labels[state] || tr('Not connected')}</span>
-            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? tr('Can reply') : tr('Read only')}{d.interrupt ? ` ${tr('· Interrupt')}` : ''}{d.approve ? ` ${tr('· Approve')}` : ''}{d.upload ? ` ${tr('· Upload')}` : ''}{d.download ? ` ${tr('· APK download')}` : ''}{d.images ? ` ${tr('· Images')}` : ''}{d.html ? ' · HTML' : ''}{d.htmlPort ? ' · localhost:' + d.htmlPort : ''}{d.manage ? ` ${tr('· Manage')}` : ''}{d.erase ? ` ${tr('· Delete')}` : ''}</p>
+            <p>{nameOf(ctx.state, d.scope)} · {d.reply ? tr('Can reply') : tr('Read only')}{d.interrupt ? ` ${tr('· Interrupt')}` : ''}{d.approve ? ` ${tr('· Approve')}` : ''}{d.upload ? ` ${tr('· Upload')}` : ''}{d.download ? ` ${tr('· APK download')}` : ''}{d.images ? ` ${tr('· Images')}` : ''}{d.videos ? ' · ' + tr('Videos') : ''}{d.html ? ' · HTML' : ''}{d.htmlPort ? ' · localhost:' + d.htmlPort : ''}{d.manage ? ` ${tr('· Manage')}` : ''}{d.erase ? ` ${tr('· Delete')}` : ''}</p>
+            {d.mediaRoots?.map(folder => <p key={folder}>{tr('Extra media folder')} · {ctx.tilde(folder)}</p>)}
             {d.projectRoot && <p>{`${tr('Can add projects ·')} `}{ctx.tilde(d.projectRoot)}</p>}
           </div>
           {removing === d.room ? <><button onClick={() => setRemoving(null)}>{tr('Cancel')}</button><button class="danger" onClick={() => revoke(d)}>{tr('Confirm revocation')}</button></> :

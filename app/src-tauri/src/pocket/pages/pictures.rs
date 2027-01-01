@@ -1,15 +1,13 @@
 //! Only display original attachments and supported pictures linked by visible
 //! final replies. The phone never supplies a filename, log offset or URL.
-use super::{changed, digest, document::Document, links, text, Messages};
+use super::{changed, digest, document::Document, media, text, Messages};
 use crate::{preview, reader};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use regex::bytes::Regex;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
-const MAX: usize = 16 * 1024 * 1024;
+use super::document::MAX_PICTURE as MAX;
 const FORMATS: [(&str, &str); 4] = [
     ("png", "image/png"),
     ("jpg", "image/jpeg"),
@@ -17,7 +15,7 @@ const FORMATS: [(&str, &str); 4] = [
     ("gif", "image/gif"),
 ];
 
-fn mime(path: &Path) -> Option<&'static str> {
+pub(super) fn mime(path: &Path) -> Option<&'static str> {
     let ext = path.extension()?.to_str()?;
     if ext.eq_ignore_ascii_case("jpeg") {
         return Some("image/jpeg");
@@ -30,32 +28,9 @@ fn mime(path: &Path) -> Option<&'static str> {
 
 fn unavailable() -> &'static str {
     text(
-        "Check that the file is still in the shared project or sent attachments. Use PNG, JPEG, WebP or GIF up to 16 MiB and 24 MP.",
-        "请确认图片仍在共享项目或已发送的附件中，格式为 PNG、JPEG、WebP 或 GIF，且不超过 16 MiB 和 2400 万像素。",
+        "Check the project, allowed media folder or sent attachments. Use PNG, JPEG, WebP or GIF up to 48 MiB and 50 MP.",
+        "请确认图片仍在共享项目、已授权的媒体文件夹或已发送的附件中，格式为 PNG、JPEG、WebP 或 GIF，且不超过 48 MiB 和 5000 万像素。",
     )
-}
-
-pub(in crate::pocket) fn offers(body: &str, budget: &mut usize) -> Vec<Value> {
-    static PICTURE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i-u)\.(?:jpe?g|png|webp|gif)\b").unwrap());
-    let mut result = vec![];
-    if *budget > 0 {
-        links::visit_matching(body, &PICTURE, |_, link| {
-            let path = link.split(['?', '#']).next().unwrap_or_default();
-            if link.len() <= 4096
-                && !path.starts_with("//")
-                && (!path.contains(':') || path.starts_with("file:///"))
-                && mime(Path::new(path)).is_some()
-                && !result.iter().any(|p: &Value| p["link"] == link)
-            {
-                result
-                    .push(json!({"link":link,"key":digest(format!("picture:{link}").as_bytes())}));
-                *budget -= 1;
-            }
-            *budget > 0
-        });
-    }
-    result
 }
 
 // Codex can retain just the clipboard marker after the actual image has
@@ -212,26 +187,6 @@ impl Catalog {
     }
 }
 
-fn project_path(cwd: &Path, home: &Path, link: &str) -> Option<PathBuf> {
-    cwd.parent()?;
-    let file = link.split(['?', '#']).next()?;
-    let path = if let Some(rest) = file.strip_prefix("file://") {
-        if !rest.starts_with('/') {
-            return None;
-        }
-        preview::local_path(rest)?
-    } else if let Some(rest) = file.strip_prefix("~/") {
-        home.join(preview::local_path(rest)?)
-    } else {
-        cwd.join(preview::local_path(file)?)
-    };
-    let rel = path.strip_prefix(cwd).ok()?;
-    // Allow only the standard report folder at the project root. Reject
-    // traversal, hidden directories, symlinks and hard links on every tap.
-    let content = rel.strip_prefix(".report").unwrap_or(rel);
-    preview::html::plain(content).then_some(path)
-}
-
 fn read(path: &Path) -> Option<Document> {
     let mime = mime(path)?;
     Document::picture(preview::read_local(path, MAX as u64)?, mime)
@@ -242,6 +197,7 @@ pub(super) fn resolve(
     cwd: &Path,
     home: &Path,
     key: &str,
+    extra: &[PathBuf],
 ) -> Result<Document, &'static str> {
     for m in &history.messages {
         if m["user"] == true {
@@ -263,10 +219,73 @@ pub(super) fn resolve(
             .and_then(|files| files.iter().find(|f| f["key"] == key))
             .and_then(|f| f["link"].as_str())
         {
-            return project_path(cwd, home, link)
+            return media::path(cwd, home, extra, link)
                 .and_then(|p| read(&p))
                 .ok_or_else(unavailable);
         }
     }
     Err(changed())
+}
+
+// Older phones and explicit full-resolution requests always get the original.
+// Generate at most one preview at a time, in memory, after access is checked.
+pub(super) fn quick_view(doc: &mut Document) {
+    static DECODER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    if doc.bytes.len() <= 1024 * 1024 || doc.mime == "image/gif" {
+        return;
+    }
+    let Ok(_guard) = DECODER.lock() else { return };
+    if let Some((bytes, mime)) = thumbnail(doc) {
+        if bytes.len() < doc.bytes.len() {
+            doc.original_size = Some(doc.bytes.len());
+            doc.bytes = bytes;
+            doc.mime = mime;
+        }
+    }
+}
+
+fn thumbnail(doc: &Document) -> Option<(Vec<u8>, &'static str)> {
+    use image::{codecs::jpeg::JpegEncoder, DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+    use std::io::Cursor;
+
+    let format = match doc.mime {
+        "image/jpeg" => ImageFormat::Jpeg,
+        "image/png" => ImageFormat::Png,
+        "image/webp" => ImageFormat::WebP,
+        _ => return None,
+    };
+    let mut input = ImageReader::with_format(Cursor::new(&doc.bytes), format);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16384);
+    limits.max_image_height = Some(16384);
+    limits.max_alloc = Some(220 * 1024 * 1024);
+    input.limits(limits);
+    let mut decoder = input.into_decoder().ok()?;
+    let (w, h) = decoder.dimensions();
+    if w == 0
+        || h == 0
+        || w as u64 * h as u64 > 50_000_000
+        || decoder.total_bytes() > 200 * 1024 * 1024
+    {
+        return None;
+    }
+    let orientation = decoder.orientation().ok()?;
+    let mut small = DynamicImage::from_decoder(decoder)
+        .ok()?
+        .thumbnail(w.min(1440), h.min(1440));
+    small.apply_orientation(orientation);
+    let mut bytes = vec![];
+    if small.color().has_alpha() {
+        let rgba = small.to_rgba8();
+        if rgba.pixels().any(|p| p[3] != 255) {
+            // Keep transparency, even for a screenshot on a dark backdrop.
+            rgba.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+                .ok()?;
+            return Some((bytes, "image/png"));
+        }
+    }
+    JpegEncoder::new_with_quality(&mut bytes, 82)
+        .encode_image(&small.to_rgb8())
+        .ok()?;
+    Some((bytes, "image/jpeg"))
 }

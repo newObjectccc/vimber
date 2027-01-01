@@ -34,6 +34,8 @@ function Settings({ client, s, close }) {
         s.permissions.download === false ? tr('Not allowed') : s.features ? tr('Update Mac app') : tr('Waiting for sync')}</span></div>
       <div>{tr('Preview conversation images')}<span>{s.permissions.images ? tr('Allowed') :
         s.permissions.images === false ? tr('Not allowed') : s.features ? tr('Update Mac app') : tr('Waiting for sync')}</span></div>
+      <div>{tr('Preview conversation videos')}<span>{s.permissions.videos ? tr('Allowed') :
+        s.permissions.videos === false ? tr('Not allowed') : s.features ? tr('Update Mac app') : tr('Waiting for sync')}</span></div>
       <div>{tr('HTML preview')}<span>{s.permissions.html ? tr('Allowed') + (s.permissions.htmlPort ? ' · localhost:' + s.permissions.htmlPort : '') :
         s.permissions.html === false ? tr('Not allowed') : s.features ? tr('Update Mac app') : tr('Waiting for sync')}</span></div>
       <div>{`${tr('Create, archive and restore')} `}<span>{s.permissions.manage ? tr('Allowed') : tr('Not allowed')}</span></div>
@@ -174,9 +176,10 @@ export function Sessions({ client, s }) {
     {panel === 'settings' && <Settings client={client} s={s} close={close}/>}
     {panel?.html && <PageHelp s={s} client={client} file={panel.file} close={close}/>}
     {panel?.photo && <PictureViewer file={panel.photo} name={panel.photo.name} close={close} back={pageBack}/>}
-    {s.page?.file.picture ? <PictureViewer key={s.page.op} page={s.page}
+    {s.page?.file.picture ? <PictureViewer key={s.page.file.key} page={s.page}
       name={s.page.file.attachment ? s.page.file.link : pageName(s.page.file.link)} close={client.closePreview}
-      retry={() => client.preview(s.page.file)} back={pageBack}/> :
+      retry={() => client.preview(s.page.file, s.page.original)}
+      original={() => client.preview(s.page.file, true)} back={pageBack}/> :
       s.page && <PageViewer key={s.page.op} page={s.page} client={client} name={s.name} back={pageBack}/>}
     {panel?.leave !== undefined && inFlight && <Sheet title={tr('Leave this session?')} close={close}>
       {s.transfer && <p>{tr('Leaving stops the send and keeps your draft and attachments.')}</p>}

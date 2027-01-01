@@ -1,5 +1,5 @@
 import { tr, language } from './i18n.js';
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { Channel, convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
 import { onBackButtonPress } from '@tauri-apps/api/app';
 import { webURL } from './markdown.js';
 import { scan, cancel, Format, checkPermissions, requestPermissions, openAppSettings } from '@tauri-apps/plugin-barcode-scanner';
@@ -10,6 +10,45 @@ export const native = isTauri();
 let idle = Promise.resolve();
 export function transferActive(active) {
   if (native) idle = idle.then(() => invoke('transfer_active', { active })).catch(() => {});
+}
+
+export const videoPlayer = __TEST_RELAY__ && !native ? browserVideo() : {
+  async begin(op, { size, mime, data }, request) {
+    const ranges = new Channel();
+    ranges.onmessage = request;
+    await invoke('begin_video', { op, size, mime, data, request: ranges });
+    return convertFileSrc(op, 'vimbervideo');
+  },
+  write: (op, offset, data) => invoke('write_video', { op, offset, data }),
+  close: op => invoke('close_video', { op }),
+};
+
+// Only used by the browser test harness. Real devices have the range
+// protocol above and never need a full-file Blob or this fixture size cap.
+function browserVideo() {
+  const videos = new Map();
+  async function write(op, offset, data) {
+    const stream = videos.get(op);
+    const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+    stream.chunks.push(bytes);
+    if (offset + bytes.length < stream.size) return stream.request(offset + bytes.length);
+    stream.url = URL.createObjectURL(new Blob(stream.chunks, { type: stream.mime }));
+    stream.chunks = [];
+    return stream.url;
+  }
+  return {
+    async begin(op, { size, mime, data }, request) {
+      if (size > 32 * 1024 * 1024) throw Error();
+      videos.set(op, { size, mime, request, chunks: [] });
+      return write(op, 0, data);
+    },
+    write,
+    async close(op) {
+      const url = videos.get(op)?.url;
+      if (url) URL.revokeObjectURL(url);
+      videos.delete(op);
+    },
+  };
 }
 
 export const apkStorage = __TEST_RELAY__ && !native ? browserStorage() : {

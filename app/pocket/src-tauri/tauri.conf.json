@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Vimber Pocket",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "identifier": "dev.peterpeng.vimcanvas.pocket",
   "build": {
     "frontendDist": "../dist",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [{ "title": "Vimber Pocket", "label": "main" }],
     "security": {
-      "csp": "default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost wss:",
+      "csp": "default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob: vimbervideo: http://vimbervideo.localhost https://vimbervideo.localhost; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost wss:",
       "capabilities": ["pocket"]
     }
   },

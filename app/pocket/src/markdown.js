@@ -10,7 +10,7 @@ export function webURL(raw) {
   try {
     const url = new URL(raw);
     return url.username || url.password || url.hostname === 'tauri.localhost' ||
-      url.hostname === 'ipc.localhost' ? null : url.href;
+      url.hostname === 'ipc.localhost' || url.hostname === 'vimbervideo.localhost' ? null : url.href;
   } catch { return null; }
 }
 
@@ -45,11 +45,12 @@ function action(href, env, image = false) {
   const index = env.offers?.get(href);
   const path = !url && localFile(href);
   const picture = path && raster(href);
+  const video = path && /\.(?:mp4|m4v|mov|webm)(?:[?#].*)?$/i.test(href);
   const button = (style, attrs) => '<button type="button" role="link" class="webLink' + style + '" ' + attrs + '>';
-  if (index !== undefined || (env.offers && (loopback(url) || picture || (path && /\.html?(?:[?#].*)?$/i.test(href))))) {
+  if (index !== undefined || (env.offers && (loopback(url) || picture || video || (path && /\.html?(?:[?#].*)?$/i.test(href))))) {
     if (index !== undefined) env.inlined.add(index);
-    return button(picture ? ' pictureLink' : ' pageLink',
-      (picture ? 'data-picture="' + escape(href) + '" ' : '') + 'data-page="' + (index ?? -1) + '"');
+    return button(video ? ' videoLink' : picture ? ' pictureLink' : ' pageLink',
+      (video ? 'data-video="' + escape(href) + '" ' : picture ? 'data-picture="' + escape(href) + '" ' : '') + 'data-page="' + (index ?? -1) + '"');
   }
   if (url && !loopback(url)) return button(image ? ' pictureLink' : '',
     'data-web-url="' + escape(url) + '" title="' + escape(new URL(url).host) + '"');

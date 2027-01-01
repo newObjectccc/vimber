@@ -1,6 +1,6 @@
 [package]
 name = "vim-canvas"
-version = "0.2.8"
+version = "0.2.9"
 edition = "2021"
 license = "Apache-2.0"
 
@@ -28,6 +28,7 @@ base64 = "0.23"
 percent-encoding = "2"
 regex = "1"
 dom_query = { version = "0.30", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 imagesize = { version = "0.15", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 url = "2.5"
 ureq = { version = "3.6", default-features = false, features = ["native-tls", "json"] }

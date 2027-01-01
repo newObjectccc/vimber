@@ -89,7 +89,7 @@ test('only a visible image offer with an active grant can start or continue a st
   }
 });
 
-test('image chunks preserve bytes and progress, never render HTML, and drop canceled packets', () => {
+test('image chunks preserve bytes and progress, never render HTML, and drop canceled packets', async () => {
   let state, request;
   const client = pageReader(packet => { request = packet; }, value => { state = value; });
   const photo = { ...picture, picture: true };
@@ -104,15 +104,17 @@ test('image chunks preserve bytes and progress, never render HTML, and drop canc
   reply({ data: bytes.subarray(CHUNK).toString('base64') });
   assert.equal(state.stage, 'ready');
   assert(!state.html);
-  assert.equal(state.images[0], 'data:image/png;base64,' + bytes.toString('base64'));
+  const url = state.images[0];
+  assert.deepEqual(Buffer.from(await (await fetch(url)).arrayBuffer()), bytes);
   client.open(target, photo);
+  await assert.rejects(fetch(url));
   const canceled = request;
   client.close();
   assert.equal(request.type, 'cancelHtml');
   client.receive({ ...canceled, ...part });
   assert.equal(state, null);
   for (const bad of [{ size: 0, data: '' }, { count: 1 }, { mime: 'text/html' }, { mime: 'image/svg+xml' },
-    { mime: 'text/javascript' }, { size: 16 * 1024 ** 2 + 1 }, { offset: 1 }]) {
+    { mime: 'text/javascript' }, { size: 48 * 1024 ** 2 + 1 }, { offset: 1 }]) {
     client.open(target, photo);
     reply(bad);
     assert.equal(state.stage, 'failed');
@@ -180,4 +182,53 @@ test('Codex links resolve only to a unique matching shared tag and never execute
     assert.doesNotMatch(output, /href=|data-web-url/);
     assert.doesNotMatch(render('`' + url + '`'), /data-reference/);
   }
+});
+
+test('large pictures show a quick view first and keep it during an original transfer or retry', async () => {
+  let state, request;
+  const events = [];
+  const reader = pageReader(packet => { request = packet; }, page => { state = page; events.push(page?.stage); });
+  const file = { ...picture, picture: true };
+  const reply = (bytes, fields) => reader.receive({ ...request, type: 'htmlChunk', count: 0, mime: 'image/jpeg',
+    size: bytes.length, data: bytes.toString('base64'), ...fields });
+  const bytes = Buffer.from('quick');
+  const originalSize = 27 * 1024 * 1024;
+  reader.open(target, file);
+  assert.equal(request.thumbnail, true);
+  reply(bytes, { originalSize });
+  const preview = state.images[0];
+  assert.equal(state.originalSize, originalSize);
+  reader.open(target, file, true);
+  assert(!request.thumbnail);
+  assert.deepEqual(events, ['receiving', 'ready', 'receiving']);
+  assert.equal(state.placeholder, preview);
+  assert.equal(await (await fetch(preview)).text(), 'quick');
+  reply(Buffer.from('bad'), { originalSize });
+  assert.equal(state.stage, 'failed');
+  reader.open(target, file, true);
+  reply(Buffer.alloc(CHUNK), { mime: 'image/png', size: CHUNK + 1 });
+  assert.equal(state.stage, 'receiving');
+  assert.equal(state.placeholder, preview);
+  reply(Buffer.from('!'), { mime: 'image/png', size: CHUNK + 1 });
+  assert.equal(state.stage, 'ready');
+  assert.equal(state.placeholder, null);
+  await assert.rejects(fetch(preview));
+  const original = state.images[0];
+  assert.equal((await (await fetch(original)).arrayBuffer()).byteLength, CHUNK + 1);
+  reader.close();
+  await assert.rejects(fetch(original));
+
+  reader.open(target, file);
+  reply(bytes, { originalSize });
+  const active = state.images[0];
+  reader.open(target, file, true);
+  reader.sync([], 'new');
+  assert.equal(state, null);
+  await assert.rejects(fetch(active));
+  for (const invalid of ['1234', 0, 49 * 1024 * 1024]) {
+    reader.open(target, file);
+    reply(bytes, { originalSize: invalid });
+    assert.equal(state.stage, 'failed');
+  }
+  reader.close();
 });

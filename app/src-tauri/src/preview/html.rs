@@ -12,7 +12,8 @@ use tauri::{
 };
 use uuid::Uuid;
 
-pub(crate) const MAX_HTML: u64 = 2 * 1024 * 1024;
+pub(crate) const MAX_HTML: u64 = 32 * 1024 * 1024;
+const MAX_SUPPORT_FILE: u64 = 2 * 1024 * 1024;
 
 #[cfg(test)]
 #[path = "html_tests.rs"]
@@ -107,7 +108,7 @@ fn resolve(tab: &HtmlTab, cwd: &Path, home: &Path, log: File) -> Option<(PathBuf
         (paths.len() <= 32).then_some(())
     })?;
     let mut matched = None;
-    let mut budget = MAX_BYTES;
+    let mut budget = MAX_HTML * 2;
     for path in paths {
         let Some(bytes) = read_local(&path, MAX_HTML) else {
             continue;
@@ -215,7 +216,7 @@ impl Page {
         let limit = if kind.starts_with("image/") {
             MAX_BYTES
         } else {
-            MAX_HTML
+            MAX_SUPPORT_FILE
         };
         let bytes = read_local(&file, limit)?;
         Some(response(kind, bytes, "default-src 'none'; sandbox"))

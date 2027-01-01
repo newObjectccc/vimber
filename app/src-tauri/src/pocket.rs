@@ -140,6 +140,7 @@ fn messages(
     let mut updates = codex_updates::Updates::default();
     let mut page_budget = 32;
     let mut picture_budget = 32;
+    let mut video_budget = 32;
     let mut pictures = pages::pictures::Catalog::default();
     let first = if partial {
         data.iter()
@@ -230,7 +231,10 @@ fn messages(
             }
             // Only label links already present in the visible text. No disk
             // lookup or indication of file existence until an authorized tap.
-            let images = pages::pictures::offers(&body, &mut picture_budget);
+            let (images, videos) = pages::media::offers(&body, &mut picture_budget, &mut video_budget);
+            if !videos.is_empty() {
+                message["videos"] = videos.into();
+            }
             if !images.is_empty() {
                 message["pictures"] = images.into();
             }

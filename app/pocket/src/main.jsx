@@ -4,7 +4,7 @@ import { render } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { createClient, blank } from './client.js';
 import { demoClient } from './demo.js';
-import { apkStorage, deviceName, native, transferActive, vault } from './native.js';
+import { apkStorage, videoPlayer, deviceName, native, transferActive, vault } from './native.js';
 import { Start } from './start.jsx';
 import { Sessions } from './sessions.jsx';
 import './style.css';
@@ -19,7 +19,7 @@ function Companion() {
   const [view, update] = useState({ ...blank(), stage: 'loading' });
   const client = useMemo(() => demo
     ? demoClient(update, () => setDemo(false))
-    : createClient({ deviceName, vault, apkStorage, local: __TEST_RELAY__, update }), [demo]);
+    : createClient({ deviceName, vault, apkStorage, videoPlayer, local: __TEST_RELAY__, update }), [demo]);
   const transferring = !!view.transfer || view.download?.stage === 'receiving' || view.page?.stage === 'receiving';
   useEffect(() => {
     const sync = () => transferActive(transferring && !document.hidden);

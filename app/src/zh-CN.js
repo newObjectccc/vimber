@@ -56,7 +56,7 @@ export default {
   "Session pages": "会话中的网页",
   "Choose HTML file…": "选择 HTML 文件…",
   "No local HTML links found in this session. You can choose a local file.": "当前会话没有找到本地 HTML 链接。可以从本地选择文件。",
-  "Can’t open this page. Choose a local UTF-8 HTML file up to 2 MiB.": "无法打开此页。请选择不超过 2 MiB 的本地 UTF-8 HTML 文件。",
+  "Can’t open this page. Choose a local UTF-8 HTML file up to 32 MiB.": "无法打开此页。请选择不超过 32 MiB 的本地 UTF-8 HTML 文件。",
   "Local preview · Scripts start off": "本地预览 · 默认停用脚本",
   "View source": "查看源码",
   "Enable interaction": "启用交互",

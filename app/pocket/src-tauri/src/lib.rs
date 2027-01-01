@@ -6,6 +6,8 @@ mod android;
 mod download;
 #[cfg(target_os = "ios")]
 mod ios;
+#[cfg(any(mobile, test))]
+mod video;
 
 #[cfg(target_os = "android")]
 use android::{load_pairing, open_web_page, save_apk, save_pairing, transfer_active};
@@ -21,7 +23,7 @@ fn page_url(raw: &str) -> Result<String, String> {
         || url.password().is_some()
         || matches!(
             url.host_str(),
-            None | Some("tauri.localhost" | "ipc.localhost")
+            None | Some("tauri.localhost" | "ipc.localhost" | "vimbervideo.localhost")
         )
     {
         return Err("Only web links are supported.".into());
@@ -37,11 +39,16 @@ pub fn run() {
     let builder = builder.plugin(android::init());
     builder
         .manage(download::Inbox::default())
+        .manage(video::Player::default())
+        .register_asynchronous_uri_scheme_protocol("vimbervideo", video::serve)
         .invoke_handler(tauri::generate_handler![
             load_pairing,
             save_pairing,
             transfer_active,
             open_web_page,
+            video::begin_video,
+            video::write_video,
+            video::close_video,
             download::begin_apk,
             download::write_apk,
             download::discard_apk,

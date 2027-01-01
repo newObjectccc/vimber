@@ -124,7 +124,7 @@ test('cancellation, revocation or replacing the session during a native read dis
   }
 });
 
-test('Pocket renders UTF-8 HTML first and accepts exactly the requested chunks of the next picture', () => {
+test('Pocket renders UTF-8 HTML first and accepts exactly the requested chunks of the next picture', async () => {
   const sent = [];
   let page;
   const phone = pageReader(msg => sent.push(msg), next => { page = next; });
@@ -142,7 +142,9 @@ test('Pocket renders UTF-8 HTML first and accepts exactly the requested chunks o
   const response = { ...part, index: 1, mime: 'image/png', size: 3, data: 'AQID' };
   reply(response);
   assert.equal(page.stage, 'ready');
-  assert.deepEqual(page.images, ['data:image/png;base64,AQID']);
+  const picture = await fetch(page.images[0]);
+  assert.equal(picture.headers.get('content-type'), 'image/png');
+  assert.deepEqual([...new Uint8Array(await picture.arrayBuffer())], [1, 2, 3]);
   phone.close();
   assert.equal(page, null);
   reply(response);

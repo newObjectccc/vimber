@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ImageOff, LoaderCircle, Minus, Plus, RotateCcw, X } from 'lucide-preact';
 import { fileSize } from '../../src/mobile/attachments.js';
+import { MAX_IMAGE } from './pages.js';
 import { feedback, tr } from './i18n.js';
 import './picture.css';
 
@@ -81,15 +82,16 @@ function Zoom({ src, name, failed }) {
       onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
       <img ref={image} src={src} alt={name} draggable={false} onError={failed} onLoad={e => {
         const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-        if (!w || !h || w > 16384 || h > 16384 || w * h > 24000000) return failed();
+        if (!w || !h || w > 16384 || h > 16384 || w * h > 50000000) return failed();
         setDimensions(w + ' × ' + h);
+        adjust(pose.current.scale);
       }}/>
     </div>
     <div class="pictureTools">
       <small dir="ltr">{dimensions}</small>
       <div>
         <button class="icon" aria-label={tr('Zoom out')} disabled={scale <= 1} onClick={() => adjust(scale / 2)}><Minus size={20}/></button>
-        <button aria-label={tr('Fit image')} onClick={() => adjust(1)}><RotateCcw size={15}/>{Math.round(scale * 100)}%</button>
+        <button aria-label={tr('Fit image') + ' · ' + Math.round(scale * 100) + '%'} onClick={() => adjust(1)}><RotateCcw size={15}/>{Math.round(scale * 100)}%</button>
         <button class="icon" aria-label={tr('Zoom in')} disabled={scale >= maxZoom} onClick={() => adjust(scale * 2)}><Plus size={20}/></button>
       </div>
     </div>
@@ -98,12 +100,13 @@ function Zoom({ src, name, failed }) {
 
 // Only decode one full-size image at a time, after an explicit tap. A draft
 // stays a File for upload; the preview has no effect on its contents.
-export function PictureViewer({ close, name, file, page, source, retry, back }) {
+export function PictureViewer({ close, name, file, page, source, retry, original, back }) {
   const ref = useRef();
   const [local, setLocal] = useState(null);
   const [broken, setBroken] = useState(false);
-  const src = source || local || page?.images[0];
-  const tooLarge = file?.size > 16 * 1024 * 1024;
+  const src = source || local || page?.images[0] || page?.placeholder;
+  const tooLarge = file?.size > MAX_IMAGE;
+  useLayoutEffect(() => { setBroken(false); }, [page?.op]);
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
@@ -116,22 +119,27 @@ export function PictureViewer({ close, name, file, page, source, retry, back }) 
   });
   useLayoutEffect(() => {
     if (!file || tooLarge) return;
-    const reader = new FileReader();
-    reader.onload = () => setLocal(reader.result);
-    reader.onerror = () => setBroken(true);
-    reader.readAsDataURL(file);
-    return () => { reader.onload = reader.onerror = null; reader.abort(); };
+    const url = URL.createObjectURL(file);
+    setLocal(url);
+    return () => URL.revokeObjectURL(url);
   }, [file]);
-  const error = page?.error || (tooLarge ? tr('Preview supports up to 16 MiB. You can still send the original file.') :
+  const error = page?.error || (tooLarge ? tr('Preview supports up to 48 MiB. You can still send the original file.') :
     broken && (file ? tr('Can’t preview this image. You can still send the original file.') :
       tr('Can’t display this image. Check its format and dimensions on your Mac.')));
   return <dialog ref={ref} class="pageViewer pagePhoto" aria-label={tr('Image preview')}
     onCancel={e => { e.preventDefault(); close(); }}>
     <header class="pageHead">
       <div><h2 dir="auto">{name}</h2></div>
+      {page?.stage === 'ready' && !!page.originalSize &&
+        <button class="loadOriginal" onClick={original}>{tr('Load original')} · {fileSize(page.originalSize)}</button>}
       <button class="icon" onClick={close} aria-label={tr('Close')}><X size={22}/></button>
     </header>
-    {error ? <div class="placeholder" role="alert">
+    {page?.placeholder && !broken && <div class="pictureTransfer" role={error ? 'alert' : 'status'}>
+      {error ? <><span>{feedback(error)}</span><button onClick={retry}>{tr('Retry')}</button></> :
+        <><span>{tr('Loading original…')}</span>{!!page.size &&
+          <><progress max={page.size} value={page.received}/><span>{Math.min(99, Math.round(page.received * 100 / page.size))}%</span></>}</>}
+    </div>}
+    {error && (!page?.placeholder || broken) ? <div class="placeholder" role="alert">
       <ImageOff size={32}/><b>{tr('Image unavailable')}</b><p>{feedback(error)}</p>
       {retry && <button class="soft" onClick={retry}>{tr('Retry')}</button>}
     </div> : src ? <Zoom src={src} name={name} failed={() => setBroken(true)}/> :

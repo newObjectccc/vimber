@@ -3,7 +3,7 @@ import { tr, feedback } from './i18n.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   ArrowDown, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, LoaderCircle, MessageSquareText,
-  FileText, Image, PanelLeft, PanelLeftClose, ShieldCheck,
+  FileText, Image, Film, PanelLeft, PanelLeftClose, ShieldCheck,
 } from 'lucide-preact';
 import { names, timeOf, grantHelp } from './view.js';
 import { replyIndex } from './replies.js';
@@ -17,7 +17,7 @@ import { Sheet } from './sheet.jsx';
 import { Files, PackageFile } from './files.jsx';
 
 function Message({ msg, live = false, preview, readTarget, children }) {
-  const files = useMemo(() => replyFiles(msg), [msg.pages, msg.pictures]);
+  const files = useMemo(() => replyFiles(msg), [msg.pages, msg.pictures, msg.videos]);
   const { html, extra } = useMemo(() => msg.user || live
     ? { html: (msg.user ? renderUser : renderReply)(msg.text) }
     : replyPages(msg.text, files), [msg.user, msg.text, files, live]);
@@ -51,13 +51,14 @@ function Message({ msg, live = false, preview, readTarget, children }) {
   return <div class="replyLine" data-read-target={readTarget || undefined} aria-label={live ? tr('Reply in progress') : undefined}>
     <div class="markdown" onClick={e => {
       const page = e.target.closest('button[data-page]');
-      if (page) return preview(files[Number(page.dataset.page)] || (page.dataset.picture ? { picture: true, link: page.dataset.picture } : undefined));
+      if (page) return preview(files[Number(page.dataset.page)] || (page.dataset.video ? { video: true, link: page.dataset.video } :
+        page.dataset.picture ? { picture: true, link: page.dataset.picture } : undefined));
       const button = e.target.closest('button[data-copy-code]');
       if (button) copy(button.closest('.codePanel').querySelector('code').textContent, button);
     }} dangerouslySetInnerHTML={{ __html: html }}/>
     {extra?.map(file => <button class="pageFile" key={file.key} onClick={() => preview(file)}>
-      {file.picture ? <Image size={20}/> : <FileText size={20}/>}<span dir="auto">{pageName(file.link)}</span>
-      <b>{tr('Preview')}</b><ChevronRight size={16}/>
+      {file.video ? <Film size={20}/> : file.picture ? <Image size={20}/> : <FileText size={20}/>}<span dir="auto">{pageName(file.link)}</span>
+      <b>{file.video ? tr('Play video') : tr('Preview')}</b><ChevronRight size={16}/>
     </button>)}
     {children}
     {!live && <div class="replyTools">

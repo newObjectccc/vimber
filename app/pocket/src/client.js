@@ -30,7 +30,7 @@ let uncertain;
 localize(() => {
   uncertain = tr('No receipt from your Mac. This may already have been submitted. Check the latest messages before retrying.');
 });
-export function createClient({ vault, local = false, socket, deviceName, update, apkStorage, readStore }) {
+export function createClient({ vault, local = false, socket, deviceName, update, apkStorage, videoPlayer, readStore }) {
   const parked = new Map();
   const reads = readMarkers(readStore);
   // Older Macs and the first list after a reconnect can omit an editor.
@@ -44,7 +44,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
     update?.(state);
   };
   const replace = delta => change({ ...blank(), ...delta });
-  const pages = pageReader(msg => conn.post({ ...msg, project: state.project }), page => change({ page }));
+  const pages = pageReader(msg => conn.post({ ...msg, project: state.project }), page => change({ page }), videoPlayer);
   const apk = downloader(apkStorage, msg => conn.post({ ...msg, project: state.project }), download => change({ download }));
   const arm = (ms = 18000) => { clearTimeout(timeout); timeout = setTimeout(lost, ms); };
   const upload = sender(
@@ -299,7 +299,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
   function message(msg) {
     if (msg?.type === 'revoked') return void remove(true);
     if (msg?.type === 'result' && projectRequest && projectRequest.op === msg.op) return endProject(msg);
-    if ((msg?.type === 'htmlChunk' || msg?.type === 'result') && pages.matches(msg)) return pages.receive(msg);
+    if ((msg?.type === 'htmlChunk' || msg?.type === 'videoChunk' || msg?.type === 'result') && pages.matches(msg)) return pages.receive(msg);
     if ((msg?.type === 'apkChunk' || msg?.type === 'result') && apk.matches(msg)) return apk.receive(msg);
     if (msg?.type === 'result') return finish(msg);
     if (msg?.type === 'received') return upload.received(msg);
@@ -316,7 +316,9 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       const live = new Set(cards.filter(c => old.get(c.id)?.tag === c.tag || binding(c)).map(c => c.id));
       if (permissions.manage) live.add(NEW);
       const bound = cards.find(c => c.id === state.id && binding(c));
-      if (!live.has(state.id) || !canPreview(permissions, state.page?.file)) pages.close();
+      const file = state.page?.file;
+      if (!live.has(state.id) || !canPreview(permissions, file) ||
+          ((file.picture || file.video) && state.mediaGrant !== msg.mediaGrant)) pages.close();
       if (!live.has(state.id) || !permissions.download) apk.cancel();
       if (state.transfer && (!live.has(state.id) || !permissions.upload)) failUpload(tr('Permissions or session changed. Attachments weren’t sent.'));
       // A Mac may archive, replace, or unshare a conversation while offline.
@@ -350,7 +352,7 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       if (!notice?.undo) notice = updateNotice(cards, old, state.id) || notice;
       if (cards.find(c => c.id === state.id)?.status !== 'working') cleared.stream = '';
       change({ cards, name, workspace, total, permissions, notice, agents, features, archivedTotal,
-        project, projects, projectRoot, folderGrant: msg.folderGrant, moreProjects: msg.moreProjects, ...cleared });
+        project, projects, projectRoot, folderGrant: msg.folderGrant, mediaGrant: msg.mediaGrant, moreProjects: msg.moreProjects, ...cleared });
       if (cleared.id) checkReceipt(cleared.id);
       else if (bound) select(bound.id);
       else if (state.id && !live.has(state.id)) select(null);
@@ -541,12 +543,12 @@ export function createClient({ vault, local = false, socket, deviceName, update,
       return '';
     },
     cancelUpload: () => failUpload(tr('Send canceled. Attachments and draft kept.')),
-    preview(file) {
+    preview(file, original = false) {
       const { id, revision, permissions, network, cards, messages } = state;
       const card = cards.find(c => c.id === id);
       const page = previewFiles(messages).find(p => p.key === file.key);
       if (!card || !revision || network !== 'online' || !canPreview(permissions, page)) return false;
-      pages.open({ id, revision, tag: card.tag }, page);
+      pages.open({ id, revision, tag: card.tag }, page, original);
       return true;
     },
     closePreview: pages.close,
