@@ -8,8 +8,8 @@
 
 | 你要做的事 | 需要准备什么 |
 | --- | --- |
-| 在 iPhone 或 iPad 安装 Pocket 0.2.10 | 最低 iOS 16.0 或 iPadOS 16.0。界面以 Safari 16 为构建目标。使用适合设备的签名版本。 |
-| 在 Android 安装 Pocket 0.2.10 | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 只含 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
+| 在 iPhone 或 iPad 安装 Pocket 0.2.11 | 最低 iOS 16.0 或 iPadOS 16.0。界面以 Safari 16 为构建目标。使用适合设备的签名版本。 |
+| 在 Android 安装 Pocket 0.2.11 | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 只含 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
 | 试用离线示例 | 打开 Pocket 即可，无需账号、Mac、CLI 或中继。 |
 | 连接真实项目 | 保持 [Mac 桌面端](start.md#requirements)运行并唤醒，双方都能访问带可信证书的 `wss://` 中继。CLI 和模型账号留在 Mac 上。使用本版的排队和即时发送功能，请搭配 Vimber 0.2.5+ 与 Pocket 0.2.9+。 |
 | 自建中继 | [Relay 1.0.0](https://github.com/newObjectccc/vimber/blob/main/relay/README.zh-CN.md) 直接运行需要 Node.js 22.14+ 和 npm 安装的依赖。使用 Docker Compose 时镜像已含 Node.js。两种方式都需要配置接入密钥和 TLS。 |
@@ -20,9 +20,9 @@
 
 ## 安装 Android 测试包
 
-1. 用有仓库访问权限的账号打开 [v0.2.8 发布页](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8)，在 **Assets** 下载 `Vimber-Pocket-0.2.10-arm64-test.apk` 和 `SHA256SUMS.txt`。安装包仅适用于 ARM64 安卓设备，版本码为 `2010`。
-2. 核对 APK 的 SHA-256 与清单中同名条目一致。若电脑已安装 Android SDK Build Tools，还可以执行 `apksigner verify --print-certs Vimber-Pocket-0.2.10-arm64-test.apk`。测试证书的 SHA-256 应为 `f7f79dd2e1f224848b49df5d20e5c852791147cc79fa326dbf9e798dac284f13`。
-3. 在手机上打开文件。相同测试签名的 0.2.9 选「更新」，无需先卸载。若提示签名不一致，请保留原应用并向提供安装包的人核对。首次安装可先点「体验示例」。
+1. 用有仓库访问权限的账号打开 [v0.2.9 发布页](https://github.com/newObjectccc/vimber/releases/tag/v0.2.9)，在 **Assets** 下载 `Vimber-Pocket-0.2.11-arm64-test.apk` 和 `SHA256SUMS.txt`。安装包仅适用于 ARM64 安卓设备，版本码为 `2011`。
+2. 核对 APK 的 SHA-256 与清单中同名条目一致。若电脑已安装 Android SDK Build Tools，还可以执行 `apksigner verify --print-certs Vimber-Pocket-0.2.11-arm64-test.apk`。测试证书的 SHA-256 应为 `f7f79dd2e1f224848b49df5d20e5c852791147cc79fa326dbf9e798dac284f13`。
+3. 在手机上打开文件。相同测试签名的 0.2.10 选「更新」，无需先卸载。若提示签名不一致，请保留原应用并向提供安装包的人核对。首次安装可先点「体验示例」。
 
 <a id="language"></a>
 
@@ -88,9 +88,24 @@ Codex 确认发出的进度通知会显示在原会话的回复之间。重新�
 
 在「体验示例 → 整理发布说明」里点「+ → 文件」，同时选一张图片和一份文档。点图片放大，关闭预览后仍可修改草稿。示例文件只留在设备上。
 
-- **发送到 Mac。** 搭配 Vimber 0.2.8 与 Pocket 0.2.10，在 Mac 的「移动端」里为设备开启回复和上传权限。一条消息最多 20 个非空附件，合计 256 MiB。旧版 Mac 仍限制为 6 个、合计 24 MiB。点附件数量可逐个检查或移除。
-- **查看已发图片。** 在 Mac 的设备权限里单独开启「预览会话图片」并保存，无需重新配对。点图片或最终回复里的图片链接，双击或双指缩放。只读设备也可以授权。预览上限为 16 MiB 和 2400 万像素。
+- **发送到 Mac。** 使用 Vimber 0.2.8 与 Pocket 0.2.10 或更高版本，在 Mac 的「移动端」里为设备开启回复和上传权限。一条消息最多 20 个非空附件，合计 256 MiB。Vimber 0.2.8 以前限制为 6 个、合计 24 MiB。点附件数量可逐个检查或移除。
+- **查看已发图片。** 点开会话中的图片，双击或双指缩放。需要在 Mac 上单独开启[图片预览权限](#previews)。
 - **断线后核对。** 重连时 Pocket 查询发送回执。若送达情况不明，先看原会话与队列，再选择收起原稿或继续编辑。未发送的草稿仅在本次运行期间保留。[图片权限与链接范围](https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.zh-CN.md#查看图片与打开链接)
+
+<a id="previews"></a>
+
+## 点开电脑上的图片和视频
+
+1. 在 Mac 上打开 Vimber 0.2.9 或更高版本，进入「移动端 → 这台手机 → 权限」，按需打开「预览会话图片」或「预览会话视频」。两项默认关闭，只读设备也可开启。
+2. 共享项目内的媒体可以直接预览。要看项目外的文件，勾选「允许打开项目外的媒体链接」，选择具体目录，例如 `~/Movies/Review`，然后保存。可添加多个目录。授权包含子目录，对这台手机能看到的全部共享会话生效。手机无法据此浏览文件夹。
+3. 在 Pocket 0.2.11 或更高版本中点 Agent 最终回复里的链接，无需重新配对。可请 Agent 这样回复，“请把样片写成链接，例如 `[播放样片](~/Movies/Review/clip.mp4)`，方便我在手机上点开。”
+
+| 文件 | 预览方式 |
+| --- | --- |
+| PNG、JPEG、WebP、GIF | 单张最多 48 MiB，5000 万像素，单边 16,384 像素。若先看到缩略图，点「查看原图」可继续放大看细节。 |
+| MP4、M4V、MOV、WebM | 按需分段播放，可拖动进度条。高码率视频可能需要缓冲。若手机不支持该编码，可试用 H.264 视频和 AAC 音频的 MP4。 |
+
+看不到文件时，请核对权限和路径。打开含空格的路径时可让 Agent 写成 `[图片](<~/Pictures/Trip Photos/sea.jpg>)`。文件更新后请重新点开。要取消授权，在 Mac 上移除对应文件夹或关闭预览权限并保存。
 
 <a id="projects"></a>
 
@@ -110,7 +125,7 @@ Codex 确认发出的进度通知会显示在原会话的回复之间。重新�
 2. 在手机原会话中点 Agent 回复里的报告链接。如果回复只写了文件路径，点下方的「预览」。可以读正文、跳到页内章节、点开配图。点右上角刷新可重新读取 Mac 上的版本，返回时保留草稿。
 3. 若链接是 `http://localhost:8080/`，手机会提示需要的端口。请先确认 Mac 上的 8080 只用于你信任的静态网站，再在该设备的「本机预览端口」中填 `8080` 并保存。只看文件时请留空。端口授权对这台设备能访问的所有项目生效，请避开管理后台和 API 端口。
 
-报告内容通过原配对的加密连接传输。手机和 Mac 可以在不同网络，无需将网页发布到公网。请让 Agent 把报告、样式和图片放在共享项目里，例如 `.report/行程/index.html` 及其旁边的 `assets/`。手机显示静态内容，依赖 JavaScript 的页面请在 Mac 上打开。
+UTF-8 HTML 原文件最多 32 MiB，配图最多 64 张、合计 64 MiB。报告内容通过原配对的加密连接传输。手机和 Mac 可以在不同网络，无需将网页发布到公网。请让 Agent 把报告、样式和图片放在共享项目里，例如 `.report/行程/index.html` 及其旁边的 `assets/`。手机显示静态内容，依赖 JavaScript 的页面请在 Mac 上打开。
 
 <a id="access"></a>
 

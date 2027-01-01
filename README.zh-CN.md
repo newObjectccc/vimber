@@ -67,7 +67,7 @@ Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的
 
 ## 系统要求与依赖
 
-[Vimber 0.2.8 下载页](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8)的 **Assets** 提供 Linux 和 Windows（WSL 2）预览包，另有供受邀用户使用的 [Pocket 0.2.10 安卓测试包](#在手机或平板上继续)。本次 macOS 请[从源码构建](#从源码构建)。下表列出有签名 Mac 包时的文件名。
+[Vimber 0.2.9 下载页](https://github.com/newObjectccc/vimber/releases/tag/v0.2.9)的 **Assets** 提供 Linux 和 Windows（WSL 2）预览包，另有供受邀用户使用的 [Pocket 0.2.11 安卓测试包](#在手机或平板上继续)。本次 macOS 请[从源码构建](#从源码构建)。下表列出有签名 Mac 包时的文件名。
 
 | 桌面系统 | 选择哪个文件 | 使用条件 |
 | --- | --- | --- |
@@ -80,9 +80,9 @@ Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的
 
 | 组件 | 系统与版本 |
 | --- | --- |
-| Vimber 0.2.8 · Mac | **macOS 11.0** 是原生程序的编译下限。建议将系统 WebKit 更新到 [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) 或更新版本，以支持简报和 Vim 搜索。实测 macOS 26.5.2，旧系统未逐版验证。 |
-| Pocket 0.2.10 · iPhone / iPad | 最低 iOS 16.0 或 iPadOS 16.0。需要单独安装签名的移动端应用。 |
-| Pocket 0.2.10 · Android | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 为 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
+| Vimber 0.2.9 · Mac | **macOS 11.0** 是原生程序的编译下限。建议将系统 WebKit 更新到 [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) 或更新版本，以支持简报和 Vim 搜索。实测 macOS 26.5.2，旧系统未逐版验证。 |
+| Pocket 0.2.11 · iPhone / iPad | 最低 iOS 16.0 或 iPadOS 16.0。需要单独安装签名的移动端应用。 |
+| Pocket 0.2.11 · Android | 最低 [Android 8.0（API 26）](https://developer.android.com/tools/releases/platforms)。当前 APK 为 arm64-v8a。请更新 Android System WebView，界面以 Chromium 105 为构建目标。 |
 
 | 软件 | 要&nbsp;求 | 用途与安装 |
 | --- | :---: | --- |
@@ -104,12 +104,12 @@ Vimber 和两个插件主要是我用 Vibe Coding 做出来的，自己手写的
 
 ## 安装桌面版
 
-下载所选文件和同版 `SHA256SUMS.txt`，按指南核对完整摘要。以下以 0.2.8 和 amd64 为例，实际安装时请改用下载的文件名。
+下载所选文件和同版 `SHA256SUMS.txt`，按指南核对完整摘要。以下以 0.2.9 和 amd64 为例，实际安装时请改用下载的文件名。
 
-- **[Ubuntu / Debian](guides/zh/start.md#linux)** 在下载目录执行 `sudo apt install ./Vimber-0.2.8-linux-amd64.deb`，然后运行 `vimber`。
-- **[Fedora / Arch](guides/zh/start.md#linux)** Fedora 执行 `sudo dnf install ./Vimber-0.2.8-linux-amd64.rpm`。Arch 按指南装依赖，解压后运行 `./Vimber/vimber`。
+- **[Ubuntu / Debian](guides/zh/start.md#linux)** 在下载目录执行 `sudo apt install ./Vimber-0.2.9-linux-amd64.deb`，然后运行 `vimber`。
+- **[Fedora / Arch](guides/zh/start.md#linux)** Fedora 执行 `sudo dnf install ./Vimber-0.2.9-linux-amd64.rpm`。Arch 按指南装依赖，解压后运行 `./Vimber/vimber`。
 - **[Windows](guides/zh/start.md#windows)** 先装好 [WSL 2 与 WSLg](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps)，完整解压 ZIP，双击 `Install-Vimber.cmd`。从开始菜单启动，或在 PowerShell 运行 `wsl --exec vimber`。项目、CLI、tmux 都放在同一个 Linux 发行版中。
-- **Mac** [检查系统要求](guides/zh/start.md#requirements)后按[源码构建步骤](#从源码构建)安装。0.2.8 的发布页没有经 Apple 公证的 Mac 包。
+- **Mac** [检查系统要求](guides/zh/start.md#requirements)后按[源码构建步骤](#从源码构建)安装。0.2.9 的发布页没有经 Apple 公证的 Mac 包。
 
 Linux 和 Windows 上，文中的 `⌘` 对应 `Ctrl+Alt`，如 `Ctrl+Alt+;` 返回画布、`Ctrl+Alt+K` 搜索。终端复制、粘贴用 `Ctrl+Shift+C/V`。除 Mac 完整版外，插件都可[按需安装](#安装和更新插件)。已安装的用户可以[核对并升级桌面端](guides/zh/start.md#upgrade)。
 
@@ -255,12 +255,13 @@ Windows 请检查 WSL 2、WSLg 和默认 Ubuntu 24.04+ 或 Debian 12+ 的架构�
 
 ## 在手机或平板上继续
 
-**[Android 测试包 · Pocket 0.2.10](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8)** 适用于 Android 8.0+ 的 ARM64 设备。受邀用户在 **Assets** 选择 `Vimber-Pocket-0.2.10-arm64-test.apk`。使用相同测试签名的 0.2.9 可直接更新，遇到签名冲突请保留旧版。[安装与核对签名](guides/zh/pocket.md#install)
+**[Android 测试包 · Pocket 0.2.11](https://github.com/newObjectccc/vimber/releases/tag/v0.2.9)** 适用于 Android 8.0+ 的 ARM64 设备。受邀用户在 **Assets** 选择 `Vimber-Pocket-0.2.11-arm64-test.apk`。使用相同测试签名的 0.2.10 可直接更新，遇到签名冲突请保留旧版。[安装与核对签名](guides/zh/pocket.md#install)
 
 在 [Vimber Pocket](app/pocket/README.zh-CN.md) 里选「体验示例」，先[离线试用审批](docs/media/pocket.gif)。通过[私有中继](relay/README.zh-CN.md)连接 Android、iPhone 或 iPad。每台设备单独设置语言和权限。
 
 - 用「待处理」「未读」「异常」找回需要处理的会话。发送时断线，重连后先看回执，避免重复发送。
-- 点「+ → 文件」[混选图片和文档](guides/zh/pocket.md#media)，最多 20 个，合计 256 MiB。要看已发送的图片，在 Mac 上为这台设备单独打开「预览会话图片」。
+- 点「+ → 文件」[混选图片和文档](guides/zh/pocket.md#media)，最多 20 个，合计 256 MiB。
+- [点开会话里的图片和视频](guides/zh/pocket.md#previews)。在 Mac 的「移动端」里为手机开启图片或视频预览。大图可先看缩略图，视频可拖动进度条。项目外的文件夹需要单独授权。
 - Agent 工作时，可[排队等下一轮](guides/zh/pocket.md#working)，也可以点「立即发送」追加到本轮。如果需要先中断，Pocket 会请你确认。「暂停」和「立即发送」需要在 Mac 上额外授权。
 - [在手机上看共享项目的 HTML 报告](guides/zh/pocket.md#html)，无需发布到公网。单独开启 HTML 预览即可，只读设备也能看。
 - 在授权目录下[添加 Mac 上已有的项目](guides/zh/pocket.md#projects)。

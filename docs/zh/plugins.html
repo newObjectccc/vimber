@@ -171,7 +171,7 @@ node plugins/check.mjs my-counter-1.0.1.vimber</code></pre></div>
 <p>遇到安装错误，先检查 <code>plugin.json</code> 的版本和命令是否冲突，再在同一开发包里重跑 <code>plugins/check.mjs</code>。脚本报错时，缩减到一个标题组件，逐一恢复动作和权限。更完整的例子见<a href="https://github.com/newObjectccc/vimber/tree/main/app/plugins/examples/session-timeline">会话时间线</a>。</p>
 </section>
 <section id="source"><h2><a href="#source">把本地任务文件接进工作台</a></h2>
-<p>先回到开发包根目录或 <code>app/</code>。来源接口需要 Vimber 0.2.1 和 Work Station 1.4.0 或兼容后续版本。以下步骤以 Vimber 0.2.8 和 Work Station 1.6.0 为例。可在 <code>sync</code> 中读取 <code>ctx.language</code> 切换诊断用语。导入的标题、账号 ID、任务编号和链接保留原值。</p>
+<p>先回到开发包根目录或 <code>app/</code>。来源接口需要 Vimber 0.2.1 和 Work Station 1.4.0 或兼容后续版本。以下步骤以 Vimber 0.2.9 和 Work Station 1.6.0 为例。可在 <code>sync</code> 中读取 <code>ctx.language</code> 切换诊断用语。导入的标题、账号 ID、任务编号和链接保留原值。</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="复制" aria-label="复制"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>node plugins/source-sdk/init.mjs my-company
 cd vimber-source-my-company
 npm test
@@ -237,7 +237,7 @@ node ../plugins/check.mjs dist/*.vimber</code></pre></div>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="../assets/mark.svg">Vimber</a>
-    <span>Vimber &nbsp; · &nbsp; v0.2.8</span>
+    <span>Vimber &nbsp; · &nbsp; v0.2.9</span>
     <a href="contribute.html">参与贡献</a>
     <a href="../assets/license.txt">Apache 2.0</a>
     <a href="../assets/theme-licenses.txt">主题许可</a>

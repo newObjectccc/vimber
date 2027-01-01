@@ -2,9 +2,9 @@
 
 [简体中文](README.zh-CN.md) · [Desktop](../README.md) · [Device and relay requirements](../../guides/en/pocket.md#requirements) · [Relay](../../relay/README.md)
 
-**Pocket 0.2.10** requires iOS 16.0+, iPadOS 16.0+ or Android 8.0+ (API 26). The current Android APK contains arm64-v8a only. Update Android System WebView. The offline demo runs on its own. Live sessions need the Mac and a private relay. CLIs stay on the Mac.
+**Pocket 0.2.11** requires iOS 16.0+, iPadOS 16.0+ or Android 8.0+ (API 26). The current Android APK contains arm64-v8a only. Update Android System WebView. The offline demo runs on its own. Live sessions need the Mac and a private relay. CLIs stay on the Mac.
 
-Invited testers can get `Vimber-Pocket-0.2.10-arm64-test.apk` from the [v0.2.8 release](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8). This Android test build updates 0.2.9 in place when the signing certificate matches. [Installation and verification](../../guides/en/pocket.md#install)
+Invited testers can get `Vimber-Pocket-0.2.11-arm64-test.apk` from the [v0.2.9 release](https://github.com/newObjectccc/vimber/releases/tag/v0.2.9). This Android test build updates 0.2.10 in place when the signing certificate matches. [Installation and verification](../../guides/en/pocket.md#install)
 
 Read a session, continue a conversation or review a pending request from your phone or tablet. Your Mac keeps the project files, CLI processes, model logins and full history. The Tauri 2 and Preact client runs on Android, iPhone and iPad without installing the CLIs on the mobile device.
 
@@ -92,9 +92,19 @@ Change grants under the device's **Permissions** on the Mac. Older pairings neve
 - **Before sending**, use **+ → Image** for photos or **+ → File** for a mixed selection. If a file is empty or over the limit, Pocket keeps valid files and shows how many it skipped and the first reason. Use **Review all** or the compact attachment count to inspect the selection. Tap a picture to enlarge it. Close the preview to keep editing. Some devices rename photos in the system picker.
 - **After sending**, update both apps. On your Mac, open **Mobile → your phone → Permissions**, turn on **Preview conversation images** and save. Each phone starts with this permission off. It works with read-only access and is separate from uploading, APK downloads and HTML previews. You do not need to pair again.
 - Tap a sent picture or an image link in a final reply. Pinch or double-tap to zoom, drag to pan, and tap the percentage to fit. The Mac checks each request. Removing access closes a conversation picture on the connected device. A draft preview uses only the local file.
-- Pocket can show PNG, JPEG, WebP and GIF files up to 16 MiB and 24 megapixels (at most 16,384 pixels on either edge). This is a preview limit. Large files can still be sent within the upload limits. Use images inside the shared project, including its `.report/` directory. Other hidden paths, links outside the project, symbolic links and hard links are excluded.
+- Pocket can show PNG, JPEG, WebP and GIF files up to 48 MiB and 50 megapixels, with neither edge over 16,384 pixels. Large pictures may open at reduced resolution. Tap **Load original** to see the full detail. You can still zoom, pan or go back during transfer. Upload limits are separate.
 - Pocket can reopen mobile uploads still stored on the Mac and supported inline photos saved in recent, visible user messages. A clipboard path alone cannot restore a picture. If the image is missing, ask for a new link to an image inside the project. Remote images load only when you choose to open a web address.
 - Tap a `codex://threads/…` link and check the title before opening the matching shared Codex session. If there is no unique match in this project, copy the link for your Mac. For other local documents such as PDFs, copy the path. An APK link points to the matching download card in that reply when available. Downloading still requires a separate tap.
+
+## Play videos and open pictures outside the project
+
+1. Use Vimber 0.2.9 or later on your Mac and Pocket 0.2.11 or later on your phone. Open **Mobile → your phone → Permissions** on the Mac. Enable **Preview conversation images** or **Preview conversation videos** as needed. Both start off and work with read-only access.
+2. Inside the project, use relative links, including files under the project’s `.report/` folder. For other locations, turn on **Allow media links outside the project**. Choose a specific folder, use **Add another folder** if needed and save. Your existing pairing still works.
+3. Ask the agent for a Markdown link in its final reply, such as `[Play clip](~/Movies/Review/clip.mp4)`. Tap it on your phone and press play. MP4, M4V, MOV and WebM depend on your device’s codecs. If playback fails, try exporting an MP4 with H.264 video and AAC audio on the computer.
+
+Keep the Mac awake and Vimber running. Pocket streams video in chunks and lets you seek before the whole file arrives. High bitrates can cause buffering. If the file changes, the connection drops or playback has been idle for a long time, reopen the link from the conversation.
+
+Choose folders carefully. The grant includes their subfolders and applies across all sessions shared with this device. It only permits linked pictures and videos. It does not allow browsing directories or opening HTML there. Hidden paths other than the project’s `.report/` folder, symlinks and hard links are excluded. Save changes after removing a folder or revoking access.
 
 ## Download an APK from a reply
 
@@ -111,7 +121,7 @@ Update both apps to builds that support HTML preview. On the Mac open **Mobile �
 - **Project files** can be relative paths or absolute paths to `.html` or `.htm` files inside the shared project, including `.report/task/index.html`. Keep stylesheets and pictures beside the report or in subfolders. Other projects, other hidden directories, symlinks and hard links are excluded.
 - **Local static sites** require a dedicated port you trust (1024 to 65535) in that device’s Mac permissions. Examples include `http://localhost:8080/`, `http://127.0.0.1:8080/doc/` and `http://[::1]:8080/page.html`. This grant spans projects visible to this phone. Avoid admin and API ports. Credentials, query strings and redirects are unsupported. Clear the port to disable site access.
 - **Reading** starts with a tap. The encrypted pairing carries the document first and pictures next. Jump to sections, enlarge pictures, reload from the Mac or go back to your draft. Pocket disables page scripts, form submission and external resources. Open dynamic apps on the Mac.
-- **Limits** are 2 MiB for UTF-8 HTML source, 16 linked stylesheets totaling 1 MiB and 64 pictures up to 16 MiB each and 24 MiB combined. PNG, JPEG, GIF, WebP and SVG are supported. Check relative paths and retry if pictures are missing. Turning off preview permission stops the transfer and closes the viewer.
+- **Limits.** UTF-8 HTML source can be up to 32 MiB. A page can link to 16 stylesheets totaling 1 MiB and 64 pictures totaling 64 MiB. PNG, JPEG, GIF and WebP use the same per-file limits as conversation images. Each SVG can be up to 2 MiB. If pictures are missing, check their relative paths and retry. Revoking permission stops the transfer and closes the viewer.
 
 ## What travels
 

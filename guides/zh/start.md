@@ -1,6 +1,6 @@
 # 安装 Vimber 并启动会话
 
-安装 Vimber 0.2.8 时，按系统选择 [Linux](#linux)、[Windows 与 WSL 2](#windows) 或 [macOS](#requirements)。新电脑还要准备一个 Agent CLI 并登录。也可以复制 [AI 安装提示词](#ai)。从同一次 [GitHub 正式发布](https://github.com/newObjectccc/vimber/releases)下载对应的安装包和 `SHA256SUMS.txt`。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。
+安装 Vimber 0.2.9 时，按系统选择 [Linux](#linux)、[Windows 与 WSL 2](#windows) 或 [macOS](#requirements)。新电脑还要准备一个 Agent CLI 并登录。也可以复制 [AI 安装提示词](#ai)。从同一次 [GitHub 正式发布](https://github.com/newObjectccc/vimber/releases)下载对应的安装包和 `SHA256SUMS.txt`。没有对应包时可查看源码构建说明，或等待后续发布。以下示例中的文件名请按实际下载版本和架构替换。
 
 <a id="linux"></a>
 
@@ -12,7 +12,7 @@
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo apt install ./Vimber-0.2.8-linux-amd64.deb
+sudo apt install ./Vimber-0.2.9-linux-amd64.deb
 vimber
 ```
 
@@ -20,7 +20,7 @@ vimber
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo dnf install ./Vimber-0.2.8-linux-amd64.rpm
+sudo dnf install ./Vimber-0.2.9-linux-amd64.rpm
 vimber
 ```
 
@@ -29,7 +29,7 @@ vimber
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
 sudo pacman -S --needed webkit2gtk-4.1 gtk3 openssl-3 ca-certificates tmux procps-ng git jq xdg-utils libsecret openbsd-netcat xclip wl-clipboard
-tar -xzf Vimber-0.2.8-linux-amd64.tar.gz
+tar -xzf Vimber-0.2.9-linux-amd64.tar.gz
 ./Vimber/vimber
 ```
 
@@ -61,7 +61,7 @@ wsl --install -d Ubuntu-24.04
 回到普通 PowerShell 窗口，运行 `wsl --exec dpkg --print-architecture`。按输出下载 `-windows-wsl2-amd64.zip` 或 `-windows-wsl2-arm64.zip`。对照 `SHA256SUMS.txt` 中同名文件，逐位核对下列命令的输出。
 
 ```powershell
-Get-FileHash .\Vimber-0.2.8-windows-wsl2-amd64.zip -Algorithm SHA256
+Get-FileHash .\Vimber-0.2.9-windows-wsl2-amd64.zip -Algorithm SHA256
 ```
 
 把**整个 ZIP** 解压到本地磁盘，双击 `Install-Vimber.cmd`。安装程序检查 WSLg 图形环境、发行版、架构和内含 DEB 的摘要，然后调用 APT。sudo 提示时输入 **Linux 用户密码**。完成后从开始菜单启动或运行 `wsl --exec vimber`。
@@ -111,7 +111,7 @@ sw_vers -productVersion
 
 ## 在 Mac 下载并打开 Vimber
 
-0.2.8 暂无经 Apple 公证的 Mac 包，请[从源码构建](#build)。后续版本如在 [GitHub Releases](https://github.com/newObjectccc/vimber/releases) 的 **Assets** 提供签名 ZIP，可按下表选择。
+0.2.9 暂无经 Apple 公证的 Mac 包，请[从源码构建](#build)。后续版本如在 [GitHub Releases](https://github.com/newObjectccc/vimber/releases) 的 **Assets** 提供签名 ZIP，可按下表选择。
 
 | 下载项 | 适用场景 |
 | --- | --- |
@@ -123,7 +123,7 @@ sw_vers -productVersion
 下载 ZIP 和同一发行页的 `SHA256SUMS.txt`。下面仅示例文件名格式。请在下载目录换成实际文件名，比较同名条目的完整摘要。
 
 ```sh
-shasum -a 256 Vimber-0.2.8-full-arm64.zip
+shasum -a 256 Vimber-0.2.9-full-arm64.zip
 ```
 
 核对一致后解压，把 `Vimber.app` 放入「应用程序」并打开。升级前先退出 Vimber，保留 `~/.vim-canvas/`。若摘要不符或 macOS 无法验证开发者，请停止安装并核对来源。带 `-local` 的测试包仅供本机构建者验证。

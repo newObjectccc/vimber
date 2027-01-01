@@ -8,8 +8,8 @@ Read an agent’s reply on a phone or tablet. The Mac still runs the terminal. T
 
 | Task | What you need |
 | --- | --- |
-| Install Pocket 0.2.10 on iPhone or iPad | iOS 16.0+ or iPadOS 16.0+ and a signed build for your device. The interface targets Safari 16. |
-| Install Pocket 0.2.10 on Android | [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK contains arm64-v8a only. Update Android System WebView. The interface targets Chromium 105. |
+| Install Pocket 0.2.11 on iPhone or iPad | iOS 16.0+ or iPadOS 16.0+ and a signed build for your device. The interface targets Safari 16. |
+| Install Pocket 0.2.11 on Android | [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK contains arm64-v8a only. Update Android System WebView. The interface targets Chromium 105. |
 | Try the offline demo | Open Pocket. No account, Mac, CLI or relay is required. |
 | Connect real projects | Keep the [Mac app](start.md#requirements) running and the Mac awake. Both devices need access to a `wss://` relay with a trusted certificate. CLIs and model accounts stay on the Mac. For this version’s queue and live input controls, pair Vimber 0.2.5+ with Pocket 0.2.9+. |
 | Host the relay | [Relay 1.0.0](https://github.com/newObjectccc/vimber/blob/main/relay/README.md) needs Node.js 22.14+ and dependencies installed with npm when run directly. The Docker Compose image includes Node.js. Both deployments need a relay key and TLS. |
@@ -20,9 +20,9 @@ The OS versions are declared installation minimums. Device testing has not cover
 
 ## Install the Android test build
 
-1. Sign in with an account that can access the [v0.2.8 release](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8). Under **Assets**, download `Vimber-Pocket-0.2.10-arm64-test.apk` and `SHA256SUMS.txt`. This APK is for ARM64 Android devices. Its version code is `2010`.
-2. Compare the APK’s SHA-256 with the entry for that filename. If you have Android SDK Build Tools, run `apksigner verify --print-certs Vimber-Pocket-0.2.10-arm64-test.apk`. The test certificate SHA-256 is `f7f79dd2e1f224848b49df5d20e5c852791147cc79fa326dbf9e798dac284f13`.
-3. Open the file on your phone. Select **Update** over a matching test-signed 0.2.9 install. If Android reports a signature mismatch, keep the existing app and check with the person who supplied the APK. On a first install, start with **Try demo**.
+1. Sign in with an account that can access the [v0.2.9 release](https://github.com/newObjectccc/vimber/releases/tag/v0.2.9). Under **Assets**, download `Vimber-Pocket-0.2.11-arm64-test.apk` and `SHA256SUMS.txt`. This APK is for ARM64 Android devices. Its version code is `2011`.
+2. Compare the APK’s SHA-256 with the entry for that filename. If you have Android SDK Build Tools, run `apksigner verify --print-certs Vimber-Pocket-0.2.11-arm64-test.apk`. The test certificate SHA-256 is `f7f79dd2e1f224848b49df5d20e5c852791147cc79fa326dbf9e798dac284f13`.
+3. Open the file on your phone. Select **Update** over a matching test-signed 0.2.10 install. If Android reports a signature mismatch, keep the existing app and check with the person who supplied the APK. On a first install, start with **Try demo**.
 
 <a id="language"></a>
 
@@ -88,9 +88,24 @@ One device can queue up to five messages per session. Once the Mac confirms them
 
 Open **Try demo → Prepare release notes** and use **+ → File** to select a picture and a document. Tap the picture to enlarge it. Close the preview to resume editing. Demo attachments stay on the device.
 
-- **Send to the Mac.** Pair Vimber 0.2.8 with Pocket 0.2.10. In **Mobile** on the Mac, enable replies and uploads for the device. A message accepts up to 20 nonempty files and 256 MiB total. Earlier versions of Vimber on the Mac limit uploads to 6 files and 24 MiB total. Tap the attachment count to review or remove items.
-- **View sent images.** Turn on **Preview conversation images** in the device permissions on your Mac and save. Existing pairings work, including read-only devices. Tap a picture or an image link in a final reply, then pinch or double-tap to zoom. Preview limits are 16 MiB and 24 megapixels.
+- **Send to the Mac.** Use Vimber 0.2.8+ with Pocket 0.2.10+. In **Mobile** on the Mac, enable replies and uploads for the device. A message accepts up to 20 nonempty files and 256 MiB total. Mac versions before 0.2.8 limit uploads to 6 files and 24 MiB total. Tap the attachment count to review or remove items.
+- **View sent images.** Enable [image previews](#previews) on the Mac. Tap a picture in the conversation, then pinch or double-tap to zoom.
 - **Check delivery.** Pocket looks up the receipt after reconnecting. If delivery is uncertain, check the original thread and queue before clearing the draft or editing it again. Unsent drafts last only while Pocket is running. [Image permissions and link handling](https://github.com/newObjectccc/vimber/blob/main/app/pocket/README.md#check-pictures-and-follow-links)
+
+<a id="previews"></a>
+
+## Open pictures and videos from your computer
+
+1. On the Mac, open Vimber 0.2.9 or later. Go to **Mobile → your phone → Permissions**. Turn on **Preview conversation images** or **Preview conversation videos** as needed. Both start off and support read-only devices.
+2. Project files need no additional folders. For other files, enable **Allow media links outside the project**, choose a folder such as `~/Movies/Review` and save. You can add multiple folders. Each includes its subfolders and applies across all sessions shared with that phone. This permission does not enable directory browsing.
+3. Tap a link in the agent’s final reply in Pocket 0.2.11 or later. No need to pair again. Try asking “Please link the clip as `[Play clip](~/Movies/Review/clip.mp4)` so I can open it on my phone.”
+
+| Files | How previews work |
+| --- | --- |
+| PNG, JPEG, WebP, GIF | Up to 48 MiB, 50 megapixels and 16,384 pixels per edge. If a reduced image appears first, tap **Load original** for more detail. |
+| MP4, M4V, MOV, WebM | Stream and seek without downloading the whole file first. High bitrates can cause buffering. If the codec is unsupported, try an MP4 with H.264 video and AAC audio. |
+
+If a link fails, check the path and permissions. For paths with spaces, ask for a link such as `[Picture](<~/Pictures/Trip Photos/sea.jpg>)`. Reopen the link if the file changes. To revoke access, remove the folder or disable the preview permission on the Mac and save.
 
 <a id="projects"></a>
 
@@ -110,7 +125,7 @@ To try this offline, choose **Try demo → Prepare release notes** and tap **Pre
 2. Tap a report link in an agent reply. For a plain file path, tap **Preview** below the message. Jump to sections or tap a picture to enlarge it. Reload to read an updated copy from the Mac. Going back keeps your draft.
 3. For a link like `http://localhost:8080/`, check that port 8080 on the Mac is dedicated to a static site you trust. Enter `8080` under **Local preview port** in the same permissions panel and save. Leave the port blank for files. A port grant applies across the projects this device can see. Avoid admin and API ports.
 
-Pocket uses the existing encrypted connection. The devices can be on different networks and the report can stay private. Ask the agent to put the report in the shared project, for example `.report/trip/index.html` with styles and pictures in an adjacent `assets/` folder. Pocket displays static content. Open pages that depend on JavaScript on the Mac.
+The UTF-8 HTML source can be up to 32 MiB, with up to 64 linked pictures totaling 64 MiB. Pocket uses the existing encrypted connection. The devices can be on different networks and the report can stay private. Ask the agent to put the report in the shared project, for example `.report/trip/index.html` with styles and pictures in an adjacent `assets/` folder. Pocket displays static content. Open pages that depend on JavaScript on the Mac.
 
 <a id="access"></a>
 

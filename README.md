@@ -67,7 +67,7 @@ Vimber has been reliable in my daily work and does what I need, so I decided to 
 
 ## System requirements
 
-[Vimber 0.2.8](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8) includes Linux and Windows (WSL 2) previews, plus a [Pocket 0.2.10 Android test build](#continue-on-a-phone-or-tablet) for invited testers. On macOS, [build this version from source](#build-from-source). The Mac filenames below apply when signed builds are available.
+[Vimber 0.2.9](https://github.com/newObjectccc/vimber/releases/tag/v0.2.9) includes Linux and Windows (WSL 2) previews, plus a [Pocket 0.2.11 Android test build](#continue-on-a-phone-or-tablet) for invited testers. On macOS, [build this version from source](#build-from-source). The Mac filenames below apply when signed builds are available.
 
 | Desktop system | Choose a file | Requirements |
 | --- | --- | --- |
@@ -80,9 +80,9 @@ You can explore the canvas and add a project right away. To run an agent, instal
 
 | Component | System and version |
 | --- | --- |
-| Vimber 0.2.8 · Mac | The native deployment target is **macOS 11.0**. Update system WebKit to [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) or later for briefings and Vim searches. Tested on macOS 26.5.2. Earlier versions have not been tested individually. |
-| Pocket 0.2.10 · iPhone / iPad | Requires iOS 16.0+ or iPadOS 16.0+ and a separately installed, signed mobile app. |
-| Pocket 0.2.10 · Android | Requires [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK targets arm64-v8a. Update Android System WebView. The interface targets Chromium 105. |
+| Vimber 0.2.9 · Mac | The native deployment target is **macOS 11.0**. Update system WebKit to [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/) or later for briefings and Vim searches. Tested on macOS 26.5.2. Earlier versions have not been tested individually. |
+| Pocket 0.2.11 · iPhone / iPad | Requires iOS 16.0+ or iPadOS 16.0+ and a separately installed, signed mobile app. |
+| Pocket 0.2.11 · Android | Requires [Android 8.0 (API 26)](https://developer.android.com/tools/releases/platforms) or later. The current APK targets arm64-v8a. Update Android System WebView. The interface targets Chromium 105. |
 
 | Tool | Status | Use and setup |
 | --- | :---: | --- |
@@ -106,8 +106,8 @@ The packaged desktop app runs without Homebrew, Node.js, Rust, the full Xcode ap
 
 Download the file and the same release’s `SHA256SUMS.txt`. Check the full digest as shown in the guide. Replace the example version and amd64 with your actual download.
 
-- **[Ubuntu / Debian](guides/en/start.md#linux)** Run `sudo apt install ./Vimber-0.2.8-linux-amd64.deb` from Downloads, then `vimber`.
-- **[Fedora / Arch](guides/en/start.md#linux)** On Fedora run `sudo dnf install ./Vimber-0.2.8-linux-amd64.rpm`. On Arch install the listed dependencies, extract the archive and run `./Vimber/vimber`.
+- **[Ubuntu / Debian](guides/en/start.md#linux)** Run `sudo apt install ./Vimber-0.2.9-linux-amd64.deb` from Downloads, then `vimber`.
+- **[Fedora / Arch](guides/en/start.md#linux)** On Fedora run `sudo dnf install ./Vimber-0.2.9-linux-amd64.rpm`. On Arch install the listed dependencies, extract the archive and run `./Vimber/vimber`.
 - **[Windows](guides/en/start.md#windows)** Set up [WSL 2 and WSLg](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps), extract the entire ZIP and double-click `Install-Vimber.cmd`. Launch from Start or run `wsl --exec vimber` in PowerShell. Keep the project, CLI and tmux in the same Linux distribution.
 - **Mac** Check the [Mac requirements](guides/en/start.md#requirements) and [build from source](#build-from-source). This release has no notarized Mac archive.
 
@@ -255,12 +255,13 @@ Press `s` then `a` in Work Station to manage sources. Linear is included. Instal
 
 ## Continue on a phone or tablet
 
-**[Pocket 0.2.10 · Android test build](https://github.com/newObjectccc/vimber/releases/tag/v0.2.8)** requires Android 8.0+ on ARM64. Invited testers can select `Vimber-Pocket-0.2.10-arm64-test.apk` under **Assets**. Update in place over 0.2.9 signed with the same test key. Keep the previous app if Android reports a signature mismatch. [Install and verify](guides/en/pocket.md#install)
+**[Pocket 0.2.11 · Android test build](https://github.com/newObjectccc/vimber/releases/tag/v0.2.9)** requires Android 8.0+ on ARM64. Invited testers can select `Vimber-Pocket-0.2.11-arm64-test.apk` under **Assets**. Update in place over 0.2.10 signed with the same test key. Keep the previous app if Android reports a signature mismatch. [Install and verify](guides/en/pocket.md#install)
 
 Choose **Try demo** in [Vimber Pocket](app/pocket/README.md) to [review an approval](docs/media/pocket.gif) offline. Pair Android, iPhone or iPad through a [private relay](relay/README.md). Each device keeps its own language and permissions.
 
 - Use **Pending**, **Unread** and **Issues** to find conversations that need you. If the connection drops during a send, check the delivery status after reconnecting before retrying.
-- Use **+ → File** to [mix images and documents](guides/en/pocket.md#media), up to 20 attachments and 256 MiB total. To view sent images, enable **Preview conversation images** for that device on the Mac.
+- Use **+ → File** to [mix images and documents](guides/en/pocket.md#media), up to 20 attachments and 256 MiB total.
+- [Open pictures and videos from replies](guides/en/pocket.md#previews). In **Mobile** on the Mac, allow image or video previews for your phone. Zoom in on a picture or seek through a clip. You can grant access to specific media folders outside the project.
 - [Queue a follow-up](guides/en/pocket.md#working) for the next turn or use **Send now** to add it to the current task. If the agent needs to stop first, Pocket asks for confirmation. **Stop** and **Send now** require an extra permission on the Mac.
 - [Read an HTML report](guides/en/pocket.md#html) from a shared project without publishing it. Enable HTML preview for that device, even if replies are off.
 - [Add an existing Mac folder](guides/en/pocket.md#projects) under the root you authorized.

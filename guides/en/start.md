@@ -1,6 +1,6 @@
 # Install Vimber and start a session
 
-For Vimber 0.2.8, choose [Linux](#linux), [Windows with WSL 2](#windows) or [macOS](#requirements). On a new machine, prepare one agent CLI and sign in. You can also copy the [AI setup prompt](#ai). Get the file for your platform and `SHA256SUMS.txt` from the same stable [GitHub release](https://github.com/newObjectccc/vimber/releases). If an asset is missing, use the source instructions or wait for a release. Use the filename you downloaded in place of the examples below.
+For Vimber 0.2.9, choose [Linux](#linux), [Windows with WSL 2](#windows) or [macOS](#requirements). On a new machine, prepare one agent CLI and sign in. You can also copy the [AI setup prompt](#ai). Get the file for your platform and `SHA256SUMS.txt` from the same stable [GitHub release](https://github.com/newObjectccc/vimber/releases). If an asset is missing, use the source instructions or wait for a release. Use the filename you downloaded in place of the examples below.
 
 <a id="linux"></a>
 
@@ -12,7 +12,7 @@ Use a graphical session (X11 or Wayland) and a 64-bit glibc distribution. The pr
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo apt install ./Vimber-0.2.8-linux-amd64.deb
+sudo apt install ./Vimber-0.2.9-linux-amd64.deb
 vimber
 ```
 
@@ -20,7 +20,7 @@ vimber
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo dnf install ./Vimber-0.2.8-linux-amd64.rpm
+sudo dnf install ./Vimber-0.2.9-linux-amd64.rpm
 vimber
 ```
 
@@ -29,7 +29,7 @@ vimber
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
 sudo pacman -S --needed webkit2gtk-4.1 gtk3 openssl-3 ca-certificates tmux procps-ng git jq xdg-utils libsecret openbsd-netcat xclip wl-clipboard
-tar -xzf Vimber-0.2.8-linux-amd64.tar.gz
+tar -xzf Vimber-0.2.9-linux-amd64.tar.gz
 ./Vimber/vimber
 ```
 
@@ -61,7 +61,7 @@ wsl --install -d Ubuntu-24.04
 Back in a regular PowerShell window, run `wsl --exec dpkg --print-architecture`. Download the corresponding `-windows-wsl2-amd64.zip` or `-windows-wsl2-arm64.zip`. Compare the following output with the exact entry in `SHA256SUMS.txt`.
 
 ```powershell
-Get-FileHash .\Vimber-0.2.8-windows-wsl2-amd64.zip -Algorithm SHA256
+Get-FileHash .\Vimber-0.2.9-windows-wsl2-amd64.zip -Algorithm SHA256
 ```
 
 Extract **all** files to a local drive. Double-click `Install-Vimber.cmd`. It checks the WSLg display, distribution, architecture and bundled DEB checksum, then uses APT. Enter your **Linux** password at the sudo prompt. On success open Vimber from Start or run `wsl --exec vimber`.
@@ -111,7 +111,7 @@ SQLite ships with the app. Homebrew is one way to install additional tools. Foll
 
 ## Download and open Vimber on a Mac
 
-For 0.2.8, [build from source](#build). This release has no notarized Mac package. When signed ZIPs appear under **Assets** on [GitHub Releases](https://github.com/newObjectccc/vimber/releases), match the file to your Mac below.
+For 0.2.9, [build from source](#build). This release has no notarized Mac package. When signed ZIPs appear under **Assets** on [GitHub Releases](https://github.com/newObjectccc/vimber/releases), match the file to your Mac below.
 
 | Download | When to choose it |
 | --- | --- |
@@ -123,7 +123,7 @@ For 0.2.8, [build from source](#build). This release has no notarized Mac packag
 Download the ZIP and `SHA256SUMS.txt` from the same release. The command below illustrates the naming convention. In the download directory, substitute your actual filename and compare the full digest with the entry for that exact file.
 
 ```sh
-shasum -a 256 Vimber-0.2.8-full-arm64.zip
+shasum -a 256 Vimber-0.2.9-full-arm64.zip
 ```
 
 If the digest matches, unzip the archive, move `Vimber.app` into Applications and open it. To upgrade, quit Vimber first and keep `~/.vim-canvas/`. Stop if the digest differs or macOS cannot verify the developer. Files marked `-local` are for testing on the build machine only.

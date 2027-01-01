@@ -94,7 +94,7 @@ node plugins/check.mjs my-counter-1.0.1.vimber
 
 ## 把本地任务文件接进工作台
 
-先回到开发包根目录或 `app/`。来源接口需要 Vimber 0.2.1 和 Work Station 1.4.0 或兼容后续版本。以下步骤以 Vimber 0.2.8 和 Work Station 1.6.0 为例。可在 `sync` 中读取 `ctx.language` 切换诊断用语。导入的标题、账号 ID、任务编号和链接保留原值。
+先回到开发包根目录或 `app/`。来源接口需要 Vimber 0.2.1 和 Work Station 1.4.0 或兼容后续版本。以下步骤以 Vimber 0.2.9 和 Work Station 1.6.0 为例。可在 `sync` 中读取 `ctx.language` 切换诊断用语。导入的标题、账号 ID、任务编号和链接保留原值。
 
 ```sh
 node plugins/source-sdk/init.mjs my-company

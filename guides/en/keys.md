@@ -83,7 +83,7 @@ Click a visible local `.html` or `.htm` path to open it directly. In Codex, a no
 
 **Reload** reads the saved file again. **View source** shows the open snapshot. Scripts start off. Use **Enable interaction** only on a trusted page, then **Stop scripts** to return to static reading. Remote requests and navigation to other pages are blocked.
 
-For a report an agent can link to, save UTF-8 HTML up to 2 MiB in the project, for example `.report/release/index.html`. Put local styles and images in the adjacent `assets/` folder. Use the file picker if the path is missing from recent output.
+For a report an agent can link to, save UTF-8 HTML up to 32 MiB in the project, for example `.report/release/index.html`. Put local styles and images in the adjacent `assets/` folder. Use the file picker if the path is missing from recent output.
 
 To read a report away from your Mac, [enable HTML preview in Pocket](pocket.md#html).
 

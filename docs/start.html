@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Get started · Vimber</title>
-  <meta name="description" content="For Vimber 0.2.8, choose Linux, Windows with WSL 2 or macOS. On a new machine, prepare one agent CLI and sign in. You can also copy the AI setup prompt. Get the file for your platform and SHA256SUMS.txt from the same stable GitHub release. If an asset is missing, use the source instructions or wait for a release. Use the filename you downloaded in place of the examples below.">
+  <meta name="description" content="For Vimber 0.2.9, choose Linux, Windows with WSL 2 or macOS. On a new machine, prepare one agent CLI and sign in. You can also copy the AI setup prompt. Get the file for your platform and SHA256SUMS.txt from the same stable GitHub release. If an asset is missing, use the source instructions or wait for a release. Use the filename you downloaded in place of the examples below.">
   <link rel="alternate" hreflang="zh-CN" href="zh/start.html">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
@@ -60,7 +60,7 @@
       <article>
         <div class="chapter-mark">01 &nbsp; / &nbsp; Get started</div>
         <h1>Install Vimber and start a session</h1>
-        <div class="dek"><p>For Vimber 0.2.8, choose <a href="#linux">Linux</a>, <a href="#windows">Windows with WSL 2</a> or <a href="#requirements">macOS</a>. On a new machine, prepare one agent CLI and sign in. You can also copy the <a href="#ai">AI setup prompt</a>. Get the file for your platform and <code>SHA256SUMS.txt</code> from the same stable <a href="https://github.com/newObjectccc/vimber/releases">GitHub release</a>. If an asset is missing, use the source instructions or wait for a release. Use the filename you downloaded in place of the examples below.</p>
+        <div class="dek"><p>For Vimber 0.2.9, choose <a href="#linux">Linux</a>, <a href="#windows">Windows with WSL 2</a> or <a href="#requirements">macOS</a>. On a new machine, prepare one agent CLI and sign in. You can also copy the <a href="#ai">AI setup prompt</a>. Get the file for your platform and <code>SHA256SUMS.txt</code> from the same stable <a href="https://github.com/newObjectccc/vimber/releases">GitHub release</a>. If an asset is missing, use the source instructions or wait for a release. Use the filename you downloaded in place of the examples below.</p>
 </div>
         <details class="toc-small"><summary>On this page</summary><a href="#linux">Linux desktop</a><a href="#windows">Windows with WSL 2</a><a href="#requirements">Check your Mac and required tools</a><a href="#archives">Download and open Vimber on a Mac</a><a href="#ai">Ask your AI assistant to install Vimber</a><a href="#tools">Prepare one agent CLI</a><a href="#language">Choose your language</a><a href="#session">Open your first session</a><a href="#pending">Find the session that needs you</a><a href="#unread">Catch up on unread replies</a><a href="#resume">Pick up where you left off</a><a href="#upgrade">Upgrade the Vimber desktop app</a><a href="#linux-build">Build on Linux or in WSL 2</a><a href="#build">Build from source on a Mac</a><a href="#help">If something is missing</a></details>
 
@@ -69,16 +69,16 @@
 <p>Use a graphical session (X11 or Wayland) and a 64-bit glibc distribution. The preview packages target Debian 12+, Ubuntu 24.04+, Fedora 44 and current Arch. Check <code>uname -m</code>. Choose <code>amd64</code> for <code>x86_64</code> and <code>arm64</code> for <code>aarch64</code>. There is no 32-bit or musl package.</p>
 <p><strong>Ubuntu or Debian.</strong> In the download folder, check that the exact DEB shows <code>OK</code> before installing it. Stop if verification fails or no matching file was checked. The package manager installs the runtime and tmux.</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo apt install ./Vimber-0.2.8-linux-amd64.deb
+sudo apt install ./Vimber-0.2.9-linux-amd64.deb
 vimber</code></pre></div>
 <p><strong>Fedora 44.</strong> Check that the RPM shows <code>OK</code>, then install and launch.</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo dnf install ./Vimber-0.2.8-linux-amd64.rpm
+sudo dnf install ./Vimber-0.2.9-linux-amd64.rpm
 vimber</code></pre></div>
 <p><strong>Arch Linux.</strong> Confirm the archive digest before extracting into an empty directory. Run the program as your normal user. If <code>openssl</code> already supplies <code>libssl.so.3</code>, omit <code>openssl-3</code>. With OpenSSL 4, install the compatibility package as shown.</p>
 <div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>sha256sum --check --ignore-missing SHA256SUMS.txt
 sudo pacman -S --needed webkit2gtk-4.1 gtk3 openssl-3 ca-certificates tmux procps-ng git jq xdg-utils libsecret openbsd-netcat xclip wl-clipboard
-tar -xzf Vimber-0.2.8-linux-amd64.tar.gz
+tar -xzf Vimber-0.2.9-linux-amd64.tar.gz
 ./Vimber/vimber</code></pre></div>
 <div class="table-scroll"><table><thead>
 <tr>
@@ -120,7 +120,7 @@ tar -xzf Vimber-0.2.8-linux-amd64.tar.gz
 </ol>
 <div class="snippet"><div class="code-kind"><small>POWERSHELL</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>wsl --install -d Ubuntu-24.04</code></pre></div>
 <p>Back in a regular PowerShell window, run <code>wsl --exec dpkg --print-architecture</code>. Download the corresponding <code>-windows-wsl2-amd64.zip</code> or <code>-windows-wsl2-arm64.zip</code>. Compare the following output with the exact entry in <code>SHA256SUMS.txt</code>.</p>
-<div class="snippet"><div class="code-kind"><small>POWERSHELL</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>Get-FileHash .\Vimber-0.2.8-windows-wsl2-amd64.zip -Algorithm SHA256</code></pre></div>
+<div class="snippet"><div class="code-kind"><small>POWERSHELL</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>Get-FileHash .\Vimber-0.2.9-windows-wsl2-amd64.zip -Algorithm SHA256</code></pre></div>
 <p>Extract <strong>all</strong> files to a local drive. Double-click <code>Install-Vimber.cmd</code>. It checks the WSLg display, distribution, architecture and bundled DEB checksum, then uses APT. Enter your <strong>Linux</strong> password at the sudo prompt. On success open Vimber from Start or run <code>wsl --exec vimber</code>.</p>
 <p>To use a different installed distribution without changing the default, open PowerShell in the extracted folder. Substitute the name shown by <code>wsl --list --verbose</code> in both commands.</p>
 <div class="snippet"><div class="code-kind"><small>POWERSHELL</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>wsl -d Ubuntu-24.04 --exec bash ./Install-Vimber.sh
@@ -179,7 +179,7 @@ wsl -d Ubuntu-24.04 --exec vimber</code></pre></div>
 <p><strong>Version reference.</strong> On the test Mac, <code>--version</code> reported Codex CLI 0.180.0, Git 2.50.1, Neovim 0.12.5 and Yazi 26.9.1. Use these for comparison only. Automatic shared context has specific minimums for GitHub Copilot (1.0.111), Qwen Code (0.14.0) and OpenCode (1.2.9).</p>
 </section>
 <section id="archives"><h2><a href="#archives">Download and open Vimber on a Mac</a></h2>
-<p>For 0.2.8, <a href="#build">build from source</a>. This release has no notarized Mac package. When signed ZIPs appear under <strong>Assets</strong> on <a href="https://github.com/newObjectccc/vimber/releases">GitHub Releases</a>, match the file to your Mac below.</p>
+<p>For 0.2.9, <a href="#build">build from source</a>. This release has no notarized Mac package. When signed ZIPs appear under <strong>Assets</strong> on <a href="https://github.com/newObjectccc/vimber/releases">GitHub Releases</a>, match the file to your Mac below.</p>
 <div class="table-scroll"><table><thead>
 <tr>
 <th>Download</th>
@@ -206,7 +206,7 @@ wsl -d Ubuntu-24.04 --exec vimber</code></pre></div>
 </tbody>
 </table></div>
 <p>Download the ZIP and <code>SHA256SUMS.txt</code> from the same release. The command below illustrates the naming convention. In the download directory, substitute your actual filename and compare the full digest with the entry for that exact file.</p>
-<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.8-full-arm64.zip</code></pre></div>
+<div class="snippet"><div class="code-kind"><small>Shell</small><button class="copy icon" type="button" title="Copy" aria-label="Copy"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button></div><pre><code>shasum -a 256 Vimber-0.2.9-full-arm64.zip</code></pre></div>
 <p>If the digest matches, unzip the archive, move <code>Vimber.app</code> into Applications and open it. To upgrade, quit Vimber first and keep <code>~/.vim-canvas/</code>. Stop if the digest differs or macOS cannot verify the developer. Files marked <code>-local</code> are for testing on the build machine only.</p>
 </section>
 <section id="ai"><h2><a href="#ai">Ask your AI assistant to install Vimber</a></h2>
@@ -311,7 +311,7 @@ open src-tauri/target/release/bundle/macos/Vimber.app</code></pre></div>
     </main>
   <footer class="wrap">
     <a class="wordmark" href="index.html"><img alt="" width="38" height="38" src="assets/mark.svg">Vimber</a>
-    <span>Vimber &nbsp; · &nbsp; v0.2.8</span>
+    <span>Vimber &nbsp; · &nbsp; v0.2.9</span>
     <a href="contribute.html">Contribute</a>
     <a href="assets/license.txt">Apache 2.0</a>
     <a href="assets/theme-licenses.txt">Theme credits</a>

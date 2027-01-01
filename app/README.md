@@ -99,7 +99,7 @@ In the desktop AGENT view, click **HTML** or press `⌘P`. Pick a recent local p
 
 Pages open with scripts off. Choose **Enable interaction** only for a page you trust. **Stop scripts** restores static reading. The offline preview supports local images, styles and in-page links. Remote requests and navigation to other pages are blocked.
 
-Vimber looks for links in the attached terminal and, when available, recent visible replies from the same session. Automatic discovery covers ordinary project files, `.report/<run>/` folders in the project or other checkouts under your home folder, and `~/.local/share/agent-reports/<project>/<run>/`. Use the file chooser for other locations. Save pages as UTF-8 up to 2 MiB and put supporting files in the adjacent `assets/` directory.
+Vimber looks for links in the attached terminal and, when available, recent visible replies from the same session. Automatic discovery covers ordinary project files, `.report/<run>/` folders in the project or other checkouts under your home folder, and `~/.local/share/agent-reports/<project>/<run>/`. Use the file chooser for other locations. Save pages as UTF-8 up to 32 MiB and put supporting files in the adjacent `assets/` directory.
 
 ### Resume or stop
 
