@@ -101,13 +101,9 @@ function AnswerForm({ form, agent, panel, setPanel, client, s }) {
         {!single && !saving && <span>{complete}/{count}</span>}
       </button>}
   </div>;
+  // Close the modal before removing its trigger. Android WebView 124 can
+  // crash restoring focus to a detached button when the answer arrives.
   return <>
-    <button class="questionBar" onClick={() => setPanel({ questions: form.token })}>
-      <MessageCircleQuestion size={21}/>
-      <span><b>{expired ? tr('Time is up. Continue on your Mac.') : title}{time}</b>
-        <span dir="auto">{form.questions[0].title}</span></span>
-      <strong>{tr('Answer')}<ChevronRight size={17}/></strong>
-    </button>
     {panel?.questions === form.token && <Sheet title={title} close={() => setPanel(null)} className="answerSheet" footer={action}>
       {(next || time) && <div class="answerIntro">{next && <p>{tr('Submit one answer at a time. The next question will appear in this session.')}</p>}{time}</div>}
       {form.questions.map((q, i) => <Question key={i} q={q} index={i} total={count}
@@ -116,6 +112,12 @@ function AnswerForm({ form, agent, panel, setPanel, client, s }) {
           setAnswers(old => old.map((a, j) => i === j ? { ...a, ...change } : a));
         }}/>)}
     </Sheet>}
+    <button class="questionBar" onClick={() => setPanel({ questions: form.token })}>
+      <MessageCircleQuestion size={21}/>
+      <span><b>{expired ? tr('Time is up. Continue on your Mac.') : title}{time}</b>
+        <span dir="auto">{form.questions[0].title}</span></span>
+      <strong>{tr('Answer')}<ChevronRight size={17}/></strong>
+    </button>
   </>;
 }
 
