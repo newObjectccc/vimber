@@ -17,7 +17,7 @@ Pocket opens in English. On the pairing screen choose **English → 简体中文
 Choose **Try demo**. The fictitious Travel Journal project runs offline. Open **Offline map cache strategy** to try code blocks and drafts or **Fix calendar dates across time zones** to preview an approval. Leaving the demo clears its contents.
 
 - Tap the Mac name for connection details and permissions. Tap the project to switch projects or branches. Search by title, agent or branch. The filter menu also includes agent, running work and drafts.
-- **Pending** distinguishes approvals you can handle here from tasks that need the Mac. **Issues** includes failures, unexpected exits, paused queues and unconfirmed deliveries. Automatic retries show as reconnecting.
+- **Pending** distinguishes questions, command approvals and tasks that need the Mac. **Issues** includes failures, unexpected exits, paused queues and unconfirmed deliveries. Automatic retries show as reconnecting.
 - Tap **Unread** to catch up. A session counts once, even after several replies. The final reply must be visible in the foreground to clear the marker. Tap **New reply** to jump down from older messages. In the demo, open **Prepare release notes** and return to the list to see the remaining unread session.
 - Open a session. Copy a complete response or just a code block. Use **+** to format a selection as code or quote the latest reply. When the agent is ready, send with the arrow, `⌘ Enter` or `Ctrl Enter`. [While it works](#while-an-agent-is-running), these shortcuts queue the message. Enter alone adds a line.
 - Return with the back control or swipe from the left edge. A tablet with 760 CSS pixels of available width shows a collapsible list alongside the thread. Switching sessions, rotating and changing the split preserve separate drafts during the current run. Quitting clears them.
@@ -34,6 +34,15 @@ Both devices need outbound access to the same [private relay](../../relay/README
 3. Scan the QR code in Pocket or paste the pairing code. Within two minutes compare the six digits and device type on both sides. Confirm on the Mac only if they match. Keep the code and relay key private.
 4. Return to the canvas with `⌘;`. Open an existing thread on the phone, check its last response and reply. A new turn should appear on the original card with the same session ID. Local drafts, an active Mac terminal or an ambiguous prompt can temporarily prevent sending.
 5. Revoke access from **Mobile** on the Mac. Online devices clear the pairing. Offline devices lose the ability to reconnect and can remove the stale Mac locally. Removing a Mac on the phone alone leaves the Mac grant intact.
+
+## Answer agent questions on your phone
+
+Open **Pending**, choose a session marked **View question**, then tap **Answer** above the message box. To try this offline, open **Try demo → Design a trip card** and try single choice, multiple choice or **Write my own answer**.
+
+- **Codex** can show `1 question / ⇧← to answer` on the Mac. In Pocket, submit these follow-ups one at a time. For a grouped questionnaire, check the counter and tap **Submit all answers** when every question is complete.
+- **Claude Code and Grok Build** support verified single-choice, multiple-choice and written answers. Writing an answer replaces the choices for that question. Submit before any Claude countdown ends. If an existing Claude session misses questions, reconnect it in the updated Vimber after the current turn.
+- **Update both apps**, enable replies for this device under **Mobile** on the Mac, then press `⌘;` to return to the canvas. Answering requires neither interrupt nor command approval permission. No option is preselected. You can reopen the same question in the thread without losing your choices. Submitting leaves your message draft alone.
+- **Continue on the Mac** for Pi or Droid prompts, sign-in, sensitive inputs, plan approvals, expired requests or when Vimber cannot verify the choices or an empty editor. If delivery is uncertain, check the original session before retrying. Pocket never resends automatically.
 
 ## While an agent is running
 
